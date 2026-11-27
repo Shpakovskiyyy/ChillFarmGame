@@ -22,5 +22,8 @@ enum class ETileMutationSource : uint8
 	Gameplay,
 
 	// A system acting over time (crops drying out, weather).
-	Simulation
+	Simulation,
+
+	// A save game was loaded: tiles put back to what the save holds (or to their generated values first).
+	SaveGame
 };

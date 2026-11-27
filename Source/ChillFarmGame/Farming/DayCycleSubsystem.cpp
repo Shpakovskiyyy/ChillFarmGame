@@ -61,6 +61,12 @@ float UDayCycleSubsystem::GetTimeOfDay01() const
 	return Length > 0.f ? FMath::Clamp(SecondsIntoDay / Length, 0.f, 1.f) : 0.f;
 }
 
+void UDayCycleSubsystem::RestoreTime(int32 InDay, float InSecondsIntoDay)
+{
+	Day = FMath::Max(1, InDay);
+	SecondsIntoDay = FMath::Max(0.f, InSecondsIntoDay);
+}
+
 void UDayCycleSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

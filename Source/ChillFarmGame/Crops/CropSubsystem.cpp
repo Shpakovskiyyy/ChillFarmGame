@@ -113,6 +113,20 @@ int32 UCropSubsystem::GrowOvernight()
 	return Changed.Num();
 }
 
+bool UCropSubsystem::RestoreCrop(const FIntPoint& InTile, const UCropType& InType, const FCropState& InState)
+{
+	if (!CanPlant(InTile, &InType)) return false;
+
+	FPlantedCrop& Crop = Crops.Add(InTile);
+	Crop.Type = &InType;
+	Crop.State.Stage = static_cast<uint8>(FMath::Clamp<int32>(InState.Stage, 0, InType.GetLastStage()));
+	Crop.State.DaysInStage = Crop.State.Stage == InState.Stage ? InState.DaysInStage : 0;
+
+	const FIntPoint Changed[] = { InTile };
+	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return true;
+}
+
 void UCropSubsystem::HandleTileChanged(const FTileChange& InChange)
 {
 	// Only farmland holds crops: a tile turned back into something else (an editor tool, a building)

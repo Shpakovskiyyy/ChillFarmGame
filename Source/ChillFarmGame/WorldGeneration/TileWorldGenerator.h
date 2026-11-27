@@ -52,6 +52,8 @@ public:
 	// Regenerate when the level is opened in the editor (the map itself is not saved, only the seed).
 	bool ShouldGenerateOnEditorLoad() const { return bGenerateWhenLevelOpens; }
 
+	int32 GetWorldSeed() const { return WorldSeed; }
+
 	const FFarmSiteSettings& GetFarmSiteSettings() const { return FarmSiteSettings; }
 
 	// North-west tile of the plot the player picked for the farm, FIntPoint::NoneValue when none is

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "UObject/SoftObjectPath.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -23,7 +24,10 @@ namespace TileTestUtils
 
 	// Readable values for failure messages.
 	inline FString ToTestString(int32 InValue) { return FString::FromInt(InValue); }
-	inline FString ToTestString(uint8 InValue) { return FString::FromInt(InValue); }	inline FString ToTestString(bool bInValue) { return bInValue ? TEXT("true") : TEXT("false"); }
+	inline FString ToTestString(uint8 InValue) { return FString::FromInt(InValue); }
+	inline FString ToTestString(uint32 InValue) { return FString::Printf(TEXT("%u"), InValue); }
+	inline FString ToTestString(const FSoftObjectPath& InValue) { return InValue.ToString(); }
+	inline FString ToTestString(bool bInValue) { return bInValue ? TEXT("true") : TEXT("false"); }
 	inline FString ToTestString(const FString& InValue) { return InValue; }
 	inline FString ToTestString(const FName& InValue) { return InValue.ToString(); }
 	inline FString ToTestString(const FIntPoint& InValue) { return FString::Printf(TEXT("(%d, %d)"), InValue.X, InValue.Y); }

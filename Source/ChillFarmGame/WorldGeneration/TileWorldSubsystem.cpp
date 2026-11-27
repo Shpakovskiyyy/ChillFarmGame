@@ -51,19 +51,36 @@ int32 UTileWorldSubsystem::MutateTiles(TConstArrayView<FIntPoint> InTiles, const
 	TArray<FIntPoint> Changed;
 	for (const FIntPoint& Tile : InTiles)
 	{
-		FTileChange Change;
-		Change.ChangedFields = Grid.ApplyMutation(Tile, InMutation, &Change.Before);
-		if (Change.ChangedFields == ETileField::None) continue;
-
-		Change.Coordinates = Tile;
-		Change.After = Grid.GetTile(Tile);
-		Change.Context = InContext;
-		OnTileChanged.Broadcast(Change);
-		Changed.Add(Tile);
+		if (ApplyAndNotify(Tile, InMutation, InContext)) Changed.Add(Tile);
 	}
 
 	if (!Changed.IsEmpty()) OnTilesChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
 	return Changed.Num();
+}
+
+int32 UTileWorldSubsystem::MutateTiles(TConstArrayView<TPair<FIntPoint, FTileMutation>> InEdits, const FTileChangeContext& InContext)
+{
+	TArray<FIntPoint> Changed;
+	for (const TPair<FIntPoint, FTileMutation>& Edit : InEdits)
+	{
+		if (ApplyAndNotify(Edit.Key, Edit.Value, InContext)) Changed.Add(Edit.Key);
+	}
+
+	if (!Changed.IsEmpty()) OnTilesChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return Changed.Num();
+}
+
+bool UTileWorldSubsystem::ApplyAndNotify(const FIntPoint& InTile, const FTileMutation& InMutation, const FTileChangeContext& InContext)
+{
+	FTileChange Change;
+	Change.ChangedFields = Grid.ApplyMutation(InTile, InMutation, &Change.Before);
+	if (Change.ChangedFields == ETileField::None) return false;
+
+	Change.Coordinates = InTile;
+	Change.After = Grid.GetTile(InTile);
+	Change.Context = InContext;
+	OnTileChanged.Broadcast(Change);
+	return true;
 }
 
 void UTileWorldSubsystem::NotifyExternalChange(const FTileChange& InChange) const

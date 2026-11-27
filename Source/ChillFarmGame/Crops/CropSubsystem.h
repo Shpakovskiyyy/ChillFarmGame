@@ -60,6 +60,13 @@ public:
 	// Returns how many crops changed stage.
 	int32 GrowOvernight();
 
+	// Puts back a crop from a save game: planted like Plant (empty farmland only), then set to the
+	// saved growth state, clamped to the type's stages in case the asset changed since.
+	bool RestoreCrop(const FIntPoint& InTile, const UCropType& InType, const FCropState& InState);
+
+	// Removes every crop. Loading a save starts from an empty field.
+	void RemoveAll();
+
 public:
 	FOnCropsChanged OnCropsChanged;
 	FOnCropHarvested OnCropHarvested;
@@ -68,7 +75,6 @@ private:
 	void HandleTileChanged(const FTileChange& InChange);
 	void HandleWorldReset();
 	void UnbindFromTileWorld();
-	void RemoveAll();
 
 private:
 	UPROPERTY()

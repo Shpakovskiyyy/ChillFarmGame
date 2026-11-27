@@ -41,6 +41,20 @@ struct FTileMutation
 		return *this;
 	}
 
+	// Sets every field, flags included, to the values of this tile: applying it makes a tile equal to InTile.
+	// Used to put a saved or original tile back.
+	FTileMutation& SetAll(const FTileData& InTile)
+	{
+#define CFG_TILE_MUTATION_SET_ALL(FieldType, FieldName) \
+		Set##FieldName(InTile.FieldName);
+		CFG_FOREACH_TILE_VALUE_FIELD(CFG_TILE_MUTATION_SET_ALL)
+#undef CFG_TILE_MUTATION_SET_ALL
+
+		FlagsToSet = InTile.Flags;
+		FlagsToClear = static_cast<uint8>(~InTile.Flags);
+		return *this;
+	}
+
 	bool IsEmpty() const { return SetFields == ETileField::None && FlagsToSet == 0 && FlagsToClear == 0; }
 
 	// Writes the requested values into the tile and returns the fields whose value really changed.

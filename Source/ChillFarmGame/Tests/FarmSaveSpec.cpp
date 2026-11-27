@@ -1,0 +1,267 @@
+// Specs for saving and loading the farm: what a save holds, putting it back on a fresh or a played
+// map, refusing saves from another map, and the round trip through the save game serializer.
+// No world needed: subsystems are created on their own and bound to each other by hand.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "TileTestUtils.h"
+#include "CropSubsystem.h"
+#include "CropType.h"
+#include "DayCycleSubsystem.h"
+#include "FarmSaveGame.h"
+#include "FarmSaveSubsystem.h"
+#include "TileFarming.h"
+#include "TileWorldSubsystem.h"
+
+#include "Kismet/GameplayStatics.h"
+
+using namespace TileTestUtils;
+
+namespace FarmSaveSpecPrivate
+{
+	// A tile world with crops, a day cycle and the save system, wired the way a real world wires them.
+	struct FFarm
+	{
+		UTileWorldSubsystem* Tiles = nullptr;
+		UCropSubsystem* Crops = nullptr;
+		UDayCycleSubsystem* Days = nullptr;
+		UFarmSaveSubsystem* Save = nullptr;
+
+		explicit FFarm(std::initializer_list<const TCHAR*> InRows)
+		{
+			Tiles = NewObject<UTileWorldSubsystem>();
+			Tiles->SetGrid(MakeGrid(InRows));
+			Crops = NewObject<UCropSubsystem>();
+			Crops->BindToTileWorld(*Tiles);
+			Days = NewObject<UDayCycleSubsystem>();
+			Days->Bind(*Tiles, *Crops);
+			Save = NewObject<UFarmSaveSubsystem>();
+			Save->Bind(*Tiles, *Crops, Days);
+		}
+
+		void Play(const FIntPoint& InTile, const FTileMutation& InMutation) const
+		{
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::Gameplay;
+			Tiles->MutateTile(InTile, InMutation, Context);
+		}
+
+		const FTileData& Tile(const FIntPoint& InTile) const { return Tiles->GetGrid().GetTile(InTile); }
+
+		UFarmSaveGame* Capture() const
+		{
+			auto* Result = NewObject<UFarmSaveGame>();
+			Save->Capture(*Result);
+			return Result;
+		}
+	};
+
+	// The placeholder crop: a class default object, so it resolves from its path like a real asset would.
+	const UCropType& Seed() { return *GetDefault<UCropType>(); }
+}
+
+using namespace FarmSaveSpecPrivate;
+
+
+BEGIN_DEFINE_SPEC(FFarmSaveSpec, "ChillFarmGame.Farming.Save", TileTestUtils::SpecFlags)
+END_DEFINE_SPEC(FFarmSaveSpec)
+
+void FFarmSaveSpec::Define()
+{
+	Describe("Capture", [this]()
+	{
+		It("holds the tiles gameplay changed, as they are now", [this]()
+		{
+			const FFarm Farm({ TEXT("GGG") });
+			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			Farm.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+
+			const UFarmSaveGame* Save = Farm.Capture();
+			if (TestEq(*this, TEXT("Saved tiles"), Save->Tiles.Num(), 1))
+			{
+				TestEq(*this, TEXT("Where"), Save->Tiles[0].Coordinates, FIntPoint(0, 0));
+				TestTrue(TEXT("Tile as it is now"), Save->Tiles[0].Tile == Farm.Tile(FIntPoint(0, 0)));
+			}
+			TestEq(*this, TEXT("Map size"), Save->MapSize, FIntPoint(3, 1));
+			TestEq(*this, TEXT("Map hash"), Save->MapHash, UFarmSaveSubsystem::HashTiles(MakeGrid({ TEXT("GGG") }).GetTiles()));
+		});
+
+		It("leaves out tiles that are back to their generated value", [this]()
+		{
+			const FFarm Farm({ TEXT("FG") });
+			Farm.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			TestEq(*this, TEXT("Watered"), Farm.Save->NumChangedTiles(), 1);
+
+			Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("Dried overnight"), Farm.Save->NumChangedTiles(), 0);
+			TestEq(*this, TEXT("Nothing to save"), Farm.Capture()->Tiles.Num(), 0);
+		});
+
+		It("ignores generation changes and forgets everything with a new map", [this]()
+		{
+			const FFarm Farm({ TEXT("GG") });
+
+			FTileChange Generated;
+			Generated.Coordinates = FIntPoint(1, 0);
+			Generated.Context.Source = ETileMutationSource::WorldGeneration;
+			Farm.Tiles->NotifyExternalChange(Generated);
+			TestEq(*this, TEXT("Generation is not saved"), Farm.Save->NumChangedTiles(), 0);
+
+			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			Farm.Tiles->SetGrid(MakeGrid({ TEXT("GG") }));
+			TestEq(*this, TEXT("A new map has no changes"), Farm.Save->NumChangedTiles(), 0);
+		});
+
+		It("holds the crops and the day", [this]()
+		{
+			const FFarm Farm({ TEXT("FF") });
+			Farm.Crops->Plant(FIntPoint(1, 0), Seed());
+			Farm.Play(FIntPoint(1, 0), TileFarming::MakeWater());
+			Farm.Days->StartNextDay();
+
+			const UFarmSaveGame* Save = Farm.Capture();
+			if (TestEq(*this, TEXT("Saved crops"), Save->Crops.Num(), 1))
+			{
+				TestEq(*this, TEXT("Where"), Save->Crops[0].Coordinates, FIntPoint(1, 0));
+				TestEq(*this, TEXT("Type path"), Save->Crops[0].Type, FSoftObjectPath(&Seed()));
+				TestTrue(TEXT("Growth"), Save->Crops[0].State == Farm.Crops->FindCrop(FIntPoint(1, 0))->State);
+			}
+			TestEq(*this, TEXT("Day"), Save->Day, 2);
+		});
+	});
+
+	Describe("Apply", [this]()
+	{
+		It("puts a save onto a freshly generated map", [this]()
+		{
+			const FFarm Played({ TEXT("GGG") });
+			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			Played.Play(FIntPoint(1, 0), TileFarming::MakeTill());
+			Played.Crops->Plant(FIntPoint(0, 0), Seed());
+			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			Played.Days->StartNextDay();
+			Played.Play(FIntPoint(1, 0), TileFarming::MakeWater());
+			const UFarmSaveGame* Save = Played.Capture();
+
+			const FFarm Fresh({ TEXT("GGG") });
+			TArray<FIntPoint> Redrawn;
+			int32 VisualEvents = 0;
+			Fresh.Tiles->OnTilesChanged.AddLambda([&](TConstArrayView<FIntPoint> InTiles) { ++VisualEvents; Redrawn.Append(InTiles.GetData(), InTiles.Num()); });
+
+			FString Error;
+			TestTrue(TEXT("Applied"), Fresh.Save->Apply(*Save, &Error));
+			TestEq(*this, TEXT("No error"), Error, FString());
+
+			for (int32 X = 0; X < 3; ++X)
+			{
+				TestTrue(*FString::Printf(TEXT("Tile %d"), X), Fresh.Tile(FIntPoint(X, 0)) == Played.Tile(FIntPoint(X, 0)));
+			}
+			TestEq(*this, TEXT("Tiles redrawn in one go"), VisualEvents, 1);
+			TestEq(*this, TEXT("Redrawn tiles"), Redrawn.Num(), 2);
+
+			const FPlantedCrop* Crop = Fresh.Crops->FindCrop(FIntPoint(0, 0));
+			if (TestNotNull(TEXT("Crop"), Crop))
+			{
+				TestTrue(TEXT("Crop type"), Crop->Type == &Seed());
+				TestTrue(TEXT("Crop growth"), Crop->State == Played.Crops->FindCrop(FIntPoint(0, 0))->State);
+			}
+			TestEq(*this, TEXT("Crops"), Fresh.Crops->NumCrops(), 1);
+			TestEq(*this, TEXT("Day"), Fresh.Days->GetDay(), 2);
+
+			TestEq(*this, TEXT("The loaded farm saves the same again"), Fresh.Capture()->Tiles.Num(), Save->Tiles.Num());
+		});
+
+		It("undoes what happened since the save when loading in the middle of play", [this]()
+		{
+			const FFarm Farm({ TEXT("GGG") });
+			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			const UFarmSaveGame* Save = Farm.Capture();
+			const FTileData Generated = Farm.Tile(FIntPoint(2, 0));
+
+			Farm.Play(FIntPoint(2, 0), TileFarming::MakeTill());
+			Farm.Crops->Plant(FIntPoint(2, 0), Seed());
+			Farm.Crops->Plant(FIntPoint(0, 0), Seed());
+			Farm.Days->StartNextDay();
+
+			TestTrue(TEXT("Applied"), Farm.Save->Apply(*Save));
+			TestTrue(TEXT("Tile tilled later is back to generated"), Farm.Tile(FIntPoint(2, 0)) == Generated);
+			TestEq(*this, TEXT("Tile tilled before the save stays farmland"), Farm.Tile(FIntPoint(0, 0)).Type, ETileType::Farmland);
+			TestEq(*this, TEXT("Crops planted later are gone"), Farm.Crops->NumCrops(), 0);
+			TestEq(*this, TEXT("Day"), Farm.Days->GetDay(), 1);
+		});
+
+		It("refuses a save from another map or a newer game, and changes nothing", [this]()
+		{
+			const FFarm Other({ TEXT("GGW") });
+			Other.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			const UFarmSaveGame* OtherSave = Other.Capture();
+
+			const FFarm Farm({ TEXT("GGG") });
+			Farm.Play(FIntPoint(1, 0), TileFarming::MakeTill());
+			const FTileData Before = Farm.Tile(FIntPoint(0, 0));
+
+			FString Error;
+			TestFalse(TEXT("Another map"), Farm.Save->Apply(*OtherSave, &Error));
+			TestFalse(TEXT("Says why"), Error.IsEmpty());
+			TestTrue(TEXT("Untouched"), Farm.Tile(FIntPoint(0, 0)) == Before);
+			TestEq(*this, TEXT("Own change kept"), Farm.Tile(FIntPoint(1, 0)).Type, ETileType::Farmland);
+
+			UFarmSaveGame* Newer = Farm.Capture();
+			Newer->Version = UFarmSaveGame::CurrentVersion + 1;
+			TestFalse(TEXT("Newer version"), Farm.Save->Apply(*Newer));
+		});
+
+		It("keeps saved crops whose stages no longer exist inside the type", [this]()
+		{
+			const FFarm Farm({ TEXT("F") });
+			UFarmSaveGame* Save = Farm.Capture();
+			FSavedCrop& Crop = Save->Crops.AddDefaulted_GetRef();
+			Crop.Coordinates = FIntPoint(0, 0);
+			Crop.Type = FSoftObjectPath(&Seed());
+			Crop.State.Stage = 200;
+			Crop.State.DaysInStage = 5;
+
+			TestTrue(TEXT("Applied"), Farm.Save->Apply(*Save));
+			const FPlantedCrop* Restored = Farm.Crops->FindCrop(FIntPoint(0, 0));
+			if (TestNotNull(TEXT("Crop"), Restored))
+			{
+				TestEq(*this, TEXT("Clamped to the last stage"), static_cast<int32>(Restored->State.Stage), Seed().GetLastStage());
+				TestEq(*this, TEXT("Days reset"), Restored->State.DaysInStage, static_cast<uint8>(0));
+			}
+		});
+	});
+
+	Describe("Serialization", [this]()
+	{
+		It("survives the save game serializer", [this]()
+		{
+			const FFarm Farm({ TEXT("GG") });
+			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			Farm.Crops->Plant(FIntPoint(0, 0), Seed());
+			UFarmSaveGame* Save = Farm.Capture();
+			Save->WorldSeed = 42;
+			Save->bHasPlayer = true;
+			Save->PlayerTransform = FTransform(FVector(1.0, 2.0, 3.0));
+
+			TArray<uint8> Bytes;
+			TestTrue(TEXT("Written"), UGameplayStatics::SaveGameToMemory(Save, Bytes));
+			const auto* Loaded = Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+			if (!TestNotNull(TEXT("Read back"), Loaded)) return;
+
+			TestEq(*this, TEXT("Seed"), Loaded->WorldSeed, 42);
+			TestEq(*this, TEXT("Hash"), Loaded->MapHash, Save->MapHash);
+			TestEq(*this, TEXT("Tiles"), Loaded->Tiles.Num(), 1);
+			TestTrue(TEXT("Tile values"), Loaded->Tiles.Num() == 1 && Loaded->Tiles[0].Tile == Save->Tiles[0].Tile);
+			TestEq(*this, TEXT("Crops"), Loaded->Crops.Num(), 1);
+			TestTrue(TEXT("Player"), Loaded->bHasPlayer && Loaded->PlayerTransform.GetLocation().Equals(FVector(1.0, 2.0, 3.0)));
+
+			const FFarm Fresh({ TEXT("GG") });
+			TestTrue(TEXT("Applies after the round trip"), Fresh.Save->Apply(*Loaded));
+			TestTrue(TEXT("Crop back"), Fresh.Crops->HasCrop(FIntPoint(0, 0)));
+		});
+	});
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

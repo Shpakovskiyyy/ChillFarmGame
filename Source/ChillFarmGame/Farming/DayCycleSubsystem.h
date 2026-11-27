@@ -38,6 +38,11 @@ public:
 	// 0 at dawn, 1 at the end of the day.
 	float GetTimeOfDay01() const;
 
+	float GetSecondsIntoDay() const { return SecondsIntoDay; }
+
+	// Sets the clock from a save game. No night runs and OnDayStarted is not broadcast.
+	void RestoreTime(int32 InDay, float InSecondsIntoDay);
+
 	// Runs the night and starts the next day.
 	void StartNextDay();
 

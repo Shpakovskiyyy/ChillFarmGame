@@ -1,0 +1,93 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/SaveGame.h"
+#include "UObject/SoftObjectPath.h"
+
+#include "CropGrowth.h"
+#include "TileData.h"
+
+#include "FarmSaveGame.generated.h"
+
+
+// A tile whose values differ from what generation made, as it is now.
+USTRUCT()
+struct FSavedTile
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	FTileData Tile;
+};
+
+
+// A planted crop. The type is stored as an asset path, so the save does not hold the asset itself.
+USTRUCT()
+struct FSavedCrop
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	FSoftObjectPath Type;
+
+	UPROPERTY()
+	FCropState State;
+};
+
+
+// One saved farm.
+//
+// The map itself is not saved: it is regenerated from the seed, which gives the same tiles every time
+// (the determinism spec guards that). What is saved is what the player changed on top of it, plus a
+// fingerprint of the generated map, so a save is never put onto a map it was not made on.
+//
+// Values are tagged properties, so fields can be added later without breaking older saves; enums are
+// stored by name.
+UCLASS()
+class CHILLFARMGAME_API UFarmSaveGame : public USaveGame
+{
+	GENERATED_BODY()
+
+public:
+	// Bumped when a change makes older saves mean something else. Saves from a newer version are refused.
+	static constexpr int32 CurrentVersion = 1;
+
+	UPROPERTY()
+	int32 Version = CurrentVersion;
+
+	// Which map the save belongs to. The seed and size are for messages; the hash decides.
+	UPROPERTY()
+	int32 WorldSeed = 0;
+
+	UPROPERTY()
+	FIntPoint MapSize = FIntPoint::ZeroValue;
+
+	// Hash of the tiles as generation left them (see UFarmSaveSubsystem::GetGeneratedMapHash).
+	UPROPERTY()
+	uint32 MapHash = 0;
+
+	// Tiles that differ from the generated map: tilled, watered, later built on.
+	UPROPERTY()
+	TArray<FSavedTile> Tiles;
+
+	UPROPERTY()
+	TArray<FSavedCrop> Crops;
+
+	UPROPERTY()
+	int32 Day = 1;
+
+	UPROPERTY()
+	float SecondsIntoDay = 0.f;
+
+	UPROPERTY()
+	bool bHasPlayer = false;
+
+	UPROPERTY()
+	FTransform PlayerTransform;
+};

@@ -55,6 +55,10 @@ public:
 	// OnTilesChanged fires once with all the tiles that changed, so visuals redraw each chunk once.
 	// Returns how many tiles changed.
 	int32 MutateTiles(TConstArrayView<FIntPoint> InTiles, const FTileMutation& InMutation, const FTileChangeContext& InContext);
+
+	// The same with a mutation of its own for each tile (loading a save). One OnTilesChanged for all.
+	int32 MutateTiles(TConstArrayView<TPair<FIntPoint, FTileMutation>> InEdits, const FTileChangeContext& InContext);
+
 	// Reports a change that was applied to a grid this subsystem does not own yet (a grid that is being
 	// generated). Lets tools record generation steps without generation knowing about them.
 	void NotifyExternalChange(const FTileChange& InChange) const;
@@ -71,6 +75,10 @@ public:
 
 	// A complete new map was set.
 	FSimpleMulticastDelegate OnWorldRebuilt;
+
+private:
+	// Applies one mutation and broadcasts OnTileChanged. Returns true when the tile changed.
+	bool ApplyAndNotify(const FIntPoint& InTile, const FTileMutation& InMutation, const FTileChangeContext& InContext);
 
 private:
 	FTileGrid Grid;

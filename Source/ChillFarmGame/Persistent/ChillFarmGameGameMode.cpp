@@ -2,6 +2,7 @@
 
 #include "ChillFarmGamePlayerController.h"
 #include "ChillFarmGameCharacter.h"
+#include "FarmSaveSubsystem.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
 #include "Engine/World.h"
@@ -44,6 +45,16 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 {
 	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
 	if (!Controller) return;
+
+	// A saved farm goes onto the freshly generated map before the player appears, and the player
+	// continues where they saved.
+	FTransform SavedPlayer;
+	auto* Save = GetWorld()->GetSubsystem<UFarmSaveSubsystem>();
+	if (Save && Save->LoadOnStart(SavedPlayer))
+	{
+		RestartPlayerAtTransform(Controller, SavedPlayer);
+		return;
+	}
 
 	// The PlayerStart is placed by hand, but the ground under it depends on the generated elevation.
 	// Stand the pawn in the middle of the tile under the start, on its top: a raised tile under the
