@@ -22,14 +22,14 @@ using namespace TileTestUtils;
 namespace FarmSaveSpecPrivate
 {
 	// A tile world with crops, a day cycle and the save system, wired the way a real world wires them.
-	struct FFarm
+	struct FSaveTestFarm
 	{
 		UTileWorldSubsystem* Tiles = nullptr;
 		UCropSubsystem* Crops = nullptr;
 		UDayCycleSubsystem* Days = nullptr;
 		UFarmSaveSubsystem* Save = nullptr;
 
-		explicit FFarm(std::initializer_list<const TCHAR*> InRows)
+		explicit FSaveTestFarm(std::initializer_list<const TCHAR*> InRows)
 		{
 			Tiles = NewObject<UTileWorldSubsystem>();
 			Tiles->SetGrid(MakeGrid(InRows));
@@ -74,7 +74,7 @@ void FFarmSaveSpec::Define()
 	{
 		It("holds the tiles gameplay changed, as they are now", [this]()
 		{
-			const FFarm Farm({ TEXT("GGG") });
+			const FSaveTestFarm Farm({ TEXT("GGG") });
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeWater());
 
@@ -90,7 +90,7 @@ void FFarmSaveSpec::Define()
 
 		It("leaves out tiles that are back to their generated value", [this]()
 		{
-			const FFarm Farm({ TEXT("FG") });
+			const FSaveTestFarm Farm({ TEXT("FG") });
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeWater());
 			TestEq(*this, TEXT("Watered"), Farm.Save->NumChangedTiles(), 1);
 
@@ -101,7 +101,7 @@ void FFarmSaveSpec::Define()
 
 		It("ignores generation changes and forgets everything with a new map", [this]()
 		{
-			const FFarm Farm({ TEXT("GG") });
+			const FSaveTestFarm Farm({ TEXT("GG") });
 
 			FTileChange Generated;
 			Generated.Coordinates = FIntPoint(1, 0);
@@ -116,7 +116,7 @@ void FFarmSaveSpec::Define()
 
 		It("holds the crops and the day", [this]()
 		{
-			const FFarm Farm({ TEXT("FF") });
+			const FSaveTestFarm Farm({ TEXT("FF") });
 			Farm.Crops->Plant(FIntPoint(1, 0), Seed());
 			Farm.Play(FIntPoint(1, 0), TileFarming::MakeWater());
 			Farm.Days->StartNextDay();
@@ -136,7 +136,7 @@ void FFarmSaveSpec::Define()
 	{
 		It("puts a save onto a freshly generated map", [this]()
 		{
-			const FFarm Played({ TEXT("GGG") });
+			const FSaveTestFarm Played({ TEXT("GGG") });
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Play(FIntPoint(1, 0), TileFarming::MakeTill());
 			Played.Crops->Plant(FIntPoint(0, 0), Seed());
@@ -145,7 +145,7 @@ void FFarmSaveSpec::Define()
 			Played.Play(FIntPoint(1, 0), TileFarming::MakeWater());
 			const UFarmSaveGame* Save = Played.Capture();
 
-			const FFarm Fresh({ TEXT("GGG") });
+			const FSaveTestFarm Fresh({ TEXT("GGG") });
 			TArray<FIntPoint> Redrawn;
 			int32 VisualEvents = 0;
 			Fresh.Tiles->OnTilesChanged.AddLambda([&](TConstArrayView<FIntPoint> InTiles) { ++VisualEvents; Redrawn.Append(InTiles.GetData(), InTiles.Num()); });
@@ -175,7 +175,7 @@ void FFarmSaveSpec::Define()
 
 		It("undoes what happened since the save when loading in the middle of play", [this]()
 		{
-			const FFarm Farm({ TEXT("GGG") });
+			const FSaveTestFarm Farm({ TEXT("GGG") });
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			const UFarmSaveGame* Save = Farm.Capture();
 			const FTileData Generated = Farm.Tile(FIntPoint(2, 0));
@@ -194,11 +194,11 @@ void FFarmSaveSpec::Define()
 
 		It("refuses a save from another map or a newer game, and changes nothing", [this]()
 		{
-			const FFarm Other({ TEXT("GGW") });
+			const FSaveTestFarm Other({ TEXT("GGW") });
 			Other.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			const UFarmSaveGame* OtherSave = Other.Capture();
 
-			const FFarm Farm({ TEXT("GGG") });
+			const FSaveTestFarm Farm({ TEXT("GGG") });
 			Farm.Play(FIntPoint(1, 0), TileFarming::MakeTill());
 			const FTileData Before = Farm.Tile(FIntPoint(0, 0));
 
@@ -215,7 +215,7 @@ void FFarmSaveSpec::Define()
 
 		It("keeps saved crops whose stages no longer exist inside the type", [this]()
 		{
-			const FFarm Farm({ TEXT("F") });
+			const FSaveTestFarm Farm({ TEXT("F") });
 			UFarmSaveGame* Save = Farm.Capture();
 			FSavedCrop& Crop = Save->Crops.AddDefaulted_GetRef();
 			Crop.Coordinates = FIntPoint(0, 0);
@@ -237,7 +237,7 @@ void FFarmSaveSpec::Define()
 	{
 		It("survives the save game serializer", [this]()
 		{
-			const FFarm Farm({ TEXT("GG") });
+			const FSaveTestFarm Farm({ TEXT("GG") });
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Farm.Crops->Plant(FIntPoint(0, 0), Seed());
 			UFarmSaveGame* Save = Farm.Capture();
@@ -257,7 +257,7 @@ void FFarmSaveSpec::Define()
 			TestEq(*this, TEXT("Crops"), Loaded->Crops.Num(), 1);
 			TestTrue(TEXT("Player"), Loaded->bHasPlayer && Loaded->PlayerTransform.GetLocation().Equals(FVector(1.0, 2.0, 3.0)));
 
-			const FFarm Fresh({ TEXT("GG") });
+			const FSaveTestFarm Fresh({ TEXT("GG") });
 			TestTrue(TEXT("Applies after the round trip"), Fresh.Save->Apply(*Loaded));
 			TestTrue(TEXT("Crop back"), Fresh.Crops->HasCrop(FIntPoint(0, 0)));
 		});

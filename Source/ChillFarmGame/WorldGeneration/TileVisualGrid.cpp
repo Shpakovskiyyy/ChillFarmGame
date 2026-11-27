@@ -7,6 +7,9 @@
 #include "TilesVisualDataSet.h"
 
 #include "NavigationSystem.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameFramework/Pawn.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
@@ -40,6 +43,18 @@ void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunk
 	const FTileGrid& Grid = InTileWorld.GetGrid();
 	if (Grid.IsEmpty()) return;
 
+	const double BuildStart = FPlatformTime::Seconds();
+	if (bStreamChunks)
+	{
+		if (!StreamingTicker.IsValid())
+		{
+			StreamingTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &ATileVisualGrid::TickStreaming));
+		}
+		UpdateStreaming(/*bBuildAll*/ true);
+		LogDrawnChunks(TEXT("around the focus"), FPlatformTime::Seconds() - BuildStart);
+		return;
+	}
+
 	const FIntPoint Size = Grid.GetSize();
 	for (int32 CY = 0; CY * ChunkSize < Size.Y; ++CY)
 	{
@@ -48,10 +63,141 @@ void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunk
 			BuildChunk(Grid, FIntPoint(CX, CY));
 		}
 	}
+	const double BuildSeconds = FPlatformTime::Seconds() - BuildStart;
 
 	uint8 MaxLevel = 0;
 	for (const FTileData& Tile : Grid.GetTiles()) MaxLevel = FMath::Max(MaxLevel, Tile.Height);
 	FinalizeNavigation(Grid.GetLayout().GetWorldBounds(MaxLevel).ExpandBy(Grid.GetLayout().TileSize));
+	LogDrawnChunks(TEXT("for the whole map"), BuildSeconds);
+}
+
+bool ATileVisualGrid::TickStreaming(float DeltaSeconds)
+{
+	const UTileWorldSubsystem* World = TileWorld.Get();
+	if (bStreamChunks && World && World->HasTiles() && GetWorld() && !GetWorld()->bIsTearingDown) UpdateStreaming(/*bBuildAll*/ false);
+	return true;
+}
+
+void ATileVisualGrid::BeginDestroy()
+{
+	if (StreamingTicker.IsValid())
+	{
+		FTSTicker::RemoveTicker(StreamingTicker);
+		StreamingTicker.Reset();
+	}
+	Super::BeginDestroy();
+}
+
+void ATileVisualGrid::LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds) const
+{
+	// What the map costs to draw: components are draw calls per mesh, instances the triangles' multiplier.
+	int32 Components = 0;
+	int32 Instances = 0;
+	TArray<UHierarchicalInstancedStaticMeshComponent*> All;
+	GetComponents(All);
+	for (const UHierarchicalInstancedStaticMeshComponent* Component : All)
+	{
+		++Components;
+		Instances += Component->GetInstanceCount();
+	}
+	UE_LOG(LogTileVisualGrid, Display, TEXT("Drew %d chunks %s: %d components, %d instances, in %.3f s"),
+		Chunks.Num(), InWhat, Components, Instances, InBuildSeconds);
+}
+
+FVector ATileVisualGrid::GetFocus() const
+{
+	UWorld* World = GetWorld();
+	if (World && World->IsGameWorld())
+	{
+		if (const APlayerController* Player = World->GetFirstPlayerController())
+		{
+			if (const APawn* Pawn = Player->GetPawn()) return Pawn->GetActorLocation();
+		}
+		if (const AActor* Start = UGameplayStatics::GetActorOfClass(this, APlayerStart::StaticClass())) return Start->GetActorLocation();
+	}
+	if (bHasViewFocus) return ViewFocus;
+	if (World && !World->ViewLocationsRenderedLastFrame.IsEmpty()) return World->ViewLocationsRenderedLastFrame[0];
+
+	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	return Tiles && Tiles->HasTiles() ? Tiles->GetGrid().GetLayout().GetWorldBounds(0).GetCenter() : FVector::ZeroVector;
+}
+
+double ATileVisualGrid::GetChunkDistance(const FTileGrid& InGrid, const FIntPoint& InChunk, const FVector& InPoint) const
+{
+	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const FIntPoint First(InChunk.X * ChunkSize, InChunk.Y * ChunkSize);
+	const FIntPoint Last(FMath::Min(First.X + ChunkSize, Layout.Size.X) - 1, FMath::Min(First.Y + ChunkSize, Layout.Size.Y) - 1);
+	const double HalfTile = Layout.TileSize * 0.5;
+	const FVector Min = Layout.TileCenter(First, 0) - FVector(HalfTile, HalfTile, 0.0);
+	const FVector Max = Layout.TileCenter(Last, 0) + FVector(HalfTile, HalfTile, 0.0);
+
+	const double DX = FMath::Max3(Min.X - InPoint.X, 0.0, InPoint.X - Max.X);
+	const double DY = FMath::Max3(Min.Y - InPoint.Y, 0.0, InPoint.Y - Max.Y);
+	return FMath::Sqrt(DX * DX + DY * DY);
+}
+
+void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
+{
+	const UTileWorldSubsystem* World = TileWorld.Get();
+	if (!World || !World->HasTiles() || !TilesVisualSet) return;
+
+	const FTileGrid& Grid = World->GetGrid();
+	const FTileGridLayout& Layout = Grid.GetLayout();
+	const FVector Focus = GetFocus();
+	const FIntPoint NumChunks((Layout.Size.X + ChunkSize - 1) / ChunkSize, (Layout.Size.Y + ChunkSize - 1) / ChunkSize);
+
+	// Drop chunks that fell far behind.
+	TArray<FIntPoint> Loaded;
+	Chunks.GetKeys(Loaded);
+	int32 Dropped = 0;
+	for (const FIntPoint& Chunk : Loaded)
+	{
+		if (GetChunkDistance(Grid, Chunk, Focus) <= StreamRadius * UnloadMargin) continue;
+		const FBox Bounds = GetChunkBounds(Grid, Chunk);
+		DestroyChunk(Chunk);
+		FinalizeNavigation(Bounds);
+		++Dropped;
+	}
+	if (Dropped > 0) UE_LOG(LogTileVisualGrid, Log, TEXT("Dropped %d chunks far from (%.0f, %.0f)"), Dropped, Focus.X, Focus.Y);
+
+	// Missing chunks in range, nearest first.
+	const int32 Reach = FMath::CeilToInt32(StreamRadius / (Layout.TileSize * ChunkSize)) + 1;
+	const FIntPoint FocusChunk(
+		FMath::Clamp(FMath::FloorToInt32((Focus.X - Layout.Origin.X) / (Layout.TileSize * ChunkSize)), 0, NumChunks.X - 1),
+		FMath::Clamp(FMath::FloorToInt32((Focus.Y - Layout.Origin.Y) / (Layout.TileSize * ChunkSize)), 0, NumChunks.Y - 1));
+	TArray<TPair<double, FIntPoint>> Missing;
+	for (int32 CY = FMath::Max(0, FocusChunk.Y - Reach); CY <= FMath::Min(NumChunks.Y - 1, FocusChunk.Y + Reach); ++CY)
+	{
+		for (int32 CX = FMath::Max(0, FocusChunk.X - Reach); CX <= FMath::Min(NumChunks.X - 1, FocusChunk.X + Reach); ++CX)
+		{
+			const FIntPoint Chunk(CX, CY);
+			if (Chunks.Contains(Chunk)) continue;
+			const double Distance = GetChunkDistance(Grid, Chunk, Focus);
+			if (Distance <= StreamRadius) Missing.Emplace(Distance, Chunk);
+		}
+	}
+	if (Missing.IsEmpty()) return;
+	UE_LOG(LogTileVisualGrid, Verbose, TEXT("%d chunks missing around (%.0f, %.0f)"), Missing.Num(), Focus.X, Focus.Y);
+	Missing.Sort([](const TPair<double, FIntPoint>& A, const TPair<double, FIntPoint>& B) { return A.Key < B.Key; });
+
+	// The ground under the focus and right around it is built now, whatever the budget.
+	const double MustBuildDistance = Layout.TileSize * ChunkSize * 0.5;
+	const double Start = FPlatformTime::Seconds();
+	FBox DirtyArea(ForceInit);
+	int32 Built = 0;
+	for (const TPair<double, FIntPoint>& Entry : Missing)
+	{
+		const bool bMustBuild = bBuildAll || Entry.Key <= MustBuildDistance || Built == 0;
+		const bool bInBudget = (FPlatformTime::Seconds() - Start) * 1000.0 < BuildBudgetMs;
+		if (!bMustBuild && !bInBudget) break;
+
+		BuildChunk(Grid, Entry.Value);
+		DirtyArea += GetChunkBounds(Grid, Entry.Value);
+		++Built;
+	}
+	if (DirtyArea.IsValid) FinalizeNavigation(DirtyArea);
+	UE_LOG(LogTileVisualGrid, Log, TEXT("Built %d chunks around (%.0f, %.0f) in %.1f ms, %d drawn"),
+		Built, Focus.X, Focus.Y, (FPlatformTime::Seconds() - Start) * 1000.0, Chunks.Num());
 }
 
 void ATileVisualGrid::RebuildChunks(const TSet<FIntPoint>& InChunks)
@@ -462,6 +608,11 @@ void ATileVisualGrid::OnConstruction(const FTransform& Transform)
 
 void ATileVisualGrid::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (StreamingTicker.IsValid())
+	{
+		FTSTicker::RemoveTicker(StreamingTicker);
+		StreamingTicker.Reset();
+	}
 	UnbindFromTileWorld();
 	Super::EndPlay(EndPlayReason);
 }

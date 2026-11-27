@@ -31,8 +31,8 @@ namespace TerrainReportPrivate
 	const TCHAR* BiomeSetPath = TEXT("/Game/ChillFarmGame/GenerationTest/DA_BiomesSet.DA_BiomesSet");
 	const TCHAR* DefaultRulesPath = TEXT("/Game/ChillFarmGame/GenerationTest/TileGenerationRules/DA_Tiles_GenerationRules_Default.DA_Tiles_GenerationRules_Default");
 
-	constexpr int32 NumSeeds = 12;
-	constexpr int32 PlotSize = 12;
+	constexpr int32 ReportNumSeeds = 12;
+	constexpr int32 ReportPlotSize = 12;
 
 	// One table per variant: the default pipeline with a few settings changed. A value below 0 keeps
 	// the pipeline's default.
@@ -42,7 +42,7 @@ namespace TerrainReportPrivate
 		float LevelStep;
 		float MinLakeDepth;
 	};
-	const FReportVariant Variants[] = {
+	const FReportVariant ReportVariants[] = {
 		{ TEXT("Defaults"),          -1.f,  -1.f },
 		{ TEXT("LevelStep 0.10"),    0.10f, -1.f },
 		{ TEXT("LevelStep 0.20"),    0.20f, -1.f },
@@ -185,10 +185,10 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 
 	FString Report = FString::Printf(TEXT("# Terrain report\n\n%d x %d tiles, seeds 1..%d, farm site = flat area holding a %d x %d plot. ")
 		TEXT("The game's default pipeline and the GenerationTest biome data, with the settings named in each table changed.\n"),
-		Layout.Size.X, Layout.Size.Y, NumSeeds, PlotSize, PlotSize);
+		Layout.Size.X, Layout.Size.Y, ReportNumSeeds, ReportPlotSize, ReportPlotSize);
 	FString Summary = FString::Printf(TEXT("\n## Averages per variant\n\n%s\n"), ReportTableHeader);
 
-	for (const FReportVariant& Variant : Variants)
+	for (const FReportVariant& Variant : ReportVariants)
 	{
 		const TArray<const UTileGenerationPass*> PassList = CopyPipeline([&Variant](UTileGenerationPass* Copy)
 		{
@@ -197,8 +197,8 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 		});
 
 		TArray<FReportRow> Rows;
-		Rows.Reserve(NumSeeds);
-		for (int32 Seed = 1; Seed <= NumSeeds; ++Seed)
+		Rows.Reserve(ReportNumSeeds);
+		for (int32 Seed = 1; Seed <= ReportNumSeeds; ++Seed)
 		{
 			FTileGrid Grid;
 			FReportRow& Row = Rows.AddDefaulted_GetRef();
@@ -207,7 +207,7 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 				AddError(FString::Printf(TEXT("Generation failed for seed %d"), Seed));
 				return false;
 			}
-			Row.Stats = TileTerrainStats::Compute(Grid, PlotSize);
+			Row.Stats = TileTerrainStats::Compute(Grid, ReportPlotSize);
 		}
 
 		Report += FString::Printf(TEXT("\n## %s\n\n%s\n"), Variant.Label, ReportTableHeader);
@@ -227,25 +227,25 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 			Sum.FarmPlots += Row.Stats.FarmPlots;
 			Sum.LargestFlatSquare += Row.Stats.LargestFlatSquare;
 			Sum.MeanEdgeDistance += Row.Stats.MeanEdgeDistance;
-			Counts.Ramps += Row.Ramps / NumSeeds;
-			Counts.LakeTiles += Row.LakeTiles / NumSeeds;
-			Counts.RiverTiles += Row.RiverTiles / NumSeeds;
-			Counts.RoadTiles += Row.RoadTiles / NumSeeds;
-			Counts.Sites += Row.Sites / NumSeeds;
-			Counts.GoodSites += Row.GoodSites / NumSeeds;
-			Counts.BestScore += Row.BestScore / NumSeeds;
+			Counts.Ramps += Row.Ramps / ReportNumSeeds;
+			Counts.LakeTiles += Row.LakeTiles / ReportNumSeeds;
+			Counts.RiverTiles += Row.RiverTiles / ReportNumSeeds;
+			Counts.RoadTiles += Row.RoadTiles / ReportNumSeeds;
+			Counts.Sites += Row.Sites / ReportNumSeeds;
+			Counts.GoodSites += Row.GoodSites / ReportNumSeeds;
+			Counts.BestScore += Row.BestScore / ReportNumSeeds;
 			FewestSites = FMath::Min(FewestSites, FMath::RoundToInt32(Row.GoodSites));
 			FewestPlots = FMath::Min(FewestPlots, Row.Stats.FarmPlots);
 		}
 
 		// Averages: the shares come from the summed tiles, the rest is a plain mean over the seeds.
 		FTileTerrainStats Mean = Sum;
-		Mean.CliffEdges = FMath::RoundToInt32(static_cast<float>(Sum.CliffEdges) / NumSeeds);
-		Mean.FlatAreas = FMath::RoundToInt32(static_cast<float>(Sum.FlatAreas) / NumSeeds);
-		Mean.FarmSites = FMath::RoundToInt32(static_cast<float>(Sum.FarmSites) / NumSeeds);
-		Mean.FarmPlots = FMath::RoundToInt32(static_cast<float>(Sum.FarmPlots) / NumSeeds);
-		Mean.LargestFlatSquare = FMath::RoundToInt32(static_cast<float>(Sum.LargestFlatSquare) / NumSeeds);
-		Mean.MeanEdgeDistance = Sum.MeanEdgeDistance / NumSeeds;
+		Mean.CliffEdges = FMath::RoundToInt32(static_cast<float>(Sum.CliffEdges) / ReportNumSeeds);
+		Mean.FlatAreas = FMath::RoundToInt32(static_cast<float>(Sum.FlatAreas) / ReportNumSeeds);
+		Mean.FarmSites = FMath::RoundToInt32(static_cast<float>(Sum.FarmSites) / ReportNumSeeds);
+		Mean.FarmPlots = FMath::RoundToInt32(static_cast<float>(Sum.FarmPlots) / ReportNumSeeds);
+		Mean.LargestFlatSquare = FMath::RoundToInt32(static_cast<float>(Sum.LargestFlatSquare) / ReportNumSeeds);
+		Mean.MeanEdgeDistance = Sum.MeanEdgeDistance / ReportNumSeeds;
 		Summary += FormatRow(FString::Printf(TEXT("%s (fewest: %d good sites, %d plots)"), Variant.Label, FewestSites, FewestPlots), Mean, Counts) + TEXT("\n");
 	}
 
@@ -285,7 +285,7 @@ bool FFarmSiteCheck::RunTest(const FString& Parameters)
 	}
 
 	// Every seed of the real map size must leave the player a real choice.
-	for (int32 Seed = 1; Seed <= NumSeeds; ++Seed)
+	for (int32 Seed = 1; Seed <= ReportNumSeeds; ++Seed)
 	{
 		FTileGrid Grid;
 		FReportRow Row;

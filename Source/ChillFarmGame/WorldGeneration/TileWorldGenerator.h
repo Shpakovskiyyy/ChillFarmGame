@@ -103,7 +103,7 @@ protected:
 
 	// Tiles per side of one visual chunk. Smaller chunks redraw faster after a change, larger ones mean fewer components.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "8", ClampMax = "256"))
-	int32 ChunkSize = 64;
+	int32 ChunkSize = 32;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Data")
 	UBiomeTypeDataSet* BiomeDataSet = nullptr;

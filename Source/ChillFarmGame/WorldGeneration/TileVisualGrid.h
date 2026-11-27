@@ -5,6 +5,7 @@
 #include "TileChunkVisualData.h"
 
 #include "GameFramework/Actor.h"
+#include "Containers/Ticker.h"
 #include "TileVisualGrid.generated.h"
 
 class ANavMeshBoundsVolume;
@@ -21,6 +22,12 @@ class UTilesVisualDataSet;
 // Holds no tile data of its own: everything it draws is read from the subsystem's grid, and it
 // redraws the affected chunks when tiles change. The components it creates are transient, the map
 // is regenerated from the seed rather than saved as thousands of instances.
+//
+// Only the chunks near a focus point are drawn (the player in a game, the camera in the editor):
+// every chunk within StreamRadius when the map is built, then missing ones within BuildBudgetMs per
+// frame as the focus moves, and chunks beyond StreamRadius * UnloadMargin are dropped. The chunk under
+// the player and its neighbours are always built at once, so the player never stands where there is
+// no ground. Collision and the navmesh exist only where chunks are drawn.
 UCLASS()
 class CHILLFARMGAME_API ATileVisualGrid : public AActor
 {
@@ -29,14 +36,21 @@ class CHILLFARMGAME_API ATileVisualGrid : public AActor
 public:
 	ATileVisualGrid();
 
+	virtual void BeginDestroy() override;
+
 public:
-	// Rebuilds every chunk from the subsystem's grid and starts following its changes.
+	// Drops every chunk, starts following the subsystem's grid and its changes, and builds the chunks
+	// around the focus (all of them when streaming is off).
 	void RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunkSize);
 
 	// Rebuilds the given chunks only.
 	void RebuildChunks(const TSet<FIntPoint>& InChunks);
 
 	void ClearAllChunks();
+
+	// Where the editor camera is; the editor module calls this every frame. In a game the player is
+	// the focus instead.
+	void SetViewFocus(const FVector& InLocation) { ViewFocus = InLocation; bHasViewFocus = true; }
 
 public:
 	// Tells the navigation system that the geometry inside the box changed.
@@ -47,6 +61,25 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	// Where chunks are drawn around: the player's pawn, else the PlayerStart in a game world; the editor
+	// camera (SetViewFocus) in the editor, else the camera that rendered the last frame, else the
+	// middle of the map.
+	FVector GetFocus() const;
+
+	// Distance in the XY plane from a point to a chunk's area.
+	double GetChunkDistance(const FTileGrid& InGrid, const FIntPoint& InChunk, const FVector& InPoint) const;
+
+	// Builds missing chunks near the focus and drops far ones. bBuildAll builds every missing chunk
+	// in range now instead of within the frame's budget.
+	void UpdateStreaming(bool bBuildAll);
+
+	// Streaming runs on the core ticker, every frame in the editor and in a game alike: an actor in
+	// an editor world does not tick, and the editor camera must drive the chunks too.
+	bool TickStreaming(float DeltaSeconds);
+
+	// Logs what the drawn chunks cost: components, instances and how long a build took.
+	void LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds) const;
+
 	void BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk);
 	void BuildChunkCliffs(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd);
 
@@ -66,6 +99,23 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Tiles")
 	UTilesVisualDataSet* TilesVisualSet = nullptr;
 
+	// Draw only the chunks near the focus. Off draws the whole map at once, which takes long on big maps.
+	UPROPERTY(EditAnywhere, Category = "Streaming")
+	bool bStreamChunks = true;
+
+	// Chunks within this distance of the focus are drawn, in world units.
+	UPROPERTY(EditAnywhere, Category = "Streaming", meta = (ClampMin = "1000"))
+	float StreamRadius = 8000.f;
+
+	// Chunks are dropped only beyond StreamRadius times this, so walking along the edge does not
+	// rebuild the same chunks over and over.
+	UPROPERTY(EditAnywhere, Category = "Streaming", meta = (ClampMin = "1"))
+	float UnloadMargin = 1.3f;
+
+	// Time per frame spent building chunks, in milliseconds. At least one missing chunk is built per frame.
+	UPROPERTY(EditAnywhere, Category = "Streaming", meta = (ClampMin = "0.1"))
+	float BuildBudgetMs = 4.f;
+
 private:
 	UPROPERTY(Transient)
 	TMap<FIntPoint, FTileChunkVisualData> Chunks;
@@ -76,4 +126,9 @@ private:
 	TWeakObjectPtr<ANavMeshBoundsVolume> NavMeshBoundsVolume;
 
 	int32 ChunkSize = 64;
+
+	FTSTicker::FDelegateHandle StreamingTicker;
+
+	FVector ViewFocus = FVector::ZeroVector;
+	bool bHasViewFocus = false;
 };
