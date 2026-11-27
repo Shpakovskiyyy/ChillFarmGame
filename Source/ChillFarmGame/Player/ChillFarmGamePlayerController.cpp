@@ -25,6 +25,7 @@
 #include "TileInfo.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
+#include "WeatherSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "ChillFarmGamePlayerController"
 
@@ -68,6 +69,11 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 
 	const FShippingPayout& Payout = Farmer->GetLastNightPayout();
 	TArray<FText> Lines;
+	const UWeatherSubsystem* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	if (Weather && Weather->HasSeed())
+	{
+		Lines.Add(FText::Format(LOCTEXT("WeatherToday", "Weather: {0}"), WeatherRules::DescribeDay(Weather->GetToday())));
+	}
 	for (const FItemStack& Stack : Payout.Sold)
 	{
 		if (!Stack.Crop) continue;

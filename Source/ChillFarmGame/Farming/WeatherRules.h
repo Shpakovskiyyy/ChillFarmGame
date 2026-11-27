@@ -1,0 +1,107 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "WeatherRules.generated.h"
+
+
+UENUM(BlueprintType)
+enum class EWeatherType : uint8
+{
+	Clear,
+	Cloudy,
+	Rain,
+	Storm,
+};
+
+
+// How often each weather comes, as relative weights (they need not add up to 100). Data, so seasons
+// can bring their own set later.
+USTRUCT(BlueprintType)
+struct FWeatherWeights
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
+	float Clear = 50.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
+	float Cloudy = 25.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
+	float Rain = 20.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
+	float Storm = 5.f;
+};
+
+
+// One day's weather, all of it decided by the world seed and the day number.
+struct FDayWeather
+{
+	EWeatherType Type = EWeatherType::Clear;
+
+	// Rain and storm days: the time of day (0..1) the rain begins. The day is cloudy until then.
+	float RainStart01 = 0.f;
+
+	// World yaw the wind blows towards that day, in degrees.
+	float WindYaw = 0.f;
+};
+
+
+// The weather at one moment: what the sky blends from and to, and whether it rains.
+struct FWeatherNow
+{
+	EWeatherType From = EWeatherType::Clear;
+	EWeatherType To = EWeatherType::Clear;
+
+	// 0 shows From, 1 shows To. It ramps over TransitionDays once the rain begins.
+	float Blend = 1.f;
+
+	bool bRaining = false;
+};
+
+
+// The weather's rules, apart from any world: a day's weather is a pure function of the world seed and
+// the day number, so it is never saved, a load gets the same weather, and tomorrow's forecast is free.
+namespace WeatherRules
+{
+	// How long the sky takes to turn when the rain begins, as a share of the day (about 30 game minutes).
+	inline constexpr float TransitionDays = 0.025f;
+
+	// Share of rain and storm days whose rain is already falling at dawn.
+	inline constexpr float RainAtDawnChance = 0.35f;
+
+	// The rest start between these times of day.
+	inline constexpr float EarliestRainStart01 = 0.1f;
+	inline constexpr float LatestRainStart01 = 0.6f;
+
+	// A well-mixed number in 0..1 for a seed, a day and a purpose (Salt), so each roll of a day is
+	// independent of the others and of neighbouring days.
+	CHILLFARMGAME_API float Roll01(int32 InSeed, int32 InDay, uint32 InSalt);
+
+	// The weather a roll (0..1) lands on, in proportion to the weights. All weights 0 gives Clear.
+	CHILLFARMGAME_API EWeatherType Pick(const FWeatherWeights& InWeights, float InRoll01);
+
+	CHILLFARMGAME_API FDayWeather GetWeatherForDay(int32 InSeed, int32 InDay, const FWeatherWeights& InWeights);
+
+	CHILLFARMGAME_API FWeatherNow GetWeatherAt(const FDayWeather& InDay, float InTimeOfDay01);
+
+	// How long the ground takes to soak once the rain begins, and to dry the morning after a wet day,
+	// as shares of the day (about 48 game minutes and 3 game hours).
+	inline constexpr float WetRampDays = 0.04f;
+	inline constexpr float DryDays = 0.15f;
+
+	// How wet the ground looks, 0..1. Like the weather, a function of the days and the time only, so
+	// it needs no saving and is right after a load.
+	CHILLFARMGAME_API float GetWetness(const FDayWeather& InYesterday, const FDayWeather& InToday, float InTimeOfDay01);
+
+	CHILLFARMGAME_API bool IsWet(EWeatherType InType);
+
+	CHILLFARMGAME_API FText GetName(EWeatherType InType);
+
+	// A day's weather for the player: "Clear", "Rain all day", "Storm from 14:30".
+	CHILLFARMGAME_API FText DescribeDay(const FDayWeather& InDay);
+
+	// What the sky is doing now, in one word: the weather it has turned to, or the one before.
+	CHILLFARMGAME_API FText DescribeNow(const FWeatherNow& InNow);
+}

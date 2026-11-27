@@ -58,4 +58,5 @@ namespace TileFarming
 	inline const FName TillStep = TEXT("Till");
 	inline const FName WaterStep = TEXT("Water");
 	inline const FName OvernightStep = TEXT("Overnight");
+	inline const FName RainStep = TEXT("Rain");
 }

@@ -4,6 +4,7 @@
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "ShippingSubsystem.h"
+#include "WeatherSubsystem.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -148,6 +149,11 @@ namespace FarmStations
 					Description.Lines.Add(FText::Format(LOCTEXT("BedEnergy", "Energy {0} / {1}"),
 						FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy())), FText::AsNumber(FMath::FloorToInt32(Farmer->GetMaxEnergy()))));
 				}
+				// The forecast lives on the bed: it is what the farmer weighs before ending the day.
+				if (InContext.Weather && InContext.Weather->HasSeed())
+				{
+					Description.Lines.Add(FText::Format(LOCTEXT("BedForecast", "Tomorrow: {0}"), WeatherRules::DescribeDay(InContext.Weather->GetTomorrow())));
+				}
 				break;
 		}
 		if (Farmer && InKind != EFarmStationKind::Bed) Description.Lines.Add(FText::Format(LOCTEXT("Wallet", "Money: {0}"), Money(Farmer->GetMoney())));
@@ -245,6 +251,7 @@ FStationContext AFarmStation::MakeContext(UFarmerComponent* InFarmer) const
 	Context.Farmer = InFarmer;
 	Context.Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr;
 	Context.DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	Context.Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	return Context;
 }
 

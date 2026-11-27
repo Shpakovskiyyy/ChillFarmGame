@@ -13,6 +13,7 @@ public class ChillFarmGame : ModuleRules
 			"ChillFarmGame/Interfaces",
 			"ChillFarmGame/Persistent",
 			"ChillFarmGame/Player",
+			"ChillFarmGame/Sky",
 			"ChillFarmGame/UI",
 			"ChillFarmGame/WorldGeneration"
 		});

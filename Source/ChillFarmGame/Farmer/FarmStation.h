@@ -11,6 +11,7 @@ class UCropType;
 class UDayCycleSubsystem;
 class UFarmerComponent;
 class UShippingSubsystem;
+class UWeatherSubsystem;
 class UStaticMeshComponent;
 
 
@@ -59,6 +60,9 @@ struct FStationContext
 	UFarmerComponent* Farmer = nullptr;
 	UShippingSubsystem* Shipping = nullptr;
 	UDayCycleSubsystem* DayCycle = nullptr;
+
+	// For the bed's forecast; none in a world without weather.
+	const UWeatherSubsystem* Weather = nullptr;
 };
 
 
