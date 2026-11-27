@@ -51,7 +51,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* SetDestinationClickAction;
 
-	/** Uses the selected tool on the tile under the cursor: the hand harvests, the hoe tills, the can waters, seeds are planted. */
+	/** Tapped: uses the selected tool on the tile under the cursor (the hand harvests, the hoe tills, the can waters, seeds
+	 * are planted). Held for TileWheelHoldSeconds: opens the tile wheel on that tile; released: does the highlighted action. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* UseToolAction;
 
@@ -68,12 +69,19 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farming", meta = (ClampMin = "0"))
 	int32 UseToolRange = 2;
 
+	/** How long the use button is held before the tile wheel opens instead of using the tool. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ClampMin = "0.05"))
+	float TileWheelHoldSeconds = 0.25f;
+
 	/** Game speed while a wheel is open, like a weapon wheel's slow motion. 1 keeps time running. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float WheelTimeDilation = 0.2f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<URadialMenuWidget> ToolWheelClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<URadialMenuWidget> TileWheelClass;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UFarmerHudWidget> HudClass;
@@ -94,8 +102,13 @@ protected:
 	void OnSetDestinationTriggered();
 	void OnSetDestinationReleased();
 
-	/** Input handler for UseTool: the selected tool on the tile under the cursor. */
+	/** Input handlers for UseTool: a tap uses the selected tool, a hold opens the tile wheel. */
+	void OnUseToolPressed();
+	void OnUseToolReleased();
 	void OnUseTool();
+
+	void OpenTileWheel();
+	void CloseTileWheel();
 
 	void OnToolWheelOpened();
 	void OnToolWheelClosed();
@@ -113,6 +126,7 @@ private:
 	void CreateFallbackInput();
 
 	void SetWheelSlowMotion(bool bInSlow);
+	bool IsWheelOpen() const { return OpenWheel != EOpenWheel::None; }
 
 private:
 	FVector CachedDestination;
@@ -127,10 +141,27 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UFarmerHudWidget> Hud;
 
+	UPROPERTY(Transient)
+	TObjectPtr<URadialMenuWidget> TileWheel;
+
 	// The slots the open tool wheel shows, in slice order.
 	TArray<FFarmToolSlot> ToolWheelSlots;
 
-	bool bWheelOpen = false;
+	// One slice of the tile wheel: an action and the tool or seed it is done with.
+	struct FTileWheelChoice
+	{
+		TileFarming::EFarmAction Action = TileFarming::EFarmAction::None;
+		FFarmToolSlot Slot;
+	};
+	TArray<FTileWheelChoice> TileWheelChoices;
+	FIntPoint TileWheelTarget = FIntPoint::ZeroValue;
+
+	enum class EOpenWheel : uint8 { None, Tools, Tile };
+	EOpenWheel OpenWheel = EOpenWheel::None;
+
+	// The use button is down and has not been handled yet.
+	bool bUseHeld = false;
+	FTimerHandle TileWheelTimer;
 	float TimeDilationBeforeWheel = 1.f;
 	FVector2D CursorBeforeWheel = FVector2D::ZeroVector;
 };

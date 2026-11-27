@@ -15,6 +15,15 @@ namespace CropGrowth
 		return InState.Stage >= InType.GetLastStage();
 	}
 
+	int32 DaysUntilRipe(const FCropState& InState, const UCropType& InType)
+	{
+		if (IsRipe(InState, InType)) return 0;
+
+		int32 Days = -InState.DaysInStage;
+		for (int32 Stage = InState.Stage; Stage < InType.GetLastStage(); ++Stage) Days += FMath::Max(1, InType.Stages[Stage].Days);
+		return FMath::Max(1, Days);
+	}
+
 	bool GrowOvernight(FCropState& InOutState, const UCropType& InType, bool bInWatered)
 	{
 		if (!bInWatered || IsRipe(InOutState, InType)) return false;

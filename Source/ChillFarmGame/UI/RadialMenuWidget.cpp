@@ -61,6 +61,7 @@ URadialMenuWidget::URadialMenuWidget(const FObjectInitializer& ObjectInitializer
 	LabelFont = FCoreStyle::GetDefaultFontStyle("Bold", 13);
 	CenterFont = FCoreStyle::GetDefaultFontStyle("Bold", 16);
 	DetailFont = FCoreStyle::GetDefaultFontStyle("Regular", 13);
+	EmptyText = NSLOCTEXT("RadialMenu", "Empty", "Nothing to do here");
 
 	// Clicks pass through to the game; the wheel only reads where the cursor is.
 	SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -110,16 +111,87 @@ void URadialMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 
 	if (!FSlateApplication::IsInitialized()) return;
 	const FVector2D CursorAt = MyGeometry.AbsoluteToLocal(FSlateApplication::Get().GetCursorPos());
-	const FVector2D Center = MyGeometry.GetLocalSize() * 0.5;
+	const FVector2D Center = FVector2D(GetWheelCenter(MyGeometry));
 	Aim(CursorAt - Center, InnerRadius * 0.5f);
 }
 
-void URadialMenuWidget::PaintSlice(int32 InIndex, const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer) const
+void URadialMenuWidget::CenterOnCursor()
+{
+	if (!FSlateApplication::IsInitialized()) return;
+	CenterAbsolute = FVector2D(FSlateApplication::Get().GetCursorPos());
+}
+
+void URadialMenuWidget::SetInfo(const FText& InTitle, const TArray<FText>& InLines)
+{
+	InfoTitle = InTitle;
+	InfoLines = InLines;
+}
+
+FVector2f URadialMenuWidget::GetWheelCenter(const FGeometry& InGeometry) const
+{
+	const FVector2f Size = FVector2f(InGeometry.GetLocalSize());
+	if (!CenterAbsolute.IsSet()) return Size * 0.5f;
+
+	// Kept far enough from the edges that the wheel, the info panel above it and the description below
+	// stay on screen.
+	const FVector2f Wanted = FVector2f(InGeometry.AbsoluteToLocal(CenterAbsolute.GetValue()));
+	const float Reach = OuterRadius + HighlightGrow;
+	const float Above = Reach + 24.f + MeasureInfoPanel().Y;
+	const float Below = Reach + 48.f;
+	return FVector2f(
+		Size.X > Reach * 2.f ? FMath::Clamp(Wanted.X, Reach, Size.X - Reach) : Size.X * 0.5f,
+		Size.Y > Above + Below ? FMath::Clamp(Wanted.Y, Above, Size.Y - Below) : Size.Y * 0.5f);
+}
+
+FVector2f URadialMenuWidget::MeasureInfoPanel() const
+{
+	using namespace RadialMenuPrivate;
+
+	if (InfoTitle.IsEmpty() && InfoLines.IsEmpty()) return FVector2f::ZeroVector;
+
+	FVector2f Size = InfoTitle.IsEmpty() ? FVector2f::ZeroVector : MeasureText(InfoTitle, CenterFont);
+	for (const FText& Line : InfoLines)
+	{
+		const FVector2f LineSize = MeasureText(Line, DetailFont);
+		Size.X = FMath::Max(Size.X, LineSize.X);
+		Size.Y += LineSize.Y + InfoLineGap;
+	}
+	return Size + FVector2f(InfoPadding * 2.f);
+}
+
+void URadialMenuWidget::PaintInfoPanel(const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer, const FVector2f& InWheelCenter) const
+{
+	using namespace RadialMenuPrivate;
+
+	const FVector2f PanelSize = MeasureInfoPanel();
+	if (PanelSize.IsZero()) return;
+
+	// Centred above the wheel, its bottom just clear of a highlighted slice.
+	const FVector2f PanelAt(InWheelCenter.X - PanelSize.X * 0.5f, InWheelCenter.Y - OuterRadius - HighlightGrow - 16.f - PanelSize.Y);
+	FSlateDrawElement::MakeBox(OutDrawElements, InLayer, InGeometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelAt)),
+		FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, SliceColor);
+
+	float Y = PanelAt.Y + InfoPadding;
+	if (!InfoTitle.IsEmpty())
+	{
+		const FVector2f TitleSize = MeasureText(InfoTitle, CenterFont);
+		PaintCenteredText(InGeometry, OutDrawElements, InLayer + 1, InfoTitle, CenterFont, FVector2f(InWheelCenter.X, Y + TitleSize.Y * 0.5f), HighlightColor);
+		Y += TitleSize.Y;
+	}
+	for (const FText& Line : InfoLines)
+	{
+		const FVector2f LineSize = MeasureText(Line, DetailFont);
+		Y += InfoLineGap;
+		PaintCenteredText(InGeometry, OutDrawElements, InLayer + 1, Line, DetailFont, FVector2f(InWheelCenter.X, Y + LineSize.Y * 0.5f), TextColor);
+		Y += LineSize.Y;
+	}
+}
+
+void URadialMenuWidget::PaintSlice(int32 InIndex, const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer, const FVector2f& Center) const
 {
 	using namespace RadialMenuPrivate;
 
 	const int32 Num = Entries.Num();
-	const FVector2f Center = FVector2f(InGeometry.GetLocalSize()) * 0.5f;
 	const bool bHighlighted = InIndex == Highlighted;
 	const FRadialMenuEntry& Entry = Entries[InIndex];
 
@@ -182,13 +254,18 @@ int32 URadialMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Al
 	FSlateDrawElement::MakeBox(OutDrawElements, ++Layer, AllottedGeometry.ToPaintGeometry(),
 		FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, BackdropColor);
 
+	const FVector2f Center = GetWheelCenter(AllottedGeometry);
 	++Layer;
-	for (int32 Index = 0; Index < Entries.Num(); ++Index) PaintSlice(Index, AllottedGeometry, OutDrawElements, Layer);
+	for (int32 Index = 0; Index < Entries.Num(); ++Index) PaintSlice(Index, AllottedGeometry, OutDrawElements, Layer, Center);
+	PaintInfoPanel(AllottedGeometry, OutDrawElements, Layer, Center);
 	Layer += 2;
 
 	// The middle tells what the highlighted slice is.
-	const FVector2f Center = FVector2f(AllottedGeometry.GetLocalSize()) * 0.5f;
-	if (Entries.IsValidIndex(Highlighted))
+	if (Entries.IsEmpty())
+	{
+		PaintCenteredText(AllottedGeometry, OutDrawElements, Layer, EmptyText, DetailFont, Center, TextColor.CopyWithNewOpacity(0.8f));
+	}
+	else if (Entries.IsValidIndex(Highlighted))
 	{
 		const FRadialMenuEntry& Entry = Entries[Highlighted];
 		const bool bHasDetail = !Entry.Detail.IsEmpty();
@@ -197,7 +274,5 @@ int32 URadialMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Al
 		PaintCenteredText(AllottedGeometry, OutDrawElements, Layer, Entry.Description, DetailFont,
 			Center + FVector2f(0.f, OuterRadius + HighlightGrow + 28.f), TextColor);
 	}
-
-	PaintCenteredText(AllottedGeometry, OutDrawElements, Layer, Title, CenterFont, Center - FVector2f(0.f, OuterRadius + HighlightGrow + 32.f), TextColor);
 	return Layer;
 }

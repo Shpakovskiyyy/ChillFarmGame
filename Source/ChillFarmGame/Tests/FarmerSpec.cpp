@@ -6,6 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "CropGrowth.h"
 #include "CropType.h"
 #include "FarmInventory.h"
 #include "FarmSaveGame.h"
@@ -13,6 +14,7 @@
 #include "FarmerComponent.h"
 #include "RadialMenuWidget.h"
 #include "TileFarming.h"
+#include "TileInfo.h"
 
 using namespace TileTestUtils;
 
@@ -209,6 +211,88 @@ void FFarmerSpec::Define()
 			auto* Farmer = NewObject<UFarmerComponent>();
 			TestEqual(TEXT("Dropped"), Farmer->RestoreFrom(Saved), 1);
 			TestTrue(TEXT("Empty"), Farmer->GetInventory().IsEmpty());
+		});
+	});
+
+	Describe("Tile wheel", [this]()
+	{
+		using TileFarming::EFarmAction;
+
+		It("lists every allowed action in loop order", [this]()
+		{
+			TileFarming::FFarmActionInput Seed;
+			Seed.bHasSeed = true;
+			TileFarming::FFarmActionInput Ripe;
+			Ripe.bHasCrop = true;
+			Ripe.bCropRipe = true;
+
+			const TArray<EFarmAction> Fresh = TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Farmland), Seed);
+			TestEqual(TEXT("Empty dry farmland: plant and water"), Fresh.Num(), 2);
+			TestTrue(TEXT("Plant before water"), Fresh.Num() == 2 && Fresh[0] == EFarmAction::Plant && Fresh[1] == EFarmAction::Water);
+
+			const TArray<EFarmAction> Harvest = TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Farmland), Ripe);
+			TestTrue(TEXT("Ripe crop on dry farmland: harvest, then water"), Harvest.Num() == 2 && Harvest[0] == EFarmAction::Harvest && Harvest[1] == EFarmAction::Water);
+
+			TestTrue(TEXT("Grass: till"), TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Grass), Seed) == TArray<EFarmAction>{ EFarmAction::Till });
+			TestTrue(TEXT("Water: nothing"), TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Water), Seed).IsEmpty());
+		});
+
+		It("counts the watered days left until ripe", [this]()
+		{
+			// Stages of 2, 3 and 1 days, then the ripe stage.
+			auto* Type = NewObject<UCropType>();
+			Type->Stages.SetNum(4);
+			Type->Stages[0].Days = 2;
+			Type->Stages[1].Days = 3;
+			Type->Stages[2].Days = 1;
+
+			FCropState State;
+			TestEqual(TEXT("Just planted"), CropGrowth::DaysUntilRipe(State, *Type), 6);
+			State.DaysInStage = 1;
+			TestEqual(TEXT("One day in"), CropGrowth::DaysUntilRipe(State, *Type), 5);
+			State.Stage = 2;
+			State.DaysInStage = 0;
+			TestEqual(TEXT("Last growing stage"), CropGrowth::DaysUntilRipe(State, *Type), 1);
+			State.Stage = 3;
+			TestEqual(TEXT("Ripe"), CropGrowth::DaysUntilRipe(State, *Type), 0);
+		});
+
+		It("describes the surface, the crop, water and soil", [this]()
+		{
+			FTileData Tile = MakeFarmTile(ETileType::Farmland);
+			Tile.Fertility = 42;
+			Tile.Moisture = 37;
+
+			const FTileDescription Bare = TileInfo::Describe(Tile, nullptr);
+			TestEqual(TEXT("Title"), Bare.Title.ToString(), FString(TEXT("Farmland")));
+			TestEqual(TEXT("Lines: water and soil"), Bare.Lines.Num(), 2);
+			TestTrue(TEXT("Dry"), Bare.Lines.Num() == 2 && Bare.Lines[0].ToString().Contains(TEXT("needs water")));
+			TestTrue(TEXT("Soil"), Bare.Lines.Num() == 2 && Bare.Lines[1].ToString().Contains(TEXT("42%")) && Bare.Lines[1].ToString().Contains(TEXT("37%")));
+
+			const UCropType* Placeholder = GetDefault<UCropType>();
+			FPlantedCrop Crop;
+			Crop.Type = Placeholder;
+			Tile.Flags |= static_cast<uint8>(ETileFlags::Watered);
+			const FTileDescription Growing = TileInfo::Describe(Tile, &Crop);
+			TestEqual(TEXT("Lines: crop, water and soil"), Growing.Lines.Num(), 3);
+			const FString Expected = FString::Printf(TEXT("ripe in %d watered days"), CropGrowth::DaysUntilRipe(Crop.State, *Placeholder));
+			TestTrue(TEXT("Crop and days left"), Growing.Lines.Num() == 3 && Growing.Lines[0].ToString().Contains(Expected));
+			TestTrue(TEXT("Watered"), Growing.Lines.Num() == 3 && Growing.Lines[1].ToString().Contains(TEXT("Watered")));
+
+			Crop.State.Stage = static_cast<uint8>(Placeholder->GetLastStage());
+			const FTileDescription Ripe = TileInfo::Describe(Tile, &Crop);
+			TestTrue(TEXT("Ripe"), Ripe.Lines.Num() == 3 && Ripe.Lines[0].ToString().Contains(TEXT("ready to harvest")));
+		});
+
+		It("names slopes and leaves soil off where nothing grows", [this]()
+		{
+			FTileData Slope = MakeFarmTile(ETileType::Grass);
+			Slope.Slope = 1;
+			TestEqual(TEXT("Slope title"), TileInfo::Describe(Slope, nullptr).Title.ToString(), FString(TEXT("Grass slope")));
+
+			const FTileDescription Rock = TileInfo::Describe(MakeFarmTile(ETileType::Rock), nullptr);
+			TestEqual(TEXT("Rock title"), Rock.Title.ToString(), FString(TEXT("Rock")));
+			TestTrue(TEXT("No lines for rock"), Rock.Lines.IsEmpty());
 		});
 	});
 

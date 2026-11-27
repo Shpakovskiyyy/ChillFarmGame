@@ -20,6 +20,7 @@
 #include "FarmerHudWidget.h"
 #include "RadialMenuWidget.h"
 #include "TileFarming.h"
+#include "TileInfo.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 
@@ -38,6 +39,7 @@ AChillFarmGamePlayerController::AChillFarmGamePlayerController()
 
 	Farmer = CreateDefaultSubobject<UFarmerComponent>(TEXT("Farmer"));
 	ToolWheelClass = URadialMenuWidget::StaticClass();
+	TileWheelClass = URadialMenuWidget::StaticClass();
 	HudClass = UFarmerHudWidget::StaticClass();
 }
 
@@ -55,7 +57,8 @@ void AChillFarmGamePlayerController::BeginPlay()
 void AChillFarmGamePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// Never leave the world in slow motion.
-	if (bWheelOpen) SetWheelSlowMotion(false);
+	if (IsWheelOpen()) SetWheelSlowMotion(false);
+	GetWorldTimerManager().ClearTimer(TileWheelTimer);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -104,7 +107,12 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 		EnhancedInputComponent->BindAction( SetDestinationClickAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnSetDestinationReleased );
 		EnhancedInputComponent->BindAction( SetDestinationClickAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnSetDestinationReleased );
 
-		if (UseToolAction) EnhancedInputComponent->BindAction( UseToolAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnUseTool );
+		if (UseToolAction)
+		{
+			EnhancedInputComponent->BindAction( UseToolAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnUseToolPressed );
+			EnhancedInputComponent->BindAction( UseToolAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnUseToolReleased );
+			EnhancedInputComponent->BindAction( UseToolAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnUseToolReleased );
+		}
 		else UE_LOG(LogCFGPlayerController, Warning, TEXT("'%s' Has no UseToolAction, the farming tool is unavailable"), *GetNameSafe(this));
 
 		EnhancedInputComponent->BindAction( ToolWheelAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnToolWheelOpened );
@@ -118,7 +126,7 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 
 void AChillFarmGamePlayerController::OnInputStarted()
 {
-	if (bWheelOpen) return;
+	if (IsWheelOpen()) return;
 	StopMovement();
 }
 
@@ -126,7 +134,7 @@ void AChillFarmGamePlayerController::OnInputStarted()
 void AChillFarmGamePlayerController::OnSetDestinationTriggered()
 {
 	// The mouse aims the wheel while it is open; it does not walk.
-	if (bWheelOpen) return;
+	if (IsWheelOpen()) return;
 
 	FollowTime += GetWorld()->GetDeltaSeconds();
 
@@ -146,7 +154,7 @@ void AChillFarmGamePlayerController::OnSetDestinationTriggered()
 
 void AChillFarmGamePlayerController::OnSetDestinationReleased()
 {
-	if (bWheelOpen)
+	if (IsWheelOpen())
 	{
 		FollowTime = 0.f;
 		return;
@@ -200,9 +208,29 @@ TileFarming::FFarmActionInput AChillFarmGamePlayerController::MakeActionInput(co
 	return Input;
 }
 
+void AChillFarmGamePlayerController::OnUseToolPressed()
+{
+	if (IsWheelOpen()) return;
+
+	// Whether this is a tap or a hold is only known later: a hold opens the tile wheel, a release
+	// before that uses the tool.
+	bUseHeld = true;
+	GetWorldTimerManager().SetTimer(TileWheelTimer, this, &AChillFarmGamePlayerController::OpenTileWheel, TileWheelHoldSeconds, false);
+}
+
+void AChillFarmGamePlayerController::OnUseToolReleased()
+{
+	if (!bUseHeld) return;
+	bUseHeld = false;
+	GetWorldTimerManager().ClearTimer(TileWheelTimer);
+
+	if (OpenWheel == EOpenWheel::Tile) CloseTileWheel();
+	else if (!IsWheelOpen()) OnUseTool();
+}
+
 void AChillFarmGamePlayerController::OnUseTool()
 {
-	if (bWheelOpen || !Farmer) return;
+	if (IsWheelOpen() || !Farmer) return;
 
 	FIntPoint Target;
 	const FTileData* Tile = FindTileUnderCursor(Target);
@@ -275,7 +303,7 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 
 void AChillFarmGamePlayerController::OnToolWheelOpened()
 {
-	if (bWheelOpen || !Farmer || !IsLocalController()) return;
+	if (IsWheelOpen() || bUseHeld || !Farmer || !IsLocalController()) return;
 
 	if (!ToolWheel)
 	{
@@ -297,7 +325,7 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 		else Entry.Label = FarmTools::GetToolName(Slot);
 	}
 	ToolWheel->SetEntries(Entries, ToolWheelSlots.IndexOfByKey(Farmer->GetSelectedSlot()));
-	ToolWheel->SetTitle(LOCTEXT("ToolWheelTitle", "Tools"));
+	ToolWheel->SetInfo(LOCTEXT("ToolWheelTitle", "Tools"));
 	ToolWheel->AddToViewport(10);
 
 	// The wheel is aimed from the screen centre, so the cursor starts there and comes back afterwards.
@@ -311,14 +339,14 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 
 	// A walk already under way goes on in slow motion, like running while picking a weapon; only
 	// starting a new one is blocked while the wheel is open.
-	bWheelOpen = true;
+	OpenWheel = EOpenWheel::Tools;
 	SetWheelSlowMotion(true);
 }
 
 void AChillFarmGamePlayerController::OnToolWheelClosed()
 {
-	if (!bWheelOpen) return;
-	bWheelOpen = false;
+	if (OpenWheel != EOpenWheel::Tools) return;
+	OpenWheel = EOpenWheel::None;
 	SetWheelSlowMotion(false);
 
 	const int32 Chosen = ToolWheel ? ToolWheel->GetHighlighted() : INDEX_NONE;
@@ -333,9 +361,106 @@ void AChillFarmGamePlayerController::OnToolWheelClosed()
 	ToolWheelSlots.Reset();
 }
 
+void AChillFarmGamePlayerController::OpenTileWheel()
+{
+	if (!bUseHeld || IsWheelOpen() || !Farmer || !IsLocalController()) return;
+
+	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
+	FIntPoint Target;
+	const FTileData* Tile = FindTileUnderCursor(Target);
+	if (!Tile || !Crops) return;
+
+	if (!TileWheel)
+	{
+		TileWheel = CreateWidget<URadialMenuWidget>(this, TileWheelClass ? TileWheelClass.Get() : URadialMenuWidget::StaticClass());
+		if (!TileWheel) return;
+	}
+
+	// Every action the tile allows. Planting is asked with "any seed" and then offered once per
+	// carried seed that can be planted.
+	TArray<const UCropType*> Seeds;
+	for (const UCropType* Crop : Farmer->GetInventory().GetSeedCrops())
+	{
+		if (CropGrowth::IsPlantable(Crop)) Seeds.Add(Crop);
+	}
+	TileFarming::FFarmActionInput Input = MakeActionInput(Target, FFarmToolSlot());
+	Input.bHasSeed = !Seeds.IsEmpty();
+
+	TileWheelTarget = Target;
+	TileWheelChoices.Reset();
+	for (const TileFarming::EFarmAction Action : TileFarming::GetAllowedActions(*Tile, Input))
+	{
+		switch (Action)
+		{
+			case TileFarming::EFarmAction::Harvest: TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hand) }); break;
+			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
+			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
+			case TileFarming::EFarmAction::Plant:
+				for (const UCropType* Seed : Seeds) TileWheelChoices.Add({ Action, FFarmToolSlot::MakeSeeds(Seed) });
+				break;
+			default: break;
+		}
+	}
+
+	// Out of reach or too tired: the actions are still shown, greyed out, with the reason.
+	const bool bInReach = IsInReach(Target);
+	TArray<FRadialMenuEntry> Entries;
+	for (const FTileWheelChoice& Choice : TileWheelChoices)
+	{
+		FRadialMenuEntry& Entry = Entries.AddDefaulted_GetRef();
+		const bool bAfford = Farmer->CanAfford(Choice.Action);
+		Entry.bEnabled = bInReach && bAfford;
+		Entry.Description = !bInReach ? LOCTEXT("OutOfReach", "Out of reach: walk closer")
+			: !bAfford ? LOCTEXT("TooTiredShort", "Too tired")
+			: FarmTools::GetToolDescription(Choice.Slot.Tool);
+
+		const FText Cost = FText::Format(LOCTEXT("EnergyCost", "{0} energy"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetEnergyCost(Choice.Action))));
+		switch (Choice.Action)
+		{
+			case TileFarming::EFarmAction::Harvest: Entry.Label = LOCTEXT("Harvest", "Harvest"); Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Plant:
+				Entry.Label = FText::Format(LOCTEXT("PlantSeed", "Plant {0}"), Choice.Slot.Seed->DisplayName);
+				Entry.Detail = FText::Format(LOCTEXT("PlantDetail", "x{0}, {1}"),
+					FText::AsNumber(Farmer->GetInventory().Count(EItemKind::Seed, Choice.Slot.Seed)), Cost);
+				break;
+			default: break;
+		}
+	}
+
+	const FTileDescription Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target));
+	TileWheel->SetEntries(Entries);
+	TileWheel->SetInfo(Info.Title, Info.Lines);
+	TileWheel->CenterOnCursor();
+	TileWheel->AddToViewport(10);
+
+	OpenWheel = EOpenWheel::Tile;
+	SetWheelSlowMotion(true);
+}
+
+void AChillFarmGamePlayerController::CloseTileWheel()
+{
+	if (OpenWheel != EOpenWheel::Tile) return;
+	OpenWheel = EOpenWheel::None;
+	SetWheelSlowMotion(false);
+
+	// Released over the middle (nothing highlighted) closes the wheel without doing anything.
+	const int32 Chosen = TileWheel ? TileWheel->GetHighlighted() : INDEX_NONE;
+	if (TileWheel) TileWheel->RemoveFromParent();
+	if (TileWheelChoices.IsValidIndex(Chosen))
+	{
+		const FTileWheelChoice Choice = TileWheelChoices[Chosen];
+		PerformFarmAction(Choice.Action, TileWheelTarget, Choice.Slot);
+	}
+	TileWheelChoices.Reset();
+}
+
 void AChillFarmGamePlayerController::OnWheelAim(const FInputActionValue& InValue)
 {
-	if (bWheelOpen && ToolWheel) ToolWheel->SetStickAim(InValue.Get<FVector2D>());
+	const FVector2D Aim = InValue.Get<FVector2D>();
+	if (OpenWheel == EOpenWheel::Tools && ToolWheel) ToolWheel->SetStickAim(Aim);
+	if (OpenWheel == EOpenWheel::Tile && TileWheel) TileWheel->SetStickAim(Aim);
 }
 
 void AChillFarmGamePlayerController::SetWheelSlowMotion(bool bInSlow)

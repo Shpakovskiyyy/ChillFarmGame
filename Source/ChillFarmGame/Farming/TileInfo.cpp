@@ -1,0 +1,67 @@
+#include "TileInfo.h"
+
+#include "CropGrowth.h"
+#include "CropType.h"
+
+#define LOCTEXT_NAMESPACE "TileInfo"
+
+
+namespace TileInfo
+{
+	FText GetTypeName(ETileType InType)
+	{
+		switch (InType)
+		{
+			case ETileType::Grass:    return LOCTEXT("Grass", "Grass");
+			case ETileType::Dirt:     return LOCTEXT("Dirt", "Dirt");
+			case ETileType::Sand:     return LOCTEXT("Sand", "Sand");
+			case ETileType::Rock:     return LOCTEXT("Rock", "Rock");
+			case ETileType::Water:    return LOCTEXT("Water", "Water");
+			case ETileType::Farmland: return LOCTEXT("Farmland", "Farmland");
+			case ETileType::Road:     return LOCTEXT("Road", "Road");
+			default:                  return LOCTEXT("Unknown", "Unknown ground");
+		}
+	}
+
+	FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop)
+	{
+		FTileDescription Description;
+		Description.Title = InTile.IsSlope()
+			? FText::Format(LOCTEXT("Slope", "{0} slope"), GetTypeName(InTile.Type))
+			: GetTypeName(InTile.Type);
+
+		if (InCrop && InCrop->Type)
+		{
+			const UCropType& Type = *InCrop->Type;
+			if (CropGrowth::IsRipe(InCrop->State, Type))
+			{
+				Description.Lines.Add(FText::Format(LOCTEXT("CropRipe", "{0}: ripe, ready to harvest"), Type.DisplayName));
+			}
+			else
+			{
+				Description.Lines.Add(FText::Format(LOCTEXT("CropGrowing", "{0}: stage {1} of {2}, ripe in {3} watered {3}|plural(one=day,other=days)"),
+					Type.DisplayName, FText::AsNumber(InCrop->State.Stage + 1), FText::AsNumber(Type.NumStages()),
+					FText::AsNumber(CropGrowth::DaysUntilRipe(InCrop->State, Type))));
+			}
+		}
+
+		if (InTile.Type == ETileType::Farmland)
+		{
+			Description.Lines.Add(InTile.HasFlag(ETileFlags::Watered)
+				? LOCTEXT("Watered", "Watered today")
+				: LOCTEXT("Dry", "Dry: needs water today"));
+		}
+
+		// Soil only matters where something can grow.
+		if (InTile.Type == ETileType::Grass || InTile.Type == ETileType::Dirt || InTile.Type == ETileType::Farmland)
+		{
+			Description.Lines.Add(FText::Format(LOCTEXT("Soil", "Fertility {0}%, moisture {1}%"),
+				FText::AsNumber(InTile.Fertility), FText::AsNumber(InTile.Moisture)));
+		}
+
+		if (InTile.HasFlag(ETileFlags::Occupied)) Description.Lines.Add(LOCTEXT("Occupied", "Something stands here"));
+		return Description;
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -66,8 +66,13 @@ public:
 	// Replaces the slices. The highlight starts on InHighlighted (none when invalid or disabled).
 	void SetEntries(const TArray<FRadialMenuEntry>& InEntries, int32 InHighlighted = INDEX_NONE);
 
-	// Optional text above the wheel.
-	void SetTitle(const FText& InTitle) { Title = InTitle; }
+	// Optional panel above the wheel: a title and short lines (what the wheel is about).
+	void SetInfo(const FText& InTitle, const TArray<FText>& InLines = TArray<FText>());
+
+	// Centres the wheel where the cursor is now (kept on screen) instead of the screen centre, so it
+	// opens over what it is about. ResetCenter goes back to the screen centre.
+	void CenterOnCursor();
+	void ResetCenter() { CenterAbsolute.Reset(); }
 
 	// The highlighted slice, INDEX_NONE when nothing can be chosen.
 	int32 GetHighlighted() const { return Highlighted; }
@@ -83,7 +88,10 @@ protected:
 
 private:
 	void Aim(const FVector2D& InDirection, float InDeadZone);
-	void PaintSlice(int32 InIndex, const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer) const;
+	void PaintSlice(int32 InIndex, const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer, const FVector2f& InCenter) const;
+	void PaintInfoPanel(const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer, const FVector2f& InWheelCenter) const;
+	FVector2f MeasureInfoPanel() const;
+	FVector2f GetWheelCenter(const FGeometry& InGeometry) const;
 
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Radial Menu|Look", meta = (ClampMin = "10"))
@@ -127,6 +135,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Radial Menu|Look", meta = (ClampMin = "8"))
 	float IconSize = 40.f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Radial Menu|Look", meta = (ClampMin = "0"))
+	float InfoPadding = 12.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Radial Menu|Look", meta = (ClampMin = "0"))
+	float InfoLineGap = 4.f;
+
+	// Shown in the middle when there are no slices.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Radial Menu")
+	FText EmptyText;
+
 private:
 	UPROPERTY(Transient)
 	TArray<FRadialMenuEntry> Entries;
@@ -134,7 +152,9 @@ private:
 	// One brush per entry with an icon, built when the entries are set.
 	TArray<FSlateBrush> IconBrushes;
 
-	FText Title;
+	FText InfoTitle;
+	TArray<FText> InfoLines;
+	TOptional<FVector2D> CenterAbsolute;
 	int32 Highlighted = INDEX_NONE;
 	FVector2D StickAim = FVector2D::ZeroVector;
 };

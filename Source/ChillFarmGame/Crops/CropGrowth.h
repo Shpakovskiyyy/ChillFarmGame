@@ -47,6 +47,9 @@ namespace CropGrowth
 	// In its last stage, waiting for the harvest.
 	CHILLFARMGAME_API bool IsRipe(const FCropState& InState, const UCropType& InType);
 
+	// Watered nights still needed to ripen; 0 when ripe.
+	CHILLFARMGAME_API int32 DaysUntilRipe(const FCropState& InState, const UCropType& InType);
+
 	// One night passes. A watered crop counts the day and moves to the next stage once it has spent
 	// the stage's days in it; a dry crop waits. A ripe crop does not change.
 	// Returns true when the stage changed (the crop looks different).
