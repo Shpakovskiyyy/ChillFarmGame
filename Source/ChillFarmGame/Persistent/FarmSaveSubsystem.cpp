@@ -4,6 +4,7 @@
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
+#include "ShippingSubsystem.h"
 #include "FarmSaveGame.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
@@ -186,6 +187,11 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	OutSave.Tiles.Sort(ByCoordinates);
 	OutSave.Crops.Sort(ByCoordinates);
 
+	if (const UShippingSubsystem* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
+	{
+		FarmSave::SaveItems(Shipping->GetBin(), OutSave.ShippingBin);
+	}
+
 	if (const UDayCycleSubsystem* DayCycle = Days.Get())
 	{
 		OutSave.Day = DayCycle->GetDay();
@@ -257,6 +263,13 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
 
 	if (UDayCycleSubsystem* DayCycle = Days.Get()) DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);
+
+	if (UShippingSubsystem* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
+	{
+		FFarmInventory Bin;
+		FarmSave::LoadItems(InSave.ShippingBin, Bin);
+		Shipping->Restore(Bin);
+	}
 	return true;
 }
 

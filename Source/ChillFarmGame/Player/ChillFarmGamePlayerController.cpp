@@ -16,9 +16,11 @@
 #include "CropGrowth.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
+#include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "FarmerHudWidget.h"
 #include "RadialMenuWidget.h"
+#include "ShippingSubsystem.h"
 #include "TileFarming.h"
 #include "TileInfo.h"
 #include "TileMutation.h"
@@ -52,12 +54,106 @@ void AChillFarmGamePlayerController::BeginPlay()
 		Hud = CreateWidget<UFarmerHudWidget>(this, HudClass);
 		if (Hud) Hud->AddToViewport(0);
 	}
+
+	if (auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr)
+	{
+		DayCycle->OnDayStarted.AddUObject(this, &AChillFarmGamePlayerController::HandleDayStarted);
+	}
+}
+
+void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
+{
+	// The night has run by now: tell the player what the bin brought.
+	if (!Hud || !Farmer) return;
+
+	const FShippingPayout& Payout = Farmer->GetLastNightPayout();
+	TArray<FText> Lines;
+	for (const FItemStack& Stack : Payout.Sold)
+	{
+		if (!Stack.Crop) continue;
+		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), Stack.Crop->DisplayName,
+			FText::AsNumber(UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count)));
+	}
+	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
+	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
+	Hud->ShowDaySummary(FText::Format(LOCTEXT("DayTitle", "Day {0}"), FText::AsNumber(InDay)), Lines);
+}
+
+AFarmStation* AChillFarmGamePlayerController::FindStationUnderCursor() const
+{
+	FHitResult Hit;
+	if (!GetHitResultUnderCursor(ECollisionChannel::ECC_Visibility, true, Hit)) return nullptr;
+	return Cast<AFarmStation>(Hit.GetActor());
+}
+
+bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const FStationOption& InOption)
+{
+	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	FIntPoint StationTile;
+	if (!Farmer || !TileWorld || !TileWorld->FindTileAt(InStation.GetActorLocation(), &StationTile)) return false;
+
+	if (!IsInReach(StationTile))
+	{
+		ShowMessage(LOCTEXT("StationOutOfReach", "Too far away: walk closer"));
+		return false;
+	}
+	if (!InOption.bEnabled)
+	{
+		ShowMessage(InOption.Description);
+		return false;
+	}
+	if (!FarmStations::Do(InOption, InStation.MakeContext(Farmer))) return false;
+
+	switch (InOption.Verb)
+	{
+		case EStationVerb::ShipAll:
+		case EStationVerb::Ship:
+			ShowMessage(FText::Format(LOCTEXT("Shipped", "Shipped: {0}g tonight"), FText::AsNumber(InOption.Money)));
+			break;
+		case EStationVerb::Buy:
+			ShowMessage(FText::Format(LOCTEXT("Bought", "+{0} {1} seeds"), FText::AsNumber(InOption.Count), InOption.Crop->DisplayName));
+			break;
+		case EStationVerb::Sleep:
+			// The morning's summary says the rest.
+			break;
+	}
+	return true;
+}
+
+void AChillFarmGamePlayerController::OpenStationWheel(AFarmStation& InStation)
+{
+	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	FIntPoint StationTile;
+	const bool bInReach = TileWorld && TileWorld->FindTileAt(InStation.GetActorLocation(), &StationTile) && IsInReach(StationTile);
+
+	const FStationContext Context = InStation.MakeContext(Farmer);
+	StationChoices = FarmStations::GetOptions(InStation.GetKind(), InStation.GetStallSeeds(), Context);
+	TArray<FRadialMenuEntry> Entries;
+	for (const FStationOption& Option : StationChoices)
+	{
+		FRadialMenuEntry& Entry = Entries.AddDefaulted_GetRef();
+		Entry.Label = Option.Label;
+		Entry.Detail = Option.Detail;
+		Entry.bEnabled = bInReach && Option.bEnabled;
+		Entry.Description = bInReach ? Option.Description : LOCTEXT("StationOutOfReachShort", "Out of reach: walk closer");
+	}
+
+	const FTileDescription Info = FarmStations::Describe(InStation.GetKind(), Context);
+	WheelStation = &InStation;
+	TileWheel->SetEntries(Entries);
+	TileWheel->SetInfo(Info.Title, Info.Lines);
+	TileWheel->CenterOnCursor();
+	TileWheel->AddToViewport(10);
+
+	OpenWheel = EOpenWheel::Tile;
+	SetWheelSlowMotion(true);
 }
 
 void AChillFarmGamePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// Never leave the world in slow motion.
 	if (IsWheelOpen()) SetWheelSlowMotion(false);
+	if (auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr) DayCycle->OnDayStarted.RemoveAll(this);
 	GetWorldTimerManager().ClearTimer(TileWheelTimer);
 	Super::EndPlay(EndPlayReason);
 }
@@ -232,6 +328,14 @@ void AChillFarmGamePlayerController::OnUseTool()
 {
 	if (IsWheelOpen() || !Farmer) return;
 
+	// A tap on a station does its first choice: ship all, buy one, sleep.
+	if (AFarmStation* Station = FindStationUnderCursor())
+	{
+		const TArray<FStationOption> Options = FarmStations::GetOptions(Station->GetKind(), Station->GetStallSeeds(), Station->MakeContext(Farmer));
+		if (!Options.IsEmpty()) UseStation(*Station, Options[0]);
+		return;
+	}
+
 	FIntPoint Target;
 	const FTileData* Tile = FindTileUnderCursor(Target);
 	if (!Tile) return;
@@ -365,16 +469,23 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 {
 	if (!bUseHeld || IsWheelOpen() || !Farmer || !IsLocalController()) return;
 
-	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
-	FIntPoint Target;
-	const FTileData* Tile = FindTileUnderCursor(Target);
-	if (!Tile || !Crops) return;
-
 	if (!TileWheel)
 	{
 		TileWheel = CreateWidget<URadialMenuWidget>(this, TileWheelClass ? TileWheelClass.Get() : URadialMenuWidget::StaticClass());
 		if (!TileWheel) return;
 	}
+
+	WheelStation.Reset();
+	if (AFarmStation* Station = FindStationUnderCursor())
+	{
+		OpenStationWheel(*Station);
+		return;
+	}
+
+	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
+	FIntPoint Target;
+	const FTileData* Tile = FindTileUnderCursor(Target);
+	if (!Tile || !Crops) return;
 
 	// Every action the tile allows. Planting is asked with "any seed" and then offered once per
 	// carried seed that can be planted.
@@ -448,12 +559,18 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 	// Released over the middle (nothing highlighted) closes the wheel without doing anything.
 	const int32 Chosen = TileWheel ? TileWheel->GetHighlighted() : INDEX_NONE;
 	if (TileWheel) TileWheel->RemoveFromParent();
-	if (TileWheelChoices.IsValidIndex(Chosen))
+	if (AFarmStation* Station = WheelStation.Get())
+	{
+		if (StationChoices.IsValidIndex(Chosen)) UseStation(*Station, StationChoices[Chosen]);
+	}
+	else if (TileWheelChoices.IsValidIndex(Chosen))
 	{
 		const FTileWheelChoice Choice = TileWheelChoices[Chosen];
 		PerformFarmAction(Choice.Action, TileWheelTarget, Choice.Slot);
 	}
 	TileWheelChoices.Reset();
+	StationChoices.Reset();
+	WheelStation.Reset();
 }
 
 void AChillFarmGamePlayerController::OnWheelAim(const FInputActionValue& InValue)

@@ -5,11 +5,13 @@
 
 #include "FarmInventory.h"
 #include "FarmTool.h"
+#include "ShippingSubsystem.h"
 #include "TileFarming.h"
 
 #include "FarmerComponent.generated.h"
 
 class UCropType;
+class UShippingSubsystem;
 struct FSavedFarmer;
 
 
@@ -17,7 +19,7 @@ struct FSavedFarmer;
 //
 // Lives on the player controller, which stays for the whole game while pawns may come and go. It only
 // keeps the state and its rules; the controller decides when a tool is used and does the tile work.
-// Energy comes back every morning (later: when going to bed).
+// Every night (going to bed or the clock running out) the shipping bin pays out and energy comes back.
 UCLASS(ClassGroup = (Farming), meta = (BlueprintSpawnableComponent))
 class CHILLFARMGAME_API UFarmerComponent : public UActorComponent
 {
@@ -42,6 +44,17 @@ public:
 	TArray<FFarmToolSlot> GetToolSlots() const;
 	const FFarmToolSlot& GetSelectedSlot() const { return Selected; }
 	void SelectSlot(const FFarmToolSlot& InSlot);
+
+	// Money.
+	int32 GetMoney() const { return Money; }
+	void AddMoney(int32 InAmount) { Money += FMath::Max(0, InAmount); }
+	// Takes the money, or nothing when there is not enough.
+	bool TrySpend(int32 InAmount);
+
+	// The night: the shipping bin's payout goes into the wallet, energy is refilled. Bound to the day
+	// cycle's OnNight at BeginPlay; tests call it directly.
+	void RunNight(UShippingSubsystem* InShipping);
+	const FShippingPayout& GetLastNightPayout() const { return LastNightPayout; }
 
 	// Energy.
 	float GetEnergy() const { return Energy; }
@@ -81,8 +94,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Start", meta = (ClampMin = "0"))
 	int32 StartingSeedCount = 15;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Start", meta = (ClampMin = "0"))
+	int32 StartingMoney = 100;
+
 private:
-	void HandleDayStarted(int32 InDay);
+	void HandleNight(int32 InDay);
 	// A seed slot whose seeds ran out falls back to the hand.
 	void ValidateSelection();
 
@@ -95,4 +111,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	float Energy = 0.f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
+	int32 Money = 0;
+
+	FShippingPayout LastNightPayout;
 };

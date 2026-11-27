@@ -8,7 +8,8 @@
 class UFarmerComponent;
 
 
-// The always-on corner of the screen: the tool in hand, the day and the energy bar.
+// The always-on corner of the screen: the tool in hand, money, the day and the energy bar; and the
+// morning summary of what the night brought.
 //
 // Drawn in NativePaint from the owning player's UFarmerComponent every frame, so it needs no bindings
 // or widget blueprint. Clicks pass through it.
@@ -22,6 +23,9 @@ public:
 
 	// Shown under the tool for a few seconds ("Too tired", "+3 Placeholder crop").
 	void ShowMessage(const FText& InMessage, float InSeconds = 2.5f);
+
+	// A panel at the top of the screen for a few seconds: the new day and what was sold overnight.
+	void ShowDaySummary(const FText& InTitle, const TArray<FText>& InLines, float InSeconds = 6.f);
 
 protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -58,4 +62,8 @@ protected:
 private:
 	FText Message;
 	float MessageSecondsLeft = 0.f;
+
+	FText SummaryTitle;
+	TArray<FText> SummaryLines;
+	float SummarySecondsLeft = 0.f;
 };

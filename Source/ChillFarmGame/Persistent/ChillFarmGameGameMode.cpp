@@ -2,6 +2,7 @@
 
 #include "ChillFarmGamePlayerController.h"
 #include "ChillFarmGameCharacter.h"
+#include "FarmStation.h"
 #include "FarmSaveSubsystem.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
@@ -46,50 +47,136 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
 	if (!Controller) return;
 
+	FIntPoint Home;
+	const bool bHasHome = FindHomeTile(Controller, Home);
+
 	// A saved farm goes onto the freshly generated map before the player appears, and the player
-	// continues where they saved.
+	// continues where they saved. Stations come after the load, so they see the loaded tiles.
 	FTransform SavedPlayer;
 	auto* Save = GetWorld()->GetSubsystem<UFarmSaveSubsystem>();
 	if (Save && Save->LoadOnStart(SavedPlayer))
 	{
+		if (bHasHome) SpawnStations(Home);
 		RestartPlayerAtTransform(Controller, SavedPlayer);
 		return;
 	}
 
-	// The PlayerStart is placed by hand, but the ground under it depends on the generated elevation.
-	// Stand the pawn in the middle of the tile under the start, on its top: a raised tile under the
-	// start, or a higher neighbour next to it, would otherwise block the spawn.
-	const AActor* Start = FindPlayerStart(Controller);
 	const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
 	const UClass* PawnClass = GetDefaultPawnClassForController(Controller);
-	FIntPoint TileCoordinates;
-	const FTileData* Tile = Start && TileWorld ? TileWorld->FindTileAt(Start->GetActorLocation(), &TileCoordinates) : nullptr;
-
-	// A farm site picked in the Tile Inspector wins over the PlayerStart: the player starts in the
-	// middle of their farm.
-	const auto* Generator = Cast<ATileWorldGenerator>(UGameplayStatics::GetActorOfClass(this, ATileWorldGenerator::StaticClass()));
-	FTileFarmSite FarmSite;
-	if (Generator && TileWorld && Generator->FindChosenFarmSite(TileWorld->GetGrid(), FarmSite))
-	{
-		TileCoordinates = FarmSite.GetCenter();
-		Tile = TileWorld->GetGrid().FindTile(TileCoordinates);
-	}
-	else if (Generator && Generator->GetChosenFarmSite() != FIntPoint::NoneValue)
-	{
-		UE_LOG(LogCFGGameMode, Warning, TEXT("The chosen farm site at (%d, %d) is no longer flat land on this map, starting at the PlayerStart"),
-			Generator->GetChosenFarmSite().X, Generator->GetChosenFarmSite().Y);
-	}
+	const FTileData* Tile = bHasHome && TileWorld ? TileWorld->GetGrid().FindTile(Home) : nullptr;
 	if (!Tile || !PawnClass)
 	{
 		RestartPlayer(Controller);
 		return;
 	}
 
+	SpawnStations(Home);
+
+	// The PlayerStart is placed by hand, but the ground under it depends on the generated elevation.
+	// Stand the pawn in the middle of the home tile, on its top: a raised tile under the start, or a
+	// higher neighbour next to it, would otherwise block the spawn.
 	constexpr double SpawnClearance = 2.0;
 	// The top of the tile, so a slope's surface is never above the spawn point.
-	FVector Location = TileWorld->GetLayout().TileCenter(TileCoordinates, TileData::GetTopLevel(*Tile));
+	FVector Location = TileWorld->GetLayout().TileCenter(Home, TileData::GetTopLevel(*Tile));
 	Location.Z += PawnClass->GetDefaultObject<APawn>()->GetDefaultHalfHeight() + SpawnClearance;
+	const AActor* Start = FindPlayerStart(Controller);
 	const FTransform SpawnTransform(FRotator(0.0, Start ? Start->GetActorRotation().Yaw : 0.0, 0.0), Location);
 
 	RestartPlayerAtTransform(Controller, SpawnTransform);
+}
+
+bool AChillFarmGameGameMode::FindHomeTile(AController* InController, FIntPoint& OutTile) const
+{
+	const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	if (!TileWorld || !TileWorld->HasTiles()) return false;
+
+	// A farm site picked in the Tile Inspector wins over the PlayerStart: the player starts in the
+	// middle of their farm.
+	const auto* Generator = Cast<ATileWorldGenerator>(UGameplayStatics::GetActorOfClass(this, ATileWorldGenerator::StaticClass()));
+	FTileFarmSite FarmSite;
+	if (Generator && Generator->FindChosenFarmSite(TileWorld->GetGrid(), FarmSite))
+	{
+		OutTile = FarmSite.GetCenter();
+		return TileWorld->GetGrid().FindTile(OutTile) != nullptr;
+	}
+	if (Generator && Generator->GetChosenFarmSite() != FIntPoint::NoneValue)
+	{
+		UE_LOG(LogCFGGameMode, Warning, TEXT("The chosen farm site at (%d, %d) is no longer flat land on this map, starting at the PlayerStart"),
+			Generator->GetChosenFarmSite().X, Generator->GetChosenFarmSite().Y);
+	}
+
+	// FindPlayerStart is not const in the engine; it does not change the game mode.
+	const AActor* Start = const_cast<AChillFarmGameGameMode*>(this)->FindPlayerStart(InController);
+	return Start && TileWorld->FindTileAt(Start->GetActorLocation(), &OutTile);
+}
+
+void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
+{
+	// Stations placed by hand in the level win.
+	if (UGameplayStatics::GetActorOfClass(this, AFarmStation::StaticClass())) return;
+
+	auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	if (!TileWorld || !TileWorld->HasTiles()) return;
+	const FTileGrid& Grid = TileWorld->GetGrid();
+
+	// A spot is flat dry land that is not farmed or a road. Occupied is fine: that is a station's own
+	// tile from a loaded save.
+	auto IsGoodSpot = [&Grid](const FIntPoint& InTile)
+	{
+		const FTileData* Tile = Grid.FindTile(InTile);
+		if (!Tile || !Tile->IsGenerated() || Tile->IsSlope()) return false;
+		return Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt || Tile->Type == ETileType::Sand;
+	};
+
+	// In a row three tiles behind the home tile, then the nearest good spot to that, ring by ring.
+	struct FPlan { EFarmStationKind Kind; FIntPoint Offset; };
+	const FPlan Plans[] = {
+		{ EFarmStationKind::Bed,         FIntPoint(0, -3) },
+		{ EFarmStationKind::ShippingBin, FIntPoint(2, -3) },
+		{ EFarmStationKind::SeedStall,   FIntPoint(-2, -3) },
+	};
+	TSet<FIntPoint> Taken;
+	TArray<FIntPoint> Occupy;
+	for (const FPlan& Plan : Plans)
+	{
+		const FIntPoint Wanted = InHome + Plan.Offset;
+		TOptional<FIntPoint> Spot;
+		for (int32 Ring = 0; Ring <= 6 && !Spot.IsSet(); ++Ring)
+		{
+			for (int32 Y = -Ring; Y <= Ring && !Spot.IsSet(); ++Y)
+			{
+				for (int32 X = -Ring; X <= Ring && !Spot.IsSet(); ++X)
+				{
+					if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) != Ring) continue;
+					const FIntPoint Candidate = Wanted + FIntPoint(X, Y);
+					if (Candidate != InHome && !Taken.Contains(Candidate) && IsGoodSpot(Candidate)) Spot = Candidate;
+				}
+			}
+		}
+		if (!Spot.IsSet())
+		{
+			UE_LOG(LogCFGGameMode, Warning, TEXT("No flat land near (%d, %d) for the %s"), Wanted.X, Wanted.Y, *FarmStations::GetName(Plan.Kind).ToString());
+			continue;
+		}
+
+		Taken.Add(Spot.GetValue());
+		const FTileData& Tile = *Grid.FindTile(Spot.GetValue());
+		const FTransform Transform(TileWorld->GetLayout().TileCenter(Spot.GetValue(), TileData::GetTopLevel(Tile)));
+		if (auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform))
+		{
+			Station->SetKind(Plan.Kind);
+			Station->FinishSpawning(Transform);
+		}
+		if (!Tile.HasFlag(ETileFlags::Occupied)) Occupy.Add(Spot.GetValue());
+	}
+
+	// Nothing can be tilled or planted under a station.
+	if (!Occupy.IsEmpty())
+	{
+		FTileChangeContext Context;
+		Context.Source = ETileMutationSource::Gameplay;
+		Context.Step = TEXT("PlaceStation");
+		Context.Instigator = this;
+		TileWorld->MutateTiles(Occupy, FTileMutation().SetFlag(ETileFlags::Occupied, true), Context);
+	}
 }

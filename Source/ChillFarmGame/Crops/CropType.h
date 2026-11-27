@@ -67,6 +67,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "1"))
 	int32 HarvestYield = 1;
 
+	// Money one harvested item brings when shipped.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop|Economy", meta = (ClampMin = "0"))
+	int32 SellPrice = 25;
+
+	// Money one seed costs at the seed stall.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop|Economy", meta = (ClampMin = "0"))
+	int32 SeedPrice = 10;
+
 	// The stage a harvested crop goes back to and grows again from (bushes, vines). None: the crop is
 	// gone after the harvest.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "-1"))

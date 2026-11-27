@@ -102,6 +102,8 @@ void UDayCycleSubsystem::StartNextDay()
 		Dried = Tiles->MutateTiles(Watered, TileFarming::MakeDry(), Context);
 	}
 
+	OnNight.Broadcast(Day);
+
 	++Day;
 	SecondsIntoDay = 0.f;
 	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d tiles dried"), Day, Grown, Dried);

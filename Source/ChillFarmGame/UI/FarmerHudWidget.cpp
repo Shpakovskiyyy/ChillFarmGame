@@ -28,11 +28,19 @@ void UFarmerHudWidget::ShowMessage(const FText& InMessage, float InSeconds)
 	MessageSecondsLeft = InSeconds;
 }
 
+void UFarmerHudWidget::ShowDaySummary(const FText& InTitle, const TArray<FText>& InLines, float InSeconds)
+{
+	SummaryTitle = InTitle;
+	SummaryLines = InLines;
+	SummarySecondsLeft = InSeconds;
+}
+
 void UFarmerHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	// Real time: the message stays readable while a wheel slows the game down.
 	if (MessageSecondsLeft > 0.f) MessageSecondsLeft -= InDeltaTime;
+	if (SummarySecondsLeft > 0.f) SummarySecondsLeft -= InDeltaTime;
 }
 
 const UFarmerComponent* UFarmerHudWidget::GetFarmer() const
@@ -71,7 +79,9 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	}
 
 	const UDayCycleSubsystem* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-	const FText DayText = DayCycle ? FText::Format(LOCTEXT("Day", "Day {0}"), FText::AsNumber(DayCycle->GetDay())) : FText::GetEmpty();
+	const FText DayText = DayCycle
+		? FText::Format(LOCTEXT("DayAndMoney", "Day {0}   {1}g"), FText::AsNumber(DayCycle->GetDay()), FText::AsNumber(Farmer->GetMoney()))
+		: FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(Farmer->GetMoney()));
 	const FText EnergyText = FText::Format(LOCTEXT("Energy", "Energy {0} / {1}"),
 		FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy())), FText::AsNumber(FMath::FloorToInt32(Farmer->GetMaxEnergy())));
 
@@ -99,7 +109,6 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	At.Y += Bar.Y + LineGap;
 
 	Text(EnergyText, SmallFont, At, TextColor.CopyWithNewOpacity(0.85f), Layer);
-	if (!DayText.IsEmpty())
 	{
 		const FVector2f DaySize = Measure->Measure(DayText, SmallFont);
 		Text(DayText, SmallFont, FVector2f(Origin.X + Width - PanelPadding - DaySize.X, At.Y), TextColor.CopyWithNewOpacity(0.85f), Layer);
@@ -112,7 +121,34 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		const FVector2f MessageSize = Measure->Measure(Message, ToolFont);
 		Text(Message, ToolFont, FVector2f(Origin.X, Origin.Y - MessageSize.Y - 8.f), TextColor.CopyWithNewOpacity(Alpha), Layer);
 	}
-	return Layer + 1;
+	// The morning summary, top centre, fading out at the end.
+	if (SummarySecondsLeft > 0.f && !SummaryTitle.IsEmpty())
+	{
+		const float Alpha = FMath::Clamp(SummarySecondsLeft / 0.6f, 0.f, 1.f);
+		const FVector2f TitleSize = Measure->Measure(SummaryTitle, ToolFont);
+		FVector2f Size = TitleSize;
+		for (const FText& Line : SummaryLines)
+		{
+			const FVector2f LineSize = Measure->Measure(Line, SmallFont);
+			Size.X = FMath::Max(Size.X, LineSize.X);
+			Size.Y += LineGap + LineSize.Y;
+		}
+		Size += FVector2f(PanelPadding * 2.f);
+
+		const FVector2f SummaryAt((Screen.X - Size.X) * 0.5f, static_cast<float>(Margin.Y));
+		Box(SummaryAt, Size, PanelColor.CopyWithNewOpacity(PanelColor.A * Alpha), Layer + 1);
+		FVector2f LineAt = SummaryAt + FVector2f(PanelPadding);
+		Text(SummaryTitle, ToolFont, FVector2f(SummaryAt.X + (Size.X - TitleSize.X) * 0.5f, LineAt.Y), EnergyColor.CopyWithNewOpacity(Alpha), Layer + 2);
+		LineAt.Y += TitleSize.Y;
+		for (const FText& Line : SummaryLines)
+		{
+			const FVector2f LineSize = Measure->Measure(Line, SmallFont);
+			LineAt.Y += LineGap;
+			Text(Line, SmallFont, FVector2f(SummaryAt.X + (Size.X - LineSize.X) * 0.5f, LineAt.Y), TextColor.CopyWithNewOpacity(Alpha), Layer + 2);
+			LineAt.Y += LineSize.Y;
+		}
+	}
+	return Layer + 3;
 }
 
 #undef LOCTEXT_NAMESPACE

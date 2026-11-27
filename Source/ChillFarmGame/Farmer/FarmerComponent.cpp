@@ -7,22 +7,11 @@
 #include "Engine/World.h"
 
 
-namespace FarmerComponentPrivate
-{
-	const UCropType* ResolveCrop(const FSoftObjectPath& InPath)
-	{
-		if (InPath.IsNull()) return nullptr;
-		UObject* Object = InPath.ResolveObject();
-		if (!Object) Object = InPath.TryLoad();
-		return Cast<UCropType>(Object);
-	}
-}
-
-
 UFarmerComponent::UFarmerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	Energy = MaxEnergy;
+	Money = StartingMoney;
 }
 
 void UFarmerComponent::BeginPlay()
@@ -34,7 +23,7 @@ void UFarmerComponent::BeginPlay()
 
 	if (auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr)
 	{
-		DayCycle->OnDayStarted.AddUObject(this, &UFarmerComponent::HandleDayStarted);
+		DayCycle->OnNight.AddUObject(this, &UFarmerComponent::HandleNight);
 	}
 }
 
@@ -42,7 +31,7 @@ void UFarmerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr)
 	{
-		DayCycle->OnDayStarted.RemoveAll(this);
+		DayCycle->OnNight.RemoveAll(this);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -62,6 +51,21 @@ bool UFarmerComponent::RemoveItem(EItemKind InKind, const UCropType* InCrop, int
 void UFarmerComponent::GiveStartingKit()
 {
 	Inventory.Add(EItemKind::Seed, GetStartingSeedCrop(), StartingSeedCount);
+	Money = StartingMoney;
+}
+
+bool UFarmerComponent::TrySpend(int32 InAmount)
+{
+	if (InAmount < 0 || Money < InAmount) return false;
+	Money -= InAmount;
+	return true;
+}
+
+void UFarmerComponent::RunNight(UShippingSubsystem* InShipping)
+{
+	LastNightPayout = InShipping ? InShipping->SellAll() : FShippingPayout();
+	AddMoney(LastNightPayout.Total);
+	RefillEnergy();
 }
 
 const UCropType* UFarmerComponent::GetStartingSeedCrop() const
@@ -117,48 +121,28 @@ bool UFarmerComponent::SpendEnergy(TileFarming::EFarmAction InAction)
 
 void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 {
-	OutSaved.Items.Reset();
-	for (const FItemStack& Stack : Inventory.GetStacks())
-	{
-		if (!Stack.Crop || Stack.Count < 1) continue;
-
-		FSavedItemStack& Saved = OutSaved.Items.AddDefaulted_GetRef();
-		Saved.Kind = Stack.Kind;
-		Saved.Crop = FSoftObjectPath(Stack.Crop.Get());
-		Saved.Count = Stack.Count;
-	}
+	FarmSave::SaveItems(Inventory, OutSaved.Items);
 	OutSaved.Energy = Energy;
+	OutSaved.Money = Money;
 	OutSaved.SelectedTool = Selected.Tool;
 	OutSaved.SelectedSeed = Selected.Seed ? FSoftObjectPath(Selected.Seed.Get()) : FSoftObjectPath();
 }
 
 int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 {
-	using namespace FarmerComponentPrivate;
-
-	Inventory.Reset();
-	int32 Dropped = 0;
-	for (const FSavedItemStack& Saved : InSaved.Items)
-	{
-		const UCropType* Crop = ResolveCrop(Saved.Crop);
-		if (!Crop)
-		{
-			++Dropped;
-			continue;
-		}
-		Inventory.Add(Saved.Kind, Crop, Saved.Count);
-	}
+	const int32 Dropped = FarmSave::LoadItems(InSaved.Items, Inventory);
 
 	Energy = FMath::Clamp(InSaved.Energy, 0.f, MaxEnergy);
+	// Saves from before money existed keep the starting money.
+	if (InSaved.Money >= 0) Money = InSaved.Money;
 
 	Selected.Tool = InSaved.SelectedTool;
-	Selected.Seed = InSaved.SelectedTool == EFarmTool::Seeds ? ResolveCrop(InSaved.SelectedSeed) : nullptr;
+	Selected.Seed = InSaved.SelectedTool == EFarmTool::Seeds ? FarmSave::ResolveCrop(InSaved.SelectedSeed) : nullptr;
 	ValidateSelection();
 	return Dropped;
 }
 
-void UFarmerComponent::HandleDayStarted(int32 InDay)
+void UFarmerComponent::HandleNight(int32 InDay)
 {
-	// A night's sleep. When the bed exists it does this; until then every morning does.
-	RefillEnergy();
+	RunNight(GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr);
 }

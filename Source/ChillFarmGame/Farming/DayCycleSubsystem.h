@@ -11,13 +11,18 @@ class UTileWorldSubsystem;
 // A new day started. The argument is its number, the first day is 1.
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnDayStarted, int32);
 
+// The night of the day given: crops have grown and the land has dried, the day number is not up yet.
+// Overnight work that the morning's autosave must see goes here (the shipping payout, sleep).
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
+
 
 // Game time in days, and what happens overnight.
 //
 // A day lasts CFG.Farming.DayLengthSeconds of real time (0 stops the clock); "CFG.Farming.NextDay"
 // skips to the next morning. The night is one ordered step, because its parts depend on each other:
 // first watered crops grow (they read the Watered flag), then the land dries (the flag is cleared on
-// every tile, as a Simulation change), then the day number goes up.
+// every tile, as a Simulation change), then OnNight (payout, sleep), then the day number goes up and
+// OnDayStarted runs (the autosave).
 UCLASS()
 class CHILLFARMGAME_API UDayCycleSubsystem : public UTickableWorldSubsystem
 {
@@ -47,6 +52,7 @@ public:
 	void StartNextDay();
 
 public:
+	FOnNight OnNight;
 	FOnDayStarted OnDayStarted;
 
 private:

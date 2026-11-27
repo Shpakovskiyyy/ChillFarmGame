@@ -72,12 +72,27 @@ struct FSavedFarmer
 	UPROPERTY()
 	float Energy = 0.f;
 
+	// -1 in saves made before money existed.
+	UPROPERTY()
+	int32 Money = INDEX_NONE;
+
 	UPROPERTY()
 	EFarmTool SelectedTool = EFarmTool::Hand;
 
 	UPROPERTY()
 	FSoftObjectPath SelectedSeed;
 };
+
+
+// Moving items between an inventory and a save. Crops are stored by asset path; a stack whose crop
+// asset is gone is dropped and counted.
+namespace FarmSave
+{
+	CHILLFARMGAME_API const UCropType* ResolveCrop(const FSoftObjectPath& InPath);
+	CHILLFARMGAME_API void SaveItems(const FFarmInventory& InInventory, TArray<FSavedItemStack>& OutStacks);
+	// Replaces the inventory's contents. Returns how many stacks were dropped.
+	CHILLFARMGAME_API int32 LoadItems(const TArray<FSavedItemStack>& InStacks, FFarmInventory& OutInventory);
+}
 
 
 // One saved farm.
@@ -136,4 +151,8 @@ public:
 
 	UPROPERTY()
 	FSavedFarmer Farmer;
+
+	// What is in the shipping bin, not sold yet.
+	UPROPERTY()
+	TArray<FSavedItemStack> ShippingBin;
 };

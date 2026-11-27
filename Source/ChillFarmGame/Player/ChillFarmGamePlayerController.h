@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 
+#include "FarmStation.h"
 #include "FarmTool.h"
 #include "TileFarming.h"
 
@@ -114,6 +115,14 @@ protected:
 	void OnToolWheelClosed();
 	void OnWheelAim(const FInputActionValue& InValue);
 
+	// A station under the cursor, if there is one.
+	AFarmStation* FindStationUnderCursor() const;
+	// Does one station choice if the station is in reach, and says what happened.
+	bool UseStation(AFarmStation& InStation, const FStationOption& InOption);
+	void OpenStationWheel(AFarmStation& InStation);
+
+	void HandleDayStarted(int32 InDay);
+
 	// The tile under the cursor, if there is one.
 	const FTileData* FindTileUnderCursor(FIntPoint& OutTile) const;
 	bool IsInReach(const FIntPoint& InTile) const;
@@ -154,6 +163,10 @@ private:
 		FFarmToolSlot Slot;
 	};
 	TArray<FTileWheelChoice> TileWheelChoices;
+
+	// Set while the tile wheel shows a station's choices instead of a tile's.
+	TWeakObjectPtr<AFarmStation> WheelStation;
+	TArray<FStationOption> StationChoices;
 	FIntPoint TileWheelTarget = FIntPoint::ZeroValue;
 
 	enum class EOpenWheel : uint8 { None, Tools, Tile };

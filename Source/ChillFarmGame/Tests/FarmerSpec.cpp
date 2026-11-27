@@ -8,10 +8,13 @@
 #include "TileTestUtils.h"
 #include "CropGrowth.h"
 #include "CropType.h"
+#include "DayCycleSubsystem.h"
 #include "FarmInventory.h"
 #include "FarmSaveGame.h"
 #include "FarmTool.h"
 #include "FarmerComponent.h"
+#include "FarmStation.h"
+#include "ShippingSubsystem.h"
 #include "RadialMenuWidget.h"
 #include "TileFarming.h"
 #include "TileInfo.h"
@@ -293,6 +296,122 @@ void FFarmerSpec::Define()
 			const FTileDescription Rock = TileInfo::Describe(MakeFarmTile(ETileType::Rock), nullptr);
 			TestEqual(TEXT("Rock title"), Rock.Title.ToString(), FString(TEXT("Rock")));
 			TestTrue(TEXT("No lines for rock"), Rock.Lines.IsEmpty());
+		});
+	});
+
+	Describe("Money and stations", [this]()
+	{
+		It("ships only produce and sells the bin overnight", [this]()
+		{
+			auto* Crop = NewObject<UCropType>();
+			Crop->SellPrice = 30;
+			auto* Shipping = NewObject<UShippingSubsystem>();
+
+			TestFalse(TEXT("Seeds are not shipped"), Shipping->Ship(EItemKind::Seed, Crop, 2));
+			TestTrue(TEXT("Produce"), Shipping->Ship(EItemKind::Produce, Crop, 3));
+			TestEqual(TEXT("Bin value"), Shipping->GetBinValue(), 90);
+
+			auto* Farmer = NewObject<UFarmerComponent>();
+			const int32 Before = Farmer->GetMoney();
+			Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
+			Farmer->RunNight(Shipping);
+			TestEqual(TEXT("Paid"), Farmer->GetMoney(), Before + 90);
+			TestEqual(TEXT("Payout total"), Farmer->GetLastNightPayout().Total, 90);
+			TestEqual(TEXT("Sold stacks"), Farmer->GetLastNightPayout().Sold.Num(), 1);
+			TestTrue(TEXT("Bin empty"), Shipping->GetBin().IsEmpty());
+			TestEqual(TEXT("Energy refilled"), Farmer->GetEnergy(), Farmer->GetMaxEnergy());
+
+			Farmer->RunNight(Shipping);
+			TestEqual(TEXT("Nothing the next night"), Farmer->GetLastNightPayout().Total, 0);
+		});
+
+		It("spends money only when there is enough", [this]()
+		{
+			auto* Farmer = NewObject<UFarmerComponent>();
+			const int32 Money = Farmer->GetMoney();
+			TestFalse(TEXT("Too much"), Farmer->TrySpend(Money + 1));
+			TestEqual(TEXT("Untouched"), Farmer->GetMoney(), Money);
+			TestTrue(TEXT("All of it"), Farmer->TrySpend(Money));
+			TestEqual(TEXT("Broke"), Farmer->GetMoney(), 0);
+		});
+
+		It("puts every produce stack in the bin from the shipping bin", [this]()
+		{
+			auto* Carrot = NewObject<UCropType>();
+			auto* Bean = NewObject<UCropType>();
+			auto* Farmer = NewObject<UFarmerComponent>();
+			auto* Shipping = NewObject<UShippingSubsystem>();
+			FStationContext Context;
+			Context.Farmer = Farmer;
+			Context.Shipping = Shipping;
+
+			const TArray<FStationOption> Empty = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
+			TestTrue(TEXT("Ship all is there but disabled"), Empty.Num() == 1 && Empty[0].Verb == EStationVerb::ShipAll && !Empty[0].bEnabled);
+
+			Farmer->AddItem(EItemKind::Produce, Carrot, 2);
+			Farmer->AddItem(EItemKind::Seed, Carrot, 4);
+			Farmer->AddItem(EItemKind::Produce, Bean, 1);
+			const TArray<FStationOption> Options = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
+			TestEqual(TEXT("Ship all, then one per produce"), Options.Num(), 3);
+			TestTrue(TEXT("Ship all first, worth all produce"), Options.Num() == 3 && Options[0].bEnabled && Options[0].Money == 3 * Carrot->SellPrice);
+
+			TestTrue(TEXT("Ship all"), FarmStations::Do(Options[0], Context));
+			TestEqual(TEXT("No produce left"), Farmer->GetInventory().Count(EItemKind::Produce, Carrot) + Farmer->GetInventory().Count(EItemKind::Produce, Bean), 0);
+			TestEqual(TEXT("Seeds stay"), Farmer->GetInventory().Count(EItemKind::Seed, Carrot), 4);
+			TestEqual(TEXT("Bin"), Shipping->GetBinValue(), 3 * Carrot->SellPrice);
+			TestFalse(TEXT("A second time there is nothing"), FarmStations::Do(Options[1], Context));
+		});
+
+		It("sells seeds at the stall while the money lasts", [this]()
+		{
+			auto* Crop = NewObject<UCropType>();
+			Crop->SeedPrice = 40;
+			auto* Farmer = NewObject<UFarmerComponent>();
+			Farmer->TrySpend(Farmer->GetMoney() - 100);
+			FStationContext Context;
+			Context.Farmer = Farmer;
+
+			const TArray<const UCropType*> Seeds = { Crop };
+			const TArray<FStationOption> Options = FarmStations::GetOptions(EFarmStationKind::SeedStall, Seeds, Context);
+			TestEqual(TEXT("One and five"), Options.Num(), 2);
+			TestTrue(TEXT("One affordable, five not"), Options.Num() == 2 && Options[0].bEnabled && !Options[1].bEnabled && Options[1].Money == 200);
+
+			TestTrue(TEXT("Buy one"), FarmStations::Do(Options[0], Context));
+			TestEqual(TEXT("Paid"), Farmer->GetMoney(), 60);
+			TestEqual(TEXT("Seed"), Farmer->GetInventory().Count(EItemKind::Seed, Crop), 1);
+			TestFalse(TEXT("Disabled choice does nothing"), FarmStations::Do(Options[1], Context));
+		});
+
+		It("ends the day in bed", [this]()
+		{
+			auto* Days = NewObject<UDayCycleSubsystem>();
+			FStationContext Context;
+			Context.Farmer = NewObject<UFarmerComponent>();
+			Context.DayCycle = Days;
+
+			const TArray<FStationOption> Options = FarmStations::GetOptions(EFarmStationKind::Bed, {}, Context);
+			TestTrue(TEXT("Sleep"), Options.Num() == 1 && Options[0].Verb == EStationVerb::Sleep && Options[0].bEnabled);
+			const int32 Day = Days->GetDay();
+			TestTrue(TEXT("Slept"), FarmStations::Do(Options[0], Context));
+			TestEqual(TEXT("Next day"), Days->GetDay(), Day + 1);
+		});
+
+		It("saves money and keeps the starting money for older saves", [this]()
+		{
+			auto* Farmer = NewObject<UFarmerComponent>();
+			Farmer->TrySpend(30);
+			FSavedFarmer Saved;
+			Farmer->CaptureTo(Saved);
+
+			auto* Loaded = NewObject<UFarmerComponent>();
+			Loaded->RestoreFrom(Saved);
+			TestEqual(TEXT("Money"), Loaded->GetMoney(), Farmer->GetMoney());
+
+			FSavedFarmer Old;
+			auto* FromOld = NewObject<UFarmerComponent>();
+			const int32 Starting = FromOld->GetMoney();
+			FromOld->RestoreFrom(Old);
+			TestEqual(TEXT("Older save keeps the starting money"), FromOld->GetMoney(), Starting);
 		});
 	});
 
