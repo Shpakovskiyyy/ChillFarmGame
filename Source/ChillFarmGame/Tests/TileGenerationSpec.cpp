@@ -30,10 +30,12 @@ namespace TileGenerationSpecPrivate
 		UFertilityPass* Fertility = nullptr;
 		USlopePass* Slopes = nullptr;
 		URampPass* Ramps = nullptr;
+		URoadPass* Roads = nullptr;
+		UFarmSitePass* FarmSites = nullptr;
 
 		TArray<const UTileGenerationPass*> List() const
 		{
-			return { Terrain, Biomes, Elevation, Water, TileTypes, Terraces, Shores, Smoothing, Fertility, Slopes, Ramps };
+			return { Terrain, Biomes, Elevation, Water, TileTypes, Terraces, Shores, Smoothing, Fertility, Slopes, Ramps, Roads, FarmSites };
 		}
 	};
 
@@ -54,11 +56,22 @@ namespace TileGenerationSpecPrivate
 		Passes.Fertility = NewObject<UFertilityPass>();
 		Passes.Slopes = NewObject<USlopePass>();
 		Passes.Ramps = NewObject<URampPass>();
+		Passes.Roads = NewObject<URoadPass>();
+		Passes.FarmSites = NewObject<UFarmSitePass>();
 		return Passes;
 	}
 
 	// Runs the whole default pipeline on a fresh grid and returns it.
-	FTileGrid GenerateWorld(int32 InSeed, const FIntPoint& InSize, int32 InMaxLevel, TArray<FTileChange>* OutChanges = nullptr)
+	// Farm sites small enough for the test maps.
+	FFarmSiteSettings MakeTestSiteSettings()
+	{
+		FFarmSiteSettings Settings;
+		Settings.PlotSize = 8;
+		Settings.MinSpacing = 8;
+		return Settings;
+	}
+
+	FTileGrid GenerateWorld(int32 InSeed, const FIntPoint& InSize, int32 InMaxLevel, TArray<FTileChange>* OutChanges = nullptr, TArray<FTileFarmSite>* OutSites = nullptr)
 	{
 		const FTestWorldData Data = MakeTestWorldData();
 		const FDefaultPasses Passes = MakeDefaultPasses(InMaxLevel);
@@ -67,12 +80,14 @@ namespace TileGenerationSpecPrivate
 		FTileGenerationContext Context(Grid, InSeed);
 		Context.Biomes = Data.Biomes;
 		Context.DefaultRuleSet = Data.DefaultRules;
+		Context.FarmSiteSettings = MakeTestSiteSettings();
 		if (OutChanges)
 		{
 			Context.OnChange = [OutChanges](const FTileChange& Change) { OutChanges->Add(Change); };
 		}
 
 		TileGeneration::RunPasses(Passes.List(), Context);
+		if (OutSites) *OutSites = Context.FarmSites;
 		return Grid;
 	}
 
@@ -169,7 +184,7 @@ void FTileGenerationSpec::Define()
 
 			// A pass that finds nothing to do makes no changes, so only the order is checked:
 			// steps must appear in pipeline order, each in one uninterrupted block.
-			const TArray<FName> Pipeline = { TEXT("Terrain"), TEXT("Biomes"), TEXT("Elevation"), TEXT("Water"), TEXT("Tile Types"), TEXT("Terraces"), TEXT("Shores"), TEXT("Smoothing"), TEXT("Fertility"), TEXT("Slopes"), TEXT("Ramps") };
+			const TArray<FName> Pipeline = { TEXT("Terrain"), TEXT("Biomes"), TEXT("Elevation"), TEXT("Water"), TEXT("Tile Types"), TEXT("Terraces"), TEXT("Shores"), TEXT("Smoothing"), TEXT("Fertility"), TEXT("Slopes"), TEXT("Ramps"), TEXT("Roads"), TEXT("Farm Sites") };
 
 			int32 LastStepIndex = -1;
 			bool bInOrder = true;
@@ -192,7 +207,7 @@ void FTileGenerationSpec::Define()
 
 		It("skips disabled and null passes", [this]()
 		{
-			UTerrainNoisePass* Terrain = NewObject<UTerrainNoisePass>();
+			auto* Terrain = NewObject<UTerrainNoisePass>();
 			Terrain->bEnabled = false;
 			const UTileGenerationPass* Passes[] = { nullptr, Terrain };
 
@@ -209,8 +224,8 @@ void FTileGenerationSpec::Define()
 		{
 			AddExpectedError(TEXT("cannot run"), EAutomationExpectedErrorFlags::Contains, 1);
 
-			UTerrainNoisePass* Terrain = NewObject<UTerrainNoisePass>();
-			UBiomeAssignmentPass* Biomes = NewObject<UBiomeAssignmentPass>();
+			auto* Terrain = NewObject<UTerrainNoisePass>();
+			auto* Biomes = NewObject<UBiomeAssignmentPass>();
 			const UTileGenerationPass* Passes[] = { Terrain, Biomes };
 
 			FTileGrid Grid(MakeLayout(8, 8));
@@ -258,7 +273,7 @@ void FTileGenerationSpec::Define()
 
 		It("makes water exactly where the height is at or below the water level", [this]()
 		{
-			UTerrainNoisePass* Terrain = NewObject<UTerrainNoisePass>();
+			auto* Terrain = NewObject<UTerrainNoisePass>();
 			Terrain->WaterLevel = 0.5f;
 
 			FTileGrid Grid(MakeLayout(96, 96));
@@ -287,7 +302,7 @@ void FTileGenerationSpec::Define()
 		{
 			FTileGrid Grid(MakeLayout(32, 32));
 			FTileGenerationContext Context(Grid, 9);
-			UTerrainNoisePass* Terrain = NewObject<UTerrainNoisePass>();
+			auto* Terrain = NewObject<UTerrainNoisePass>();
 			Terrain->Execute(Context);
 
 			bool bFlat = true;
@@ -327,7 +342,7 @@ void FTileGenerationSpec::Define()
 
 		It("does not make water when the water level is below every height", [this]()
 		{
-			UTerrainNoisePass* Terrain = NewObject<UTerrainNoisePass>();
+			auto* Terrain = NewObject<UTerrainNoisePass>();
 			Terrain->WaterLevel = -1.f;
 			FTileGrid Grid(MakeLayout(16, 16));
 			FTileGenerationContext Context(Grid, 2);
@@ -346,7 +361,7 @@ void FTileGenerationSpec::Define()
 			FTileGrid Grid(MakeLayout(32, 32));
 			FTileGenerationContext Context(Grid, 9);
 			NewObject<UTerrainNoisePass>()->Execute(Context);
-			UElevationPass* Elevation = NewObject<UElevationPass>();
+			auto* Elevation = NewObject<UElevationPass>();
 			Elevation->MaxLevel = 0;
 			Elevation->Execute(Context);
 
@@ -357,8 +372,8 @@ void FTileGenerationSpec::Define()
 
 		It("assigns levels from height, water level and level step without biomes", [this]()
 		{
-			UTerrainNoisePass* Terrain = NewObject<UTerrainNoisePass>();
-			UElevationPass* Elevation = NewObject<UElevationPass>();
+			auto* Terrain = NewObject<UTerrainNoisePass>();
+			auto* Elevation = NewObject<UElevationPass>();
 			Elevation->MaxLevel = 3;
 			Elevation->LevelStep = 0.05f;
 			Elevation->BaseLevel = 0;
@@ -400,7 +415,7 @@ void FTileGenerationSpec::Define()
 			Context.HeightField = { 0.8f, 0.47f, 0.6f };
 			Context.MoistureField = { 0.1f, 0.95f, 0.95f };
 
-			UElevationPass* Elevation = NewObject<UElevationPass>();
+			auto* Elevation = NewObject<UElevationPass>();
 			Elevation->MaxLevel = InMaxLevel;
 			Elevation->LevelStep = 0.1f;
 			Elevation->BaseLevel = 0;
@@ -436,7 +451,7 @@ void FTileGenerationSpec::Define()
 			FTileGenerationContext Context(Grid, 3);
 			Context.Biomes = Data.Biomes;
 			NewObject<UTerrainNoisePass>()->Execute(Context);
-			UElevationPass* Elevation = NewObject<UElevationPass>();
+			auto* Elevation = NewObject<UElevationPass>();
 			Elevation->BaseLevel = 0;
 			Elevation->Execute(Context);
 
@@ -453,7 +468,7 @@ void FTileGenerationSpec::Define()
 			Context.HeightField = { 0.35f, 0.1f };
 			Context.MoistureField = { 0.5f, 0.5f };
 
-			UElevationPass* Elevation = NewObject<UElevationPass>();
+			auto* Elevation = NewObject<UElevationPass>();
 			Elevation->BaseLevel = 2;
 			Elevation->Execute(Context);
 
@@ -470,7 +485,7 @@ void FTileGenerationSpec::Define()
 		{
 			FTileGrid Grid(MakeLayout(2, 2));
 			FTileGenerationContext Context(Grid, 1);
-			const UBiomeAssignmentPass* Pass = NewObject<UBiomeAssignmentPass>();
+			const auto* Pass = NewObject<UBiomeAssignmentPass>();
 
 			TestFalse(TEXT("No set"), Pass->GetSetupError(Context).IsEmpty());
 
@@ -544,7 +559,7 @@ void FTileGenerationSpec::Define()
 		{
 			FTileGenerationContext Context(Grid, 1);
 			Context.HeightField = Heights;
-			ULakesAndRiversPass* Pass = NewObject<ULakesAndRiversPass>();
+			auto* Pass = NewObject<ULakesAndRiversPass>();
 			Pass->RiverDensity = 0.f;
 			Pass->MinLakeSize = InMinLakeSize;
 			Pass->Execute(Context);
@@ -612,7 +627,7 @@ void FTileGenerationSpec::Define()
 				}
 			}
 
-			ULakesAndRiversPass* Pass = NewObject<ULakesAndRiversPass>();
+			auto* Pass = NewObject<ULakesAndRiversPass>();
 			Pass->RiverDensity = 1.f;
 			Pass->SourceMinHeight = 0.87f;
 			Pass->MinRiverLength = 5;
@@ -680,12 +695,12 @@ void FTileGenerationSpec::Define()
 
 		It("gives a bigger map more rivers", [this]()
 		{
-			const ULakesAndRiversPass* Pass = GetDefault<ULakesAndRiversPass>();
+			const auto* Pass = GetDefault<ULakesAndRiversPass>();
 			TestEq(*this, TEXT("128 x 128"), Pass->GetRiverTarget(128 * 128), 5);
 			TestEq(*this, TEXT("1024 x 1024"), Pass->GetRiverTarget(1024 * 1024), 320);
 			TestEq(*this, TEXT("A small map still gets one"), Pass->GetRiverTarget(10 * 10), 1);
 
-			ULakesAndRiversPass* None = NewObject<ULakesAndRiversPass>();
+			auto* None = NewObject<ULakesAndRiversPass>();
 			None->RiverDensity = 0.f;
 			TestEq(*this, TEXT("No density, no rivers"), None->GetRiverTarget(1024 * 1024), 0);
 		});
@@ -721,7 +736,7 @@ void FTileGenerationSpec::Define()
 					}
 				}
 
-				ULakesAndRiversPass* Pass = NewObject<ULakesAndRiversPass>();
+				auto* Pass = NewObject<ULakesAndRiversPass>();
 				Pass->RiverDensity = 1.f;
 				Pass->SourceMinHeight = 0.85f;
 				Pass->MinSourceSpacing = 1;
@@ -787,7 +802,7 @@ void FTileGenerationSpec::Define()
 			Context.OnChange = [&Changes](const FTileChange& Change) { Changes.Add(Change); };
 
 			// Only the step limit here: the merge would also flatten the one-tile peak.
-			ULevelConstraintPass* Pass = NewObject<ULevelConstraintPass>();
+			auto* Pass = NewObject<ULevelConstraintPass>();
 			Pass->MinTerraceSize = 1;
 			Pass->Execute(Context);
 
@@ -803,7 +818,7 @@ void FTileGenerationSpec::Define()
 			SetHeights(Grid, { TEXT("0246") });
 
 			FTileGenerationContext Context(Grid, 1);
-			ULevelConstraintPass* Pass = NewObject<ULevelConstraintPass>();
+			auto* Pass = NewObject<ULevelConstraintPass>();
 			Pass->MaxStep = 2;
 			Pass->MinTerraceSize = 1;
 			Pass->Execute(Context);
@@ -823,7 +838,7 @@ void FTileGenerationSpec::Define()
 			FTileGenerationContext Context(Grid, 1);
 			TArray<FTileChange> Changes;
 			Context.OnChange = [&Changes](const FTileChange& Change) { Changes.Add(Change); };
-			ULevelConstraintPass* Pass = NewObject<ULevelConstraintPass>();
+			auto* Pass = NewObject<ULevelConstraintPass>();
 			Pass->MinTerraceSize = 4;
 			Pass->Execute(Context);
 
@@ -838,7 +853,7 @@ void FTileGenerationSpec::Define()
 			SetHeights(Grid, { TEXT("000000"), TEXT("011000"), TEXT("011000"), TEXT("000000") });
 
 			FTileGenerationContext Context(Grid, 1);
-			ULevelConstraintPass* Pass = NewObject<ULevelConstraintPass>();
+			auto* Pass = NewObject<ULevelConstraintPass>();
 			Pass->MinTerraceSize = 4;
 			Pass->Execute(Context);
 
@@ -966,7 +981,7 @@ void FTileGenerationSpec::Define()
 		const auto RunSlopes = [](FTileGrid& Grid, float InAmount, int32 InSeed = 1)
 		{
 			FTileGenerationContext Context(Grid, InSeed);
-			USlopePass* Pass = NewObject<USlopePass>();
+			auto* Pass = NewObject<USlopePass>();
 			Pass->SlopeAmount = InAmount;
 			Pass->Execute(Context);
 		};
@@ -1186,7 +1201,7 @@ void FTileGenerationSpec::Define()
 		{
 			FTileGrid Grid(MakeLayout(1, 1));
 			FTileGenerationContext Context(Grid, 1);
-			const UFertilityPass* Pass = NewObject<UFertilityPass>();
+			const auto* Pass = NewObject<UFertilityPass>();
 
 			TestFalse(TEXT("No set"), Pass->GetSetupError(Context).IsEmpty());
 
@@ -1373,6 +1388,50 @@ void FTileGenerationSpec::Define()
 				TestEq(*this, FString::Printf(TEXT("Seed %d: slopes with opposite or all corners raised"), Seed), InvalidSlopes, 0);
 				TestTrue(FString::Printf(TEXT("Seed %d: has slopes"), Seed), Slopes > 0);
 				TestTrue(FString::Printf(TEXT("Seed %d: some cliffs stay"), Seed), Cliffs > 0);
+			}
+		});
+
+		It("joins the best farm sites to each other and to the map edge with walkable roads", [this]()
+		{
+			for (const int32 Seed : { 3, 7, 11 })
+			{
+				TArray<FTileFarmSite> Sites;
+				const FTileGrid Grid = GenerateWorld(Seed, FIntPoint(96, 96), 4, nullptr, &Sites);
+				const FTileGridLayout& Layout = Grid.GetLayout();
+				const FString Prefix = FString::Printf(TEXT("Seed %d: "), Seed);
+				if (!TestTrue(Prefix + TEXT("has farm sites"), Sites.Num() > 0)) continue;
+
+				// Every road tile is walkable land and continues: to another road tile, the map edge or a plot.
+				int32 RoadTiles = 0, DeadEnds = 0, RoadsOnPlots = 0, RoadsOnEdge = 0;
+				for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
+				{
+					const FIntPoint Tile = Layout.ToTile(Index);
+					const FTileData& Data = Grid.GetTile(Tile);
+					if (Data.Type != ETileType::Road) continue;
+					++RoadTiles;
+					TestEq(*this, Prefix + TEXT("road fertility"), Data.Fertility, static_cast<uint8>(0));
+
+					const bool bOnEdge = Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1;
+					RoadsOnEdge += bOnEdge ? 1 : 0;
+					int32 Links = bOnEdge ? 1 : 0;
+					for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+					{
+						const FTileData* Next = Grid.FindTile(Tile + Offset);
+						if (!Next || !TileReachability::CanStep(Data, *Next, Offset)) continue;
+						const bool bPlot = Sites.ContainsByPredicate([&](const FTileFarmSite& Site) { return Site.Contains(Tile + Offset); });
+						Links += (Next->Type == ETileType::Road || bPlot) ? 1 : 0;
+					}
+					DeadEnds += Links == 0 ? 1 : 0;
+					RoadsOnPlots += Sites.ContainsByPredicate([&](const FTileFarmSite& Site) { return Site.Contains(Tile); }) ? 1 : 0;
+				}
+
+				TestTrue(Prefix + TEXT("has roads"), RoadTiles > 0);
+				TestTrue(Prefix + TEXT("a road reaches the map edge"), RoadsOnEdge > 0);
+				TestEq(*this, Prefix + TEXT("road tiles that lead nowhere"), DeadEnds, 0);
+				TestEq(*this, Prefix + TEXT("road tiles on a plot"), RoadsOnPlots, 0);
+				// Sites are found again after the roads, so the best one may sit a step or two from where its road ends.
+				TestTrue(Prefix + TEXT("the best site has a road nearby"), Sites[0].RoadDistance != INDEX_NONE && Sites[0].RoadDistance <= MakeTestSiteSettings().RoadNear);
+				AddInfo(FString::Printf(TEXT("Seed %d: %d sites, best score %d, %d road tiles"), Seed, Sites.Num(), Sites[0].Score, RoadTiles));
 			}
 		});
 

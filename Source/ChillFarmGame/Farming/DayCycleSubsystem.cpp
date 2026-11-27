@@ -22,7 +22,7 @@ namespace DayCyclePrivate
 		TEXT("Skips to the next morning: watered crops grow and the land dries."),
 		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* InWorld)
 		{
-			UDayCycleSubsystem* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+			auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 			if (DayCycle) DayCycle->StartNextDay();
 			else UE_LOG(LogCFGDayCycle, Warning, TEXT("No day cycle in this world: start Play first"));
 		}));

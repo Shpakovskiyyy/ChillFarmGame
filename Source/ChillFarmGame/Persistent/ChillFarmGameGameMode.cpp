@@ -49,10 +49,25 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	// Stand the pawn in the middle of the tile under the start, on its top: a raised tile under the
 	// start, or a higher neighbour next to it, would otherwise block the spawn.
 	const AActor* Start = FindPlayerStart(Controller);
-	const UTileWorldSubsystem* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
 	const UClass* PawnClass = GetDefaultPawnClassForController(Controller);
 	FIntPoint TileCoordinates;
 	const FTileData* Tile = Start && TileWorld ? TileWorld->FindTileAt(Start->GetActorLocation(), &TileCoordinates) : nullptr;
+
+	// A farm site picked in the Tile Inspector wins over the PlayerStart: the player starts in the
+	// middle of their farm.
+	const auto* Generator = Cast<ATileWorldGenerator>(UGameplayStatics::GetActorOfClass(this, ATileWorldGenerator::StaticClass()));
+	FTileFarmSite FarmSite;
+	if (Generator && TileWorld && Generator->FindChosenFarmSite(TileWorld->GetGrid(), FarmSite))
+	{
+		TileCoordinates = FarmSite.GetCenter();
+		Tile = TileWorld->GetGrid().FindTile(TileCoordinates);
+	}
+	else if (Generator && Generator->GetChosenFarmSite() != FIntPoint::NoneValue)
+	{
+		UE_LOG(LogCFGGameMode, Warning, TEXT("The chosen farm site at (%d, %d) is no longer flat land on this map, starting at the PlayerStart"),
+			Generator->GetChosenFarmSite().X, Generator->GetChosenFarmSite().Y);
+	}
 	if (!Tile || !PawnClass)
 	{
 		RestartPlayer(Controller);
@@ -63,7 +78,7 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	// The top of the tile, so a slope's surface is never above the spawn point.
 	FVector Location = TileWorld->GetLayout().TileCenter(TileCoordinates, TileData::GetTopLevel(*Tile));
 	Location.Z += PawnClass->GetDefaultObject<APawn>()->GetDefaultHalfHeight() + SpawnClearance;
-	const FTransform SpawnTransform(FRotator(0.0, Start->GetActorRotation().Yaw, 0.0), Location);
+	const FTransform SpawnTransform(FRotator(0.0, Start ? Start->GetActorRotation().Yaw : 0.0, 0.0), Location);
 
 	RestartPlayerAtTransform(Controller, SpawnTransform);
 }

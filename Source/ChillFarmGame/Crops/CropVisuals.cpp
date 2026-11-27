@@ -42,7 +42,7 @@ UHierarchicalInstancedStaticMeshComponent* ACropVisuals::GetComponent(UStaticMes
 	const FString Key = InMesh->GetPathName() + TEXT("|") + GetPathNameSafe(InMaterial);
 	if (TObjectPtr<UHierarchicalInstancedStaticMeshComponent>* Found = Components.Find(Key)) return *Found;
 
-	UHierarchicalInstancedStaticMeshComponent* Component = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
+	auto* Component = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
 	Component->SetStaticMesh(InMesh);
 	if (InMaterial) Component->SetMaterial(0, InMaterial);
 

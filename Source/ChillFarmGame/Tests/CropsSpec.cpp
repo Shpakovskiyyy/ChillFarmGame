@@ -20,7 +20,7 @@ namespace CropsSpecPrivate
 	// A crop with the given days per stage; the last entry is the ripe stage.
 	UCropType* MakeCropType(std::initializer_list<int32> InStageDays, int32 InRegrowStage = INDEX_NONE, int32 InYield = 1)
 	{
-		UCropType* Type = NewObject<UCropType>();
+		auto* Type = NewObject<UCropType>();
 		Type->Stages.Reset();
 		for (const int32 Days : InStageDays)
 		{
@@ -242,7 +242,7 @@ void FCropsSpec::Define()
 		{
 			const FFarm Farm({ TEXT("F") });
 			const FIntPoint Tile(0, 0);
-			const UCropType* Type = GetDefault<UCropType>();
+			const auto* Type = GetDefault<UCropType>();
 			Farm.Crops->Plant(Tile, *Type);
 
 			for (int32 Night = 0; Night < Type->GetDaysToRipe(); ++Night)
@@ -256,7 +256,7 @@ void FCropsSpec::Define()
 
 		It("runs a night without crops or tiles", [this]()
 		{
-			UDayCycleSubsystem* Days = NewObject<UDayCycleSubsystem>();
+			auto* Days = NewObject<UDayCycleSubsystem>();
 			Days->StartNextDay();
 			TestEq(*this, TEXT("Day"), Days->GetDay(), 2);
 		});

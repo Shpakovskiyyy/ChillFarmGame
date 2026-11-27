@@ -31,7 +31,7 @@ namespace TileWorldSubsystemSpecPrivate
 
 	UTileWorldSubsystem* MakeWorldWithGrid()
 	{
-		UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+		auto* World = NewObject<UTileWorldSubsystem>();
 		World->SetGrid(MakeGrid({
 			TEXT("GGG"),
 			TEXT("GWG"),
@@ -52,14 +52,14 @@ void FTileWorldSubsystemSpec::Define()
 	{
 		It("starts without tiles", [this]()
 		{
-			const UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+			const auto* World = NewObject<UTileWorldSubsystem>();
 			TestFalse(TEXT("No tiles"), World->HasTiles());
 			TestNull(TEXT("Nothing anywhere"), World->FindTileAt(FVector::ZeroVector));
 		});
 
 		It("takes a generated grid and announces it", [this]()
 		{
-			UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+			auto* World = NewObject<UTileWorldSubsystem>();
 			FEventLog Log;
 			Log.Listen(*World);
 
@@ -85,7 +85,7 @@ void FTileWorldSubsystemSpec::Define()
 
 		It("finds the tile under a world position through the layout", [this]()
 		{
-			UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+			auto* World = NewObject<UTileWorldSubsystem>();
 			FTileGrid Grid(MakeLayout(4, 4, FVector(1000.0, 2000.0, 0.0)));
 			Grid.ApplyMutation(FIntPoint(2, 3), FTileMutation().SetType(ETileType::Rock));
 			World->SetGrid(MoveTemp(Grid));
@@ -151,7 +151,7 @@ void FTileWorldSubsystemSpec::Define()
 
 		It("does nothing before a grid exists", [this]()
 		{
-			UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+			auto* World = NewObject<UTileWorldSubsystem>();
 			TestEq(*this, TEXT("No grid"), World->MutateTile(FIntPoint(0, 0), FTileMutation().SetHeight(1), FTileChangeContext()), ETileField::None);
 		});
 	});
@@ -160,7 +160,7 @@ void FTileWorldSubsystemSpec::Define()
 	{
 		It("knows whether anybody listens", [this]()
 		{
-			UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+			auto* World = NewObject<UTileWorldSubsystem>();
 			TestFalse(TEXT("Nobody yet"), World->WantsChangeNotifications());
 
 			const FDelegateHandle Handle = World->OnTileChanged.AddLambda([](const FTileChange&) {});

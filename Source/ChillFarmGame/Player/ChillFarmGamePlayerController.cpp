@@ -96,7 +96,7 @@ void AChillFarmGamePlayerController::OnSetDestinationReleased()
 }
 void AChillFarmGamePlayerController::OnUseTool()
 {
-	UTileWorldSubsystem* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	const APawn* ControlledPawn = GetPawn();
 	if (!TileWorld || !TileWorld->HasTiles() || !ControlledPawn) return;
 
@@ -119,7 +119,7 @@ void AChillFarmGamePlayerController::OnUseTool()
 		return;
 	}
 
-	UCropSubsystem* Crops = GetWorld()->GetSubsystem<UCropSubsystem>();
+	auto* Crops = GetWorld()->GetSubsystem<UCropSubsystem>();
 	const UCropType* Seed = GetSeedCrop();
 
 	TileFarming::FFarmActionInput Input;

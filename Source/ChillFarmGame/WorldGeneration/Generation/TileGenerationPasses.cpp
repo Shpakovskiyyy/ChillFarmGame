@@ -104,7 +104,7 @@ void UElevationPass::Execute(FTileGenerationContext& Context) const
 		}
 
 		float Scale = 1.f;
-		float BiomeCap = static_cast<float>(MaxLevel);
+		auto BiomeCap = static_cast<float>(MaxLevel);
 		if (Context.Biomes)
 		{
 			const SResolvedBiomeBlend Blend = Context.Biomes->ResolveBiomeBlend(Context.HeightField[Index], Context.MoistureField[Index]);
@@ -247,7 +247,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		int32 Bank = MAX_int32;
 		for (const int32 Index : Group) Bank = FMath::Min(Bank, LowestLandAround(Index));
 		if (Bank == MAX_int32) Bank = LandLevel[Group[0]];
-		const uint8 Surface = static_cast<uint8>(FMath::Max(Bank - 1, 0));
+		const auto Surface = static_cast<uint8>(FMath::Max(Bank - 1, 0));
 		for (const int32 Index : Group)
 		{
 			NewWater.Add(Index, Surface);
@@ -324,7 +324,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		for (int32 Step = 0; Step < Path.Num(); ++Step)
 		{
 			const int32 Index = Path[Step];
-			const uint8 Level = static_cast<uint8>(Surface[Index]);
+			const auto Level = static_cast<uint8>(Surface[Index]);
 			if (!NewWater.Contains(Index))
 			{
 				NewWater.Add(Index, Level);
@@ -508,7 +508,7 @@ void UShorePass::Execute(FTileGenerationContext& Context) const
 void UTileSmoothingPass::Execute(FTileGenerationContext& Context) const
 {
 	const FTileGridLayout& Layout = Context.GetLayout();
-	constexpr int32 NumTypes = static_cast<int32>(ETileType::ETileType_MAX);
+	constexpr auto NumTypes = static_cast<int32>(ETileType::ETileType_MAX);
 
 	TArray<TPair<FIntPoint, ETileType>> Changes;
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)

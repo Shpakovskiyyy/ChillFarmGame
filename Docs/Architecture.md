@@ -34,7 +34,7 @@ flowchart TB
 
     subgraph Gen["Generation (no world access)"]
         GC[FTileGenerationContext]
-        P1[Terrain] --> P2[Biomes] --> P2b[Elevation] --> P2c[Lakes and Rivers] --> P3[Tile Types] --> P4[Terraces] --> P5[Shores] --> P6[Smoothing] --> P7[Fertility] --> P8[Slopes] --> P9[Ramps]
+        P1[Terrain] --> P2[Biomes] --> P2b[Elevation] --> P2c[Lakes and Rivers] --> P3[Tile Types] --> P4[Terraces] --> P5[Shores] --> P6[Smoothing] --> P7[Fertility] --> P8[Slopes] --> P9[Ramps] --> P10[Roads] --> P11[Farm Sites]
     end
 
     subgraph Runtime["World (runtime)"]
@@ -95,6 +95,8 @@ One per world (editor, PIE, game). Owns the live grid.
 | Fertility | final tile types, moisture, biome set | fertility = biome base × soil factor of the tile type × moisture factor |
 | Slopes | height levels, slope noise | raised corners on low tiles next to higher land where the noise is soft: runs of slope with edge and corner pieces, cliffs elsewhere (see D14) |
 | Ramps | height levels, slopes | an edge slope on a flat low tile wherever a terrace would otherwise be cut off (see D13) |
+| Roads | farm sites, walkability, tile types, biomes | road tiles (type Road, fertility 0) joining the best farm sites to each other and to the map edge (see D19) |
+| Farm Sites | the finished map | no tiles: finds the farm sites into the context and warns when a map has too few good ones (see D19) |
 
 Passes are `EditInlineNew`/`Instanced` objects, so each generator on a level has its own editable copies, and a new step is a new subclass. Passes only see the context: no world, no actors. Each pass gets its own random stream derived from seed + salt, so adding a pass does not reshuffle the others.
 
@@ -119,6 +121,7 @@ Draws the subsystem's grid with one HISM component per autotile piece per chunk.
 
 - `UTileHistoryEditorSubsystem` (editor worlds only) records every `FTileChange`. The runtime contains no history code.
 - `UTileDebugSelectionEditorSubsystem` maps a click on the tile map to a tile through the layout (`ImpactPoint` pushed slightly into the surface), and draws the highlight box from the layout.
+- The inspector's **Farm sites** section (`STileFarmSitesPanel`) is the prototype of the player's site selection screen (D19): the sites of the map best first, the score of the site under the selected tile part by part, an overlay (site outlines, or distance to water, distance to road or fertility around the selected tile, drawn by `UTileOverlayComponent`), and a button that picks the site as the farm.
 - `STileInspectorWindow` shows the tile's current data and its history: one header per change (`#3  WorldGeneration / Shores: Next to water`) and one line per changed field (`Type: Grass -> Sand`). It polls a version number, which survives map changes without delegate bookkeeping.
 
 ### 2.7 Tests
@@ -135,9 +138,12 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 | `Cliffs` | Which edges get a side (raised tiles, deeper drops, map edges, chunk ranges, slopes), wall and slope piece placement for any mesh pivot |
 | `Farming` | Tilling, watering and drying rules (no farmland on slopes), the use action's choice through the loop (till, plant, water, harvest), a gameplay change reaching listeners with its step |
 | `Reachability` | Which neighbours can be stepped between (corner heights, slopes, water), walkable areas and land islands |
+| `FarmSites` | Distance fields, which plots count as sites (flat, one level, off roads), spacing, scoring (fertility, water, room), the Roads pass (joins sites and the map edge, keeps off shores, cliffs and plots, crosses no water, deterministic) |
 | `TerrainStats` | The terrain numbers: flat and raised land, cliff edges, flat areas, farm sites and non-overlapping farm plots, largest flat square, distance to the edge of a terrace |
 
 `ChillFarmGame.Farming.Crops` covers the farming loop: growth rules (stage days, dry nights, regrow), planting and harvesting through `UCropSubsystem` (farmland only, once per tile, crops dropped with their farmland or the map), and the day cycle (watered crops grow before the land dries, one visual update per night, the placeholder crop ripens in its days to ripe).
+
+`ChillFarmGame.Checks.FarmSites` is a check on the real thing: the game's pipeline with the GenerationTest data at the game's map size (1024 x 1024), seeds 1..12, and each must leave at least `UFarmSitePass::MinGoodSites` good sites. It also writes a top-down picture of seeds 1 and 2 (`Saved/Reports/FarmSites_Seed<N>.png`: terrain shaded by level, roads dark, sites outlined red to green).
 
 `ChillFarmGame.Reports.TerrainStats` is not a check but a report: it runs the game's default pipeline with the GenerationTest biome data on seeds 1..12 for several `LevelStep` values and writes the numbers per seed and on average to the log and `Saved/Reports/TerrainStats.md`. Use it when tuning generation settings.
 
@@ -285,7 +291,7 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **Why:** a farm game wants flat land to farm next to hills worth looking at. Elevation belongs to the biome like fertility does, and the setting lives on the biome asset where the rest of the biome is tuned.
 - **Cost:** the Elevation pass reads the biome blend again instead of storing it; cheap at this map size. The global `MaxLevel` moved from Terrain to Elevation, so a value saved on a level's Terrain pass is dropped. Measured with the terrain report (128 × 128, 12 seeds, `LevelStep` 0.15): 92% of land flat, 37% raised, about 36 non-overlapping 12 × 12 farm plots per map (fewest 20), flat tiles on average 4.7 tiles from a terrace edge (terraces roughly 9 wide), 23 ramp tiles. 0.10 gives more, narrower terraces (63% raised, 23 plots); 0.20 flatter maps (29% raised, 44 plots). 0.15 stays.
 - **Small terraces:** the numbers showed about 130 flat areas per map, many of them a few tiles: specks of a level that break up the land and each need a ramp. The Terraces pass now merges every terrace smaller than `MinTerraceSize` (12 tiles) into the level most of its surroundings have (`TileAlgorithms::MergeSmallAreas`), alternating with the step clamp until both are settled; pieces that only water surrounds stay. Result at 0.15: 99 flat areas, 7.5 ramp tiles instead of 23, 38 farm plots (fewest 24 instead of 20), 875 cliff edges instead of 934. The full-pipeline spec checks that no terrace below the minimum is left.
-- **Open:** "Farm sites" (flat areas that hold a plot) is too coarse: one big plain counts once. Roadmap step 4 replaces it with scored sites.
+- **Open:** "Farm sites" (flat areas that hold a plot) is too coarse: one big plain counts once. Roadmap step 4 replaces it with scored sites (done, D19; the report keeps the old number as "Flat areas holding a plot").
 
 ### D17. Lakes and rivers follow the land, below a base level
 
@@ -306,6 +312,20 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **After:** crops are entries in `UCropSubsystem` keyed by tile, pointing at a `UCropType` asset; one HISM actor draws them all. `UDayCycleSubsystem` runs the night: grow, dry, next day. `ACropBase` is removed. The default map is 1024 × 1024 (`GridSizeX/Y`), the size tests and reports use from now on.
 - **Why:** a crop has state a tile does not (type, age) and most tiles never hold one, so keeping it out of the 7-byte `FTileData` keeps the grid cheap and copyable. One actor per crop would cost a tick, a scene component and a draw call each; data plus instancing costs almost nothing. The night is explicit rather than a set of listeners to `OnDayStarted` because its order matters: if the land dried first, no crop would ever grow.
 - **Cost:** crop visuals rebuild every instance on any change, which is fine for hundreds of crops and must become per-instance updates for very large fields. Crops hold a pointer to their type, so saving (roadmap step 6) needs to store the asset path. Harvests only log and show a message until there is an inventory. Drying scans the whole grid once per night (about a million tiles at 1024 × 1024, a few milliseconds).
+
+
+### D19. Farm sites are derived, scored and checked; roads join the best ones
+
+- **Before:** nothing said where a farm could go beyond "a flat area big enough"; no roads.
+- **After:**
+  - **Sites** (`TileFarmSites`, plain C++): a site is a `PlotSize` square (16 by default) of flat land on one level, off roads. `FindSites` labels flat areas, finds every square that fits (the "largest square ending here" table, now shared with `TileTerrainStats`), and scores it 0..100 from four weighted parts: fertility (mean of the plot, from a summed-area table), water (distance from the plot's edge to the nearest water, full at `WaterNear`, nothing at `WaterFar`), road (the same for roads) and room (size of the flat area around it). It keeps the best plots that are at least `MinSpacing` apart, so sites are different places, not one plain counted many times. `GoodScore` (60) says which are good. Distances come from breadth-first distance fields that start from every water or road tile at once.
+  - **Settings** (`FFarmSiteSettings`) live on the generator, not on a pass: the Roads and Farm Sites passes, the inspector and the game mode all need the same definition, and the context carries a copy to the passes.
+  - **Roads** (`URoadPass`, after Ramps): finds the sites, takes the best `NumConnectedSites` (8) and, best first, joins each one with A* to the roads already laid. The first site, and any site no road can reach (an island, the far side of a river), gets its own road to the map edge. A road steps only where a character can (`TileReachability::CanStep`: slopes and ramps yes, cliffs and water no), stays off tiles next to water (shores stay sand), ends beside a plot instead of on it, and costs more on sand, rock, slopes, in forest and mountains and on other sites' plots. Before searching, the pass labels the areas a road can move within, so it never starts a search that can only fail after visiting the whole map. Road is a new tile type (`ETileType::Road`, appended so saved values keep their meaning) with no fertility; height and slope stay, so a road on a ramp is drawn as a ramp in the road material (`MI_Road`, `DA_Tile_Road`).
+  - **Check** (`UFarmSitePass`, last): finds the sites of the finished map into the context (the generator logs how many and how good) and warns when there are fewer than `MinGoodSites` (8) good ones. `ChillFarmGame.Checks.FarmSites` turns that into a test over seeds 1..12 at 1024 x 1024.
+  - **Choosing:** the inspector's Farm sites section lists the sites, explains a site's score, draws the sites and the fields, and picks the site under the selected tile as the farm (`ATileWorldGenerator::ChosenFarmSite`, undoable, saved with the level). The game mode starts the player in the middle of the chosen site, and falls back to the PlayerStart with a warning when the plot is no longer flat land (another seed or other settings).
+- **Why:** "procedural world, player picks the farm site" needs places that really differ and a way to see why. Sites, distances and scores are derived from the tiles, like walkability, so they are worked out again when needed and can never go stale; nothing new is stored per tile except the road type. Roads give the map a structure to read and make "distance to road" a real factor. A check over many seeds at the real size is what turns "every map has a good farm" into a promise rather than a hope.
+- **Measured at 1024 x 1024** (seeds 1..12, GenerationTest data): 233 to 263 sites per map, 46 to 94 good ones (the check asks for 8), best score 78 to 80, 2000 to 4300 road tiles. Generation still takes about 3.4 s per map with both passes. In the terrain report the hardest variant, narrow terraces (`LevelStep` 0.10), still leaves at least 19 good sites per map (125 sites on average); flatter maps (0.20) leave 60 or more.
+- **Cost:** the site search runs up to three times per map (Roads, Farm Sites, and the inspector when it is open), each a few breadth-first passes over the grid; cheap next to the rest of generation. A failed check only warns: the generator does not repair a map with too few sites (flattening land, or retrying with another seed, would break "same seed, same map"). Roads join only the best sites and run one tile wide on the grid, so they turn in steps; without bridges a river ends a road. Field overlays draw a window of about 100 x 100 tiles around the selection, because a million patches rebuilt every frame would be too slow.
 
 ---
 
@@ -350,7 +370,7 @@ Ordered so each step is visible and testable on its own, and nothing already wor
 1. **Cliffs and slopes.** First versions done (D12, D14): stretched walls per edge, corner-based slopes mixed in by noise. Missing: outer and inner corner meshes (D14 says what they must look like). Still to evaluate for the final look: Evaluate the dual grid: the visual grid is offset by half a tile and each visual tile reads its four corners (marching squares), which needs about six shapes instead of the current 8-neighbour piece set and handles both surface transitions and cliffs. The neighbour mask must also treat a same-type neighbour at another level as different.
 2. **Ramps and reachability.** Done (D13, D14): slopes join much of the land, and the Ramps pass joins every remaining terrace to the rest of its island. Once roads exist, start the flood fill from the road instead of the largest area.
 3. **Water and valleys.** First version done (D17): base level 2, lakes in basins at any height, rivers downhill one level below their banks. Still to do: valleys and canyons as their own feature (carved below the base, not only around rivers), and bridges.
-4. **Roads and farm sites.** A* road pass over a cost field (slope, water, biome). Derived per-tile fields with breadth-first distance transforms: distance to water, to road, size of the flat area. A scoring pass that rates farm sites and a validation pass that guarantees enough good ones. The inspector overlay for these fields is the prototype of the player's site selection screen.
+4. **Roads and farm sites.** First version done (D19): distance fields, scored and spaced farm sites, an A* Roads pass joining the best sites and the map edge, a Farm Sites pass and a check over 12 seeds at 1024 x 1024, and the inspector's Farm sites section, where the farm is picked and where play then starts. Next: a site selection screen in the game itself (the same data, shown to the player before the first day), bridges so roads can cross rivers, roads that also join villages or points of interest once those exist, and smoother road curves.
 5. **Gameplay edits.** Tilling, watering, planting, growth and harvest are in (`TileFarming`, `UCropSubsystem`, `UDayCycleSubsystem`, right mouse, D18). Next: an inventory for seeds and harvests, a bed or sleep action for the night, crop assets with real art, then building. All through `UTileWorldSubsystem::MutateTile` with `ETileMutationSource::Gameplay`. Keep crops, buildings and items out of `FTileData`: they are sparse objects keyed by tile coordinate in their own systems, which listen to tile changes.
 6. **Saving.** Seed + generation settings + the list of gameplay changes (or a diff of the grid against a fresh generation). Small, and old saves keep working when unrelated generation code changes only if generation stays deterministic, which the determinism test guards.
 7. **Scale.** The target is a big world with high mountains: larger maps, higher per-biome `MaxLevel` for mountains, tuned with the terrain report at the real map size once generation is complete. Run passes on a worker thread (they already have no world access), then chunk streaming for visuals.
@@ -362,5 +382,5 @@ Ordered so each step is visible and testable on its own, and nothing already wor
 
 - Target map size? It decides when background generation and streaming become necessary.
 - Cliffs from modular art (the Fab environment pack, if it has rock pieces) or generated geometry?
-- Should the player's farm site be flattened to one level when chosen, or must the generator guarantee flat areas?
+- Should the player's farm site be flattened to one level when chosen, or must the generator guarantee flat areas? For now the generator changes no land for sites; the farm site check shows every seed has plenty of flat sites (D19).
 - Does water ever change at runtime (irrigation, digging ponds)? That affects whether water stays a tile type or becomes its own layer.

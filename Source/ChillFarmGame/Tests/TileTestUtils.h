@@ -23,8 +23,7 @@ namespace TileTestUtils
 
 	// Readable values for failure messages.
 	inline FString ToTestString(int32 InValue) { return FString::FromInt(InValue); }
-	inline FString ToTestString(uint8 InValue) { return FString::FromInt(InValue); }
-	inline FString ToTestString(bool bInValue) { return bInValue ? TEXT("true") : TEXT("false"); }
+	inline FString ToTestString(uint8 InValue) { return FString::FromInt(InValue); }	inline FString ToTestString(bool bInValue) { return bInValue ? TEXT("true") : TEXT("false"); }
 	inline FString ToTestString(const FString& InValue) { return InValue; }
 	inline FString ToTestString(const FName& InValue) { return InValue.ToString(); }
 	inline FString ToTestString(const FIntPoint& InValue) { return FString::Printf(TEXT("(%d, %d)"), InValue.X, InValue.Y); }
@@ -86,7 +85,7 @@ namespace TileTestUtils
 		return Layout;
 	}
 
-	// G grass, D dirt, S sand, R rock, W water, F farmland, '.' not generated.
+	// G grass, D dirt, S sand, R rock, W water, F farmland, P road (path), '.' not generated.
 	inline ETileType CharToType(TCHAR InChar)
 	{
 		switch (InChar)
@@ -97,6 +96,7 @@ namespace TileTestUtils
 			case 'R': return ETileType::Rock;
 			case 'W': return ETileType::Water;
 			case 'F': return ETileType::Farmland;
+			case 'P': return ETileType::Road;
 			default:  return ETileType::ETileType_MAX;
 		}
 	}
@@ -111,6 +111,7 @@ namespace TileTestUtils
 			case ETileType::Rock:  return 'R';
 			case ETileType::Water: return 'W';
 			case ETileType::Farmland: return 'F';
+			case ETileType::Road:  return 'P';
 			default:               return '.';
 		}
 	}

@@ -2,6 +2,9 @@
 // settings, and writes their terrain numbers (TileTerrainStats) as a table. Not a check: it is how the
 // generation settings are tuned. Run "ChillFarmGame.Reports.TerrainStats" from the Session Frontend
 // or the command line; the table is in the log and in Saved/Reports/TerrainStats.md.
+//
+// The farm site check ("ChillFarmGame.Checks.FarmSites") is the one part that is a check: every seed
+// of the game's pipeline must leave the player enough good farm sites to choose from.
 
 #include "Misc/AutomationTest.h"
 
@@ -16,6 +19,8 @@
 #include "Generation/TileGenerationPass.h"
 #include "Generation/TileGenerationPasses.h"
 
+#include "TileFarmSites.h"
+#include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
@@ -53,19 +58,111 @@ namespace TerrainReportPrivate
 		float Ramps = 0.f;
 		float LakeTiles = 0.f;
 		float RiverTiles = 0.f;
+		float RoadTiles = 0.f;
+		float Sites = 0.f;
+		float GoodSites = 0.f;
+		float BestScore = 0.f;
 	};
 
 	FString FormatRow(const FString& InLabel, const FTileTerrainStats& Stats, const FReportRow& InCounts)
 	{
-		return FString::Printf(TEXT("| %s | %.0f%% | %.0f%% | %d | %d | %d | %d | %d | %.1f | %.1f | %.0f | %.0f |"),
+		return FString::Printf(TEXT("| %s | %.0f%% | %.0f%% | %d | %d | %d | %d | %d | %.1f | %.1f | %.0f | %.0f | %.0f | %.0f | %.0f | %.0f |"),
 			*InLabel, Stats.FlatShare() * 100.f, Stats.RaisedShare() * 100.f, Stats.CliffEdges, Stats.FlatAreas,
 			Stats.FarmSites, Stats.FarmPlots, Stats.LargestFlatSquare, Stats.MeanEdgeDistance,
-			InCounts.Ramps, InCounts.LakeTiles, InCounts.RiverTiles);
+			InCounts.Ramps, InCounts.LakeTiles, InCounts.RiverTiles, InCounts.RoadTiles, InCounts.Sites, InCounts.GoodSites, InCounts.BestScore);
 	}
 
 	const TCHAR* ReportTableHeader =
-		TEXT("| | Flat | Raised | Cliff edges | Flat areas | Farm sites | Farm plots | Largest flat square | Mean edge distance | Ramps | Lake tiles | River tiles |\n")
-		TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|");
+		TEXT("| | Flat | Raised | Cliff edges | Flat areas | Flat areas holding a plot | Farm plots | Largest flat square | Mean edge distance | Ramps | Lake tiles | River tiles | Road tiles | Scored sites | Good sites | Best score |\n")
+		TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+
+	// Runs the pipeline for one seed with the GenerationTest data and the generator's farm site settings.
+	bool GenerateForReport(const FTileGridLayout& InLayout, int32 InSeed, TConstArrayView<const UTileGenerationPass*> InPasses,
+		const UBiomeTypeDataSet* InBiomes, UTilesGenerationRuleSet* InDefaultRules, FTileGrid& OutGrid, FReportRow& OutRow)
+	{
+		OutGrid = FTileGrid(InLayout);
+		FTileGenerationContext Context(OutGrid, InSeed);
+		Context.Biomes = InBiomes;
+		Context.DefaultRuleSet = InDefaultRules;
+		Context.FarmSiteSettings = GetDefault<ATileWorldGenerator>()->GetFarmSiteSettings();
+
+		OutRow.Seed = InSeed;
+		Context.OnChange = [&OutRow](const FTileChange& Change)
+		{
+			if (Change.Context.Step == FName(TEXT("Ramps"))) ++OutRow.Ramps;
+			if (Change.Context.Step == FName(TEXT("Roads"))) ++OutRow.RoadTiles;
+			if (Change.Context.Reason == FName(TEXT("Fills a basin"))) ++OutRow.LakeTiles;
+			if (Change.Context.Reason == FName(TEXT("River"))) ++OutRow.RiverTiles;
+		};
+
+		if (!TileGeneration::RunPasses(InPasses, Context)) return false;
+
+		OutRow.Sites = Context.FarmSites.Num();
+		for (const FTileFarmSite& Site : Context.FarmSites) OutRow.GoodSites += Site.IsGood(Context.FarmSiteSettings) ? 1 : 0;
+		OutRow.BestScore = Context.FarmSites.IsEmpty() ? 0 : Context.FarmSites[0].Score;
+		return true;
+	}
+
+	// A top-down picture of a generated map: tile colours shaded by level, roads dark, farm sites
+	// outlined from red (poor) to green (good). Saved/Reports/FarmSites_Seed<N>.png, one pixel per tile.
+	void WriteSiteMapImage(const FTileGrid& InGrid, int32 InSeed)
+	{
+		const FTileGridLayout& Layout = InGrid.GetLayout();
+		const FFarmSiteSettings& Settings = GetDefault<ATileWorldGenerator>()->GetFarmSiteSettings();
+		const FTileFarmSiteMap Sites = TileFarmSites::FindSites(InGrid, Settings);
+
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Layout.NumTiles());
+		for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
+		{
+			const FTileData& Tile = InGrid.GetTiles()[Index];
+			FColor Base;
+			switch (Tile.Type)
+			{
+				case ETileType::Grass:    Base = FColor(128, 168, 84); break;
+				case ETileType::Dirt:     Base = FColor(168, 106, 66); break;
+				case ETileType::Sand:     Base = FColor(228, 200, 146); break;
+				case ETileType::Rock:     Base = FColor(156, 146, 132); break;
+				case ETileType::Water:    Base = FColor(72, 158, 168); break;
+				case ETileType::Farmland: Base = FColor(122, 80, 54); break;
+				case ETileType::Road:     Base = FColor(70, 45, 30); break;
+				default:                  Base = FColor::Black; break;
+			}
+			const float Shade = Tile.Type == ETileType::Road ? 1.f : FMath::Clamp(0.7f + 0.08f * Tile.Height + (Tile.IsSlope() ? 0.04f : 0.f), 0.f, 1.2f);
+			Pixels[Index] = FColor(FMath::Min(255, FMath::RoundToInt32(Base.R * Shade)), FMath::Min(255, FMath::RoundToInt32(Base.G * Shade)), FMath::Min(255, FMath::RoundToInt32(Base.B * Shade)));
+		}
+
+		for (const FTileFarmSite& Site : Sites.Sites)
+		{
+			const FColor Color = FLinearColor::LerpUsingHSV(FLinearColor(0.9f, 0.1f, 0.05f), FLinearColor(0.1f, 0.85f, 0.2f), Site.Score / 100.f).ToFColor(true);
+			const int32 Thickness = Site.IsGood(Settings) ? 2 : 1;
+			for (int32 Y = Site.Min.Y; Y <= Site.GetMax().Y; ++Y)
+			{
+				for (int32 X = Site.Min.X; X <= Site.GetMax().X; ++X)
+				{
+					const bool bBorder = X - Site.Min.X < Thickness || Site.GetMax().X - X < Thickness || Y - Site.Min.Y < Thickness || Site.GetMax().Y - Y < Thickness;
+					if (bBorder) Pixels[Layout.ToIndex(FIntPoint(X, Y))] = Color;
+				}
+			}
+		}
+
+		const FString Path = FPaths::ProjectSavedDir() / TEXT("Reports") / FString::Printf(TEXT("FarmSites_Seed%d.png"), InSeed);
+		FImageUtils::SaveImageByExtension(*Path, FImageView(Pixels.GetData(), Layout.Size.X, Layout.Size.Y));
+	}
+
+	// A private copy of the generator's pipeline, so settings can change without touching the defaults.
+	TArray<const UTileGenerationPass*> CopyPipeline(TFunctionRef<void(UTileGenerationPass*)> InChange)
+	{
+		TArray<const UTileGenerationPass*> Copies;
+		for (const UTileGenerationPass* Pass : GetDefault<ATileWorldGenerator>()->GetPasses())
+		{
+			if (!Pass) continue;
+			auto* Copy = DuplicateObject<UTileGenerationPass>(Pass, GetTransientPackage());
+			InChange(Copy);
+			Copies.Add(Copy);
+		}
+		return Copies;
+	}
 }
 
 using namespace TerrainReportPrivate;
@@ -75,15 +172,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerrainReport, "ChillFarmGame.Reports.TerrainS
 
 bool FTerrainReport::RunTest(const FString& Parameters)
 {
-	const UBiomeTypeDataSet* Biomes = LoadObject<UBiomeTypeDataSet>(nullptr, BiomeSetPath);
-	UTilesGenerationRuleSet* DefaultRules = LoadObject<UTilesGenerationRuleSet>(nullptr, DefaultRulesPath);
+	const auto* Biomes = LoadObject<UBiomeTypeDataSet>(nullptr, BiomeSetPath);
+	auto* DefaultRules = LoadObject<UTilesGenerationRuleSet>(nullptr, DefaultRulesPath);
 	if (!Biomes || !DefaultRules)
 	{
 		AddError(TEXT("Could not load the biome set or the default rule set of GenerationTest"));
 		return false;
 	}
 
-	const ATileWorldGenerator* Generator = GetDefault<ATileWorldGenerator>();
+	const auto* Generator = GetDefault<ATileWorldGenerator>();
 	const FTileGridLayout Layout = Generator->MakeLayout();
 
 	FString Report = FString::Printf(TEXT("# Terrain report\n\n%d x %d tiles, seeds 1..%d, farm site = flat area holding a %d x %d plot. ")
@@ -93,37 +190,19 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 
 	for (const FReportVariant& Variant : Variants)
 	{
-		// A private copy of the pipeline, so the settings can change without touching the defaults.
-		TArray<UTileGenerationPass*> Copies;
-		for (const UTileGenerationPass* Pass : Generator->GetPasses())
+		const TArray<const UTileGenerationPass*> PassList = CopyPipeline([&Variant](UTileGenerationPass* Copy)
 		{
-			if (!Pass) continue;
-			UTileGenerationPass* Copy = DuplicateObject<UTileGenerationPass>(Pass, GetTransientPackage());
-			if (UElevationPass* Elevation = Cast<UElevationPass>(Copy); Elevation && Variant.LevelStep > 0.f) Elevation->LevelStep = Variant.LevelStep;
-			if (ULakesAndRiversPass* Water = Cast<ULakesAndRiversPass>(Copy); Water && Variant.MinLakeDepth > 0.f) Water->MinLakeDepth = Variant.MinLakeDepth;
-			Copies.Add(Copy);
-		}
-		const TArray<const UTileGenerationPass*> PassList(Copies);
+			if (auto* Elevation = Cast<UElevationPass>(Copy); Elevation && Variant.LevelStep > 0.f) Elevation->LevelStep = Variant.LevelStep;
+			if (auto* Water = Cast<ULakesAndRiversPass>(Copy); Water && Variant.MinLakeDepth > 0.f) Water->MinLakeDepth = Variant.MinLakeDepth;
+		});
 
 		TArray<FReportRow> Rows;
 		Rows.Reserve(NumSeeds);
 		for (int32 Seed = 1; Seed <= NumSeeds; ++Seed)
 		{
-			FTileGrid Grid(Layout);
-			FTileGenerationContext Context(Grid, Seed);
-			Context.Biomes = Biomes;
-			Context.DefaultRuleSet = DefaultRules;
-
+			FTileGrid Grid;
 			FReportRow& Row = Rows.AddDefaulted_GetRef();
-			Row.Seed = Seed;
-			Context.OnChange = [&Row](const FTileChange& Change)
-			{
-				if (Change.Context.Step == FName(TEXT("Ramps"))) ++Row.Ramps;
-				if (Change.Context.Reason == FName(TEXT("Fills a basin"))) ++Row.LakeTiles;
-				if (Change.Context.Reason == FName(TEXT("River"))) ++Row.RiverTiles;
-			};
-
-			if (!TileGeneration::RunPasses(PassList, Context))
+			if (!GenerateForReport(Layout, Seed, PassList, Biomes, DefaultRules, Grid, Row))
 			{
 				AddError(FString::Printf(TEXT("Generation failed for seed %d"), Seed));
 				return false;
@@ -151,7 +230,11 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 			Counts.Ramps += Row.Ramps / NumSeeds;
 			Counts.LakeTiles += Row.LakeTiles / NumSeeds;
 			Counts.RiverTiles += Row.RiverTiles / NumSeeds;
-			FewestSites = FMath::Min(FewestSites, Row.Stats.FarmSites);
+			Counts.RoadTiles += Row.RoadTiles / NumSeeds;
+			Counts.Sites += Row.Sites / NumSeeds;
+			Counts.GoodSites += Row.GoodSites / NumSeeds;
+			Counts.BestScore += Row.BestScore / NumSeeds;
+			FewestSites = FMath::Min(FewestSites, FMath::RoundToInt32(Row.GoodSites));
 			FewestPlots = FMath::Min(FewestPlots, Row.Stats.FarmPlots);
 		}
 
@@ -163,7 +246,7 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 		Mean.FarmPlots = FMath::RoundToInt32(static_cast<float>(Sum.FarmPlots) / NumSeeds);
 		Mean.LargestFlatSquare = FMath::RoundToInt32(static_cast<float>(Sum.LargestFlatSquare) / NumSeeds);
 		Mean.MeanEdgeDistance = Sum.MeanEdgeDistance / NumSeeds;
-		Summary += FormatRow(FString::Printf(TEXT("%s (fewest: %d sites, %d plots)"), Variant.Label, FewestSites, FewestPlots), Mean, Counts) + TEXT("\n");
+		Summary += FormatRow(FString::Printf(TEXT("%s (fewest: %d good sites, %d plots)"), Variant.Label, FewestSites, FewestPlots), Mean, Counts) + TEXT("\n");
 	}
 
 	Report += Summary;
@@ -175,6 +258,51 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 	Report.ParseIntoArrayLines(Lines);
 	for (const FString& Line : Lines) AddInfo(Line);
 	AddInfo(FString::Printf(TEXT("Written to %s"), *FPaths::ConvertRelativePathToFull(Path)));
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFarmSiteCheck, "ChillFarmGame.Checks.FarmSites", TileTestUtils::SpecFlags)
+
+bool FFarmSiteCheck::RunTest(const FString& Parameters)
+{
+	const auto* Biomes = LoadObject<UBiomeTypeDataSet>(nullptr, BiomeSetPath);
+	auto* DefaultRules = LoadObject<UTilesGenerationRuleSet>(nullptr, DefaultRulesPath);
+	if (!Biomes || !DefaultRules)
+	{
+		AddError(TEXT("Could not load the biome set or the default rule set of GenerationTest"));
+		return false;
+	}
+
+	const auto* Generator = GetDefault<ATileWorldGenerator>();
+	const FTileGridLayout Layout = Generator->MakeLayout();
+	const TArray<const UTileGenerationPass*> PassList = CopyPipeline([](UTileGenerationPass*) {});
+
+	int32 MinGoodSites = 0;
+	for (const UTileGenerationPass* Pass : PassList)
+	{
+		if (const auto* Sites = Cast<UFarmSitePass>(Pass)) MinGoodSites = Sites->MinGoodSites;
+	}
+
+	// Every seed of the real map size must leave the player a real choice.
+	for (int32 Seed = 1; Seed <= NumSeeds; ++Seed)
+	{
+		FTileGrid Grid;
+		FReportRow Row;
+		const double Start = FPlatformTime::Seconds();
+		if (!GenerateForReport(Layout, Seed, PassList, Biomes, DefaultRules, Grid, Row))
+		{
+			AddError(FString::Printf(TEXT("Generation failed for seed %d"), Seed));
+			continue;
+		}
+
+		if (Seed <= 2) WriteSiteMapImage(Grid, Seed);
+
+		const int32 Good = FMath::RoundToInt32(Row.GoodSites);
+		AddInfo(FString::Printf(TEXT("Seed %d (%d x %d): %d good of %.0f sites, best score %.0f, %.0f road tiles, %.2f s"),
+			Seed, Layout.Size.X, Layout.Size.Y, Good, Row.Sites, Row.BestScore, Row.RoadTiles, FPlatformTime::Seconds() - Start));
+		TestTrue(FString::Printf(TEXT("Seed %d has at least %d good farm sites (has %d)"), Seed, MinGoodSites, Good), Good >= MinGoodSites);
+	}
 	return true;
 }
 

@@ -44,12 +44,12 @@ void UTileDebugSelectionEditorSubsystem::Deinitialize()
 
 void UTileDebugSelectionEditorSubsystem::SelectTile(UWorld* InWorld, const FIntPoint& InTile)
 {
-	const UTileWorldSubsystem* TileWorld = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	const auto* TileWorld = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld) return;
 
 	SelectedTile = InTile;
 
-	if (UTileDebugHighlightSubsystem* Highlight = InWorld->GetSubsystem<UTileDebugHighlightSubsystem>())
+	if (auto* Highlight = InWorld->GetSubsystem<UTileDebugHighlightSubsystem>())
 	{
 		TArray<FTileDebugDrawTile> TilesToDraw;
 
@@ -76,7 +76,7 @@ void UTileDebugSelectionEditorSubsystem::HandleViewportMouseClick(const FHitResu
 	if (!HitActor || !HitActor->IsA<ATileVisualGrid>()) return;
 
 	UWorld* World = HitActor->GetWorld();
-	const UTileWorldSubsystem* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld || !TileWorld->HasTiles()) return;
 
 	// Step slightly into the surface that was hit. On a tile top that is the tile itself; on the side

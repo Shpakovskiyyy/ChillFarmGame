@@ -6,10 +6,11 @@ class FTileGrid;
 
 
 // Numbers that describe how a generated map plays, for tuning generation settings (see the terrain
-// report test) and, later, for checking that every map has enough room for a farm.
+// report test). Scored farm sites are TileFarmSites; the plot counts here measure raw room.
 //
 // "Flat" means walkable land with no raised corner (FTileData::Slope is 0). A flat area is a group of
-// flat tiles on the same level joined through their four direct neighbours.
+// flat tiles on the same level joined through their four direct neighbours, roads left out
+// (TileFarmSites::ComputeFlatAreas).
 struct FTileTerrainStats
 {
 	// Generated tiles that are not water.

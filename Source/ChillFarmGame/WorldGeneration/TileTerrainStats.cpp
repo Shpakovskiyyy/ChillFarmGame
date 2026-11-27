@@ -2,6 +2,7 @@
 
 #include "TileGrid.h"
 #include "TileReachability.h"
+#include "TileFarmSites.h"
 
 
 FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlotSize)
@@ -10,11 +11,6 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 	const FTileGridLayout& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (NumTiles == 0) return Stats;
-
-	const auto IsFlat = [](const FTileData& InTile)
-	{
-		return TileReachability::IsWalkable(InTile) && !InTile.IsSlope();
-	};
 
 	// The base ground: the lowest level any land is on.
 	int32 BaseLevel = MAX_int32;
@@ -41,63 +37,16 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 		}
 	}
 
-	// Flat areas: flood fill over flat neighbours on the same level.
+	// Flat areas and the largest square in each (shared with the farm site search).
 	TArray<int32> Areas;
-	Areas.Init(INDEX_NONE, NumTiles);
-	TArray<int32> Queue;
-	for (int32 Start = 0; Start < NumTiles; ++Start)
-	{
-		if (Areas[Start] != INDEX_NONE || !IsFlat(InGrid.GetTiles()[Start])) continue;
-
-		const int32 Area = Stats.FlatAreas++;
-		Areas[Start] = Area;
-		Queue.Reset();
-		Queue.Add(Start);
-		for (int32 Head = 0; Head < Queue.Num(); ++Head)
-		{
-			const FIntPoint Tile = Layout.ToTile(Queue[Head]);
-			const uint8 Level = InGrid.GetTile(Tile).Height;
-			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
-			{
-				const FIntPoint Next = Tile + Offset;
-				if (!Layout.Contains(Next)) continue;
-				const int32 NextIndex = Layout.ToIndex(Next);
-				const FTileData& NextData = InGrid.GetTile(Next);
-				if (Areas[NextIndex] != INDEX_NONE || !IsFlat(NextData) || NextData.Height != Level) continue;
-				Areas[NextIndex] = Area;
-				Queue.Add(NextIndex);
-			}
-		}
-	}
-
-	// Largest flat square per area: the classic "largest square ending here" table. A square only
-	// grows while its left, upper and upper-left neighbours are in the same flat area.
+	Stats.FlatAreas = TileFarmSites::ComputeFlatAreas(InGrid, Areas);
 	TArray<int32> Squares;
-	Squares.Init(0, NumTiles);
+	TileFarmSites::ComputeFlatSquares(Layout, Areas, Squares);
 	TArray<int32> AreaSquare;
 	AreaSquare.Init(0, Stats.FlatAreas);
-	for (int32 Y = 0; Y < Layout.Size.Y; ++Y)
+	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
-		for (int32 X = 0; X < Layout.Size.X; ++X)
-		{
-			const int32 Index = Layout.ToIndex(FIntPoint(X, Y));
-			const int32 Area = Areas[Index];
-			if (Area == INDEX_NONE) continue;
-
-			int32 Size = 1;
-			if (X > 0 && Y > 0)
-			{
-				const int32 Left = Layout.ToIndex(FIntPoint(X - 1, Y));
-				const int32 Up = Layout.ToIndex(FIntPoint(X, Y - 1));
-				const int32 UpLeft = Layout.ToIndex(FIntPoint(X - 1, Y - 1));
-				if (Areas[Left] == Area && Areas[Up] == Area && Areas[UpLeft] == Area)
-				{
-					Size = FMath::Min3(Squares[Left], Squares[Up], Squares[UpLeft]) + 1;
-				}
-			}
-			Squares[Index] = Size;
-			AreaSquare[Area] = FMath::Max(AreaSquare[Area], Size);
-		}
+		if (Areas[Index] != INDEX_NONE) AreaSquare[Areas[Index]] = FMath::Max(AreaSquare[Areas[Index]], Squares[Index]);
 	}
 	for (const int32 Size : AreaSquare)
 	{
@@ -142,7 +91,7 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 	// Distance to the edge of the flat area: breadth-first from the border tiles inwards.
 	TArray<int32> Distances;
 	Distances.Init(0, NumTiles);
-	Queue.Reset();
+	TArray<int32> Queue;
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
 		if (Areas[Index] == INDEX_NONE) continue;
@@ -174,10 +123,13 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 	}
 
 	int64 DistanceSum = 0;
+	int32 AreaTiles = 0;
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
-		if (Areas[Index] != INDEX_NONE) DistanceSum += Distances[Index];
+		if (Areas[Index] == INDEX_NONE) continue;
+		DistanceSum += Distances[Index];
+		++AreaTiles;
 	}
-	Stats.MeanEdgeDistance = Stats.FlatTiles > 0 ? static_cast<float>(DistanceSum) / Stats.FlatTiles : 0.f;
+	Stats.MeanEdgeDistance = AreaTiles > 0 ? static_cast<float>(DistanceSum) / AreaTiles : 0.f;
 	return Stats;
 }

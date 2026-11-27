@@ -184,7 +184,7 @@ void FTileFarmingSpec::Define()
 
 		It("reaches listeners as a gameplay change with its step", [this]()
 		{
-			UTileWorldSubsystem* World = NewObject<UTileWorldSubsystem>();
+			auto* World = NewObject<UTileWorldSubsystem>();
 			World->SetGrid(MakeGrid({ TEXT("GG"), TEXT("GW") }));
 
 			TArray<FTileChange> Changes;

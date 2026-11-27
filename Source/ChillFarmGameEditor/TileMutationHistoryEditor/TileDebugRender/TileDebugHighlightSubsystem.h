@@ -4,13 +4,16 @@
 #include "Subsystems/WorldSubsystem.h"
 
 #include "TileDebugRender/TileDebugDrawTile.h"
+#include "TileDebugRender/TileOverlayData.h"
 
 #include "TileDebugHighlightSubsystem.generated.h"
 
 class UTileDebugHighlightComponent;
+class UTileOverlayComponent;
 
 
-// Draws debug boxes over tiles in an editor world (the inspector's selection).
+// Draws over the tile map in an editor world: debug boxes (the inspector's selection) and the
+// inspector's overlay (fields and farm sites), each in its own component so they change independently.
 UCLASS()
 class UTileDebugHighlightSubsystem : public UWorldSubsystem
 {
@@ -24,10 +27,17 @@ public:
 	// Replaces everything that is drawn. An empty array clears the highlight.
 	void SetTiles(const TArray<FTileDebugDrawTile>& InTiles);
 
+	// Replaces the overlay. An empty one clears it.
+	void SetOverlay(FTileOverlayData&& InOverlay);
+
 private:
 	UTileDebugHighlightComponent* GetOrCreateRenderComponent();
+	UTileOverlayComponent* GetOrCreateOverlayComponent();
 
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTileDebugHighlightComponent> RenderComponent = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTileOverlayComponent> OverlayComponent = nullptr;
 };

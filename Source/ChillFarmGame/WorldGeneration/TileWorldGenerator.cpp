@@ -9,6 +9,7 @@
 #include "Generation/TileGenerationPass.h"
 #include "Generation/TileGenerationPasses.h"
 
+#include "Algo/Count.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Stats/StatsMisc.h"
@@ -34,6 +35,8 @@ ATileWorldGenerator::ATileWorldGenerator()
 	Passes.Add(CreateDefaultSubobject<UFertilityPass>(TEXT("FertilityPass")));
 	Passes.Add(CreateDefaultSubobject<USlopePass>(TEXT("SlopePass")));
 	Passes.Add(CreateDefaultSubobject<URampPass>(TEXT("RampPass")));
+	Passes.Add(CreateDefaultSubobject<URoadPass>(TEXT("RoadPass")));
+	Passes.Add(CreateDefaultSubobject<UFarmSitePass>(TEXT("FarmSitePass")));
 }
 
 void ATileWorldGenerator::PostLoad()
@@ -44,7 +47,7 @@ void ATileWorldGenerator::PostLoad()
 
 void ATileWorldGenerator::AddMissingDefaultPasses()
 {
-	const ATileWorldGenerator* Defaults = Cast<ATileWorldGenerator>(GetClass()->GetDefaultObject());
+	const auto* Defaults = Cast<ATileWorldGenerator>(GetClass()->GetDefaultObject());
 	if (!Defaults || Defaults == this) return;
 
 	int32 InsertAt = 0;
@@ -64,7 +67,7 @@ void ATileWorldGenerator::AddMissingDefaultPasses()
 
 		// A copy of the default pass, with its default settings, owned by this generator like the others.
 		const FName Name = MakeUniqueObjectName(this, DefaultPass->GetClass(), DefaultPass->GetFName());
-		UTileGenerationPass* Added = NewObject<UTileGenerationPass>(this, DefaultPass->GetClass(), Name, RF_Transactional, const_cast<UTileGenerationPass*>(DefaultPass));
+		auto* Added = NewObject<UTileGenerationPass>(this, DefaultPass->GetClass(), Name, RF_Transactional, const_cast<UTileGenerationPass*>(DefaultPass));
 		Passes.Insert(Added, InsertAt++);
 
 		UE_LOG(LogTileWorldGenerator, Display, TEXT("'%s': Added the %s pass, which the default pipeline gained after this level was saved. Save the level to keep it"),
@@ -85,7 +88,7 @@ FTileGridLayout ATileWorldGenerator::MakeLayout() const
 void ATileWorldGenerator::GenerateWorld()
 {
 	UWorld* World = GetWorld();
-	UTileWorldSubsystem* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld)
 	{
 		UE_LOG(LogTileWorldGenerator, Error, TEXT("'%s' Cannot generate: the world has no UTileWorldSubsystem"), *GetNameSafe(this));
@@ -110,6 +113,7 @@ void ATileWorldGenerator::GenerateWorld()
 		Context.Biomes = BiomeDataSet;
 		Context.DefaultRuleSet = DefaultTileGenerationRuleSet;
 		Context.Instigator = this;
+		Context.FarmSiteSettings = FarmSiteSettings;
 
 		// Only pay for describing every change when a tool records them.
 		if (TileWorld->WantsChangeNotifications())
@@ -130,6 +134,14 @@ void ATileWorldGenerator::GenerateWorld()
 			return;
 		}
 
+		if (!Context.FarmSites.IsEmpty())
+		{
+			UE_LOG(LogTileWorldGenerator, Display, TEXT("%d farm sites, %d good, best score %d"),
+				Context.FarmSites.Num(),
+				Algo::CountIf(Context.FarmSites, [this](const FTileFarmSite& Site) { return Site.IsGood(FarmSiteSettings); }),
+				Context.FarmSites[0].Score);
+		}
+
 		TileWorld->SetGrid(MoveTemp(Grid));
 
 		if (Visuals) Visuals->RebuildAll(*TileWorld, ChunkSize);
@@ -143,7 +155,7 @@ void ATileWorldGenerator::CleanGeneratedWorld()
 {
 	if (UWorld* World = GetWorld())
 	{
-		if (UTileWorldSubsystem* TileWorld = World->GetSubsystem<UTileWorldSubsystem>())
+		if (auto* TileWorld = World->GetSubsystem<UTileWorldSubsystem>())
 		{
 			// The visual grid listens to this and removes its chunks.
 			TileWorld->ClearWorld();
@@ -151,6 +163,37 @@ void ATileWorldGenerator::CleanGeneratedWorld()
 	}
 
 	if (ATileVisualGrid* Visuals = FindVisualGrid()) Visuals->ClearAllChunks();
+}
+
+void ATileWorldGenerator::SetChosenFarmSite(const FIntPoint& InSiteMin)
+{
+	if (ChosenFarmSite == InSiteMin) return;
+	Modify();
+	ChosenFarmSite = InSiteMin;
+}
+
+bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmSite& OutSite) const
+{
+	if (ChosenFarmSite == FIntPoint::NoneValue) return false;
+
+	const int32 Size = FMath::Max(2, FarmSiteSettings.PlotSize);
+	const FTileData* First = InGrid.FindTile(ChosenFarmSite);
+	if (!First || !InGrid.Contains(ChosenFarmSite + FIntPoint(Size - 1, Size - 1))) return false;
+
+	for (int32 Y = ChosenFarmSite.Y; Y < ChosenFarmSite.Y + Size; ++Y)
+	{
+		for (int32 X = ChosenFarmSite.X; X < ChosenFarmSite.X + Size; ++X)
+		{
+			const FTileData& Tile = InGrid.GetTile(FIntPoint(X, Y));
+			if (!TileFarmSites::IsFlatLand(Tile) || Tile.Height != First->Height) return false;
+		}
+	}
+
+	OutSite = FTileFarmSite();
+	OutSite.Min = ChosenFarmSite;
+	OutSite.Size = Size;
+	OutSite.Level = First->Height;
+	return true;
 }
 
 ATileVisualGrid* ATileWorldGenerator::FindVisualGrid()

@@ -2,7 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "Generation/TileGenerationPass.h"
+#include "ETileType.h"
+#include "EBiomeType.h"
 #include "TileGenerationPasses.generated.h"
+
+struct FTileData;
 
 
 // Samples the noise fields every later pass reads and marks water. Elevation levels are assigned
@@ -274,4 +278,85 @@ class CHILLFARMGAME_API URampPass : public UTileGenerationPass
 public:
 	virtual void Execute(FTileGenerationContext& Context) const override;
 	virtual FName GetStepName() const override { return TEXT("Ramps"); }
+};
+
+
+// Lays roads that join the best farm sites to each other and to the map edge, where the world goes on.
+//
+// Finds the farm sites of the map as it is (see TileFarmSites), takes the best NumConnectedSites of
+// them and, best first, joins each one to the roads already laid with the cheapest path (A*). A site
+// that no road can reach (another island, the far side of a river) gets its own road to the map edge
+// instead, and so does the first site. Roads end next to a plot, never on it.
+// A road goes where a character can walk (see TileReachability: up slopes and ramps, not over cliffs
+// or water) and stays off the tiles next to water, so shores stay sand. Each step costs the tile
+// type's cost times the biome's, more on a slope and on another site's plot, so roads follow easy
+// ground and go around farm land.
+// Road tiles become ETileType::Road with no fertility; their height and slope do not change.
+UCLASS(meta = (DisplayName = "Roads"))
+class CHILLFARMGAME_API URoadPass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Roads"); }
+
+	// Cost of stepping onto the tile, or a negative value when a road cannot go there.
+	float GetStepCost(const FTileData& InTile) const;
+
+public:
+	// How many of the best farm sites get a road.
+	UPROPERTY(EditAnywhere, Category = "Roads", meta = (ClampMin = "0"))
+	int32 NumConnectedSites = 8;
+
+	// Leads a road from the network to the map edge (the way out of the map). Without it, the first site
+	// only joins the ones after it.
+	UPROPERTY(EditAnywhere, Category = "Roads")
+	bool bRoadToMapEdge = true;
+
+	// Cost of a step onto each surface. Types missing here cost 1.
+	UPROPERTY(EditAnywhere, Category = "Roads|Cost", meta = (ClampMin = "0.1"))
+	TMap<ETileType, float> TypeCost = {
+		{ ETileType::Grass, 1.f },
+		{ ETileType::Dirt,  1.f },
+		{ ETileType::Sand,  2.f },
+		{ ETileType::Rock,  4.f },
+	};
+
+	// Multiplies the step cost in each biome. Biomes missing here count 1.
+	UPROPERTY(EditAnywhere, Category = "Roads|Cost", meta = (ClampMin = "0.1"))
+	TMap<EBiomeType, float> BiomeCost = {
+		{ EBiomeType::Forest,    1.5f },
+		{ EBiomeType::Desert,    1.2f },
+		{ EBiomeType::Mountains, 2.5f },
+	};
+
+	// Added to a step onto a slope or ramp, so roads climb only where they must.
+	UPROPERTY(EditAnywhere, Category = "Roads|Cost", meta = (ClampMin = "0"))
+	float SlopeCost = 3.f;
+
+	// Multiplies the cost of a step onto the plot of a farm site that gets no road of its own, so roads go
+	// around good land instead of through it.
+	UPROPERTY(EditAnywhere, Category = "Roads|Cost", meta = (ClampMin = "1"))
+	float SitePlotCostScale = 4.f;
+};
+
+
+// Finds the farm sites of the finished map (TileFarmSites::FindSites with the generator's settings),
+// stores them in the context and checks that the map has at least MinGoodSites good ones, so the
+// player always has a real choice. Changes no tile. A map that falls short is reported in the log;
+// the farm site check test runs this over many seeds.
+UCLASS(meta = (DisplayName = "Farm Sites"))
+class CHILLFARMGAME_API UFarmSitePass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Farm Sites"); }
+
+public:
+	// Fewest good sites (score at least the settings' GoodScore) a map should have.
+	UPROPERTY(EditAnywhere, Category = "Farm Sites", meta = (ClampMin = "0"))
+	int32 MinGoodSites = 8;
 };

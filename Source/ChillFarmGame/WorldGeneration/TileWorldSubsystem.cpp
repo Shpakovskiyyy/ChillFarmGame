@@ -17,12 +17,14 @@ const FTileData* UTileWorldSubsystem::FindTileAt(const FVector& InWorldLocation,
 void UTileWorldSubsystem::ClearWorld()
 {
 	Grid = FTileGrid();
+	++MapVersion;
 	OnWorldCleared.Broadcast();
 }
 
 void UTileWorldSubsystem::SetGrid(FTileGrid&& InGrid)
 {
 	Grid = MoveTemp(InGrid);
+	++MapVersion;
 	OnWorldRebuilt.Broadcast();
 }
 

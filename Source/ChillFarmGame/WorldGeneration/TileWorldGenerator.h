@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "TileGridLayout.h"
+#include "TileFarmSites.h"
 #include "TileWorldGenerator.generated.h"
 
 class ATileVisualGrid;
@@ -51,6 +52,19 @@ public:
 	// Regenerate when the level is opened in the editor (the map itself is not saved, only the seed).
 	bool ShouldGenerateOnEditorLoad() const { return bGenerateWhenLevelOpens; }
 
+	const FFarmSiteSettings& GetFarmSiteSettings() const { return FarmSiteSettings; }
+
+	// North-west tile of the plot the player picked for the farm, FIntPoint::NoneValue when none is
+	// picked. Saved with the level; the map is regenerated from the seed, so the same plot comes back.
+	FIntPoint GetChosenFarmSite() const { return ChosenFarmSite; }
+
+	// Picks the farm site with this north-west tile (FIntPoint::NoneValue clears it). Undoable in the editor.
+	void SetChosenFarmSite(const FIntPoint& InSiteMin);
+
+	// The chosen site on this grid, when one is picked and its plot is still flat land on one level
+	// (a change of seed or settings can move the sites). False otherwise.
+	bool FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmSite& OutSite) const;
+
 private:
 	ATileVisualGrid* FindVisualGrid();
 
@@ -95,6 +109,15 @@ protected:
 	// Used for biomes that have no rule set of their own.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Data")
 	UTilesGenerationRuleSet* DefaultTileGenerationRuleSet = nullptr;
+
+	// What a farm site is: plot size, spacing and how sites are scored. Used by the Roads and Farm Sites
+	// passes, the Tile Inspector's site view and the game mode.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farm Sites", meta = (ShowOnlyInnerProperties))
+	FFarmSiteSettings FarmSiteSettings;
+
+	// See GetChosenFarmSite. Picked in the Tile Inspector's Farm Sites section.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farm Sites")
+	FIntPoint ChosenFarmSite = FIntPoint::NoneValue;
 
 	// Run in order. Each pass builds on the results of the ones before it. Passes the default pipeline
 	// gained after the level was saved are added when the level loads, so turn a pass off with its

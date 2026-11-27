@@ -1,5 +1,7 @@
 ﻿#include "STileInspectorWindow.h"
 
+#include "STileFarmSitesPanel.h"
+
 #include "TileDebugSelectionEditorSubsystem.h"
 #include "TileHistoryEditorSubsystem.h"
 #include "TileWorldSubsystem.h"
@@ -110,13 +112,18 @@ void STileInspectorWindow::Construct(const FArguments& InArgs)
 
 		+ SScrollBox::Slot().Padding(TileInspector::Padding)
 		[
+			SNew(STileFarmSitesPanel)
+		]
+
+		+ SScrollBox::Slot().Padding(TileInspector::Padding)
+		[
 			BuildHistorySection()
 		]
 	];
 
 	if (GEditor)
 	{
-		if (UTileDebugSelectionEditorSubsystem* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
+		if (auto* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
 		{
 			SelectedTile = Selection->GetSelectedTile();
 			SelectionHandle = Selection->OnTileSelected.AddSP(this, &STileInspectorWindow::OnSelectedTileChanged);
@@ -132,7 +139,7 @@ STileInspectorWindow::~STileInspectorWindow()
 {
 	if (GEditor && SelectionHandle.IsValid())
 	{
-		if (UTileDebugSelectionEditorSubsystem* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
+		if (auto* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
 		{
 			Selection->OnTileSelected.Remove(SelectionHandle);
 		}
@@ -262,7 +269,7 @@ TSharedRef<ITableRow> STileInspectorWindow::GenerateHistoryRow(TSharedPtr<FTileI
 EActiveTimerReturnType STileInspectorWindow::RefreshIfNeeded(double InCurrentTime, float InDeltaTime)
 {
 	UWorld* World = GetEditorWorld();
-	const UTileHistoryEditorSubsystem* History = World ? World->GetSubsystem<UTileHistoryEditorSubsystem>() : nullptr;
+	const auto* History = World ? World->GetSubsystem<UTileHistoryEditorSubsystem>() : nullptr;
 	const uint32 HistoryVersion = History ? History->GetVersion() : 0;
 
 	if (CachedWorld.Get() != World || CachedTile != SelectedTile || CachedHistoryVersion != HistoryVersion)
@@ -275,8 +282,8 @@ EActiveTimerReturnType STileInspectorWindow::RefreshIfNeeded(double InCurrentTim
 void STileInspectorWindow::Refresh()
 {
 	UWorld* World = GetEditorWorld();
-	const UTileWorldSubsystem* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
-	const UTileHistoryEditorSubsystem* History = World ? World->GetSubsystem<UTileHistoryEditorSubsystem>() : nullptr;
+	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	const auto* History = World ? World->GetSubsystem<UTileHistoryEditorSubsystem>() : nullptr;
 
 	CachedWorld = World;
 	CachedTile = SelectedTile;
@@ -367,7 +374,7 @@ void STileInspectorWindow::OnTileCoordinatesCommitted(const FText& InText, EText
 
 	if (GEditor)
 	{
-		if (UTileDebugSelectionEditorSubsystem* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
+		if (auto* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
 		{
 			// Goes through the selection subsystem so the viewport highlight follows the typed tile too.
 			Selection->SelectTile(GetEditorWorld(), Tile);

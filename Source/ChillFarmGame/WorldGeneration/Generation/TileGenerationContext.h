@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "TileGrid.h"
 #include "TileMutation.h"
+#include "TileFarmSites.h"
 
 class UBiomeTypeDataSet;
 class UTilesGenerationRuleSet;
@@ -36,6 +37,12 @@ struct FTileGenerationContext
 	// Height noise at and below which a tile is water, set by the terrain pass. Elevation is measured
 	// from here.
 	float WaterLevel = 0.f;
+
+	// What a farm site is, for the passes that lay roads to sites and check them.
+	FFarmSiteSettings FarmSiteSettings;
+
+	// Written by the Farm Sites pass: the sites of the finished map, best first.
+	TArray<FTileFarmSite> FarmSites;
 
 	// Assets shared by several passes.
 	const UBiomeTypeDataSet* Biomes = nullptr;

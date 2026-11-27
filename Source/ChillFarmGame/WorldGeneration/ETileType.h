@@ -22,6 +22,9 @@ enum class ETileType : uint8
 	// Appended last so the values of the types above (and every saved asset) stay the same.
 	Farmland,
 
+	// Laid by the Roads pass between farm sites and to the map edge. Walkable, never farmed.
+	Road,
+
 	ETileType_MAX UMETA(Hidden)
 };
 ENUM_RANGE_BY_COUNT(ETileType, ETileType::ETileType_MAX)

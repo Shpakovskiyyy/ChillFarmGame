@@ -75,6 +75,7 @@ public:
 		{ ETileType::Rock,  0.0f },
 		{ ETileType::Water, 0.0f },
 		{ ETileType::Farmland, 1.0f },
+		{ ETileType::Road, 0.0f },
 	};
 
 };

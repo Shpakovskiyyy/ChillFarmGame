@@ -1,5 +1,6 @@
 #include "TileDebugRender/TileDebugHighlightSubsystem.h"
 #include "TileDebugRender/TileDebugHighlightComponent.h"
+#include "TileDebugRender/TileOverlayComponent.h"
 
 #include "Engine/World.h"
 
@@ -14,6 +15,8 @@ void UTileDebugHighlightSubsystem::Deinitialize()
 {
 	if (RenderComponent && RenderComponent->IsRegistered()) RenderComponent->UnregisterComponent();
 	RenderComponent = nullptr;
+	if (OverlayComponent && OverlayComponent->IsRegistered()) OverlayComponent->UnregisterComponent();
+	OverlayComponent = nullptr;
 	Super::Deinitialize();
 }
 
@@ -38,4 +41,26 @@ UTileDebugHighlightComponent* UTileDebugHighlightSubsystem::GetOrCreateRenderCom
 	RenderComponent = NewObject<UTileDebugHighlightComponent>(this, NAME_None, RF_Transient);
 	RenderComponent->RegisterComponentWithWorld(World);
 	return RenderComponent;
+}
+
+void UTileDebugHighlightSubsystem::SetOverlay(FTileOverlayData&& InOverlay)
+{
+	if (InOverlay.IsEmpty() && !OverlayComponent) return;
+	if (UTileOverlayComponent* Component = GetOrCreateOverlayComponent())
+	{
+		Component->SetOverlay(MoveTemp(InOverlay));
+	}
+}
+
+UTileOverlayComponent* UTileDebugHighlightSubsystem::GetOrCreateOverlayComponent()
+{
+	if (OverlayComponent) return OverlayComponent;
+
+	UWorld* World = GetWorld();
+	if (!World) return nullptr;
+
+	// Same as the highlight: transient, no owning actor, nothing saved with the level.
+	OverlayComponent = NewObject<UTileOverlayComponent>(this, NAME_None, RF_Transient);
+	OverlayComponent->RegisterComponentWithWorld(World);
+	return OverlayComponent;
 }
