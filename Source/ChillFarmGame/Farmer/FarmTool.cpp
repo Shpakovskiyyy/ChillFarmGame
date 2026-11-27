@@ -1,0 +1,53 @@
+#include "FarmTool.h"
+
+#include "CropType.h"
+
+#define LOCTEXT_NAMESPACE "FarmTool"
+
+
+namespace FarmTools
+{
+	TileFarming::EFarmAction ActionFor(EFarmTool InTool, const FTileData& InTile, const TileFarming::FFarmActionInput& InInput)
+	{
+		using TileFarming::EFarmAction;
+
+		EFarmAction Action = EFarmAction::None;
+		switch (InTool)
+		{
+			case EFarmTool::Hand:        Action = EFarmAction::Harvest; break;
+			case EFarmTool::Hoe:         Action = EFarmAction::Till;    break;
+			case EFarmTool::WateringCan: Action = EFarmAction::Water;   break;
+			case EFarmTool::Seeds:       Action = EFarmAction::Plant;   break;
+		}
+		return TileFarming::IsActionAllowed(Action, InTile, InInput) ? Action : EFarmAction::None;
+	}
+
+	FText GetToolName(const FFarmToolSlot& InSlot)
+	{
+		switch (InSlot.Tool)
+		{
+			case EFarmTool::Hand:        return LOCTEXT("Hand", "Hand");
+			case EFarmTool::Hoe:         return LOCTEXT("Hoe", "Hoe");
+			case EFarmTool::WateringCan: return LOCTEXT("WateringCan", "Watering can");
+			case EFarmTool::Seeds:
+				return InSlot.Seed
+					? FText::Format(LOCTEXT("SeedsOf", "{0} seeds"), InSlot.Seed->DisplayName)
+					: LOCTEXT("Seeds", "Seeds");
+		}
+		return FText::GetEmpty();
+	}
+
+	FText GetToolDescription(EFarmTool InTool)
+	{
+		switch (InTool)
+		{
+			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops");
+			case EFarmTool::Hoe:         return LOCTEXT("HoeDesc", "Tills grass and dirt into farmland");
+			case EFarmTool::WateringCan: return LOCTEXT("WateringCanDesc", "Waters dry farmland, once a day");
+			case EFarmTool::Seeds:       return LOCTEXT("SeedsDesc", "Plants on empty farmland");
+		}
+		return FText::GetEmpty();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

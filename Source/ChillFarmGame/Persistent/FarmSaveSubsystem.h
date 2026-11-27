@@ -83,6 +83,9 @@ private:
 	void HandleDayStarted(int32 InDay);
 
 	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
+
+	// Gives the first player's farmer what the save carries.
+	void ApplyFarmer(const UFarmSaveGame& InSave) const;
 	int32 FindWorldSeed() const;
 
 private:

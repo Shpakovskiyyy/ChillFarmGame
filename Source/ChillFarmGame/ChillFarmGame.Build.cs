@@ -8,10 +8,12 @@ public class ChillFarmGame : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"ChillFarmGame/Crops",
+			"ChillFarmGame/Farmer",
 			"ChillFarmGame/Farming",
 			"ChillFarmGame/Interfaces",
 			"ChillFarmGame/Persistent",
 			"ChillFarmGame/Player",
+			"ChillFarmGame/UI",
 			"ChillFarmGame/WorldGeneration"
 		});
         PublicDependencyModuleNames.AddRange(new string[] { 
@@ -23,6 +25,9 @@ public class ChillFarmGame : ModuleRules
 	        "AIModule",
 	        "Niagara",
 	        "EnhancedInput",
+	        "UMG",
+	        "Slate",
+	        "SlateCore",
         });
     }
 }

@@ -14,6 +14,7 @@
 #include "TilesGenerationRuleSet.h"
 #include "BiomeTypeData.h"
 #include "BiomeTypeDataSet.h"
+#include "TileFarming.h"
 
 #include <initializer_list>
 
@@ -250,6 +251,22 @@ namespace TileTestUtils
 			MakeBiome(EBiomeType::Forest, FVector2D(0.3, 1.0), FVector2D(0.5, 1.0), ForestRules, 80),
 		});
 		return Data;
+	}
+}
+
+namespace TileFarming
+{
+	// Found by TestEq through argument-dependent lookup: EFarmAction is not a reflected enum.
+	inline FString ToTestString(EFarmAction InAction)
+	{
+		switch (InAction)
+		{
+			case EFarmAction::Harvest: return TEXT("Harvest");
+			case EFarmAction::Till:    return TEXT("Till");
+			case EFarmAction::Plant:   return TEXT("Plant");
+			case EFarmAction::Water:   return TEXT("Water");
+			default:                   return TEXT("None");
+		}
 	}
 }
 

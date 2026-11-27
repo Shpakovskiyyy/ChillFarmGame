@@ -5,6 +5,8 @@
 #include "UObject/SoftObjectPath.h"
 
 #include "CropGrowth.h"
+#include "FarmInventory.h"
+#include "FarmTool.h"
 #include "TileData.h"
 
 #include "FarmSaveGame.generated.h"
@@ -38,6 +40,43 @@ struct FSavedCrop
 
 	UPROPERTY()
 	FCropState State;
+};
+
+
+// A pile of items. The crop is stored as an asset path, like a planted crop's type.
+USTRUCT()
+struct FSavedItemStack
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	EItemKind Kind = EItemKind::Seed;
+
+	UPROPERTY()
+	FSoftObjectPath Crop;
+
+	UPROPERTY()
+	int32 Count = 0;
+};
+
+
+// What the farmer carries, their energy and the tool in their hand.
+USTRUCT()
+struct FSavedFarmer
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<FSavedItemStack> Items;
+
+	UPROPERTY()
+	float Energy = 0.f;
+
+	UPROPERTY()
+	EFarmTool SelectedTool = EFarmTool::Hand;
+
+	UPROPERTY()
+	FSoftObjectPath SelectedSeed;
 };
 
 
@@ -90,4 +129,11 @@ public:
 
 	UPROPERTY()
 	FTransform PlayerTransform;
+
+	// False in saves made before the inventory existed: the farmer then keeps what they have.
+	UPROPERTY()
+	bool bHasFarmer = false;
+
+	UPROPERTY()
+	FSavedFarmer Farmer;
 };

@@ -3,6 +3,7 @@
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
+#include "FarmerComponent.h"
 #include "FarmSaveGame.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
@@ -278,6 +279,11 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 		Save->bHasPlayer = true;
 		Save->PlayerTransform = Pawn->GetActorTransform();
 	}
+	if (const UFarmerComponent* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr)
+	{
+		Save->bHasFarmer = true;
+		Farmer->CaptureTo(Save->Farmer);
+	}
 
 	if (!UGameplayStatics::SaveGameToSlot(Save, InSlot, 0))
 	{
@@ -308,6 +314,7 @@ bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 		Controller->StopMovement();
 		Pawn->SetActorTransform(Save->PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	}
+	ApplyFarmer(*Save);
 
 	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *InSlot, Save->Day, Save->Tiles.Num(), Save->Crops.Num());
 	return true;
@@ -340,9 +347,23 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 		return false;
 	}
 
+	ApplyFarmer(*Save);
 	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *DefaultSlot, Save->Day, Save->Tiles.Num(), Save->Crops.Num());
 	if (Save->bHasPlayer) OutPlayerTransform = Save->PlayerTransform;
 	return Save->bHasPlayer;
+}
+
+void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave) const
+{
+	// A save from before the inventory existed leaves the farmer with what they have.
+	if (!InSave.bHasFarmer) return;
+
+	const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	auto* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr;
+	if (!Farmer) return;
+
+	const int32 Dropped = Farmer->RestoreFrom(InSave.Farmer);
+	if (Dropped > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved item stacks were dropped: their crop asset no longer exists"), Dropped);
 }
 
 UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const

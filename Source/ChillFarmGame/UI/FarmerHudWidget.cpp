@@ -1,0 +1,118 @@
+#include "FarmerHudWidget.h"
+
+#include "DayCycleSubsystem.h"
+#include "FarmerComponent.h"
+
+#include "Engine/World.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+#include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/CoreStyle.h"
+
+#define LOCTEXT_NAMESPACE "FarmerHud"
+
+
+UFarmerHudWidget::UFarmerHudWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	ToolFont = FCoreStyle::GetDefaultFontStyle("Bold", 16);
+	SmallFont = FCoreStyle::GetDefaultFontStyle("Regular", 11);
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UFarmerHudWidget::ShowMessage(const FText& InMessage, float InSeconds)
+{
+	Message = InMessage;
+	MessageSecondsLeft = InSeconds;
+}
+
+void UFarmerHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	// Real time: the message stays readable while a wheel slows the game down.
+	if (MessageSecondsLeft > 0.f) MessageSecondsLeft -= InDeltaTime;
+}
+
+const UFarmerComponent* UFarmerHudWidget::GetFarmer() const
+{
+	const APlayerController* Controller = GetOwningPlayer();
+	return Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr;
+}
+
+int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
+{
+	int32 Layer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
+
+	const UFarmerComponent* Farmer = GetFarmer();
+	if (!Farmer) return Layer;
+
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+	auto Text = [&](const FText& InText, const FSlateFontInfo& InFont, const FVector2f& InAt, const FLinearColor& InColor, int32 InLayer)
+	{
+		const FVector2f Size = Measure->Measure(InText, InFont);
+		FSlateDrawElement::MakeText(OutDrawElements, InLayer, AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(InAt)), InText, InFont, ESlateDrawEffect::None, InColor);
+		return Size;
+	};
+	auto Box = [&](const FVector2f& InAt, const FVector2f& InSize, const FLinearColor& InColor, int32 InLayer)
+	{
+		FSlateDrawElement::MakeBox(OutDrawElements, InLayer, AllottedGeometry.ToPaintGeometry(InSize, FSlateLayoutTransform(InAt)), White, ESlateDrawEffect::None, InColor);
+	};
+
+	// What is in hand, with the count for seeds.
+	const FFarmToolSlot& HeldSlot = Farmer->GetSelectedSlot();
+	FText ToolText = FarmTools::GetToolName(HeldSlot);
+	if (HeldSlot.Tool == EFarmTool::Seeds)
+	{
+		ToolText = FText::Format(LOCTEXT("ToolWithCount", "{0}  x{1}"), ToolText, FText::AsNumber(Farmer->GetInventory().Count(EItemKind::Seed, HeldSlot.Seed)));
+	}
+
+	const UDayCycleSubsystem* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	const FText DayText = DayCycle ? FText::Format(LOCTEXT("Day", "Day {0}"), FText::AsNumber(DayCycle->GetDay())) : FText::GetEmpty();
+	const FText EnergyText = FText::Format(LOCTEXT("Energy", "Energy {0} / {1}"),
+		FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy())), FText::AsNumber(FMath::FloorToInt32(Farmer->GetMaxEnergy())));
+
+	// Bottom-left panel: tool, energy bar, day.
+	const float PanelPadding = 12.f;
+	const float LineGap = 6.f;
+	const FVector2f ToolSize = Measure->Measure(ToolText, ToolFont);
+	const FVector2f SmallSize = Measure->Measure(EnergyText, SmallFont);
+	const FVector2f Bar = FVector2f(EnergyBarSize);
+	const float Width = FMath::Max3(ToolSize.X, Bar.X, SmallSize.X) + PanelPadding * 2.f;
+	const float Height = PanelPadding * 2.f + ToolSize.Y + LineGap + Bar.Y + LineGap + SmallSize.Y;
+	const FVector2f Screen = FVector2f(AllottedGeometry.GetLocalSize());
+	const FVector2f Origin(static_cast<float>(Margin.X), Screen.Y - static_cast<float>(Margin.Y) - Height);
+
+	Box(Origin, FVector2f(Width, Height), PanelColor, ++Layer);
+	++Layer;
+
+	FVector2f At = Origin + FVector2f(PanelPadding, PanelPadding);
+	Text(ToolText, ToolFont, At, TextColor, Layer);
+	At.Y += ToolSize.Y + LineGap;
+
+	const float Fraction = Farmer->GetMaxEnergy() > 0.f ? FMath::Clamp(Farmer->GetEnergy() / Farmer->GetMaxEnergy(), 0.f, 1.f) : 0.f;
+	Box(At, Bar, FLinearColor(0.f, 0.f, 0.f, 0.5f), Layer);
+	Box(At, FVector2f(Bar.X * Fraction, Bar.Y), Fraction < 0.2f ? LowEnergyColor : EnergyColor, Layer + 1);
+	At.Y += Bar.Y + LineGap;
+
+	Text(EnergyText, SmallFont, At, TextColor.CopyWithNewOpacity(0.85f), Layer);
+	if (!DayText.IsEmpty())
+	{
+		const FVector2f DaySize = Measure->Measure(DayText, SmallFont);
+		Text(DayText, SmallFont, FVector2f(Origin.X + Width - PanelPadding - DaySize.X, At.Y), TextColor.CopyWithNewOpacity(0.85f), Layer);
+	}
+
+	// A short message above the panel.
+	if (MessageSecondsLeft > 0.f && !Message.IsEmpty())
+	{
+		const float Alpha = FMath::Clamp(MessageSecondsLeft / 0.4f, 0.f, 1.f);
+		const FVector2f MessageSize = Measure->Measure(Message, ToolFont);
+		Text(Message, ToolFont, FVector2f(Origin.X, Origin.Y - MessageSize.Y - 8.f), TextColor.CopyWithNewOpacity(Alpha), Layer);
+	}
+	return Layer + 1;
+}
+
+#undef LOCTEXT_NAMESPACE

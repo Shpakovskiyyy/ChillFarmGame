@@ -31,15 +31,26 @@ namespace TileFarming
 		return FTileMutation().SetFlag(ETileFlags::Watered, false);
 	}
 
+	bool IsActionAllowed(EFarmAction InAction, const FTileData& InTile, const FFarmActionInput& InInput)
+	{
+		switch (InAction)
+		{
+			case EFarmAction::Harvest: return InInput.bHasCrop && InInput.bCropRipe;
+			case EFarmAction::Till:    return CanTill(InTile);
+			case EFarmAction::Plant:   return InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed;
+			case EFarmAction::Water:   return CanWater(InTile);
+			default:                   return false;
+		}
+	}
+
 	EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput)
 	{
-		if (InInput.bHasCrop && InInput.bCropRipe) return EFarmAction::Harvest;
-		if (CanTill(InTile)) return EFarmAction::Till;
-
 		// Plant before watering, so a fresh bed takes the seed first and the next click waters it.
-		if (InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed) return EFarmAction::Plant;
-
-		return CanWater(InTile) ? EFarmAction::Water : EFarmAction::None;
+		for (const EFarmAction Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water })
+		{
+			if (IsActionAllowed(Action, InTile, InInput)) return Action;
+		}
+		return EFarmAction::None;
 	}
 
 	bool MakeActionMutation(EFarmAction InAction, FTileMutation& OutMutation, FName& OutStep)

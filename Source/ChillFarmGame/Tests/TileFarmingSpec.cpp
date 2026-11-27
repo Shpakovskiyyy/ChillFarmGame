@@ -11,22 +11,6 @@
 
 using namespace TileTestUtils;
 
-namespace TileFarming
-{
-	// Found by TestEq through argument-dependent lookup: EFarmAction is not a reflected enum.
-	inline FString ToTestString(EFarmAction InAction)
-	{
-		switch (InAction)
-		{
-			case EFarmAction::Harvest: return TEXT("Harvest");
-			case EFarmAction::Till:    return TEXT("Till");
-			case EFarmAction::Plant:   return TEXT("Plant");
-			case EFarmAction::Water:   return TEXT("Water");
-			default:                   return TEXT("None");
-		}
-	}
-}
-
 namespace TileFarmingSpecPrivate
 {
 	FTileData MakeTile(ETileType InType, ETileFlags InFlags = ETileFlags::None)

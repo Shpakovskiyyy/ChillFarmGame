@@ -41,6 +41,9 @@ namespace TileFarming
 	// Overnight the land dries: the day cycle clears the Watered flag on every tile with this.
 	CHILLFARMGAME_API FTileMutation MakeDry();
 
+	// Whether an action can be done on the tile now. None is never allowed.
+	CHILLFARMGAME_API bool IsActionAllowed(EFarmAction InAction, const FTileData& InTile, const FFarmActionInput& InInput);
+
 	// The single "use" action: harvests a ripe crop, tills what can be tilled, plants on empty
 	// farmland, waters a dry tile. One click is one step of the loop.
 	CHILLFARMGAME_API EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput);
