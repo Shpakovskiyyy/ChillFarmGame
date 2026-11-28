@@ -135,6 +135,14 @@ int32 ULakesAndRiversPass::GetRiverTarget(int32 InNumTiles) const
 	return FMath::CeilToInt32(static_cast<double>(RiverDensity) * InNumTiles / TilesPerDensityArea);
 }
 
+int32 ULakesAndRiversPass::PickBankDrop(const FTileGenerationContext& Context, int32 InBodyKey) const
+{
+	// Its own stream per body, so the choice depends on the seed and the body only.
+	const uint32 PassSeed = static_cast<uint32>(Context.MakeStream(0x5B4A7E01u).GetInitialSeed());
+	const FRandomStream Stream(static_cast<int32>(HashCombineFast(PassSeed, static_cast<uint32>(InBodyKey))));
+	return Stream.FRand() < FlushShoreChance ? 0 : 1;
+}
+
 void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 {
 	const FTileGrid& Grid = Context.Grid;
@@ -217,10 +225,49 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		return Lowest;
 	};
 
+	// Bank height of the water body each tile belongs to (see PickBankDrop), -1 for land. Rivers read
+	// it where they end.
+	TArray<int32> BodyDrop;
+	BodyDrop.Init(INDEX_NONE, NumTiles);
+
+	// Seas from the Terrain pass: level with their lowest bank or one below it.
+	TMap<int32, uint8> SeaLevels;
+	TArray<int32> Group;
+	for (int32 Start = 0; Start < NumTiles; ++Start)
+	{
+		if (!IsWater[Start] || BodyDrop[Start] != INDEX_NONE) continue;
+
+		const int32 Drop = PickBankDrop(Context, Start);
+		Group.Reset();
+		Group.Add(Start);
+		BodyDrop[Start] = Drop;
+		for (int32 Head = 0; Head < Group.Num(); ++Head)
+		{
+			const FIntPoint Tile = Layout.ToTile(Group[Head]);
+			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+			{
+				const FIntPoint Next = Tile + Offset;
+				if (!Layout.Contains(Next)) continue;
+				const int32 NextIndex = Layout.ToIndex(Next);
+				if (!IsWater[NextIndex] || BodyDrop[NextIndex] != INDEX_NONE) continue;
+				BodyDrop[NextIndex] = Drop;
+				Group.Add(NextIndex);
+			}
+		}
+
+		int32 Bank = MAX_int32;
+		for (const int32 Index : Group) Bank = FMath::Min(Bank, LowestLandAround(Index));
+		if (Bank == MAX_int32) continue; // Water everywhere: no shore to sit against.
+		const auto Surface = static_cast<uint8>(FMath::Max(Bank - Drop, 0));
+		for (const int32 Index : Group)
+		{
+			if (Grid.GetTiles()[Index].Height != Surface) SeaLevels.Add(Index, Surface);
+		}
+	}
+
 	// Lakes: groups of tiles the flood filled deep enough.
 	TArray<bool> Visited;
 	Visited.Init(false, NumTiles);
-	TArray<int32> Group;
 	for (int32 Start = 0; Start < NumTiles; ++Start)
 	{
 		if (Visited[Start] || IsWater[Start] || Filled[Start] - Context.HeightField[Start] < MinLakeDepth) continue;
@@ -243,15 +290,17 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		}
 		if (Group.Num() < MinLakeSize) continue;
 
-		// One level below the lowest bank, so the surface is flat and never above the land around it.
+		// Level with the lowest bank or one below it, so the surface is flat and never above the land around it.
+		const int32 Drop = PickBankDrop(Context, Group[0]);
 		int32 Bank = MAX_int32;
 		for (const int32 Index : Group) Bank = FMath::Min(Bank, LowestLandAround(Index));
 		if (Bank == MAX_int32) Bank = LandLevel[Group[0]];
-		const auto Surface = static_cast<uint8>(FMath::Max(Bank - 1, 0));
+		const auto Surface = static_cast<uint8>(FMath::Max(Bank - Drop, 0));
 		for (const int32 Index : Group)
 		{
 			NewWater.Add(Index, Surface);
 			NewWaterReason.Add(Index, TEXT("Fills a basin"));
+			BodyDrop[Index] = Drop;
 		}
 	}
 	for (const TPair<int32, uint8>& Entry : NewWater) IsWater[Entry.Key] = true;
@@ -281,6 +330,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	const int32 TargetRivers = GetRiverTarget(NumTiles);
 	TArray<int32> Sources;
 	TArray<TArray<int32>> Rivers;
+	TArray<int32> RiverDrops;
 	for (const int32 Candidate : Candidates)
 	{
 		if (Sources.Num() >= TargetRivers) break;
@@ -303,12 +353,15 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		}
 		if (OwnLength < MinRiverLength) continue;
 
+		// The bank height of the lake or sea it ends in, or its own when it runs off the map.
+		const int32 Drop = Current != INDEX_NONE && BodyDrop[Current] != INDEX_NONE ? BodyDrop[Current] : PickBankDrop(Context, Candidate);
+
 		int32 Level = MAX_int32;
 		for (int32 Step = 0; Step < Path.Num(); ++Step)
 		{
 			const int32 Index = Path[Step];
-			// Never rises downstream, one level below the ground here, never above a bank.
-			Level = FMath::Min3(Level, LandLevel[Index] - 1, LowestLandAround(Index));
+			// Never rises downstream, level with the ground here or below it, never above a bank.
+			Level = FMath::Min3(Level, LandLevel[Index] - Drop, LowestLandAround(Index));
 			Level = FMath::Max(Level, 0);
 			Surface[Index] = FMath::Min(Surface[Index], Level);
 			Level = Surface[Index];
@@ -317,10 +370,13 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		}
 		Sources.Add(Candidate);
 		Rivers.Add(MoveTemp(Path));
+		RiverDrops.Add(Drop);
 	}
 
-	for (const TArray<int32>& Path : Rivers)
+	for (int32 RiverIndex = 0; RiverIndex < Rivers.Num(); ++RiverIndex)
 	{
+		const TArray<int32>& Path = Rivers[RiverIndex];
+		const int32 Drop = RiverDrops[RiverIndex];
 		for (int32 Step = 0; Step < Path.Num(); ++Step)
 		{
 			const int32 Index = Path[Step];
@@ -346,13 +402,24 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 				if (!Layout.Contains(Bank)) continue;
 				const int32 BankIndex = Layout.ToIndex(Bank);
 				if (IsWater[BankIndex] || NewWater.Contains(BankIndex)) continue;
-				NewWater.Add(BankIndex, static_cast<uint8>(FMath::Max(FMath::Min(static_cast<int32>(Level), LandLevel[BankIndex] - 1), 0)));
+				// Never above the widened tile's own banks: with a flush river there is no level to spare.
+				const int32 BankLevel = FMath::Min3(static_cast<int32>(Level), LandLevel[BankIndex] - Drop, LowestLandAround(BankIndex));
+				NewWater.Add(BankIndex, static_cast<uint8>(FMath::Max(BankLevel, 0)));
 				NewWaterReason.Add(BankIndex, TEXT("River"));
 			}
 		}
 	}
 
 	// Apply in grid order, so the history reads the same for the same seed.
+	TArray<int32> Releveled;
+	SeaLevels.GetKeys(Releveled);
+	Releveled.Sort();
+	for (const int32 Index : Releveled)
+	{
+		Context.Mutate(Layout.ToTile(Index), FTileMutation().SetHeight(SeaLevels[Index]),
+			SeaLevels[Index] > Grid.GetTiles()[Index].Height ? FName(TEXT("Level with its shore")) : FName(TEXT("Below its shore")));
+	}
+
 	TArray<int32> Changed;
 	NewWater.GetKeys(Changed);
 	Changed.Sort();

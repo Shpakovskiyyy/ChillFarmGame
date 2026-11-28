@@ -67,14 +67,15 @@ namespace CropsSpecPrivate
 	};
 }
 
-using namespace CropsSpecPrivate;
-
 
 BEGIN_DEFINE_SPEC(FCropsSpec, "ChillFarmGame.Farming.Crops", TileTestUtils::SpecFlags)
 END_DEFINE_SPEC(FCropsSpec)
 
 void FCropsSpec::Define()
 {
+	// Inside Define, not at file scope: in a unity build other specs' private names would clash.
+	using namespace CropsSpecPrivate;
+
 	Describe("Growth rules", [this]()
 	{
 		It("grows one watered night at a time through the stage days", [this]()

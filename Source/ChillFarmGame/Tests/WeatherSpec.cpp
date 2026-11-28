@@ -91,13 +91,14 @@ namespace WeatherSpecPrivate
 	};
 }
 
-using namespace WeatherSpecPrivate;
-
 BEGIN_DEFINE_SPEC(FWeatherSpec, "ChillFarmGame.Weather", TileTestUtils::SpecFlags)
 END_DEFINE_SPEC(FWeatherSpec)
 
 void FWeatherSpec::Define()
 {
+	// Inside Define, not at file scope: in a unity build other specs' private names would clash.
+	using namespace WeatherSpecPrivate;
+
 	Describe("Rules", [this]()
 	{
 		It("gives the same weather for the same seed and day", [this]()

@@ -555,13 +555,14 @@ void FTileGenerationSpec::Define()
 			}
 			return TPair<FTileGrid, TArray<float>>(MoveTemp(Grid), MoveTemp(Heights));
 		};
-		const auto RunLakes = [](FTileGrid& Grid, const TArray<float>& Heights, int32 InMinLakeSize)
+		const auto RunLakes = [](FTileGrid& Grid, const TArray<float>& Heights, int32 InMinLakeSize, float InFlushShoreChance = 0.f)
 		{
 			FTileGenerationContext Context(Grid, 1);
 			Context.HeightField = Heights;
 			auto* Pass = NewObject<ULakesAndRiversPass>();
 			Pass->RiverDensity = 0.f;
 			Pass->MinLakeSize = InMinLakeSize;
+			Pass->FlushShoreChance = InFlushShoreChance;
 			Pass->Execute(Context);
 		};
 
@@ -576,6 +577,60 @@ void FTileGenerationSpec::Define()
 			TestEq(*this, TEXT("Lake biome"), Centre.Biome, EBiomeType::Water);
 			TestTrue(TEXT("Corner of the basin is water"), Grid.GetTile(FIntPoint(2, 2)).IsWater());
 			TestFalse(TEXT("The rim stays land"), Grid.GetTile(FIntPoint(1, 4)).IsWater());
+		});
+
+		It("fills a basin with a lake level with its banks when it picks a flush shore", [this, MakeBasin, RunLakes]()
+		{
+			auto [Grid, Heights] = MakeBasin(0.4f, 5);
+			RunLakes(Grid, Heights, 4, 1.f);
+
+			const FTileData& Centre = Grid.GetTile(FIntPoint(4, 4));
+			TestTrue(TEXT("Centre is water"), Centre.IsWater());
+			TestEq(*this, TEXT("Lake level"), Centre.Height, static_cast<uint8>(3));
+			TestFalse(TEXT("The rim stays land"), Grid.GetTile(FIntPoint(1, 4)).IsWater());
+		});
+
+		It("puts a sea from the Terrain pass level with its shore or one below it", [this]()
+		{
+			for (const float FlushShoreChance : { 0.f, 1.f })
+			{
+				FTileGrid Grid = MakeGrid({ TEXT("WWGG"), TEXT("WWGG") });
+				SetHeights(Grid, { TEXT("1123"), TEXT("1122") });
+				FTileGenerationContext Context(Grid, 1);
+				Context.HeightField.Init(0.5f, 8);
+				auto* Pass = NewObject<ULakesAndRiversPass>();
+				Pass->RiverDensity = 0.f;
+				Pass->FlushShoreChance = FlushShoreChance;
+				Pass->Execute(Context);
+
+				const uint8 Expected = FlushShoreChance > 0.f ? 2 : 1;
+				for (const FIntPoint& Tile : { FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(1, 1) })
+				{
+					TestEq(*this, FString::Printf(TEXT("Chance %.0f, sea at %s"), FlushShoreChance, *ToTestString(Tile)), Grid.GetTile(Tile).Height, Expected);
+				}
+			}
+		});
+
+		It("picks a bank height per body from the seed, flush about as often as asked", [this]()
+		{
+			FTileGrid Grid(MakeLayout(1, 1));
+			const FTileGenerationContext Context(Grid, 7);
+			const FTileGenerationContext Other(Grid, 8);
+			auto* Pass = NewObject<ULakesAndRiversPass>();
+			Pass->FlushShoreChance = 0.35f;
+
+			int32 Flush = 0;
+			int32 SameAsOtherSeed = 0;
+			constexpr int32 Bodies = 2000;
+			for (int32 Key = 0; Key < Bodies; ++Key)
+			{
+				const int32 Drop = Pass->PickBankDrop(Context, Key);
+				TestEq(*this, TEXT("Same seed and body, same height"), Pass->PickBankDrop(Context, Key), Drop);
+				Flush += Drop == 0 ? 1 : 0;
+				SameAsOtherSeed += Pass->PickBankDrop(Other, Key) == Drop ? 1 : 0;
+			}
+			TestTrue(*FString::Printf(TEXT("Flush share %d of %d near 35%%"), Flush, Bodies), Flush > Bodies * 0.30 && Flush < Bodies * 0.40);
+			TestTrue(TEXT("Another seed picks differently"), SameAsOtherSeed < Bodies * 0.7);
 		});
 
 		It("keeps basins smaller than MinLakeSize dry", [this, MakeBasin, RunLakes]()
@@ -595,7 +650,7 @@ void FTileGenerationSpec::Define()
 		});
 
 		// A long slope falling to the east, a valley along the middle row; land levels fall too.
-		const auto RunRiver = [](int32 InWidenEvery)
+		const auto RunRiver = [](int32 InWidenEvery, float InFlushShoreChance = 0.f)
 		{
 			constexpr int32 Width = 40;
 			constexpr int32 Height = 7;
@@ -632,46 +687,69 @@ void FTileGenerationSpec::Define()
 			Pass->SourceMinHeight = 0.87f;
 			Pass->MinRiverLength = 5;
 			Pass->WidenEvery = InWidenEvery;
+			Pass->FlushShoreChance = InFlushShoreChance;
 			Pass->Execute(Context);
 			return Grid;
 		};
 
 		It("runs a river downhill to the map edge, never rising and never above its banks", [this, RunRiver]()
 		{
-			const FTileGrid Grid = RunRiver(1000);
-			const FTileGridLayout& Layout = Grid.GetLayout();
-
-			int32 WaterTiles = 0;
-			int32 AboveBank = 0;
-			bool bReachesEdge = false;
-			int32 Previous = MAX_int32;
-			bool bNeverRises = true;
-			for (int32 X = 0; X < Layout.Size.X; ++X)
+			for (const float FlushShoreChance : { 0.f, 1.f })
 			{
-				int32 ColumnLevel = MAX_int32;
-				for (int32 Y = 0; Y < Layout.Size.Y; ++Y)
-				{
-					const FIntPoint Tile(X, Y);
-					const FTileData& Data = Grid.GetTile(Tile);
-					if (!Data.IsWater()) continue;
-					++WaterTiles;
-					ColumnLevel = FMath::Min<int32>(ColumnLevel, Data.Height);
-					if (X == Layout.Size.X - 1) bReachesEdge = true;
-					for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
-					{
-						const FTileData* Neighbor = Grid.FindTile(Tile + Offset);
-						if (Neighbor && !Neighbor->IsWater() && Neighbor->Height < Data.Height) ++AboveBank;
-					}
-				}
-				if (ColumnLevel == MAX_int32) continue;
-				bNeverRises &= ColumnLevel <= Previous;
-				Previous = ColumnLevel;
-			}
+				const FString Banks = FlushShoreChance > 0.f ? TEXT("Flush: ") : TEXT("One level: ");
+				const FTileGrid Grid = RunRiver(1000, FlushShoreChance);
+				const FTileGridLayout& Layout = Grid.GetLayout();
 
-			TestTrue(TEXT("A river"), WaterTiles >= 30);
-			TestTrue(TEXT("Reaches the east edge"), bReachesEdge);
-			TestTrue(TEXT("Never rises downstream"), bNeverRises);
-			TestEq(*this, TEXT("Water above a bank"), AboveBank, 0);
+				int32 WaterTiles = 0;
+				int32 AboveBank = 0;
+				bool bReachesEdge = false;
+				int32 Previous = MAX_int32;
+				bool bNeverRises = true;
+				for (int32 X = 0; X < Layout.Size.X; ++X)
+				{
+					int32 ColumnLevel = MAX_int32;
+					for (int32 Y = 0; Y < Layout.Size.Y; ++Y)
+					{
+						const FIntPoint Tile(X, Y);
+						const FTileData& Data = Grid.GetTile(Tile);
+						if (!Data.IsWater()) continue;
+						++WaterTiles;
+						ColumnLevel = FMath::Min<int32>(ColumnLevel, Data.Height);
+						if (X == Layout.Size.X - 1) bReachesEdge = true;
+						for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+						{
+							const FTileData* Neighbor = Grid.FindTile(Tile + Offset);
+							if (Neighbor && !Neighbor->IsWater() && Neighbor->Height < Data.Height) ++AboveBank;
+						}
+					}
+					if (ColumnLevel == MAX_int32) continue;
+					bNeverRises &= ColumnLevel <= Previous;
+					Previous = ColumnLevel;
+				}
+
+				TestTrue(Banks + TEXT("A river"), WaterTiles >= 30);
+				TestTrue(Banks + TEXT("Reaches the east edge"), bReachesEdge);
+				TestTrue(Banks + TEXT("Never rises downstream"), bNeverRises);
+				TestEq(*this, Banks + TEXT("Water above a bank"), AboveBank, 0);
+			}
+		});
+
+		It("lays a flush river level with the ground it runs through", [this, RunRiver]()
+		{
+			const FTileGrid Flush = RunRiver(1000, 1.f);
+			const FTileGrid Sunk = RunRiver(1000, 0.f);
+			int32 FlushLevels = 0;
+			int32 SunkLevels = 0;
+			int32 Count = 0;
+			for (int32 Index = 0; Index < Flush.GetTiles().Num(); ++Index)
+			{
+				if (!Flush.GetTiles()[Index].IsWater() || !Sunk.GetTiles()[Index].IsWater()) continue;
+				FlushLevels += Flush.GetTiles()[Index].Height;
+				SunkLevels += Sunk.GetTiles()[Index].Height;
+				++Count;
+			}
+			TestTrue(TEXT("Both make the river"), Count >= 30);
+			TestTrue(TEXT("The flush river sits higher, about a level per tile"), FlushLevels >= SunkLevels + Count / 2);
 		});
 
 		It("widens a river downstream", [this, RunRiver]()

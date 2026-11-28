@@ -3,6 +3,7 @@
 #include "TileGrid.h"
 #include "TileCliffs.h"
 #include "TileNeighborResolver.h"
+#include "TileWaterBanks.h"
 #include "TileWorldSubsystem.h"
 #include "TilesVisualDataSet.h"
 
@@ -304,6 +305,9 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 	FTileChunkVisualData& Chunk = Chunks.FindOrAdd(InChunk);
 	Chunk.ChunkCoordinate = InChunk;
 
+	// Computed on the first water component, so chunks without water pay nothing.
+	TOptional<FTileWaterBankField> WaterBanks;
+
 	for (const auto& [Key, Tiles] : TilesByKey)
 	{
 		const UTileTypeVisualData* const* TypeVisualsPtr = TilesVisualSet->TileTypeVisuals.Find(Key.TileType);
@@ -348,7 +352,26 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 			Key.bWatered ? TEXT("_Watered") : TEXT(""));
 
 		UHierarchicalInstancedStaticMeshComponent* Component = CreateChunkComponent(BaseName, Variant->Mesh, Variant->GetMaterial(Key.bWatered));
-		Component->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ true);
+		if (Key.TileType == ETileType::Water)
+		{
+			// Water is a type of its own, so its components are its own and other tiles carry no extra data.
+			if (!WaterBanks.IsSet()) WaterBanks = FTileWaterBankField::Compute(InGrid, First, End, WaterBankMaxDistance);
+			Component->SetNumCustomDataFloats(FTileWaterBankField::NumCustomDataFloats);
+			Component->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ true);
+
+			// One transform was added per tile, in order, so instance i is Tiles[i].
+			float CustomData[FTileWaterBankField::NumCustomDataFloats];
+			for (int32 Index = 0; Index < Tiles.Num(); ++Index)
+			{
+				WaterBanks->MakeCustomData(InGrid, Tiles[Index].Tile, CustomData);
+				Component->SetCustomData(Index, MakeArrayView(CustomData), /*bMarkRenderStateDirty*/ false);
+			}
+			Component->MarkRenderStateDirty();
+		}
+		else
+		{
+			Component->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ true);
+		}
 
 		Chunk.Meshes.Add(Key, Component);
 	}

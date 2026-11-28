@@ -99,6 +99,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Tiles")
 	UTilesVisualDataSet* TilesVisualSet = nullptr;
 
+	// Water further than this from a bank, in tiles, counts as this far (see FTileWaterBankField). The
+	// water material's colour and foam stop changing past it. A chunk reads the grid this far past its
+	// border. Water never changes at runtime; if it does, chunks within this distance of a changed
+	// tile must be rebuilt too.
+	UPROPERTY(EditAnywhere, Category = "Tiles", meta = (ClampMin = "1", ClampMax = "16"))
+	float WaterBankMaxDistance = 4.f;
+
 	// Draw only the chunks near the focus. Off draws the whole map at once, which takes long on big maps.
 	UPROPERTY(EditAnywhere, Category = "Streaming")
 	bool bStreamChunks = true;

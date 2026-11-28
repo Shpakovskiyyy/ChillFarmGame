@@ -60,7 +60,8 @@ public:
 // Turns the height noise into elevation levels, per biome: the height above water is multiplied by
 // the biome's ElevationScale, cut into levels of LevelStep, capped by the biome's MaxLevel and by
 // MaxLevel here, and put on top of BaseLevel. Water from the Terrain pass sits one level below the
-// base, so the ground has room below it for water and valleys. Between two biomes the scale and the cap are blended with the same weights that
+// base (the Lakes and Rivers pass may raise it level with its shore), so the ground has room below it
+// for water and valleys. Between two biomes the scale and the cap are blended with the same weights that
 // choose between the biomes, so elevation changes gradually across a border instead of jumping.
 // Without a biome set every land tile uses a scale of 1. The Terraces pass then limits the steps.
 UCLASS(meta = (DisplayName = "Elevation"))
@@ -94,13 +95,20 @@ public:
 // The height noise is "filled" with a priority flood from the map edge and the existing water: every
 // tile gets the lowest height at which water standing on it could run off, and the tile it would run
 // off to. A group of tiles filled at least MinLakeDepth above the ground, and at least MinLakeSize big,
-// is a basin and becomes a lake, at any height, one level below its lowest bank.
+// is a basin and becomes a lake, at any height.
 // Rivers start on high ground (picked by the seed, apart from each other, as many as RiverDensity asks
 // for the map's area; a source whose river would be shorter than MinRiverLength is skipped) and follow the run-off
-// directions to a lake, the sea or the map edge. Their surface sits one level below the banks and never
-// rises downstream, so they drop where the land does; the Terraces pass then cuts the banks into valley
-// walls. They start one tile wide and widen downstream and where rivers join.
+// directions to a lake, the sea or the map edge. Their surface never rises downstream, so they drop
+// where the land does; the Terraces pass then cuts the banks into valley walls. They start one tile wide
+// and widen downstream and where rivers join.
 // Rivers may cut land in two: crossing them is left to bridges.
+//
+// Every body of water has a bank height: level with its lowest bank (a flat shore, a beach once the
+// Shores pass makes it sand) or one level below it (a small cliff or slope down to the water). Seas from
+// the Terrain pass and lakes pick theirs from the seed with FlushShoreChance, keyed by the body's first
+// tile so one body's choice does not depend on the others. A river takes the bank height of the lake or
+// sea it ends in, so water never steps up where a river ends; one that runs off the map picks its own.
+// Water is never above a bank either way.
 UCLASS(meta = (DisplayName = "Lakes and Rivers"))
 class CHILLFARMGAME_API ULakesAndRiversPass : public UTileGenerationPass
 {
@@ -113,7 +121,15 @@ public:
 	// How many rivers a map of this many tiles gets.
 	int32 GetRiverTarget(int32 InNumTiles) const;
 
+	// Levels between a body of water and its lowest bank: 0 (level with it) or 1, from the seed and the
+	// body's key (its first tile's index).
+	int32 PickBankDrop(const FTileGenerationContext& Context, int32 InBodyKey) const;
+
 public:
+	// Chance that a sea, lake or river sits level with its shore instead of one level below it.
+	UPROPERTY(EditAnywhere, Category = "Banks", meta = (ClampMin = "0", ClampMax = "1"))
+	float FlushShoreChance = 0.35f;
+
 	// How deep (in height noise, 0..1) a basin must be before it holds a lake.
 	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0.001", ClampMax = "1"))
 	float MinLakeDepth = 0.02f;
