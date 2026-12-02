@@ -3,6 +3,7 @@
 #include "TileGrid.h"
 #include "TileVisualGrid.h"
 #include "TileWorldSubsystem.h"
+#include "ResourceSubsystem.h"
 #include "BiomeTypeDataSet.h"
 #include "TilesGenerationRuleSet.h"
 #include "Generation/TileGenerationContext.h"
@@ -37,6 +38,7 @@ ATileWorldGenerator::ATileWorldGenerator()
 	Passes.Add(CreateDefaultSubobject<URampPass>(TEXT("RampPass")));
 	Passes.Add(CreateDefaultSubobject<URoadPass>(TEXT("RoadPass")));
 	Passes.Add(CreateDefaultSubobject<UFarmSitePass>(TEXT("FarmSitePass")));
+	Passes.Add(CreateDefaultSubobject<UResourcePass>(TEXT("ResourcePass")));
 }
 
 void ATileWorldGenerator::PostLoad()
@@ -114,6 +116,7 @@ void ATileWorldGenerator::GenerateWorld()
 		Context.DefaultRuleSet = DefaultTileGenerationRuleSet;
 		Context.Instigator = this;
 		Context.FarmSiteSettings = FarmSiteSettings;
+		Context.ChosenFarmSite = ChosenFarmSite;
 
 		// Only pay for describing every change when a tool records them.
 		if (TileWorld->WantsChangeNotifications())
@@ -141,8 +144,15 @@ void ATileWorldGenerator::GenerateWorld()
 				Algo::CountIf(Context.FarmSites, [this](const FTileFarmSite& Site) { return Site.IsGood(FarmSiteSettings); }),
 				Context.FarmSites[0].Score);
 		}
+		if (!Context.Resources.IsEmpty())
+		{
+			UE_LOG(LogTileWorldGenerator, Display, TEXT("%d resources"), Context.Resources.Num());
+		}
 
 		TileWorld->SetGrid(MoveTemp(Grid));
+
+		// After SetGrid: a new map clears the resources of the old one first.
+		if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>()) ResourceWorld->SetGeneratedResources(Context.Resources);
 
 		if (Visuals) Visuals->RebuildAll(*TileWorld, ChunkSize);
 	}

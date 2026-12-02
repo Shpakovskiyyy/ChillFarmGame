@@ -16,61 +16,7 @@ using namespace TileTestUtils;
 
 namespace TileGenerationSpecPrivate
 {
-	// The default pipeline, in the order the generator uses.
-	struct FDefaultPasses
-	{
-		UTerrainNoisePass* Terrain = nullptr;
-		UBiomeAssignmentPass* Biomes = nullptr;
-		UElevationPass* Elevation = nullptr;
-		ULakesAndRiversPass* Water = nullptr;
-		UTileTypePass* TileTypes = nullptr;
-		ULevelConstraintPass* Terraces = nullptr;
-		UShorePass* Shores = nullptr;
-		UTileSmoothingPass* Smoothing = nullptr;
-		UFertilityPass* Fertility = nullptr;
-		USlopePass* Slopes = nullptr;
-		URampPass* Ramps = nullptr;
-		URoadPass* Roads = nullptr;
-		UFarmSitePass* FarmSites = nullptr;
-
-		TArray<const UTileGenerationPass*> List() const
-		{
-			return { Terrain, Biomes, Elevation, Water, TileTypes, Terraces, Shores, Smoothing, Fertility, Slopes, Ramps, Roads, FarmSites };
-		}
-	};
-
-	FDefaultPasses MakeDefaultPasses(int32 InMaxLevel)
-	{
-		FDefaultPasses Passes;
-		Passes.Terrain = NewObject<UTerrainNoisePass>();
-		// Higher than the game default so even small test maps have both water and land.
-		Passes.Terrain->WaterLevel = 0.45f;
-		Passes.Biomes = NewObject<UBiomeAssignmentPass>();
-		Passes.Elevation = NewObject<UElevationPass>();
-		Passes.Elevation->MaxLevel = InMaxLevel;
-		Passes.Water = NewObject<ULakesAndRiversPass>();
-		Passes.TileTypes = NewObject<UTileTypePass>();
-		Passes.Terraces = NewObject<ULevelConstraintPass>();
-		Passes.Shores = NewObject<UShorePass>();
-		Passes.Smoothing = NewObject<UTileSmoothingPass>();
-		Passes.Fertility = NewObject<UFertilityPass>();
-		Passes.Slopes = NewObject<USlopePass>();
-		Passes.Ramps = NewObject<URampPass>();
-		Passes.Roads = NewObject<URoadPass>();
-		Passes.FarmSites = NewObject<UFarmSitePass>();
-		return Passes;
-	}
-
 	// Runs the whole default pipeline on a fresh grid and returns it.
-	// Farm sites small enough for the test maps.
-	FFarmSiteSettings MakeTestSiteSettings()
-	{
-		FFarmSiteSettings Settings;
-		Settings.PlotSize = 8;
-		Settings.MinSpacing = 8;
-		return Settings;
-	}
-
 	FTileGrid GenerateWorld(int32 InSeed, const FIntPoint& InSize, int32 InMaxLevel, TArray<FTileChange>* OutChanges = nullptr, TArray<FTileFarmSite>* OutSites = nullptr)
 	{
 		const FTestWorldData Data = MakeTestWorldData();
@@ -1344,6 +1290,27 @@ void FTileGenerationSpec::Define()
 
 			TestTrue(TEXT("Same seed"), TArray<FTileData>(First.GetTiles()) == TArray<FTileData>(Second.GetTiles()));
 			TestFalse(TEXT("Other seed"), TArray<FTileData>(First.GetTiles()) == TArray<FTileData>(Other.GetTiles()));
+		});
+
+		It("never leaves water above the land beside it", [this]()
+		{
+			for (int32 Seed = 1; Seed <= 8; ++Seed)
+			{
+				const FTileGrid Grid = GenerateWorld(Seed, FIntPoint(128, 128), 4);
+				int32 Above = 0;
+				for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
+				{
+					const FTileData& Water = Grid.GetTiles()[Index];
+					if (!Water.IsWater()) continue;
+					const FIntPoint Tile = Grid.GetLayout().ToTile(Index);
+					for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+					{
+						const FTileData* Land = Grid.FindTile(Tile + Offset);
+						if (Land && !Land->IsWater() && Land->Height < Water.Height) ++Above;
+					}
+				}
+				TestEq(*this, FString::Printf(TEXT("Seed %d: water edges above their land"), Seed), Above, 0);
+			}
 		});
 
 		It("leaves a complete, consistent world", [this]()

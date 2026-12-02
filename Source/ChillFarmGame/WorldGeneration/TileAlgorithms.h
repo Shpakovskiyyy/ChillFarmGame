@@ -142,4 +142,104 @@ namespace TileAlgorithms
 		}
 		return Changed;
 	}
+
+	// How water may sit against its neighbours, for ClampLevelsWithWater.
+	struct FWaterLevelRules
+	{
+		// Per tile: true for water.
+		TConstArrayView<bool> IsWater;
+
+		// Per tile: the flat body (lake or sea) a water tile belongs to, INDEX_NONE for rivers and land.
+		// Tiles of one body keep one level.
+		TConstArrayView<int32> Body;
+
+		// Directed pairs (From, To): To is never above From. A river's flow (upstream, downstream) and a
+		// widened river tile (path tile, side tile).
+		TConstArrayView<TPair<int32, int32>> NeverAbove;
+	};
+
+	// ClampLevelSteps with water: lowers levels until no two direct neighbours differ by more than
+	// MaxStep, no water tile is above a land tile beside it, the tiles of a flat body stay level, and
+	// every NeverAbove pair holds. Only lowers: where a bank must come down, the water beside it comes
+	// down with it, and what flows from that water follows.
+	//
+	// Every rule is "level[To] <= level[From] + Weight" (MaxStep between any neighbours, 0 from land
+	// into water, between tiles of one body and along NeverAbove), so the result is, for every tile, the
+	// minimum over all paths of "start level + summed weights": one Dijkstra with a bucket queue, since
+	// levels are small and weights are 0 or MaxStep. O(tiles). Without water it equals ClampLevelSteps.
+	//
+	// Returns the number of tiles whose level changed.
+	inline int32 ClampLevelsWithWater(TArrayView<uint8> InOutLevels, const FIntPoint& InSize, uint8 InMaxStep, const FWaterLevelRules& InRules)
+	{
+		const int32 NumTiles = InSize.X * InSize.Y;
+		if (InSize.X <= 0 || InSize.Y <= 0 || InOutLevels.Num() != NumTiles) return 0;
+		const bool bHasWater = InRules.IsWater.Num() == NumTiles;
+		const bool bHasBodies = InRules.Body.Num() == NumTiles;
+
+		// NeverAbove as adjacency lists (compressed: First[i]..First[i + 1] in Targets).
+		TArray<int32> First;
+		First.Init(0, NumTiles + 1);
+		for (const TPair<int32, int32>& Pair : InRules.NeverAbove)
+		{
+			if (Pair.Key >= 0 && Pair.Key < NumTiles && Pair.Value >= 0 && Pair.Value < NumTiles) ++First[Pair.Key + 1];
+		}
+		for (int32 Index = 0; Index < NumTiles; ++Index) First[Index + 1] += First[Index];
+		TArray<int32> Targets;
+		Targets.SetNumUninitialized(First[NumTiles]);
+		{
+			TArray<int32> Fill(First.GetData(), NumTiles);
+			for (const TPair<int32, int32>& Pair : InRules.NeverAbove)
+			{
+				if (Pair.Key >= 0 && Pair.Key < NumTiles && Pair.Value >= 0 && Pair.Value < NumTiles) Targets[Fill[Pair.Key]++] = Pair.Value;
+			}
+		}
+
+		const TArray<uint8> Original(InOutLevels.GetData(), NumTiles);
+		TArray<TArray<int32>> Buckets;
+		Buckets.SetNum(256);
+		for (int32 Index = 0; Index < NumTiles; ++Index) Buckets[InOutLevels[Index]].Add(Index);
+
+		const auto Lower = [&InOutLevels, &Buckets](int32 InTarget, int32 InLimit)
+		{
+			if (InOutLevels[InTarget] <= InLimit) return;
+			InOutLevels[InTarget] = static_cast<uint8>(InLimit);
+			Buckets[InLimit].Add(InTarget);
+		};
+
+		for (int32 Level = 0; Level < 256; ++Level)
+		{
+			// Weight-0 rules add to the bucket being read, so read it by index.
+			for (int32 Head = 0; Head < Buckets[Level].Num(); ++Head)
+			{
+				const int32 Index = Buckets[Level][Head];
+				if (InOutLevels[Index] != Level) continue;
+
+				const int32 X = Index % InSize.X;
+				const int32 Y = Index / InSize.X;
+				const int32 Neighbors[] = {
+					X > 0 ? Index - 1 : INDEX_NONE, X < InSize.X - 1 ? Index + 1 : INDEX_NONE,
+					Y > 0 ? Index - InSize.X : INDEX_NONE, Y < InSize.Y - 1 ? Index + InSize.X : INDEX_NONE };
+				const bool bWater = bHasWater && InRules.IsWater[Index];
+				for (const int32 Next : Neighbors)
+				{
+					if (Next == INDEX_NONE) continue;
+					int32 Weight = InMaxStep;
+					if (bHasWater && InRules.IsWater[Next])
+					{
+						const bool bSameBody = bWater && bHasBodies && InRules.Body[Index] != INDEX_NONE && InRules.Body[Index] == InRules.Body[Next];
+						if (!bWater || bSameBody) Weight = 0;
+					}
+					Lower(Next, Level + Weight);
+				}
+				for (int32 Edge = First[Index]; Edge < First[Index + 1]; ++Edge) Lower(Targets[Edge], Level);
+			}
+		}
+
+		int32 Changed = 0;
+		for (int32 Index = 0; Index < NumTiles; ++Index)
+		{
+			if (InOutLevels[Index] != Original[Index]) ++Changed;
+		}
+		return Changed;
+	}
 }

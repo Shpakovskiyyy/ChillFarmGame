@@ -19,6 +19,7 @@
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "FarmerHudWidget.h"
+#include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
 #include "ShippingSubsystem.h"
 #include "TileFarming.h"
@@ -546,7 +547,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		}
 	}
 
-	const FTileDescription Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target));
+	const UResourceSubsystem* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
+	const FTileDescription Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr);
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
 	TileWheel->CenterOnCursor();

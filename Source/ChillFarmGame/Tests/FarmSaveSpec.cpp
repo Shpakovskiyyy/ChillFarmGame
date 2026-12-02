@@ -59,7 +59,7 @@ namespace FarmSaveSpecPrivate
 	};
 
 	// The placeholder crop: a class default object, so it resolves from its path like a real asset would.
-	const UCropType& Seed() { return *GetDefault<UCropType>(); }
+	const UCropType& SeedCrop() { return *GetDefault<UCropType>(); }
 }
 
 using namespace FarmSaveSpecPrivate;
@@ -117,7 +117,7 @@ void FFarmSaveSpec::Define()
 		It("holds the crops and the day", [this]()
 		{
 			const FSaveTestFarm Farm({ TEXT("FF") });
-			Farm.Crops->Plant(FIntPoint(1, 0), Seed());
+			Farm.Crops->Plant(FIntPoint(1, 0), SeedCrop());
 			Farm.Play(FIntPoint(1, 0), TileFarming::MakeWater());
 			Farm.Days->StartNextDay();
 
@@ -125,7 +125,7 @@ void FFarmSaveSpec::Define()
 			if (TestEq(*this, TEXT("Saved crops"), Save->Crops.Num(), 1))
 			{
 				TestEq(*this, TEXT("Where"), Save->Crops[0].Coordinates, FIntPoint(1, 0));
-				TestEq(*this, TEXT("Type path"), Save->Crops[0].Type, FSoftObjectPath(&Seed()));
+				TestEq(*this, TEXT("Type path"), Save->Crops[0].Type, FSoftObjectPath(&SeedCrop()));
 				TestTrue(TEXT("Growth"), Save->Crops[0].State == Farm.Crops->FindCrop(FIntPoint(1, 0))->State);
 			}
 			TestEq(*this, TEXT("Day"), Save->Day, 2);
@@ -139,7 +139,7 @@ void FFarmSaveSpec::Define()
 			const FSaveTestFarm Played({ TEXT("GGG") });
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Play(FIntPoint(1, 0), TileFarming::MakeTill());
-			Played.Crops->Plant(FIntPoint(0, 0), Seed());
+			Played.Crops->Plant(FIntPoint(0, 0), SeedCrop());
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
 			Played.Days->StartNextDay();
 			Played.Play(FIntPoint(1, 0), TileFarming::MakeWater());
@@ -164,7 +164,7 @@ void FFarmSaveSpec::Define()
 			const FPlantedCrop* Crop = Fresh.Crops->FindCrop(FIntPoint(0, 0));
 			if (TestNotNull(TEXT("Crop"), Crop))
 			{
-				TestTrue(TEXT("Crop type"), Crop->Type == &Seed());
+				TestTrue(TEXT("Crop type"), Crop->Type == &SeedCrop());
 				TestTrue(TEXT("Crop growth"), Crop->State == Played.Crops->FindCrop(FIntPoint(0, 0))->State);
 			}
 			TestEq(*this, TEXT("Crops"), Fresh.Crops->NumCrops(), 1);
@@ -181,8 +181,8 @@ void FFarmSaveSpec::Define()
 			const FTileData Generated = Farm.Tile(FIntPoint(2, 0));
 
 			Farm.Play(FIntPoint(2, 0), TileFarming::MakeTill());
-			Farm.Crops->Plant(FIntPoint(2, 0), Seed());
-			Farm.Crops->Plant(FIntPoint(0, 0), Seed());
+			Farm.Crops->Plant(FIntPoint(2, 0), SeedCrop());
+			Farm.Crops->Plant(FIntPoint(0, 0), SeedCrop());
 			Farm.Days->StartNextDay();
 
 			TestTrue(TEXT("Applied"), Farm.Save->Apply(*Save));
@@ -219,7 +219,7 @@ void FFarmSaveSpec::Define()
 			UFarmSaveGame* Save = Farm.Capture();
 			FSavedCrop& Crop = Save->Crops.AddDefaulted_GetRef();
 			Crop.Coordinates = FIntPoint(0, 0);
-			Crop.Type = FSoftObjectPath(&Seed());
+			Crop.Type = FSoftObjectPath(&SeedCrop());
 			Crop.State.Stage = 200;
 			Crop.State.DaysInStage = 5;
 
@@ -227,7 +227,7 @@ void FFarmSaveSpec::Define()
 			const FPlantedCrop* Restored = Farm.Crops->FindCrop(FIntPoint(0, 0));
 			if (TestNotNull(TEXT("Crop"), Restored))
 			{
-				TestEq(*this, TEXT("Clamped to the last stage"), static_cast<int32>(Restored->State.Stage), Seed().GetLastStage());
+				TestEq(*this, TEXT("Clamped to the last stage"), static_cast<int32>(Restored->State.Stage), SeedCrop().GetLastStage());
 				TestEq(*this, TEXT("Days reset"), Restored->State.DaysInStage, static_cast<uint8>(0));
 			}
 		});
@@ -239,7 +239,7 @@ void FFarmSaveSpec::Define()
 		{
 			const FSaveTestFarm Farm({ TEXT("GG") });
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
-			Farm.Crops->Plant(FIntPoint(0, 0), Seed());
+			Farm.Crops->Plant(FIntPoint(0, 0), SeedCrop());
 			UFarmSaveGame* Save = Farm.Capture();
 			Save->WorldSeed = 42;
 			Save->bHasPlayer = true;

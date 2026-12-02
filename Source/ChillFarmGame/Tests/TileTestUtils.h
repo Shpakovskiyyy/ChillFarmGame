@@ -15,6 +15,8 @@
 #include "BiomeTypeData.h"
 #include "BiomeTypeDataSet.h"
 #include "TileFarming.h"
+#include "TileFarmSites.h"
+#include "Generation/TileGenerationPasses.h"
 
 #include <initializer_list>
 
@@ -251,6 +253,63 @@ namespace TileTestUtils
 			MakeBiome(EBiomeType::Forest, FVector2D(0.3, 1.0), FVector2D(0.5, 1.0), ForestRules, 80),
 		});
 		return Data;
+	}
+
+	// The default pipeline, in the order the generator uses. Resources has no set, so it places nothing
+	// until a test gives it one.
+	struct FDefaultPasses
+	{
+		UTerrainNoisePass* Terrain = nullptr;
+		UBiomeAssignmentPass* Biomes = nullptr;
+		UElevationPass* Elevation = nullptr;
+		ULakesAndRiversPass* Water = nullptr;
+		UTileTypePass* TileTypes = nullptr;
+		ULevelConstraintPass* Terraces = nullptr;
+		UShorePass* Shores = nullptr;
+		UTileSmoothingPass* Smoothing = nullptr;
+		UFertilityPass* Fertility = nullptr;
+		USlopePass* Slopes = nullptr;
+		URampPass* Ramps = nullptr;
+		URoadPass* Roads = nullptr;
+		UFarmSitePass* FarmSites = nullptr;
+		UResourcePass* Resources = nullptr;
+
+		TArray<const UTileGenerationPass*> List() const
+		{
+			return { Terrain, Biomes, Elevation, Water, TileTypes, Terraces, Shores, Smoothing, Fertility, Slopes, Ramps, Roads, FarmSites, Resources };
+		}
+	};
+
+	inline FDefaultPasses MakeDefaultPasses(int32 InMaxLevel)
+	{
+		FDefaultPasses Passes;
+		Passes.Terrain = NewObject<UTerrainNoisePass>();
+		// Higher than the game default so even small test maps have both water and land.
+		Passes.Terrain->WaterLevel = 0.45f;
+		Passes.Biomes = NewObject<UBiomeAssignmentPass>();
+		Passes.Elevation = NewObject<UElevationPass>();
+		Passes.Elevation->MaxLevel = InMaxLevel;
+		Passes.Water = NewObject<ULakesAndRiversPass>();
+		Passes.TileTypes = NewObject<UTileTypePass>();
+		Passes.Terraces = NewObject<ULevelConstraintPass>();
+		Passes.Shores = NewObject<UShorePass>();
+		Passes.Smoothing = NewObject<UTileSmoothingPass>();
+		Passes.Fertility = NewObject<UFertilityPass>();
+		Passes.Slopes = NewObject<USlopePass>();
+		Passes.Ramps = NewObject<URampPass>();
+		Passes.Roads = NewObject<URoadPass>();
+		Passes.FarmSites = NewObject<UFarmSitePass>();
+		Passes.Resources = NewObject<UResourcePass>();
+		return Passes;
+	}
+
+	// Farm sites small enough for the test maps.
+	inline FFarmSiteSettings MakeTestSiteSettings()
+	{
+		FFarmSiteSettings Settings;
+		Settings.PlotSize = 8;
+		Settings.MinSpacing = 8;
+		return Settings;
 	}
 }
 

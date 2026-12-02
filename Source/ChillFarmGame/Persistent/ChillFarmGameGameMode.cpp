@@ -4,6 +4,7 @@
 #include "ChillFarmGameCharacter.h"
 #include "FarmStation.h"
 #include "FarmSaveSubsystem.h"
+#include "ResourceSubsystem.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
 #include "Engine/World.h"
@@ -119,12 +120,14 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	if (!TileWorld || !TileWorld->HasTiles()) return;
 	const FTileGrid& Grid = TileWorld->GetGrid();
 
-	// A spot is flat dry land that is not farmed or a road. Occupied is fine: that is a station's own
-	// tile from a loaded save.
-	auto IsGoodSpot = [&Grid](const FIntPoint& InTile)
+	// A spot is flat dry land that is not farmed or a road, with no tree or rock on it. Occupied alone is
+	// fine: that is a station's own tile from a loaded save.
+	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
+	auto IsGoodSpot = [&Grid, ResourceWorld](const FIntPoint& InTile)
 	{
 		const FTileData* Tile = Grid.FindTile(InTile);
 		if (!Tile || !Tile->IsGenerated() || Tile->IsSlope()) return false;
+		if (ResourceWorld && ResourceWorld->HasResource(InTile)) return false;
 		return Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt || Tile->Type == ETileType::Sand;
 	};
 

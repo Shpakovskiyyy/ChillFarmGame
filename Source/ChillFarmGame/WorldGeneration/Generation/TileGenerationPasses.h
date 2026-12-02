@@ -7,6 +7,7 @@
 #include "TileGenerationPasses.generated.h"
 
 struct FTileData;
+class UResourceSet;
 
 
 // Samples the noise fields every later pass reads and marks water. Elevation levels are assigned
@@ -179,6 +180,9 @@ public:
 // Cuts elevation into terraces: direct neighbours never differ by more than MaxStep levels, and no
 // terrace is smaller than MinTerraceSize tiles: smaller pieces of a level (specks, thin strips) take
 // the level of the land around them. Pieces that only water surrounds stay.
+// Water is never left above the land beside it: when a bank is cut down, the water beside it comes down
+// too, a lake or sea stays flat and a river never rises downstream (the rules the Lakes and Rivers pass
+// leaves in the context; see TileAlgorithms::ClampLevelsWithWater).
 UCLASS(meta = (DisplayName = "Terraces"))
 class CHILLFARMGAME_API ULevelConstraintPass : public UTileGenerationPass
 {
@@ -375,4 +379,43 @@ public:
 	// Fewest good sites (score at least the settings' GoodScore) a map should have.
 	UPROPERTY(EditAnywhere, Category = "Farm Sites", meta = (ClampMin = "0"))
 	int32 MinGoodSites = 8;
+};
+
+
+// Places the resources of the set (trees, rocks, bushes, forage) on the finished map and marks their
+// tiles Occupied. Runs after Farm Sites, which it reads.
+//
+// Types are placed in the set's order. For each one, every tile gets its own chance from the seed, the
+// type's id and the tile, times the type's density in the tile's biome and its clump noise; the tiles
+// that pass are taken in a random order and kept unless one of the same type stands closer than
+// MinSpacing, which spreads them like blue noise. Because the chance is per tile, adding or changing a
+// type never moves the others' candidates, only the tiles they lose to earlier types.
+//
+// Never on water, roads, farmland, slopes, occupied tiles, tiles the type does not allow (surface,
+// fertility, moisture, distance to water and roads), cliff tops (when the type avoids them), or the plot
+// of a good farm site or the chosen one plus SiteMargin. Last, every kept site that could reach a road
+// before must still reach one: for a site that cannot, the path to a road through the fewest blocking
+// resources is cleared.
+// Without a resource set the pass changes nothing.
+// BlueprintType so editor scripts can set its resource set.
+UCLASS(BlueprintType, meta = (DisplayName = "Resources"))
+class CHILLFARMGAME_API UResourcePass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Resources"); }
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Resources")
+	TObjectPtr<UResourceSet> ResourceSet = nullptr;
+
+	// Free tiles kept around a site's plot, so the farm does not start against a wall of trees.
+	UPROPERTY(EditAnywhere, Category = "Farm Sites", meta = (ClampMin = "0", ClampMax = "16"))
+	int32 SiteMargin = 1;
+
+	// Keeps every scored site clear, not only the good ones and the chosen one.
+	UPROPERTY(EditAnywhere, Category = "Farm Sites")
+	bool bKeepAllSitesClear = false;
 };

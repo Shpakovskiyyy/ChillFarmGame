@@ -2,6 +2,7 @@
 
 #include "CropGrowth.h"
 #include "CropType.h"
+#include "ResourceType.h"
 
 #define LOCTEXT_NAMESPACE "TileInfo"
 
@@ -23,7 +24,7 @@ namespace TileInfo
 		}
 	}
 
-	FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop)
+	FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop, const FTileResource* InResource)
 	{
 		FTileDescription Description;
 		Description.Title = InTile.IsSlope()
@@ -59,7 +60,18 @@ namespace TileInfo
 				FText::AsNumber(InTile.Fertility), FText::AsNumber(InTile.Moisture)));
 		}
 
-		if (InTile.HasFlag(ETileFlags::Occupied)) Description.Lines.Add(LOCTEXT("Occupied", "Something stands here"));
+		if (InResource && InResource->Type)
+		{
+			const UResourceTypeData& Type = *InResource->Type;
+			const FText Name = Type.DisplayName.IsEmpty() ? FText::FromName(Type.GetResourceId()) : Type.DisplayName;
+			Description.Lines.Add(Type.bBlocksMovement
+				? FText::Format(LOCTEXT("ResourceBlocks", "{0} stands here"), Name)
+				: FText::Format(LOCTEXT("ResourceGrows", "{0} grows here"), Name));
+		}
+		else if (InTile.HasFlag(ETileFlags::Occupied))
+		{
+			Description.Lines.Add(LOCTEXT("Occupied", "Something stands here"));
+		}
 		return Description;
 	}
 }

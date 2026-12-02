@@ -230,6 +230,12 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	TArray<int32> BodyDrop;
 	BodyDrop.Init(INDEX_NONE, NumTiles);
 
+	// For Terraces (see FTileGenerationContext::WaterBody and WaterNeverAbove).
+	TArray<int32>& Body = Context.WaterBody;
+	Body.Init(INDEX_NONE, NumTiles);
+	TArray<TPair<int32, int32>>& NeverAbove = Context.WaterNeverAbove;
+	NeverAbove.Reset();
+
 	// Seas from the Terrain pass: level with their lowest bank or one below it.
 	TMap<int32, uint8> SeaLevels;
 	TArray<int32> Group;
@@ -241,6 +247,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		Group.Reset();
 		Group.Add(Start);
 		BodyDrop[Start] = Drop;
+		Body[Start] = Start;
 		for (int32 Head = 0; Head < Group.Num(); ++Head)
 		{
 			const FIntPoint Tile = Layout.ToTile(Group[Head]);
@@ -251,6 +258,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 				const int32 NextIndex = Layout.ToIndex(Next);
 				if (!IsWater[NextIndex] || BodyDrop[NextIndex] != INDEX_NONE) continue;
 				BodyDrop[NextIndex] = Drop;
+				Body[NextIndex] = Start;
 				Group.Add(NextIndex);
 			}
 		}
@@ -301,6 +309,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			NewWater.Add(Index, Surface);
 			NewWaterReason.Add(Index, TEXT("Fills a basin"));
 			BodyDrop[Index] = Drop;
+			Body[Index] = Group[0];
 		}
 	}
 	for (const TPair<int32, uint8>& Entry : NewWater) IsWater[Entry.Key] = true;
@@ -381,6 +390,9 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		{
 			const int32 Index = Path[Step];
 			const auto Level = static_cast<uint8>(Surface[Index]);
+			// The next tile down, or the lake or sea the river ends in, is never above this one.
+			const int32 Down = Step + 1 < Path.Num() ? Path[Step + 1] : Downstream[Index];
+			if (Down != INDEX_NONE) NeverAbove.Emplace(Index, Down);
 			if (!NewWater.Contains(Index))
 			{
 				NewWater.Add(Index, Level);
@@ -406,6 +418,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 				const int32 BankLevel = FMath::Min3(static_cast<int32>(Level), LandLevel[BankIndex] - Drop, LowestLandAround(BankIndex));
 				NewWater.Add(BankIndex, static_cast<uint8>(FMath::Max(BankLevel, 0)));
 				NewWaterReason.Add(BankIndex, TEXT("River"));
+				NeverAbove.Emplace(Index, BankIndex);
 			}
 		}
 	}
@@ -507,7 +520,19 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 		Levels[Index] = Tiles[Index].Height;
 	}
 
-	TileAlgorithms::ClampLevelSteps(Levels, Layout.Size, static_cast<uint8>(MaxStep));
+	// Water is never left above its banks: where a bank is cut down, the water beside it (and what flows
+	// from it) comes down too. The water rules come from the Lakes and Rivers pass; without them every
+	// water tile still stays below the land beside it.
+	TArray<bool> IsWater;
+	IsWater.SetNumUninitialized(Tiles.Num());
+	for (int32 Index = 0; Index < Tiles.Num(); ++Index) IsWater[Index] = Tiles[Index].IsWater();
+	TileAlgorithms::FWaterLevelRules WaterRules;
+	WaterRules.IsWater = IsWater;
+	if (Context.WaterBody.Num() == Tiles.Num()) WaterRules.Body = Context.WaterBody;
+	WaterRules.NeverAbove = Context.WaterNeverAbove;
+	const auto Clamp = [&]() { return TileAlgorithms::ClampLevelsWithWater(Levels, Layout.Size, static_cast<uint8>(MaxStep), WaterRules); };
+
+	Clamp();
 
 	// Merge terraces that are too small, then clamp again: a merge can put a tile two levels from a
 	// neighbour, and a clamp can leave a new small piece behind, so repeat until both are settled.
@@ -530,7 +555,7 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 		{
 			if (Levels[Index] != BeforeMerge[Index]) Merged[Index] = true;
 		}
-		const int32 ClampedTiles = TileAlgorithms::ClampLevelSteps(Levels, Layout.Size, static_cast<uint8>(MaxStep));
+		const int32 ClampedTiles = Clamp();
 		if (MergedTiles == 0 && ClampedTiles == 0) break;
 	}
 

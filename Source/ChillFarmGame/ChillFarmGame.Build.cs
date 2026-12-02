@@ -13,9 +13,11 @@ public class ChillFarmGame : ModuleRules
 			"ChillFarmGame/Interfaces",
 			"ChillFarmGame/Persistent",
 			"ChillFarmGame/Player",
+			"ChillFarmGame/Resources",
 			"ChillFarmGame/Sky",
 			"ChillFarmGame/UI",
-			"ChillFarmGame/WorldGeneration"
+			"ChillFarmGame/WorldGeneration",
+			"ChillFarmGame/WorldFill"
 		});
         PublicDependencyModuleNames.AddRange(new string[] { 
 	        "Core",
@@ -29,6 +31,8 @@ public class ChillFarmGame : ModuleRules
 	        "UMG",
 	        "Slate",
 	        "SlateCore",
+	        "DeveloperSettings",
+	        "PCG",
         });
     }
 }

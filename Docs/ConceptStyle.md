@@ -1,0 +1,41 @@
+# Concept style sheet: world filling
+
+Status: first version, 2026-11-28. Step 1 of the asset pipeline ([AssetPipeline.md](AssetPipeline.md)). Art direction D15: a simple landscape with toon-styled objects; the reference game is used for its shapes, colours and stylisation only, never its assets, setting or scenes.
+
+## The look in one paragraph
+
+A sunny, dry Mediterranean coast. Warm limestone and sand, terracotta paths, olive and sage greens, straw-coloured dry grass, turquoise water. Shapes are chunky and simplified, painted in a few flat tones per part with soft light from above. Nothing is saturated except small accents; greens are muted towards olive and grey.
+
+## Palette
+
+Pulled from the reference screenshots (sRGB). Concepts, placeholder colours and the flattened textures (`blender_prep.py prop`) use these.
+
+| Use | Dark | Mid | Light |
+|---|---|---|---|
+| Pine and tree foliage | `#3C5435` | `#55613F` | `#787D5B`, sage `#82937E` |
+| Bush foliage | `#36462C` | `#4C5C38` | `#6E7850` |
+| Trunks and twigs | `#3E2B1B` | `#61422E` | `#74563A` |
+| Limestone rock | shadow `#A4AA94` | face `#DAC29C`, side `#CABC9F` | top `#ECE1CD` |
+| Dry grass and straw | `#A29761` | `#C3A677` | `#D2AF86` |
+| Green grass tufts | `#787D5B` | `#938756` | `#A4AA94` |
+| Paths and earth | `#94704D` | `#C37F48` | `#D9BD9C` |
+| Sand | `#C09F83` | `#E7D4B6` | `#F0E8D0` |
+| Water | `#75A2AE` | `#ABCFD8` | foam `#E9F6ED` |
+
+No red or orange vegetation: grass, shrubs and leaves stay olive, sage and straw.
+
+## Shapes
+
+- **Umbrella pine** (the main tree): a tall trunk, slightly crooked, bare for the lower half or more, forking into three or four branches. Each branch ends in a cluster of thick, flat-bottomed pads with spiky edges; together they form a wide, high crown with gaps of sky between clusters. Dark undersides, lighter tops. Trunk red-brown, darker on one side, a dead twig or two. 3 to 5 m.
+- **Broadleaf tree** (second kind): a shorter trunk and a rounder crown of the same spiky clumps, packed tighter. Same greens, a touch lighter.
+- **Dry tree**: bare, twisted branches, a few small pads or none. For the desert.
+- **Scrub bush**: a low mound of overlapping spiky clumps, wider than tall, sitting flat on the ground. 0.6 to 1.2 m.
+- **Limestone rock**: chunky blocks in horizontal layers, flat but uneven tops, straight cut faces with chamfered corners, a crack or chip; never round pebbles except the small white stones along paths. Light top, warm front, cooler side, sage shadow under overhangs. 0.5 to 2 m.
+- **Grass tufts** (made in Blender, not generated): thin upright blades in straw colours on dry ground, sage-green and short on meadows. Reeds by water a little taller and greener.
+
+## Concept images (input for Hunyuan3D)
+
+- One front view per asset, the whole object in frame, centred, on plain white. 1024 × 1024 PNG. **No ground shadow:** Hunyuan3D turns a drawn shadow ellipse into a flat disc under the mesh (seen in the first test batch).
+- Flat colours from the palette, two or three tones per part, light from above. No outlines, no painted texture noise, no cast shadows across the object.
+- Slightly from above for rocks and bushes (the top shows), straight on for trees.
+- `Art/Concepts/draw_concepts.py` draws the first three (`Pine_Front`, `Bush_Front`, `Rock_Front`) from code, so they can be redrawn and varied by seed. Hand-drawn or image-tool concepts follow the same rules.

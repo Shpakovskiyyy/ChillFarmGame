@@ -4,6 +4,7 @@
 #include "TileGrid.h"
 #include "TileMutation.h"
 #include "TileFarmSites.h"
+#include "ResourceType.h"
 
 class UBiomeTypeDataSet;
 class UTilesGenerationRuleSet;
@@ -38,11 +39,25 @@ struct FTileGenerationContext
 	// from here.
 	float WaterLevel = 0.f;
 
+	// Written by the Lakes and Rivers pass, read by Terraces (TileAlgorithms::ClampLevelsWithWater) so it
+	// keeps water below its banks: per tile the flat body (lake or sea) it belongs to, INDEX_NONE for
+	// rivers and land, and pairs (From, To) of water tiles where To is never above From (a river's flow,
+	// a widened river tile beside its path). Empty when the pass did not run.
+	TArray<int32> WaterBody;
+	TArray<TPair<int32, int32>> WaterNeverAbove;
+
 	// What a farm site is, for the passes that lay roads to sites and check them.
 	FFarmSiteSettings FarmSiteSettings;
 
 	// Written by the Farm Sites pass: the sites of the finished map, best first.
 	TArray<FTileFarmSite> FarmSites;
+
+	// North-west tile of the plot picked as the farm (FIntPoint::NoneValue when none). Kept clear like
+	// the good sites, whatever its score.
+	FIntPoint ChosenFarmSite = FIntPoint::NoneValue;
+
+	// Written by the Resources pass: every placed resource, in grid order (row by row).
+	TArray<FTileResource> Resources;
 
 	// Assets shared by several passes.
 	const UBiomeTypeDataSet* Biomes = nullptr;

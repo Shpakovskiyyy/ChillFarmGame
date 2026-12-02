@@ -157,6 +157,67 @@ void FTileAlgorithmsSpec::Define()
 		});
 	});
 
+	Describe("ClampLevelsWithWater", [this]()
+	{
+		It("equals ClampLevelSteps without water", [this]()
+		{
+			FRandomStream Stream(17);
+			const FIntPoint Size(9, 7);
+			TArray<uint8> Levels;
+			for (int32 Index = 0; Index < Size.X * Size.Y; ++Index) Levels.Add(static_cast<uint8>(Stream.RandRange(0, 8)));
+			TArray<uint8> Plain = Levels;
+			TileAlgorithms::ClampLevelSteps(Plain, Size, 1);
+			TileAlgorithms::ClampLevelsWithWater(Levels, Size, 1, TileAlgorithms::FWaterLevelRules());
+			TestTrue(TEXT("Same result"), Levels == Plain);
+		});
+
+		It("brings water down with a bank that is cut", [this]()
+		{
+			// Land 3, water 3, land 3, then land 1: the clamp cuts the right bank to 2, so the water must follow.
+			TArray<uint8> Levels = { 3, 3, 3, 1 };
+			const TArray<bool> IsWater = { false, true, false, false };
+			TileAlgorithms::FWaterLevelRules Rules;
+			Rules.IsWater = IsWater;
+			TileAlgorithms::ClampLevelsWithWater(Levels, FIntPoint(4, 1), 1, Rules);
+			TestEq(*this, TEXT("Right bank"), Levels[2], static_cast<uint8>(2));
+			TestEq(*this, TEXT("Water level with it"), Levels[1], static_cast<uint8>(2));
+			TestEq(*this, TEXT("Left bank untouched"), Levels[0], static_cast<uint8>(3));
+
+			// The old clamp leaves the water a level above its bank.
+			TArray<uint8> Old = { 3, 3, 3, 1 };
+			TileAlgorithms::ClampLevelSteps(Old, FIntPoint(4, 1), 1);
+			TestTrue(TEXT("The old clamp would not"), Old[1] > Old[2]);
+		});
+
+		It("keeps a river from rising downstream and a lake flat", [this]()
+		{
+			// Row 0: a river flowing east (tiles 0..3) into a lake (4, 5). Row 1: land at 4, except a low
+			// spot under tile 1 that cuts its bank.
+			TArray<uint8> Levels = { 4, 4, 4, 4, 4, 4,
+			                         5, 2, 5, 5, 5, 5 };
+			const TArray<bool> IsWater = { true, true, true, true, true, true,
+			                               false, false, false, false, false, false };
+			const TArray<int32> Body = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, 4, 4,
+			                             INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
+			const TArray<TPair<int32, int32>> Flow = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 } };
+			TileAlgorithms::FWaterLevelRules Rules;
+			Rules.IsWater = IsWater;
+			Rules.Body = Body;
+			Rules.NeverAbove = Flow;
+			TileAlgorithms::ClampLevelsWithWater(Levels, FIntPoint(6, 2), 1, Rules);
+
+			TestEq(*this, TEXT("The cut tile's water"), Levels[1], static_cast<uint8>(2));
+			TestTrue(TEXT("Downstream follows"), Levels[2] <= Levels[1] && Levels[3] <= Levels[2]);
+			TestEq(*this, TEXT("Lake flat"), Levels[4], Levels[5]);
+			TestTrue(TEXT("Lake not above the river's mouth"), Levels[4] <= Levels[3]);
+			TestEq(*this, TEXT("Upstream stays"), Levels[0], static_cast<uint8>(3));
+			for (int32 Index = 0; Index < 6; ++Index)
+			{
+				TestTrue(FString::Printf(TEXT("Water %d not above the land below it"), Index), Levels[Index] <= Levels[Index + 6]);
+			}
+		});
+	});
+
 	Describe("FTileNeighborResolver::Resolve", [this]()
 	{
 		using EPos = ETileVisualPositionType;
