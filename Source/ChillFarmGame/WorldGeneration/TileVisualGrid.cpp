@@ -1,5 +1,6 @@
 ﻿#include "TileVisualGrid.h"
 
+#include "CFGCollision.h"
 #include "TileGrid.h"
 #include "TileCliffs.h"
 #include "TileNeighborResolver.h"
@@ -528,6 +529,7 @@ void ATileVisualGrid::BuildChunkTerrain(const FTileGrid& InGrid, const FIntPoint
 	// Like the instanced pieces: blocks everything, carries the navmesh, positions are in world space.
 	Component->SetMobility(EComponentMobility::Static);
 	Component->SetCollisionProfileName(TEXT("BlockAll"), true);
+	Component->SetCollisionResponseToChannel(CFGCollision::Ground, ECR_Block);
 	Component->SetCanEverAffectNavigation(true);
 	Component->bUseComplexAsSimpleCollision = true;
 	Component->bUseAsyncCooking = bInCollisionLater;
@@ -648,6 +650,8 @@ UHierarchicalInstancedStaticMeshComponent* ATileVisualGrid::CreateChunkComponent
 	// Configure everything before registering, so render and physics state are created once.
 	Component->SetMobility(EComponentMobility::Static);
 	Component->SetCollisionProfileName(TEXT("BlockAll"), true);
+	// Clicks find the ground through trees and rocks on the Ground channel (D39).
+	Component->SetCollisionResponseToChannel(CFGCollision::Ground, ECR_Block);
 	Component->SetCanEverAffectNavigation(true);
 	Component->SetStaticMesh(InMesh);
 	if (InMaterial) Component->SetMaterial(0, InMaterial);

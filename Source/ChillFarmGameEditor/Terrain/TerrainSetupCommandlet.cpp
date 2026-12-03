@@ -2,6 +2,7 @@
 
 #include "MaterialSetupUtils.h"
 #include "PuddleShader.h"
+#include "SeeThroughSetup.h"
 #include "SkyController.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -163,11 +164,14 @@ int32 UTerrainSetupCommandlet::Main(const FString& Params)
 	TArray<UPackage*> Packages;
 	UMaterialParameterCollection* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
 	bool bWorldChanged = AddVectors(*World, { WorldParameters::TileGrid, WorldParameters::Puddles });
+	bWorldChanged |= SeeThroughSetup::AddParameters(*World);
 	bWorldChanged |= KeepReservedLast(*World);
 	if (bWorldChanged) Packages.AddUnique(World->GetPackage());
 
 	UMaterial* Terrain = LoadOrCreateMaterial(TerrainMaterialPath, Packages);
 	BuildGraph(*Terrain, *Sky, *World);
+	// The rebuild dropped the see-through mask (D39); put it back.
+	SeeThroughSetup::SetUpMaterial(*Terrain, *World, SeeThroughSetup::TerrainMinRise);
 	Packages.AddUnique(Terrain->GetPackage());
 
 	UMaterial* Water = LoadOrCreateMaterial(WaterMaterialPath, Packages);
