@@ -9,6 +9,7 @@ What builds and checks ChillFarmGame automatically, and how to run the same thin
 | `CI/ChillFarmGame.BuildGraph.xml` | The steps (nodes) and what each needs. The one place to change what CI does. |
 | `CI/Run-CI.ps1` | Runs a BuildGraph target. Same entry point locally and on Jenkins. |
 | `CI/Run-Tests.ps1` | Runs the automation tests headless, writes `junit.xml`, fails if a test fails. |
+| `CI/Run-PerfTest.ps1` | Plays the packaged build on a fixed-seed world and tracks its performance night to night. |
 | `Jenkinsfile` | When to run, and what Jenkins keeps (test results, logs, the nightly build). |
 
 Steps (BuildGraph nodes):
@@ -20,8 +21,9 @@ Steps (BuildGraph nodes):
 | Run Tests | CI: every top-level test group except `ChillFarmGame.Reports` (read from the test sources, so new groups are picked up). Nightly: everything, reports included. Override with `-TestFilter`. | CI, Nightly |
 | Validate Content | `-run=DataValidation` over all project assets: each asset's `IsDataValid` plus the editor validators (`UContentRulesValidator`) | CI, Nightly |
 | Package Game | BuildCookRun: cook, stage, pak (IoStore), archive to `Saved/CI/Package` | Nightly |
+| Perf Test | Runs the packaged game on the generation test map and compares generation time, frame time and memory with recent nights (see below) | Nightly |
 
-Everything lands in `Saved/CI/`: `Logs/` (UAT, UBT and editor logs), `Tests/` (`index.json` from the editor, `junit.xml`, `Editor.log`), `Package/` (nightly).
+Everything lands in `Saved/CI/`: `Logs/` (UAT, UBT and editor logs), `Tests/` (`index.json` from the editor, `junit.xml`, `Editor.log`), `Package/` and `Perf/` (nightly).
 
 ## Running it by hand
 
@@ -57,6 +59,7 @@ Things to know:
 
 - The service runs as Local System, so its DDC and shader cache are separate from yours: the first run compiles all shaders and is slow, later ones reuse the cache.
 - The engine allows one UnrealBuildTool per engine install at a time; CI compiles with `-WaitMutex`, so a Jenkins build queues behind your IDE build instead of failing.
+- An open editor with Live Coding blocks editor builds of *every* project on this engine (UBT recognises the session by the shared `UnrealEditor.exe` path). The CI editor compile passes `-NoHotReloadFromIDE` so it builds anyway; it writes its own checkout's binaries, so nothing clashes.
 - BuildGraph keeps its own bookkeeping in `<engine>\Engine\Saved\BuildGraph`. Don't run two graphs on the same engine at once (Jenkins runs one build at a time via `disableConcurrentBuilds`).
 
 ## Content rules (Data Validation)
@@ -87,6 +90,37 @@ Rules live in **Project Settings > Editor > Content Rules** (saved to `DefaultEd
 | Run Tests, nightly (with `Reports.TerrainStats`, ~4 min alone) | ~6 min |
 | Validate Content | ~1 min |
 | Package Game (cook, stage, pak, archive) | ~5 min warm; the first cook compiles every shader |
+| Perf Test | ~25 s |
+
+## Perf test (nightly)
+
+A cheap version of what Epic's Gauntlet does: play a real packaged build, measure it, and notice the day
+something got slower.
+
+- **What runs:** the packaged game on `GenerationTest` (1024 x 1024, seed 5 as saved in the map), rendered
+  offscreen at 1280 x 720 with no frame cap. When `ATileWorldGenerator::GenerateWorld` finishes it fires the CSV
+  event `WorldGenerated`; the CSV profiler starts on that event, captures 1200 frames and quits the game.
+- **What's recorded:** world generation time (and each pass, from the `Pass times` log line), the first chunk
+  build, frame time median and 95th percentile, game / render thread and GPU medians, frames over 50 ms, and the
+  game's peak working set.
+- **Regression:** world generation, median frame time and peak memory are checked against the median of the last
+  5 good runs. More than 10% worse (and over a small absolute floor) writes `Saved/CI/Perf/REGRESSION`, and Jenkins
+  marks the build **unstable** with the numbers in its log. The package is still kept. Run-to-run noise on this
+  PC was ~3% (generation 4.42-4.64 s, frame 7.90-8.00 ms, memory 1675-1686 MB over 4 runs).
+- **Where:** `Saved/CI/Perf/report.html` (this run, the medians, a trend line per number), `perf.json`, the game log
+  and the CSV, all archived by Jenkins. History: `C:\ProgramData\ChillFarmGameCI\perf-history.csv` on Jenkins
+  (`CFG_PERF_HISTORY` in the Jenkinsfile), `Saved/CI/Perf/history.csv` when run by hand. Only complete runs join
+  the history. After an intended change (a bigger world, new content) delete its rows to reset the baseline.
+- **Failure:** the step fails only if the game doesn't start, crashes, times out (10 min) or never generates a world.
+  If it can't create a GPU device (a service without one), it reruns with `-nullrhi` and records generation only.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File CI\Run-PerfTest.ps1 -GameExe Saved\CI\Package\Windows\ChillFarmGame.exe
+```
+
+**Finding out why something is slow:** every generation pass, `GenerateWorld`, `SetGrid`, the visual rebuild and
+the PCG fill nodes have CPU trace scopes. Run the game (or editor) with `-trace=cpu,frame` and open the `.utrace`
+in Unreal Insights (`Engine\Binaries\Win64\UnrealInsights.exe`); each pass is its own named block.
 
 ## Nightly build while the PC sleeps (or is off)
 

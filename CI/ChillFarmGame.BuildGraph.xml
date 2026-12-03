@@ -5,7 +5,8 @@
 
 	Targets:
 	  CI       compile editor and game, run the automation specs, validate content   (every push)
-	  Nightly  CI + cook and package a Win64 Development build                      (once a night)
+	  Nightly  CI + cook and package a Win64 Development build, then a perf test on   (once a night)
+	           the packaged build (fixed-seed world: generation time, frame time, memory)
 -->
 <BuildGraph xmlns="http://www.epicgames.com/BuildGraph" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.epicgames.com/BuildGraph ../../Engine/Build/Graph/Schema.xsd">
 
@@ -22,9 +23,12 @@
 
 	<Agent Name="Win64" Type="Win64">
 
-		<!-- -WaitMutex: queue behind another build of the same engine (an IDE build, another worktree) instead of failing. -->
+		<!-- -WaitMutex: queue behind another build of the same engine (an IDE build, another worktree) instead of failing.
+		     -NoHotReloadFromIDE: build even while an editor with Live Coding is open. UBT finds a Live Coding session by the
+		     editor executable's path, which every project on an installed engine shares, so without it any open editor
+		     (on any checkout) fails this build. CI writes its own project's binaries, so there's nothing to clash with. -->
 		<Node Name="Compile Editor">
-			<Compile Target="ChillFarmGameEditor" Platform="Win64" Configuration="Development" Project="$(ProjectFile)" Arguments="-WaitMutex"/>
+			<Compile Target="ChillFarmGameEditor" Platform="Win64" Configuration="Development" Project="$(ProjectFile)" Arguments="-WaitMutex -NoHotReloadFromIDE"/>
 		</Node>
 
 		<Node Name="Compile Game">
@@ -48,9 +52,16 @@
 			<Command Name="BuildCookRun" Arguments="-project=&quot;$(ProjectFile)&quot; -target=ChillFarmGame -platform=Win64 -clientconfig=$(Configuration) -cook -stage -pak -iostore -compressed -prereqs -archive -archivedirectory=&quot;$(OutputDir)/Package&quot; -nocompileeditor -unattended -utf8output -nop4"/>
 		</Node>
 
+		<!-- Plays the packaged build on the generation test map (fixed seed) and records generation time,
+		     frame time and memory against recent nights. Fails only if the game doesn't run; a regression
+		     writes Perf/REGRESSION, which Jenkins turns into an unstable build. -->
+		<Node Name="Perf Test" Requires="Package Game">
+			<Spawn Exe="powershell.exe" Arguments="-NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)/CI/Run-PerfTest.ps1&quot; -GameExe &quot;$(OutputDir)/Package/Windows/ChillFarmGame.exe&quot; -OutputDir &quot;$(OutputDir)/Perf&quot;"/>
+		</Node>
+
 	</Agent>
 
 	<Aggregate Name="CI" Requires="Compile Editor;Compile Game;Run Tests;Validate Content"/>
-	<Aggregate Name="Nightly" Requires="CI;Package Game"/>
+	<Aggregate Name="Nightly" Requires="CI;Package Game;Perf Test"/>
 
 </BuildGraph>

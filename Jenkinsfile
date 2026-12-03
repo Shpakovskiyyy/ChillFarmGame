@@ -2,7 +2,8 @@
 // this file only decides when to run them and what Jenkins keeps. Setup: Docs/CI.md.
 //
 // Every change on the branch: compile editor + game, run the automation specs, validate content.
-// Nightly (03:xx) or with PACKAGE ticked: also cook and package a Win64 Development build.
+// Nightly (03:xx) or with PACKAGE ticked: also cook and package a Win64 Development build and run the
+// perf test on it; a perf regression marks the build unstable.
 
 pipeline {
 	agent any
@@ -12,6 +13,11 @@ pipeline {
 		disableConcurrentBuilds()
 		buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '5'))
 		timeout(time: 4, unit: 'HOURS')
+	}
+
+	environment {
+		// The perf test's history, kept outside the workspace so a wiped workspace doesn't lose it.
+		CFG_PERF_HISTORY = 'C:\\ProgramData\\ChillFarmGameCI\\perf-history.csv'
 	}
 
 	parameters {
@@ -47,7 +53,12 @@ pipeline {
 	post {
 		always {
 			junit allowEmptyResults: true, testResults: 'Saved/CI/Tests/junit.xml'
-			archiveArtifacts allowEmptyArchive: true, artifacts: 'Saved/CI/Logs/**, Saved/CI/Tests/**'
+			archiveArtifacts allowEmptyArchive: true, artifacts: 'Saved/CI/Logs/**, Saved/CI/Tests/**, Saved/CI/Perf/**'
+			script {
+				if (fileExists('Saved/CI/Perf/REGRESSION')) {
+					unstable("Perf regression (see Saved/CI/Perf/report.html):\n" + readFile('Saved/CI/Perf/REGRESSION'))
+				}
+			}
 		}
 		success {
 			script {
