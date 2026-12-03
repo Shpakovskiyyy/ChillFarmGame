@@ -20,6 +20,23 @@ namespace WeatherSubsystemPrivate
 		return WeatherRules::DescribeDay(InWeather).ToString();
 	}
 
+	TAutoConsoleVariable<int32> CVarForce(
+		TEXT("CFG.Weather.Force"),
+		0,
+		TEXT("Debug: today's weather from dawn, whatever the seed says. 0 off, 1 clear, 2 cloudy, 3 rain, 4 storm."));
+
+	// Today's weather with CFG.Weather.Force applied.
+	FDayWeather ApplyForce(FDayWeather InWeather)
+	{
+		const int32 Forced = CVarForce.GetValueOnGameThread();
+		if (Forced >= 1 && Forced <= 4)
+		{
+			InWeather.Type = static_cast<EWeatherType>(Forced - 1);
+			InWeather.RainStart01 = 0.f;
+		}
+		return InWeather;
+	}
+
 	FAutoConsoleCommandWithWorld ReportCommand(
 		TEXT("CFG.Weather.Report"),
 		TEXT("Logs today's weather, the weather now and tomorrow's forecast."),
@@ -32,9 +49,10 @@ namespace WeatherSubsystemPrivate
 				return;
 			}
 			const FWeatherNow Now = Weather->GetNow();
-			UE_LOG(LogCFGWeather, Log, TEXT("Today: %s; now %s (%.0f%% turned to %s); tomorrow: %s"),
+			UE_LOG(LogCFGWeather, Log, TEXT("Today: %s; now %s (%.0f%% turned to %s), ground %.0f%% wet, puddles %.0f%% full; tomorrow: %s"),
 				*Describe(Weather->GetToday()), Now.bRaining ? TEXT("raining") : TEXT("dry"), Now.Blend * 100.f,
-				*WeatherRules::GetName(Now.To).ToString(), *Describe(Weather->GetTomorrow()));
+				*WeatherRules::GetName(Now.To).ToString(), Weather->GetWetness() * 100.f, Weather->GetPuddleLevel() * 100.f,
+				*Describe(Weather->GetTomorrow()));
 		}));
 }
 
@@ -105,7 +123,7 @@ void UWeatherSubsystem::FindSeed()
 FDayWeather UWeatherSubsystem::GetToday() const
 {
 	const UDayCycleSubsystem* Days = DayCycle.Get();
-	return WeatherRules::GetWeatherForDay(Seed, Days ? Days->GetDay() : 1, Weights);
+	return WeatherSubsystemPrivate::ApplyForce(WeatherRules::GetWeatherForDay(Seed, Days ? Days->GetDay() : 1, Weights));
 }
 
 FDayWeather UWeatherSubsystem::GetTomorrow() const
@@ -132,6 +150,12 @@ float UWeatherSubsystem::GetWetness() const
 {
 	const UDayCycleSubsystem* Days = DayCycle.Get();
 	return WeatherRules::GetWetness(GetYesterday(), GetToday(), Days ? Days->GetTimeOfDay01() : 0.f);
+}
+
+float UWeatherSubsystem::GetPuddleLevel() const
+{
+	const UDayCycleSubsystem* Days = DayCycle.Get();
+	return WeatherRules::GetPuddleLevel(GetYesterday(), GetToday(), Days ? Days->GetTimeOfDay01() : 0.f);
 }
 
 void UWeatherSubsystem::Update()

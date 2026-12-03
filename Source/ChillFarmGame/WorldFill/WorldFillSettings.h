@@ -32,11 +32,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Resources", meta = (ClampMin = "0", Units = "cm"))
 	float ResourceCullDistance = 10000.f;
 
+	// Trees and bushes sway in the wind up to this distance from the camera and keep still beyond it
+	// (swaying redraws their virtual shadow pages every frame). 0 sways at any distance.
+	UPROPERTY(Config, EditAnywhere, Category = "Resources", meta = (ClampMin = "0", Units = "cm"))
+	float ResourceSwayDistance = 6000.f;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Decoration", meta = (ClampMin = "1000", Units = "cm"))
 	float DecorationRadius = 5000.f;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Decoration", meta = (ClampMin = "0", Units = "cm"))
 	float DecorationCullDistance = 4500.f;
+
+	// Like ResourceSwayDistance, for grass and flowers.
+	UPROPERTY(Config, EditAnywhere, Category = "Decoration", meta = (ClampMin = "0", Units = "cm"))
+	float DecorationSwayDistance = 3500.f;
 
 	// Lets the level viewport generate cells in editor worlds, so the filled map can be looked at
 	// without playing.

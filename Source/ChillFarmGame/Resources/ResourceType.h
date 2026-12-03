@@ -65,6 +65,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0.01"))
 	FVector2D ScaleRange = FVector2D(0.9, 1.1);
 
+	// How much the wind moves it: 0 for rocks and stumps, about 0.25 for trees, 0.5 for bushes. Needs
+	// a material with the wind sway (M_ToonProp), which reads it as per-instance custom data 0.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float WindResponse = 0.f;
+
 	// Drawn while Meshes is empty: an engine shape (1 m across) scaled by PlaceholderSize, in PlaceholderColor.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
 	EResourcePlaceholderShape PlaceholderShape = EResourcePlaceholderShape::Cone;

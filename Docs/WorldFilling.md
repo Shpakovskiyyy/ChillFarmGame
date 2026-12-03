@@ -35,7 +35,7 @@ Why resources are not placed by PCG itself: they change the gameplay map. Farm s
    - small grid (about 8 × 8 tiles, radius about 3,000): grass tufts, flowers, pebbles, reeds on banks (`BankDistance` 0), mushrooms and ferns under forest trees.
    - Points get a seed from the world seed and the tile, so the same map always looks the same.
 6. **Changes at runtime:** when `UResourceSubsystem` or a tile mutation changes tiles (a tree chopped, a tile tilled), the affected cells of the PCG component are regenerated. Tilling a tile removes its grass because the Tile Points filter skips farmland.
-7. **Materials:** one `M_ToonProp` master (base colour texture or flat tint, wind sway from the `MPC_Sky` wind (D27), a season tint for leaves from the calendar (D24)). Lighting, bands, rain and wetness come from the toon post-process as for everything else (D15, D28).
+7. **Materials:** one `M_ToonProp` master (base colour texture or flat tint, wind sway from the wind in `MPC_Sky` and `MPC_World` (done, D36: the amount per instance is `WindResponse` on the resource type or decoration layer, packed into custom data 0 by the spawners), a season tint for leaves from the calendar (D24)). Lighting, bands, rain and wetness come from the toon post-process as for everything else (D15, D28).
 
 ## How it is built (D35)
 

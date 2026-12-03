@@ -46,6 +46,9 @@ public:
 	// How wet the ground looks now, 0..1 (WeatherRules::GetWetness).
 	float GetWetness() const;
 
+	// How full the puddles are now, 0..1 (WeatherRules::GetPuddleLevel).
+	float GetPuddleLevel() const;
+
 	bool HasSeed() const { return bHasSeed; }
 
 public:

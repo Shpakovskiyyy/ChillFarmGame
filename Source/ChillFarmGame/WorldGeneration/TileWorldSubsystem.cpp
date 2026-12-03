@@ -1,5 +1,62 @@
 #include "TileWorldSubsystem.h"
 
+#include "TilePuddles.h"
+
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogCFGTileWorld, Log, All);
+
+
+namespace TileWorldSubsystemPrivate
+{
+	FAutoConsoleCommandWithWorld PuddleReportCommand(
+		TEXT("CFG.Puddles.Report"),
+		TEXT("Logs how many tiles hold rain water, by type, and the nearest tile of each type holding at least its type's share (for BugItGo)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* InWorld)
+		{
+			const UTileWorldSubsystem* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+			if (!Tiles || !Tiles->HasTiles()) return;
+
+			const FTileGrid& Grid = Tiles->GetGrid();
+			const FTileGridLayout& Layout = Grid.GetLayout();
+			const APlayerController* Player = InWorld->GetFirstPlayerController();
+			const FVector From = Player && Player->GetPawn() ? Player->GetPawn()->GetActorLocation() : Layout.TileCenter(Layout.Size / 2);
+
+			TMap<ETileType, int32> PerType;
+			TMap<ETileType, TPair<double, FIntPoint>> NearestDeep;
+			for (int32 Y = 0; Y < Layout.Size.Y; ++Y)
+			{
+				for (int32 X = 0; X < Layout.Size.X; ++X)
+				{
+					const FIntPoint Tile(X, Y);
+					const float Capacity = TilePuddles::GetCapacity(Grid, Tile);
+					if (Capacity <= 0.f) continue;
+					const ETileType Type = Grid.GetTile(Tile).Type;
+					++PerType.FindOrAdd(Type);
+					if (Capacity < TilePuddles::GetTypeCapacity(Type)) continue;
+					const double Distance = FVector::DistSquared2D(From, Layout.TileCenter(Tile));
+					const TPair<double, FIntPoint>* Nearest = NearestDeep.Find(Type);
+					if (!Nearest || Distance < Nearest->Key) NearestDeep.Add(Type, { Distance, Tile });
+				}
+			}
+
+			UE_LOG(LogCFGTileWorld, Display, TEXT("Tiles that hold rain water:"));
+			for (const TPair<ETileType, int32>& Entry : PerType)
+			{
+				UE_LOG(LogCFGTileWorld, Display, TEXT("  %s: %d"), *UEnum::GetValueAsString(Entry.Key), Entry.Value);
+			}
+			for (const TPair<ETileType, TPair<double, FIntPoint>>& Entry : NearestDeep)
+			{
+				const FIntPoint Tile = Entry.Value.Value;
+				const FVector Centre = Layout.TileCenter(Tile, Grid.GetTile(Tile).Height);
+				UE_LOG(LogCFGTileWorld, Display, TEXT("  nearest deep: tile %d,%d (%s), capacity %.2f, BugItGo %.0f %.0f %.0f"),
+					Tile.X, Tile.Y, *UEnum::GetValueAsString(Grid.GetTile(Tile).Type), TilePuddles::GetCapacity(Grid, Tile), Centre.X, Centre.Y, Centre.Z + 100.0);
+			}
+		}));
+}
+
 
 void UTileWorldSubsystem::Deinitialize()
 {

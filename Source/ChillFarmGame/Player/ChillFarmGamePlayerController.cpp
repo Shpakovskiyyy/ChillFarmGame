@@ -27,6 +27,7 @@
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WindSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "ChillFarmGamePlayerController"
 
@@ -375,6 +376,8 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 		return false;
 	}
 
+	const FVector TileCenter = TileWorld->GetLayout().TileCenter(InTile, Tile->Height);
+
 	switch (InAction)
 	{
 		case TileFarming::EFarmAction::Harvest:
@@ -409,6 +412,9 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 	}
 
 	Farmer->SpendEnergy(InAction);
+
+	// The swing stirs the plants around the tile for a moment.
+	if (UWindSubsystem* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->AddToolPuff(TileCenter);
 	return true;
 }
 

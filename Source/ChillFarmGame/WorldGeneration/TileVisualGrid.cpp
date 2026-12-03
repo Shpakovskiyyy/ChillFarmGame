@@ -3,6 +3,7 @@
 #include "TileGrid.h"
 #include "TileCliffs.h"
 #include "TileNeighborResolver.h"
+#include "TilePuddles.h"
 #include "TileWaterBanks.h"
 #include "TileWorldSubsystem.h"
 #include "TilesVisualDataSet.h"
@@ -364,6 +365,21 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 			for (int32 Index = 0; Index < Tiles.Num(); ++Index)
 			{
 				WaterBanks->MakeCustomData(InGrid, Tiles[Index].Tile, CustomData);
+				Component->SetCustomData(Index, MakeArrayView(CustomData), /*bMarkRenderStateDirty*/ false);
+			}
+			Component->MarkRenderStateDirty();
+		}
+		else if (TilePuddles::GetTypeCapacity(Key.TileType) > 0.f)
+		{
+			// Bare ground gets how much rain water it holds, for the puddles of the tile material. Other
+			// types carry nothing: without custom data the material reads 0 and draws no puddles.
+			Component->SetNumCustomDataFloats(TilePuddles::NumCustomDataFloats);
+			Component->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ true);
+
+			float CustomData[TilePuddles::NumCustomDataFloats];
+			for (int32 Index = 0; Index < Tiles.Num(); ++Index)
+			{
+				TilePuddles::MakeCustomData(InGrid, Tiles[Index].Tile, CustomData);
 				Component->SetCustomData(Index, MakeArrayView(CustomData), /*bMarkRenderStateDirty*/ false);
 			}
 			Component->MarkRenderStateDirty();

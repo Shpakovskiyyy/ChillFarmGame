@@ -31,6 +31,9 @@ namespace WorldFillAttributes
 	inline const FName ResourceType = TEXT("ResourceType");
 	inline const FName Variant = TEXT("Variant");
 	inline const FName Layer = TEXT("Layer");
+
+	// How much the wind moves the instance (WindResponse), packed into per-instance custom data 0.
+	inline const FName Wind = TEXT("Wind");
 }
 
 namespace PCGWorldFill

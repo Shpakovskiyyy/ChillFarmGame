@@ -31,6 +31,11 @@ struct CHILLFARMGAME_API FDecorationLayer
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0.01"))
 	FVector2D ScaleRange = FVector2D(0.8, 1.2);
 
+	// How much the wind moves it, 0 (pebbles, mushrooms) to 1 (tall grass). Needs a material with the
+	// wind sway (M_ToonProp), which reads it as per-instance custom data 0.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float WindResponse = 0.8f;
+
 	// Instances per eligible tile, per biome, on average (2.5 gives two or three). 0 for biomes left out.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placement", meta = (ClampMin = "0", ClampMax = "16"))
 	TMap<EBiomeType, float> Density;

@@ -12,6 +12,7 @@ namespace WeatherRulesPrivate
 	constexpr uint32 RainAtDawnSalt = 0xDA3Cu;
 	constexpr uint32 RainStartSalt = 0x5747u;
 	constexpr uint32 WindSalt = 0x3A1Du;
+	constexpr uint32 WindStrengthSalt = 0x91D5u;
 
 	// MurmurHash3's finaliser: every input bit affects every output bit, so day 5 and day 6 roll
 	// unrelated numbers.
@@ -67,6 +68,7 @@ FDayWeather WeatherRules::GetWeatherForDay(int32 InSeed, int32 InDay, const FWea
 	FDayWeather Weather;
 	Weather.Type = Pick(InWeights, Roll01(InSeed, InDay, TypeSalt));
 	Weather.WindYaw = 360.f * Roll01(InSeed, InDay, WindSalt);
+	Weather.WindStrength = FMath::Lerp(MinDayWindStrength, MaxDayWindStrength, FMath::Square(Roll01(InSeed, InDay, WindStrengthSalt)));
 	if (IsWet(Weather.Type))
 	{
 		const bool bAtDawn = Roll01(InSeed, InDay, RainAtDawnSalt) < RainAtDawnChance;
@@ -99,6 +101,26 @@ float WeatherRules::GetWetness(const FDayWeather& InYesterday, const FDayWeather
 	const float Drying = IsWet(InYesterday.Type) ? FMath::Clamp(1.f - InTimeOfDay01 / DryDays, 0.f, 1.f) : 0.f;
 	const float Soaking = IsWet(InToday.Type) ? FMath::Clamp((InTimeOfDay01 - InToday.RainStart01) / WetRampDays, 0.f, 1.f) : 0.f;
 	return FMath::Max(Drying, Soaking);
+}
+
+float WeatherRules::GetPuddleLevel(const FDayWeather& InYesterday, const FDayWeather& InToday, float InTimeOfDay01)
+{
+	const auto Peak = [](const FDayWeather& InDay)
+	{
+		return InDay.Type == EWeatherType::Storm ? StormPuddleLevel : IsWet(InDay.Type) ? RainPuddleLevel : 0.f;
+	};
+	const auto FillShare = [](const FDayWeather& InDay, float InTime01)
+	{
+		return FMath::Clamp((InTime01 - InDay.RainStart01) / PuddleFillDays, 0.f, 1.f);
+	};
+
+	// Yesterday's rain lasted until the night, so the morning starts as full as it left them and dries.
+	const float LeftOver = Peak(InYesterday) * FillShare(InYesterday, 1.f);
+	const auto Drying = [LeftOver](float InTime01) { return LeftOver * FMath::Clamp(1.f - InTime01 / PuddleDryDays, 0.f, 1.f); };
+
+	// Once today's rain begins they go from wherever they were towards today's level.
+	if (!IsWet(InToday.Type) || InTimeOfDay01 < InToday.RainStart01) return Drying(InTimeOfDay01);
+	return FMath::Lerp(Drying(InToday.RainStart01), Peak(InToday), FillShare(InToday, InTimeOfDay01));
 }
 
 bool WeatherRules::IsWet(EWeatherType InType)

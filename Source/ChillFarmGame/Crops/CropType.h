@@ -63,6 +63,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	TArray<FCropStage> Stages;
 
+	// How much the wind moves it, 0..1. Needs a material with the wind sway (M_ToonProp), which reads
+	// it as per-instance custom data 0.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "0", ClampMax = "1"))
+	float WindResponse = 0.6f;
+
 	// How many items one harvest gives.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "1"))
 	int32 HarvestYield = 1;

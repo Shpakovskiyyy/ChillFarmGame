@@ -54,8 +54,8 @@ public:
 	UPCGComponent* GetComponent(EWorldFillLayer InLayer) const;
 
 	// The graphs Setup built, for tests and the inspector.
-	static UPCGGraph* BuildResourcesGraph(UObject& InOuter, float InCullDistance);
-	static UPCGGraph* BuildDecorationGraph(UObject& InOuter, float InCullDistance);
+	static UPCGGraph* BuildResourcesGraph(UObject& InOuter, float InCullDistance, float InSwayDistance);
+	static UPCGGraph* BuildDecorationGraph(UObject& InOuter, float InCullDistance, float InSwayDistance);
 
 	// Grid cell size the graphs generate on, in world units.
 	static constexpr double CellSize = 3200.0;

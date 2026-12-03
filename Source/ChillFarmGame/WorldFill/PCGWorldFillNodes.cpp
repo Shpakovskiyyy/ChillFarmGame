@@ -79,6 +79,7 @@ namespace PCGWorldFillNodesPrivate
 		FName Type;
 		int32 Variant = 0;
 		int32 Seed = 0;
+		float Wind = 0.f;
 	};
 
 	UPCGBasePointData* MakeResourcePoints(FPCGContext& InContext, TConstArrayView<FResourcePoint> InPoints)
@@ -88,6 +89,7 @@ namespace PCGWorldFillNodesPrivate
 		auto* MaterialAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Material);
 		auto* TypeAttribute = PCGWorldFill::MakeAttribute<FName>(*Data, WorldFillAttributes::ResourceType);
 		auto* VariantAttribute = PCGWorldFill::MakeAttribute<int32>(*Data, WorldFillAttributes::Variant);
+		auto* WindAttribute = PCGWorldFill::MakeAttribute<float>(*Data, WorldFillAttributes::Wind);
 
 		TPCGValueRange<FTransform> Transforms = Data->GetTransformValueRange(false);
 		TPCGValueRange<int32> Seeds = Data->GetSeedValueRange(false);
@@ -101,6 +103,7 @@ namespace PCGWorldFillNodesPrivate
 			MaterialAttribute->SetValue(Entries[Index], Point.Material);
 			TypeAttribute->SetValue(Entries[Index], Point.Type);
 			VariantAttribute->SetValue(Entries[Index], Point.Variant);
+			WindAttribute->SetValue(Entries[Index], Point.Wind);
 		}
 		return Data;
 	}
@@ -254,6 +257,8 @@ bool PCGWorldFillNodesPrivate::FResourcePointsElement::ExecuteInternal(FPCGConte
 			Point.Type = Resource->Type->GetResourceId();
 			Point.Variant = Resource->Variant;
 			Point.Seed = Resource->Seed;
+			// Placeholder shapes have no sway in their material, so only real meshes pass it on.
+			Point.Wind = Look.Material ? 0.f : Resource->Type->WindResponse;
 		}
 	}
 
@@ -358,6 +363,7 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 	UPCGBasePointData* Data = PCGWorldFill::NewPoints(*Context, Instances.Num());
 	auto* MeshAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Mesh);
 	auto* LayerAttribute = PCGWorldFill::MakeAttribute<FName>(*Data, WorldFillAttributes::Layer);
+	auto* WindAttribute = PCGWorldFill::MakeAttribute<float>(*Data, WorldFillAttributes::Wind);
 
 	TPCGValueRange<FTransform> Transforms = Data->GetTransformValueRange(false);
 	TPCGValueRange<int32> Seeds = Data->GetSeedValueRange(false);
@@ -370,6 +376,7 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 		Seeds[Index] = PointSeed(Layout.WorldToTile(Instance.Transform.GetLocation()), Index);
 		MeshAttribute->SetValue(Entries[Index], Layer.Meshes[Instance.Mesh].ToSoftObjectPath());
 		LayerAttribute->SetValue(Entries[Index], Layer.Id);
+		WindAttribute->SetValue(Entries[Index], Layer.WindResponse);
 	}
 
 	AddOutput(*Context, Data, PCGPinConstants::DefaultOutputLabel);

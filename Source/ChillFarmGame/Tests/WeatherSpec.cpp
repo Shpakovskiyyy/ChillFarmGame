@@ -108,7 +108,7 @@ void FWeatherSpec::Define()
 			{
 				const FDayWeather A = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
 				const FDayWeather B = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
-				if (!TestTrue(FString::Printf(TEXT("day %d repeats"), Day), A.Type == B.Type && A.RainStart01 == B.RainStart01 && A.WindYaw == B.WindYaw)) break;
+				if (!TestTrue(FString::Printf(TEXT("day %d repeats"), Day), A.Type == B.Type && A.RainStart01 == B.RainStart01 && A.WindYaw == B.WindYaw && A.WindStrength == B.WindStrength)) break;
 			}
 
 			int32 Differences = 0;
@@ -117,6 +117,24 @@ void FWeatherSpec::Define()
 				Differences += WeatherRules::GetWeatherForDay(Seed, Day, Weights).Type != WeatherRules::GetWeatherForDay(Seed + 1, Day, Weights).Type ? 1 : 0;
 			}
 			TestTrue(TEXT("another seed has other weather"), Differences > 10);
+		});
+
+		It("gives each day a wind strength in range, mostly towards the calm end", [this]()
+		{
+			const FWeatherWeights Weights;
+			constexpr int32 NumDays = 2000;
+			int32 Calm = 0;
+			float Min = 10.f, Max = 0.f;
+			for (int32 Day = 1; Day <= NumDays; ++Day)
+			{
+				const float Strength = WeatherRules::GetWeatherForDay(Seed, Day, Weights).WindStrength;
+				Min = FMath::Min(Min, Strength);
+				Max = FMath::Max(Max, Strength);
+				Calm += Strength < 0.8f ? 1 : 0;
+			}
+			TestTrue(FString::Printf(TEXT("in range (%.3f..%.3f)"), Min, Max), Min >= WeatherRules::MinDayWindStrength && Max <= WeatherRules::MaxDayWindStrength);
+			TestTrue(FString::Printf(TEXT("spans the range (%.3f..%.3f)"), Min, Max), Min < 0.52f && Max > 1.05f);
+			TestTrue(FString::Printf(TEXT("most days calm (%d of %d below 0.8)"), Calm, NumDays), Calm > NumDays * 6 / 10);
 		});
 
 		It("follows the weights over many days", [this]()

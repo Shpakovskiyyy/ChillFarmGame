@@ -14,6 +14,7 @@
 #include "WorldFillSubsystem.h"
 
 #include "Elements/PCGStaticMeshSpawner.h"
+#include "InstanceDataPackers/PCGInstanceDataPackerByAttribute.h"
 #include "MeshSelectors/PCGMeshSelectorByAttribute.h"
 #include "PCGGraph.h"
 #include "PCGNode.h"
@@ -51,6 +52,13 @@ namespace WorldFillSpecPrivate
 			if (Node && Node->GetSettings() && Node->GetSettings()->IsA(InSettingsClass)) ++Count;
 		}
 		return Count;
+	}
+
+	// The spawner packs exactly the Wind attribute, so it lands in custom data 0 where M_ToonProp reads it.
+	bool PacksWind(const UPCGStaticMeshSpawnerSettings& InSpawner)
+	{
+		const auto* Packer = Cast<UPCGInstanceDataPackerByAttribute>(InSpawner.InstanceDataPackerParameters);
+		return Packer && Packer->AttributeSelectors.Num() == 1 && Packer->AttributeSelectors[0].GetAttributeName() == FName(TEXT("Wind"));
 	}
 }
 
@@ -313,7 +321,7 @@ void FWorldFillSpec::Define()
 	{
 		It("draws resources on 32 m cells, blocking and passable apart, mesh and tint from attributes", [this]()
 		{
-			UPCGGraph* Graph = AWorldFillActor::BuildResourcesGraph(*GetTransientPackage(), 5000.f);
+			UPCGGraph* Graph = AWorldFillActor::BuildResourcesGraph(*GetTransientPackage(), 5000.f, 4000.f);
 			TestTrue(TEXT("Hierarchical generation"), Graph->IsHierarchicalGenerationEnabled());
 			TestEq(*this, TEXT("Cell size"), Graph->GetDefaultGridSize(), static_cast<uint32>(AWorldFillActor::CellSize));
 			TestEq(*this, TEXT("One Resource Points"), CountNodes(*Graph, UPCGResourcePointsSettings::StaticClass()), 1);
@@ -328,13 +336,15 @@ void FWorldFillSpec::Define()
 				TestEq(*this, TEXT("Mesh attribute"), Selector->AttributeName, FName(TEXT("Mesh")));
 				TestTrue(TEXT("Tint from Material"), Selector->bUseAttributeMaterialOverrides && Selector->MaterialOverrideAttributes.Contains(FName(TEXT("Material"))));
 				TestEq(*this, TEXT("Cull distance"), Selector->TemplateDescriptor.InstanceEndCullDistance, 5000);
+				TestEq(*this, TEXT("Sway distance"), Selector->TemplateDescriptor.WorldPositionOffsetDisableDistance, 4000);
+				TestTrue(TEXT("Wind packed as custom data 0"), PacksWind(*Spawner));
 				TestTrue(TEXT("Has an input edge"), Node->IsInputPinConnected(PCGPinConstants::DefaultInputLabel));
 			}
 		});
 
 		It("scatters decoration from tile points through one spawner", [this]()
 		{
-			UPCGGraph* Graph = AWorldFillActor::BuildDecorationGraph(*GetTransientPackage(), 3000.f);
+			UPCGGraph* Graph = AWorldFillActor::BuildDecorationGraph(*GetTransientPackage(), 3000.f, 2000.f);
 			TestEq(*this, TEXT("Cell size"), Graph->GetDefaultGridSize(), static_cast<uint32>(AWorldFillActor::CellSize));
 			TestEq(*this, TEXT("Tile Points"), CountNodes(*Graph, UPCGTilePointsSettings::StaticClass()), 1);
 			TestEq(*this, TEXT("Decoration Points"), CountNodes(*Graph, UPCGDecorationPointsSettings::StaticClass()), 1);
@@ -344,6 +354,15 @@ void FWorldFillSpec::Define()
 				if (Node && Node->GetSettings() && Node->GetSettings()->IsA<UPCGDecorationPointsSettings>())
 				{
 					TestTrue(TEXT("Decoration fed by tile points"), Node->IsInputPinConnected(PCGPinConstants::DefaultInputLabel));
+				}
+				if (const auto* Spawner = Node ? Cast<UPCGStaticMeshSpawnerSettings>(Node->GetSettings()) : nullptr)
+				{
+					TestTrue(TEXT("Wind packed as custom data 0"), PacksWind(*Spawner));
+					const auto* Selector = Cast<UPCGMeshSelectorByAttribute>(Spawner->MeshSelectorParameters);
+					if (TestNotNull(TEXT("Selects by attribute"), Selector))
+					{
+						TestEq(*this, TEXT("Sway distance"), Selector->TemplateDescriptor.WorldPositionOffsetDisableDistance, 2000);
+					}
 				}
 			}
 		});

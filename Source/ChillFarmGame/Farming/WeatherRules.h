@@ -45,6 +45,10 @@ struct FDayWeather
 
 	// World yaw the wind blows towards that day, in degrees.
 	float WindYaw = 0.f;
+
+	// How windy the day is for its weather: the weather's wind speed is multiplied by this, so a clear
+	// day can be still or breezy (MinDayWindStrength..MaxDayWindStrength, mostly towards the calm end).
+	float WindStrength = 1.f;
 };
 
 
@@ -67,6 +71,11 @@ namespace WeatherRules
 {
 	// How long the sky takes to turn when the rain begins, as a share of the day (about 30 game minutes).
 	inline constexpr float TransitionDays = 0.025f;
+
+	// The range of a day's wind strength (FDayWeather::WindStrength). The roll is squared, so calm days
+	// are the common ones and breezy days the exception: the median day blows at about 0.65.
+	inline constexpr float MinDayWindStrength = 0.5f;
+	inline constexpr float MaxDayWindStrength = 1.1f;
 
 	// Share of rain and storm days whose rain is already falling at dawn.
 	inline constexpr float RainAtDawnChance = 0.35f;
@@ -94,6 +103,18 @@ namespace WeatherRules
 	// How wet the ground looks, 0..1. Like the weather, a function of the days and the time only, so
 	// it needs no saving and is right after a load.
 	CHILLFARMGAME_API float GetWetness(const FDayWeather& InYesterday, const FDayWeather& InToday, float InTimeOfDay01);
+
+	// Puddles fill more slowly than the ground soaks and outlast it: about 3 game hours of rain fills
+	// them, and the morning after a wet day they shrink away over about 8 hours. A storm fills them
+	// fuller than rain (the share of each tile's capacity they reach).
+	inline constexpr float PuddleFillDays = 0.12f;
+	inline constexpr float PuddleDryDays = 0.35f;
+	inline constexpr float RainPuddleLevel = 0.75f;
+	inline constexpr float StormPuddleLevel = 1.f;
+
+	// How full the puddles are, 0..1 (M_TileColor shows each tile's capacity times this). A function of
+	// the days and the time only, like the wetness: nothing to save, right after a load.
+	CHILLFARMGAME_API float GetPuddleLevel(const FDayWeather& InYesterday, const FDayWeather& InToday, float InTimeOfDay01);
 
 	CHILLFARMGAME_API bool IsWet(EWeatherType InType);
 

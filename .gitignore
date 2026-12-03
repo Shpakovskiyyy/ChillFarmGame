@@ -12,3 +12,14 @@ Build/
 Content/StarterContent
 *.slnx
 .mcp.json
+
+
+# Marketplace packs being evaluated; not referenced by the game, kept out of git for now
+Content/CartoonWaterShader/
+Content/Emberlight/
+Content/Fantastic_Village_Pack/
+Content/LUSH_StylizedEnvironmentSet/
+Content/Stylized_Forest/
+Content/Stylized_Village/
+Content/VRS_LowPolyNature/
+LowPolyNature_511.png

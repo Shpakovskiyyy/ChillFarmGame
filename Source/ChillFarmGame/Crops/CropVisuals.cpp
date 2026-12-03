@@ -45,6 +45,8 @@ UHierarchicalInstancedStaticMeshComponent* ACropVisuals::GetComponent(UStaticMes
 	auto* Component = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
 	Component->SetStaticMesh(InMesh);
 	if (InMaterial) Component->SetMaterial(0, InMaterial);
+	// Custom data 0: how much the wind moves the crop (UCropType::WindResponse), read by M_ToonProp.
+	Component->NumCustomDataFloats = 1;
 
 	// Crops are small and the player walks through them: they neither block nor affect navigation.
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -68,8 +70,14 @@ void ACropVisuals::RebuildAll()
 	const UTileWorldSubsystem* TileWorld = CropWorld ? CropWorld->GetTileWorld() : nullptr;
 	if (!TileWorld || !TileWorld->HasTiles()) return;
 
+	struct FCropInstances
+	{
+		TArray<FTransform> Transforms;
+		TArray<float> Wind;
+	};
+
 	const FTileGridLayout& Layout = TileWorld->GetLayout();
-	TMap<UHierarchicalInstancedStaticMeshComponent*, TArray<FTransform>> Instances;
+	TMap<UHierarchicalInstancedStaticMeshComponent*, FCropInstances> Instances;
 
 	for (const TPair<FIntPoint, FPlantedCrop>& Pair : CropWorld->GetCrops())
 	{
@@ -85,11 +93,18 @@ void ACropVisuals::RebuildAll()
 		const FVector Offset(-Bounds.GetCenter().X * Stage.Scale.X, -Bounds.GetCenter().Y * Stage.Scale.Y, -Bounds.Min.Z * Stage.Scale.Z);
 		const FVector Location = Layout.TileCenter(Pair.Key, Tile->Height) + Offset;
 
-		Instances.FindOrAdd(GetComponent(Stage.Mesh, Stage.Material)).Add(FTransform(FQuat::Identity, Location, Stage.Scale));
+		FCropInstances& Group = Instances.FindOrAdd(GetComponent(Stage.Mesh, Stage.Material));
+		Group.Transforms.Add(FTransform(FQuat::Identity, Location, Stage.Scale));
+		Group.Wind.Add(Type->WindResponse);
 	}
 
-	for (TPair<UHierarchicalInstancedStaticMeshComponent*, TArray<FTransform>>& Pair : Instances)
+	for (TPair<UHierarchicalInstancedStaticMeshComponent*, FCropInstances>& Pair : Instances)
 	{
-		Pair.Key->AddInstances(Pair.Value, false, true);
+		const TArray<int32> Added = Pair.Key->AddInstances(Pair.Value.Transforms, true, true);
+		for (int32 Index = 0; Index < Added.Num(); ++Index)
+		{
+			Pair.Key->SetCustomDataValue(Added[Index], 0, Pair.Value.Wind[Index], false);
+		}
+		Pair.Key->MarkRenderStateDirty();
 	}
 }

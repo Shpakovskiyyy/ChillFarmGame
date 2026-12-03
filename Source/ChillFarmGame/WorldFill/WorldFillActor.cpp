@@ -8,6 +8,7 @@
 #include "Components/BoxComponent.h"
 #include "Elements/PCGStaticMeshSpawner.h"
 #include "Engine/CollisionProfile.h"
+#include "InstanceDataPackers/PCGInstanceDataPackerByAttribute.h"
 #include "MeshSelectors/PCGMeshSelectorByAttribute.h"
 #include "Math/GenericOctree.h"
 #include "PCGComponent.h"
@@ -49,8 +50,9 @@ namespace WorldFillActorPrivate
 	}
 
 	// A spawner that takes the mesh (and the material override, when InMaterialAttribute is set) from
-	// point attributes.
-	UPCGNode* AddSpawner(UPCGGraph& InGraph, FName InCollisionProfile, float InCullDistance, FName InMaterialAttribute)
+	// point attributes. The Wind attribute becomes per-instance custom data 0, M_ToonProp's sway amount;
+	// beyond InSwayDistance instances stop swaying.
+	UPCGNode* AddSpawner(UPCGGraph& InGraph, FName InCollisionProfile, float InCullDistance, float InSwayDistance, FName InMaterialAttribute)
 	{
 		UPCGSettings* DefaultSettings = nullptr;
 		UPCGNode* Node = InGraph.AddNodeOfType(UPCGStaticMeshSpawnerSettings::StaticClass(), DefaultSettings);
@@ -65,11 +67,17 @@ namespace WorldFillActorPrivate
 			Selector->MaterialOverrideAttributes = { InMaterialAttribute };
 		}
 
+		Spawner->SetInstancePackerType(UPCGInstanceDataPackerByAttribute::StaticClass());
+		auto* Packer = CastChecked<UPCGInstanceDataPackerByAttribute>(Spawner->InstanceDataPackerParameters);
+		Packer->AttributeSelectors.AddDefaulted_GetRef().SetAttributeName(WorldFillAttributes::Wind);
+
 		FPCGSoftISMComponentDescriptor& Descriptor = Selector->TemplateDescriptor;
 		Descriptor.bUseDefaultCollision = false;
 		Descriptor.BodyInstance.SetCollisionProfileName(InCollisionProfile);
 		Descriptor.bCanEverAffectNavigation = false;
 		Descriptor.InstanceEndCullDistance = FMath::RoundToInt32(InCullDistance);
+		// Swaying instances also redraw their virtual shadow pages every frame, so far ones keep still.
+		Descriptor.WorldPositionOffsetDisableDistance = FMath::RoundToInt32(InSwayDistance);
 		return Node;
 	}
 
@@ -99,8 +107,8 @@ void AWorldFillActor::Setup(const UWorldFillSettings& InSettings)
 {
 	if (ResourcesComponent) return;
 
-	ResourcesComponent = MakeComponent(TEXT("ResourcesPCG"), BuildResourcesGraph(*this, InSettings.ResourceCullDistance), InSettings.ResourceRadius);
-	DecorationComponent = MakeComponent(TEXT("DecorationPCG"), BuildDecorationGraph(*this, InSettings.DecorationCullDistance), InSettings.DecorationRadius);
+	ResourcesComponent = MakeComponent(TEXT("ResourcesPCG"), BuildResourcesGraph(*this, InSettings.ResourceCullDistance, InSettings.ResourceSwayDistance), InSettings.ResourceRadius);
+	DecorationComponent = MakeComponent(TEXT("DecorationPCG"), BuildDecorationGraph(*this, InSettings.DecorationCullDistance, InSettings.DecorationSwayDistance), InSettings.DecorationRadius);
 }
 
 UPCGComponent* AWorldFillActor::MakeComponent(FName InName, UPCGGraph* InGraph, float InRadius)
@@ -130,7 +138,7 @@ UPCGComponent* AWorldFillActor::MakeComponent(FName InName, UPCGGraph* InGraph, 
 	return Component;
 }
 
-UPCGGraph* AWorldFillActor::BuildResourcesGraph(UObject& InOuter, float InCullDistance)
+UPCGGraph* AWorldFillActor::BuildResourcesGraph(UObject& InOuter, float InCullDistance, float InSwayDistance)
 {
 	using namespace WorldFillActorPrivate;
 
@@ -139,14 +147,14 @@ UPCGGraph* AWorldFillActor::BuildResourcesGraph(UObject& InOuter, float InCullDi
 	UPCGNode* Points = Graph->AddNodeOfType(UPCGResourcePointsSettings::StaticClass(), Settings);
 
 	// Blocking resources stop the character; neither changes the navigation mesh yet (see D33).
-	UPCGNode* Blocking = AddSpawner(*Graph, UCollisionProfile::BlockAll_ProfileName, InCullDistance, WorldFillAttributes::Material);
-	UPCGNode* Passable = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, WorldFillAttributes::Material);
+	UPCGNode* Blocking = AddSpawner(*Graph, UCollisionProfile::BlockAll_ProfileName, InCullDistance, InSwayDistance, WorldFillAttributes::Material);
+	UPCGNode* Passable = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, WorldFillAttributes::Material);
 	Graph->AddEdge(Points, UPCGResourcePointsSettings::BlockingLabel, Blocking, PCGPinConstants::DefaultInputLabel);
 	Graph->AddEdge(Points, UPCGResourcePointsSettings::PassableLabel, Passable, PCGPinConstants::DefaultInputLabel);
 	return Graph;
 }
 
-UPCGGraph* AWorldFillActor::BuildDecorationGraph(UObject& InOuter, float InCullDistance)
+UPCGGraph* AWorldFillActor::BuildDecorationGraph(UObject& InOuter, float InCullDistance, float InSwayDistance)
 {
 	using namespace WorldFillActorPrivate;
 
@@ -154,7 +162,7 @@ UPCGGraph* AWorldFillActor::BuildDecorationGraph(UObject& InOuter, float InCullD
 	UPCGSettings* Settings = nullptr;
 	UPCGNode* Tiles = Graph->AddNodeOfType(UPCGTilePointsSettings::StaticClass(), Settings);
 	UPCGNode* Decoration = Graph->AddNodeOfType(UPCGDecorationPointsSettings::StaticClass(), Settings);
-	UPCGNode* Spawner = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, NAME_None);
+	UPCGNode* Spawner = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, NAME_None);
 	Graph->AddEdge(Tiles, PCGPinConstants::DefaultOutputLabel, Decoration, PCGPinConstants::DefaultInputLabel);
 	Graph->AddEdge(Decoration, PCGPinConstants::DefaultOutputLabel, Spawner, PCGPinConstants::DefaultInputLabel);
 	return Graph;

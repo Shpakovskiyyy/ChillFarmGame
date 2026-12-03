@@ -3,6 +3,7 @@
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
@@ -50,7 +51,15 @@ namespace ChillFarmGamePrivate
 						if (Context.World() && Context.World()->IsGameWorld()) GameWorld = Context.World();
 					}
 					UE_LOG(LogChillFarmGame, Display, TEXT("-CFGExecAfter: %s"), *Command);
-					GEngine->Exec(GameWorld, *Command);
+					// Through the player, like the console, so cheats (EnableCheats, BugItGo) work too.
+					if (APlayerController* Player = GameWorld ? GameWorld->GetFirstPlayerController() : nullptr)
+					{
+						Player->ConsoleCommand(Command);
+					}
+					else
+					{
+						GEngine->Exec(GameWorld, *Command);
+					}
 					return false;
 				}), FCString::Atof(*Seconds)));
 			}

@@ -10,7 +10,8 @@ public class ChillFarmGameEditor : ModuleRules
 		PublicIncludePaths.AddRange(new [] 
 		{
 			"ChillFarmGameEditor/TileMutationHistoryEditor",
-			"ChillFarmGameEditor/TileMutationHistoryEditor/Widgets"
+			"ChillFarmGameEditor/TileMutationHistoryEditor/Widgets",
+			"ChillFarmGameEditor/Setup"
 		});
 		
 		PublicDependencyModuleNames.AddRange(new []
@@ -29,6 +30,8 @@ public class ChillFarmGameEditor : ModuleRules
 	        "ToolMenus",
 	        "LevelEditor",
 	        "InputCore",
+	        "MaterialEditor",
+	        "RHI",
 	        "ChillFarmGame",
         });
     }

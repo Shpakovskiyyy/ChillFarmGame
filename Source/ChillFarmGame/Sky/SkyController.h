@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "SkyMath.h"
 #include "WeatherRules.h"
+#include "WindRules.h"
 #include "SkyController.generated.h"
 
 class ADirectionalLight;
@@ -11,6 +12,7 @@ class AExponentialHeightFog;
 class ASkyLight;
 class UDirectionalLightComponent;
 class UMaterialParameterCollection;
+class UMaterialParameterCollectionInstance;
 class UPostProcessComponent;
 class USoundBase;
 struct FWeatherLook;
@@ -19,7 +21,14 @@ class USkyLookData;
 struct FSkyLookSample;
 
 
+// Collections end with an unused vector, Reserved (CollectionReserved). On UE 5.8 the sky dome came out
+// black whenever it read the last vector of MPC_Sky, in game and with every view flag off; one spare
+// vector after it was enough to bring the sky back. The wind setup keeps Reserved last in both.
+inline const FName CollectionReserved(TEXT("Reserved"));
+
 // Names in MPC_Sky. Every material that follows the sky reads these, so they change together.
+// Only what the sky dome and the lighting read lives here; what only the ground and the plants read
+// goes in MPC_World (WorldParameters), which keeps the sky's collection small.
 namespace SkyParameters
 {
 	// Vectors towards the sun and the moon (xyz). Sun w: elevation in degrees. Moon w: lit share of the disk.
@@ -47,15 +56,51 @@ namespace SkyParameters
 	// 0 by day, 1 at full night: stars, lit windows.
 	inline const FName Night(TEXT("Night"));
 
-	// Weather. Wind: xy direction, z speed. Wetness: how wet the ground looks, 0..1.
+	// Weather. Wetness: how wet the ground looks, 0..1.
 	inline const FName CloudCover(TEXT("CloudCover"));
-	inline const FName Wind(TEXT("Wind"));
 	inline const FName Wetness(TEXT("Wetness"));
+
+	// The wind (FWindState, WindRules). Wind: xy the direction it blows towards, z speed, w the steady
+	// lean as a share of height. WindDrift: xy how far the clouds have drifted (wind-speed seconds), zw
+	// how far the gusts have travelled (cm, wrapped).
+	inline const FName Wind(TEXT("Wind"));
+	inline const FName WindDrift(TEXT("WindDrift"));
 	inline const FName Snow(TEXT("Snow"));
 
 	// x how hard it rains on screen (0..1), y the streaks' screen slant, w a lightning flash (1 at the
 	// strike, fading in a few frames).
 	inline const FName Rain(TEXT("Rain"));
+}
+
+// Names in MPC_World: what the plants and the ground read (M_ToonProp's sway, M_PP_Toon's splashes,
+// M_TileColor's puddles).
+namespace WorldParameters
+{
+	// WindSway: x rocking phase, y rocking share of the lean, z flutter share of height, w flutter
+	// phase. WindGust: x gust lean share, y gust size (cm), z rocking wavelength (cm).
+	inline const FName WindSway(TEXT("WindSway"));
+	inline const FName WindGust(TEXT("WindGust"));
+
+	// One pair per puff slot (WindRules::MaxPuffs). WindPuffN: xy centre, z radius, w lean (0: unused).
+	// WindPuffDirN: xy push direction, z outward share, w swirl share.
+	inline const FName WindPuff[] = { TEXT("WindPuff0"), TEXT("WindPuff1"), TEXT("WindPuff2"), TEXT("WindPuff3") };
+	inline const FName WindPuffDir[] = { TEXT("WindPuffDir0"), TEXT("WindPuffDir1"), TEXT("WindPuffDir2"), TEXT("WindPuffDir3") };
+	static_assert(UE_ARRAY_COUNT(WindPuff) == WindRules::MaxPuffs && UE_ARRAY_COUNT(WindPuffDir) == WindRules::MaxPuffs);
+
+	// Where the ground is: x the tile grid's origin height, y the height of one level (FTileGridLayout).
+	// Flat tile tops lie on Origin.Z + L * LevelHeight, so the toon post process keeps rain splashes
+	// to those planes and off beds, crates and canopies. Zero without tiles: splashes go anywhere.
+	inline const FName Ground(TEXT("Ground"));
+
+	// The tile grid's footprint: xy the outer corner of tile (0, 0), z the tile size (FTileGridLayout).
+	// The tile material finds where in its tile a pixel is from it. Zero without tiles.
+	inline const FName TileGrid(TEXT("TileGrid"));
+
+	// x how full the puddles are, 0..1 (WeatherRules::GetPuddleLevel). Each tile shows its own capacity
+	// times this (TilePuddles).
+	inline const FName Puddles(TEXT("Puddles"));
+
+	inline const TCHAR* CollectionPath = TEXT("/Game/ChillFarmGame/Rendering/MPC_World.MPC_World");
 }
 
 
@@ -80,6 +125,9 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	// In the editor it ticks only to keep the preview's clouds and plants moving.
+	virtual bool ShouldTickIfViewportsOnly() const override;
+
 	// The moment the sky shows now: the day cycle's in play, the preview's otherwise.
 	FSkyTime GetSkyTime() const;
 
@@ -91,6 +139,10 @@ public:
 	// MPC_Sky. Empty only skips the materials; the lights still follow the day.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
 	TObjectPtr<UMaterialParameterCollection> Parameters;
+
+	// MPC_World (WorldParameters): the sway, the puffs and the ground, kept out of MPC_Sky.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	TSoftObjectPtr<UMaterialParameterCollection> WorldParameters;
 
 	// The level's sun. Empty finds the level's first directional light. Made movable: it turns all day.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
@@ -116,8 +168,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "20000"))
 	float DomeRadius = 400000.f;
 
-	// In play the weather (UWeatherSubsystem) decides the clouds and the wind through the look's
-	// WeatherLooks. Without it (the editor) the sky shows this weather and wind direction.
+	// In play the weather (UWeatherSubsystem) decides the clouds and the wind (UWindSubsystem) through
+	// the look's WeatherLooks. Without it (the editor) the sky shows this weather and wind direction.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview")
 	EWeatherType PreviewWeather = EWeatherType::Clear;
 
@@ -125,9 +177,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview")
 	float PreviewWindYaw = 30.f;
 
+	// How windy the preview day is for its weather (FDayWeather::WindStrength).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview", meta = (ClampMin = "0", ClampMax = "2"))
+	float PreviewWindStrength = 0.7f;
+
 	// How wet the ground looks in the preview, 0..1.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview", meta = (ClampMin = "0", ClampMax = "1"))
 	float PreviewWetness = 0.f;
+
+	// How full the puddles are in the preview, 0..1.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview", meta = (ClampMin = "0", ClampMax = "1"))
+	float PreviewPuddles = 0.f;
 
 	// Played a moment after each lightning strike, if set.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather")
@@ -153,13 +213,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview", meta = (ClampMin = "0", ClampMax = "1"))
 	float PreviewTimeOfDay01 = 0.35f;
 
+	// This world's values of MPC_Sky and MPC_World. Null when the collection is not set.
+	UMaterialParameterCollectionInstance* GetSkyInstance() const;
+	UMaterialParameterCollectionInstance* GetWorldInstance() const;
+
 private:
 	// The weather the sky shows this frame.
 	struct FSkyWeather
 	{
 		FWeatherNow Now;
-		float WindYaw = 0.f;
 		float Wetness = 0.f;
+		float Puddles = 0.f;
 	};
 
 	const USkyLookData& GetLook() const;
@@ -168,8 +232,14 @@ private:
 	void Apply(float InDeltaSeconds);
 	void ApplyLights(const FSkyTime& InTime, const FSkyLookSample& InLook);
 	void ApplyParameters(const FSkyTime& InTime, const FSkyLookSample& InLook, const FSkyWeather& InWeather, const FWeatherLook& InWeatherLook) const;
+	void ApplyWindParameters() const;
+	void ApplyGroundParameters(const FSkyWeather& InWeather) const;
 	void UpdateLightning(float InDeltaSeconds, float InStrikesPerMinute);
-	float GetRainSlant(const FSkyWeather& InWeather, const FWeatherLook& InWeatherLook) const;
+	float GetRainSlant(const FWindState& InWind) const;
+
+	// The wind the sky shows: the wind subsystem's in play, the preview's otherwise.
+	const FWindState& GetWind() const;
+	void AdvancePreviewWind(float InDeltaSeconds);
 	void UpdateDome();
 
 	// Lightning: the flash now (1 at a strike), seconds to the next strike, seconds to the pending
@@ -177,4 +247,7 @@ private:
 	float Flash = 0.f;
 	float NextStrikeSeconds = 0.f;
 	float ThunderSeconds = -1.f;
+
+	// The editor's wind, eased towards PreviewWindYaw and PreviewWeather's wind speed.
+	FWindState PreviewWind;
 };
