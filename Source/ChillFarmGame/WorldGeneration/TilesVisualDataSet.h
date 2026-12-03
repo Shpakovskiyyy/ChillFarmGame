@@ -83,5 +83,7 @@ public:
 	UMaterialInterface* GetCliffMaterial() const { return CliffMaterial.LoadSynchronous(); }
 
 	// Every mesh and material the set and its tile types point at, for loading them ahead of use.
-	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const;
+	// bInWithPieceMeshes false leaves out the tile and slope meshes, which the smooth terrain doesn't draw
+	// (it still needs the materials for its colours and the cliff mesh for the water blockers).
+	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths, bool bInWithPieceMeshes = true) const;
 };

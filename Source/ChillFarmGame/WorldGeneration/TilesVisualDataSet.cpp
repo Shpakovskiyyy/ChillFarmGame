@@ -57,17 +57,23 @@ UStaticMesh* UTilesVisualDataSet::GetSlopeMesh(ETileSlopeShape InShape, FIntPoin
 	}
 }
 
-void UTilesVisualDataSet::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
+void UTilesVisualDataSet::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths, bool bInWithPieceMeshes) const
 {
-	for (const FSoftObjectPath& Path : { CliffMesh.ToSoftObjectPath(), CliffMaterial.ToSoftObjectPath(),
-		SlopeEdgeMesh.ToSoftObjectPath(), SlopeOuterCornerMesh.ToSoftObjectPath(), SlopeInnerCornerMesh.ToSoftObjectPath() })
+	for (const FSoftObjectPath& Path : { CliffMesh.ToSoftObjectPath(), CliffMaterial.ToSoftObjectPath() })
 	{
 		if (!Path.IsNull()) OutPaths.AddUnique(Path);
+	}
+	if (bInWithPieceMeshes)
+	{
+		for (const FSoftObjectPath& Path : { SlopeEdgeMesh.ToSoftObjectPath(), SlopeOuterCornerMesh.ToSoftObjectPath(), SlopeInnerCornerMesh.ToSoftObjectPath() })
+		{
+			if (!Path.IsNull()) OutPaths.AddUnique(Path);
+		}
 	}
 	for (const TPair<ETileType, UTileTypeVisualData*>& Pair : TileTypeVisuals)
 	{
 		if (!Pair.Value) continue;
-		for (const FTileTypeVisualVariant& Variant : Pair.Value->VisualsVariants) Variant.GetAssetPaths(OutPaths);
+		for (const FTileTypeVisualVariant& Variant : Pair.Value->VisualsVariants) Variant.GetAssetPaths(OutPaths, bInWithPieceMeshes);
 	}
 }
 

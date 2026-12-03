@@ -40,9 +40,10 @@ struct FTileTypeVisualVariant
 		return bWatered && !WateredMaterial.IsNull() ? WateredMaterial.LoadSynchronous() : Material.LoadSynchronous();
 	}
 
-	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
+	// bInWithMesh false lists only the materials (the smooth terrain reads its colours from them).
+	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths, bool bInWithMesh = true) const
 	{
-		for (const FSoftObjectPath& Path : { Mesh.ToSoftObjectPath(), Material.ToSoftObjectPath(), WateredMaterial.ToSoftObjectPath() })
+		for (const FSoftObjectPath& Path : { bInWithMesh ? Mesh.ToSoftObjectPath() : FSoftObjectPath(), Material.ToSoftObjectPath(), WateredMaterial.ToSoftObjectPath() })
 		{
 			if (!Path.IsNull()) OutPaths.AddUnique(Path);
 		}

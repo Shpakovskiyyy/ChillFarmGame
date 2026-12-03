@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "TileVisualKey.h"
 #include "TileChunkVisualData.h"
+#include "TileTerrain.h"
 
 #include "GameFramework/Actor.h"
 #include "Containers/Ticker.h"
@@ -63,6 +64,10 @@ public:
 	// Tells the navigation system that the geometry inside the box changed.
 	void FinalizeNavigation(const FBox& InDirtyArea);
 
+	// Stretches the level's navmesh bounds volume over the whole map in a game, so the navmesh can reach
+	// every tile whatever size of map was generated. The level is left as it is in the editor.
+	void FitNavigationBounds(const FTileGrid& InGrid);
+
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -87,7 +92,16 @@ private:
 	// Logs what the drawn chunks cost: components, instances and how long a build took.
 	void LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds) const;
 
-	void BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk);
+	// bInCollisionLater: the smooth terrain's collision may be cooked on a worker and arrive a few frames
+	// later. Only for chunks away from the focus, never for one something may be standing on.
+	void BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk, bool bInCollisionLater = false);
+
+	// The chunk's smooth ground as one procedural mesh (TileTerrain), instead of tile, slope and cliff pieces.
+	void BuildChunkTerrain(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd, bool bInCollisionLater);
+
+	// The terrain's colours, read from the tile materials' colour parameter (UTerrainSettings::ColorParameter).
+	FTileTerrainPalette MakeTerrainPalette() const;
+
 	void BuildChunkCliffs(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd);
 
 	// Water is drawn like any surface, so on its own a character could stand on it. Every water tile
@@ -133,6 +147,13 @@ public:
 private:
 	UPROPERTY(Transient)
 	TMap<FIntPoint, FTileChunkVisualData> Chunks;
+
+	// Terrain whose collision is still being cooked (bInCollisionLater). Once it is in, the navigation
+	// is told to read the component again.
+	TArray<TWeakObjectPtr<UProceduralMeshComponent>> TerrainAwaitingCollision;
+
+	// Hands terrain whose late collision has arrived to the navigation again.
+	void CheckLateCollision();
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;

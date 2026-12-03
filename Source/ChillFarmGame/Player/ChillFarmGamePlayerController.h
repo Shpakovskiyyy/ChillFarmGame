@@ -5,10 +5,13 @@
 
 #include "FarmStation.h"
 #include "FarmTool.h"
+#include "PlayerMoveRules.h"
 #include "TileFarming.h"
 
 #include "ChillFarmGamePlayerController.generated.h"
 
+class AChillFarmGameCharacter;
+class UMaterialParameterCollection;
 class UNiagaraSystem;
 class UInputMappingContext;
 class UInputAction;
@@ -33,6 +36,12 @@ public:
 	// plants a carried seed, tills or waters. False when the tile does not allow it, it is out of
 	// reach, or the farmer is too tired. The tool wheel and the tile wheel both end up here.
 	bool PerformFarmAction(TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot);
+
+	PlayerMoveRules::EMoveMode GetMoveMode() const { return MoveMachine.GetMode(); }
+
+	// A click at a screen pixel, through the same trace and move machine as the mouse (dev commands
+	// in PlayerControlsDebug). False when the Ground channel finds nothing there.
+	bool ClickAtScreen(const FVector2D& InPixel);
 
 protected:
 	AChillFarmGamePlayerController();
@@ -67,6 +76,46 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* WheelAimAction;
 
+	/** Axis2D (X right, Y forward). Walks directly, relative to the camera; cancels a click path. Empty: WASD, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* MoveAction;
+
+	/** Axis1D, positive zooms in. Empty: the mouse wheel, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* CameraZoomAction;
+
+	/** Axis1D, one camera step per press, the sign says which way. Empty: E (+) and Q (-), made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* CameraStepAction;
+
+	/** Held to turn the camera with the mouse. Empty: the middle mouse button, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* CameraDragAction;
+
+	/** Axis1D, the mouse's sideways movement, read while CameraDragAction is held. Empty: Mouse X, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* CameraLookAction;
+
+	/** See-through (D39): how much of the screen's half height the clear circle around the farmer covers. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughScreenRadius = 0.2f;
+
+	/** The same around the point under the cursor, so what is behind a tree can be clicked. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughCursorRadius = 0.07f;
+
+	/** The soft share of the circle's edge. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float SeeThroughSoftEdge = 0.4f;
+
+	/** How far in front of the farmer (cm) something must be to fade fully; nearer it fades less. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "1"))
+	float SeeThroughDepthSoft = 150.f;
+
+	/** How much of a faded tree is left in the circle's middle (the dither's density). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughMinOpacity = 0.2f;
+
 	/** How far from the character's tile the tool reaches, in tiles (diagonals count as one). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farming", meta = (ClampMin = "0"))
 	int32 UseToolRange = 2;
@@ -98,17 +147,40 @@ protected:
 	TObjectPtr<UFarmerComponent> Farmer;
 
 protected:
-	/** True if the controlled character should navigate to the mouse cursor. */
-	uint32 bMoveToMouseCursor : 1;
-
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
+	virtual void PlayerTick(float DeltaTime) override;
+	virtual void UpdateCameraManager(float DeltaSeconds) override;
 
 	/** Input handlers for SetDestination action. */
 	void OnInputStarted();
 	void OnSetDestinationTriggered();
 	void OnSetDestinationReleased();
+
+	/** Movement keys and camera input. */
+	void OnMove(const FInputActionValue& InValue);
+	void OnMoveCompleted();
+	void OnCameraZoom(const FInputActionValue& InValue);
+	void OnCameraStep(const FInputActionValue& InValue);
+	void OnCameraDragStarted();
+	void OnCameraDragCompleted();
+	void OnCameraLook(const FInputActionValue& InValue);
+
+	// Carries out what the move machine decided.
+	void ApplyMoveCommand(const PlayerMoveRules::FMoveCommand& InCommand);
+	// Ends Path mode once the path follower is idle again (arrived, failed or aborted).
+	void CheckPathEnded();
+
+	// The ground under the cursor, through trees and rocks (CFGCollision::Ground).
+	bool GetGroundUnderCursor(FVector& OutLocation) const;
+	// CFGCollision::Ground on a tile world; Visibility on a map without one.
+	ECollisionChannel GetGroundChannel() const;
+
+	// Writes the camera, the farmer and the cursor into MPC_World for the see-through materials.
+	void UpdateSeeThrough();
+
+	AChillFarmGameCharacter* GetFarmerCharacter() const;
 
 	/** Input handlers for UseTool: a tap uses the selected tool, a hold opens the tile wheel. */
 	void OnUseToolPressed();
@@ -147,6 +219,16 @@ private:
 private:
 	FVector CachedDestination;
 	float FollowTime; // For how long it has been pressed
+
+	// Click paths, held-click follows and the movement keys, and which of them is in charge.
+	PlayerMoveRules::FMoveMachine MoveMachine;
+	FVector2D MoveKeys = FVector2D::ZeroVector;
+	bool bCameraDragging = false;
+	// The click being held has hit the ground at least once, so CachedDestination is its own.
+	bool bClickFoundGround = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialParameterCollection> WorldCollection;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> FallbackMappingContext;

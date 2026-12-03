@@ -113,7 +113,7 @@ void UContentRulesValidator::CheckHardArtReferences(const FAssetData& InAssetDat
 		{
 			if (!SoftOnly.Contains(Asset.AssetClassPath.GetAssetName())) continue;
 			AssetWarning(InAsset, FText::Format(
-				LOCTEXT("HardArtReference", "Has a hard reference to {0} {1}: loading this data loads it too. Make the property a TSoftObjectPtr and load it ahead of use (Architecture.md, D38)"),
+				LOCTEXT("HardArtReference", "Has a hard reference to {0} {1}: loading this data loads it too. Make the property a TSoftObjectPtr and load it ahead of use (Architecture.md, D41)"),
 				FText::FromName(Asset.AssetClassPath.GetAssetName()), FText::FromName(Asset.PackageName)));
 		}
 	}

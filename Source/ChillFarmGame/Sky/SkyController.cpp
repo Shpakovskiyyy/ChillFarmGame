@@ -158,7 +158,7 @@ ASkyController::ASkyController()
 	Dome->bAffectDistanceFieldLighting = false;
 	Dome->SetGenerateOverlapEvents(false);
 	// The engine's sky sphere, copied so its own material is M_SkyDome: the engine's SM_SkySphere brings its
-	// default sky material and ~16 MB of textures the dome never shows (D38).
+	// default sky material and ~16 MB of textures the dome never shows (D41).
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> DomeMesh(TEXT("/Game/ChillFarmGame/Rendering/SM_SkyDome.SM_SkyDome"));
 	if (DomeMesh.Succeeded()) Dome->SetStaticMesh(DomeMesh.Object);
 

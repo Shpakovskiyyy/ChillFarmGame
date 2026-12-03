@@ -27,7 +27,7 @@ public:
 
 	// Art classes a data asset should only reference softly (TSoftObjectPtr), by asset class name.
 	// A data asset with a hard reference to one of these is a warning: loading the data would load the art.
-	// See Architecture.md, D38.
+	// See Architecture.md, D41.
 	UPROPERTY(Config, EditAnywhere, Category = "References")
 	TArray<FName> SoftOnlyFromData;
 

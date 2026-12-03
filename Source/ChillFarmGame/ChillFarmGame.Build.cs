@@ -33,6 +33,7 @@ public class ChillFarmGame : ModuleRules
 	        "SlateCore",
 	        "DeveloperSettings",
 	        "PCG",
+	        "ProceduralMeshComponent",
         });
     }
 }
