@@ -93,6 +93,36 @@ void FPlayerMoveSpec::Define()
 			Machine.OnPathEnded();
 			TestMode(TEXT("a stale path end does not stop the keys"), Machine, EMoveMode::Direct);
 		});
+
+		It("a cancelled click ends a follow, and the next press does not walk at once", [this]()
+		{
+			FMoveMachine Machine(0.3f);
+			Machine.OnClickStarted();
+			Machine.OnClickHeld(Long);
+			TestMode(TEXT("following"), Machine, EMoveMode::FollowCursor);
+			TestTrue(TEXT("cancelling orders nothing"), Machine.OnClickCancelled() == FMoveCommand{});
+			TestMode(TEXT("idle after the cancel"), Machine, EMoveMode::Idle);
+
+			Machine.OnClickStarted();
+			TestTrue(TEXT("a brief hold does nothing"), Machine.OnClickHeld(Short) == FMoveCommand{});
+			TestMode(TEXT("not following yet"), Machine, EMoveMode::Idle);
+		});
+
+		It("a cancelled click leaves a path walking, and forgets a swallowed click", [this]()
+		{
+			FMoveMachine Machine = Clicked();
+			Machine.OnClickStarted();
+			TestTrue(TEXT("no stop, no new path"), Machine.OnClickCancelled() == FMoveCommand{});
+			TestMode(TEXT("still pathing"), Machine, EMoveMode::Path);
+
+			FMoveMachine Keys(0.3f);
+			Keys.OnKeys(KeysForward);
+			Keys.OnClickStarted();
+			Keys.OnClickCancelled();
+			Keys.OnKeys(FVector2D::ZeroVector);
+			Keys.OnClickStarted();
+			TestTrue(TEXT("the next click paths"), Keys.OnClickReleased(Short).bStartPath);
+		});
 	});
 
 	Describe("Keys", [this]()

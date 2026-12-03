@@ -55,6 +55,13 @@ namespace PlayerMoveRules
 		return Command;
 	}
 
+	FMoveCommand FMoveMachine::OnClickCancelled()
+	{
+		bClickSwallowed = false;
+		if (Mode == EMoveMode::FollowCursor) Mode = EMoveMode::Idle;
+		return {};
+	}
+
 	void FMoveMachine::OnPathEnded()
 	{
 		if (Mode == EMoveMode::Path) Mode = EMoveMode::Idle;

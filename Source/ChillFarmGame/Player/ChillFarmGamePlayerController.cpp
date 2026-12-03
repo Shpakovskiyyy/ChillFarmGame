@@ -213,7 +213,8 @@ void AChillFarmGamePlayerController::CreateFallbackInput()
 		FEnhancedActionKeyMapping& Back = FallbackMappingContext->MapKey(Action, EKeys::S);
 		AddModifier(Back, NewObject<UInputModifierSwizzleAxis>(FallbackMappingContext));
 		AddModifier(Back, NewObject<UInputModifierNegate>(FallbackMappingContext));
-		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Left2D);
+		// A dead zone, or a drifting stick would count as held keys and cancel every click path.
+		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Left2D), NewObject<UInputModifierDeadZone>(FallbackMappingContext));
 	}
 	if (UInputAction* Action = MakeAction(CameraZoomAction, TEXT("IA_CameraZoom_Fallback"), EInputActionValueType::Axis1D))
 	{
@@ -302,7 +303,13 @@ void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
 			ControlledPawn->AddMovementInput(PlayerMoveRules::KeysToWorld(MoveKeys, Yaw), 1.f, false);
 		}
 	}
+}
 
+void AChillFarmGamePlayerController::UpdateCameraManager(float DeltaSeconds)
+{
+	Super::UpdateCameraManager(DeltaSeconds);
+
+	// After the camera has moved this frame, so the hole does not trail it while it turns.
 	UpdateSeeThrough();
 }
 
@@ -380,17 +387,25 @@ AChillFarmGameCharacter* AChillFarmGamePlayerController::GetFarmerCharacter() co
 bool AChillFarmGamePlayerController::ClickAtScreen(const FVector2D& InPixel)
 {
 	FHitResult Hit;
-	if (IsWheelOpen() || !GetHitResultAtScreenPosition(InPixel, CFGCollision::Ground, true, Hit)) return false;
+	if (IsWheelOpen() || !GetHitResultAtScreenPosition(InPixel, GetGroundChannel(), true, Hit)) return false;
 	CachedDestination = Hit.Location;
 	ApplyMoveCommand(MoveMachine.OnClickStarted());
 	ApplyMoveCommand(MoveMachine.OnClickReleased(0.f));
 	return true;
 }
 
+ECollisionChannel AChillFarmGamePlayerController::GetGroundChannel() const
+{
+	// Only the tile world's terrain blocks the Ground channel. A map without one (a test map, the
+	// default map) has ordinary floors, so it falls back to what is visible.
+	const UTileWorldSubsystem* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	return TileWorld && TileWorld->HasTiles() ? CFGCollision::Ground : ECC_Visibility;
+}
+
 bool AChillFarmGamePlayerController::GetGroundUnderCursor(FVector& OutLocation) const
 {
 	FHitResult Hit;
-	if (!GetHitResultUnderCursor(CFGCollision::Ground, true, Hit)) return false;
+	if (!GetHitResultUnderCursor(GetGroundChannel(), true, Hit)) return false;
 	OutLocation = Hit.Location;
 	return true;
 }
@@ -451,9 +466,10 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 
 void AChillFarmGamePlayerController::OnInputStarted()
 {
-	if (IsWheelOpen()) return;
 	FollowTime = 0.f;
-	GetGroundUnderCursor(CachedDestination);
+	bClickFoundGround = false;
+	if (IsWheelOpen()) return;
+	bClickFoundGround = GetGroundUnderCursor(CachedDestination);
 	ApplyMoveCommand(MoveMachine.OnClickStarted());
 }
 
@@ -465,31 +481,33 @@ void AChillFarmGamePlayerController::OnSetDestinationTriggered()
 
 	FollowTime += GetWorld()->GetDeltaSeconds();
 
-	// The ground under the cursor, through anything faded in front of it.
-	GetGroundUnderCursor(CachedDestination);
+	// The ground under the cursor, through anything faded in front of it. Off the ground (the sky,
+	// the void past the map) the last point found stays the target.
+	bClickFoundGround |= GetGroundUnderCursor(CachedDestination);
+	// Nothing to walk to yet: no follow either.
+	if (!bClickFoundGround) return;
 
 	ApplyMoveCommand(MoveMachine.OnClickHeld(FollowTime));
 	if (MoveMachine.GetMode() != PlayerMoveRules::EMoveMode::FollowCursor) return;
 
 	// Held: walk towards the cursor.
-	auto ControlledPawn = GetPawn();
+	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn) return;
 
-	auto WorldDirection = (CachedDestination - ControlledPawn->GetActorLocation()).GetSafeNormal2D();
+	const FVector WorldDirection = (CachedDestination - ControlledPawn->GetActorLocation()).GetSafeNormal2D();
 	ControlledPawn->AddMovementInput(WorldDirection, 1.0, false);
 }
 
 void AChillFarmGamePlayerController::OnSetDestinationReleased()
 {
-	if (IsWheelOpen())
-	{
-		FollowTime = 0.f;
-		return;
-	}
-
+	// A click that ended over an open wheel, or never found ground, moves nothing, and a follow it
+	// started ends: the next press starts afresh.
+	if (IsWheelOpen() || !bClickFoundGround) ApplyMoveCommand(MoveMachine.OnClickCancelled());
 	// A short press paths there; the end of a long one stops following.
-	ApplyMoveCommand(MoveMachine.OnClickReleased(FollowTime));
+	else ApplyMoveCommand(MoveMachine.OnClickReleased(FollowTime));
+
 	FollowTime = 0.f;
+	bClickFoundGround = false;
 }
 
 const FTileData* AChillFarmGamePlayerController::FindTileUnderCursor(FIntPoint& OutTile) const

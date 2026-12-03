@@ -144,6 +144,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
+	virtual void UpdateCameraManager(float DeltaSeconds) override;
 
 	/** Input handlers for SetDestination action. */
 	void OnInputStarted();
@@ -166,6 +167,8 @@ protected:
 
 	// The ground under the cursor, through trees and rocks (CFGCollision::Ground).
 	bool GetGroundUnderCursor(FVector& OutLocation) const;
+	// CFGCollision::Ground on a tile world; Visibility on a map without one.
+	ECollisionChannel GetGroundChannel() const;
 
 	// Writes the camera, the farmer and the cursor into MPC_World for the see-through materials.
 	void UpdateSeeThrough();
@@ -214,6 +217,8 @@ private:
 	PlayerMoveRules::FMoveMachine MoveMachine;
 	FVector2D MoveKeys = FVector2D::ZeroVector;
 	bool bCameraDragging = false;
+	// The click being held has hit the ground at least once, so CachedDestination is its own.
+	bool bClickFoundGround = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialParameterCollection> WorldCollection;

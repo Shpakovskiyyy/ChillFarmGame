@@ -43,6 +43,10 @@ namespace PlayerMoveRules
 		// The move button came up InHeldSeconds after it went down.
 		FMoveCommand OnClickReleased(float InHeldSeconds);
 
+		// The move button came up, but the click orders nothing (it ended over an open wheel, or never
+		// found ground): a follow it started ends, a path already being walked goes on.
+		FMoveCommand OnClickCancelled();
+
 		// The path follower finished, failed or was aborted by something else.
 		void OnPathEnded();
 
