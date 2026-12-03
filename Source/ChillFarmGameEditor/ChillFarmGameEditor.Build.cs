@@ -11,7 +11,8 @@ public class ChillFarmGameEditor : ModuleRules
 		{
 			"ChillFarmGameEditor/TileMutationHistoryEditor",
 			"ChillFarmGameEditor/TileMutationHistoryEditor/Widgets",
-			"ChillFarmGameEditor/Setup"
+			"ChillFarmGameEditor/Setup",
+			"ChillFarmGameEditor/Animation"
 		});
 		
 		PublicDependencyModuleNames.AddRange(new []
@@ -24,6 +25,7 @@ public class ChillFarmGameEditor : ModuleRules
         PrivateDependencyModuleNames.AddRange(new [] 
         { 
 	        "UnrealEd",
+	        "BlueprintGraph",
 	        "EditorSubsystem",
 	        "Slate",
 	        "SlateCore",
