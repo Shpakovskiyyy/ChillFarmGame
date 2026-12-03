@@ -1,0 +1,67 @@
+<?xml version='1.0' ?>
+<!--
+	ChillFarmGame build graph: what CI builds, tests and packages.
+	Run it through CI/Run-CI.ps1 (locally or from Jenkins), which fills in the options below.
+
+	Targets:
+	  CI       compile editor and game, run the automation specs, validate content   (every push)
+	  Nightly  CI + cook and package a Win64 Development build, then a perf test on   (once a night)
+	           the packaged build (fixed-seed world: generation time, frame time, memory)
+-->
+<BuildGraph xmlns="http://www.epicgames.com/BuildGraph" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.epicgames.com/BuildGraph ../../Engine/Build/Graph/Schema.xsd">
+
+	<Option Name="ProjectFile" DefaultValue="" Description="Full path to ChillFarmGame.uproject"/>
+	<Option Name="ProjectDir" DefaultValue="" Description="Full path to the project folder"/>
+	<Option Name="OutputDir" DefaultValue="" Description="Where test reports, logs and the packaged build go"/>
+	<Option Name="TestFilter" DefaultValue="ChillFarmGame" Description="Automation test name prefixes, joined with +"/>
+	<Option Name="Configuration" DefaultValue="Development" Description="Game configuration to compile and package"/>
+
+	<Error Message="Pass -set:ProjectFile=... (CI/Run-CI.ps1 does this)" If="'$(ProjectFile)' == ''"/>
+
+	<Property Name="EditorCmd" Value="$(RootDir)/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"/>
+	<Property Name="EditorArgs" Value="&quot;$(ProjectFile)&quot; -unattended -nopause -nosplash -nullrhi -nosound -nop4 -stdout -FullStdOutLogOutput -utf8output"/>
+
+	<Agent Name="Win64" Type="Win64">
+
+		<!-- -WaitMutex: queue behind another build of the same engine (an IDE build, another worktree) instead of failing.
+		     -NoHotReloadFromIDE: build even while an editor with Live Coding is open. UBT finds a Live Coding session by the
+		     editor executable's path, which every project on an installed engine shares, so without it any open editor
+		     (on any checkout) fails this build. CI writes its own project's binaries, so there's nothing to clash with. -->
+		<Node Name="Compile Editor">
+			<Compile Target="ChillFarmGameEditor" Platform="Win64" Configuration="Development" Project="$(ProjectFile)" Arguments="-WaitMutex -NoHotReloadFromIDE"/>
+		</Node>
+
+		<Node Name="Compile Game">
+			<Compile Target="ChillFarmGame" Platform="Win64" Configuration="$(Configuration)" Project="$(ProjectFile)" Arguments="-WaitMutex"/>
+		</Node>
+
+		<!-- Automation specs. Run-Tests.ps1 turns the editor's JSON report into JUnit XML for Jenkins
+		     and fails the node when a test fails or the report is missing. -->
+		<Node Name="Run Tests" Requires="Compile Editor">
+			<Spawn Exe="powershell.exe" Arguments="-NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)/CI/Run-Tests.ps1&quot; -EditorCmd &quot;$(EditorCmd)&quot; -ProjectFile &quot;$(ProjectFile)&quot; -Filter &quot;$(TestFilter)&quot; -OutputDir &quot;$(OutputDir)/Tests&quot;"/>
+		</Node>
+
+		<!-- Data Validation over every project asset (IsDataValid and the editor validators in ChillFarmGameEditor). -->
+		<Node Name="Validate Content" Requires="Compile Editor">
+			<Spawn Exe="$(EditorCmd)" Arguments="$(EditorArgs) -run=DataValidation -abslog=&quot;$(OutputDir)/Logs/DataValidation.log&quot;"/>
+		</Node>
+
+		<!-- Cook, stage and pak a Win64 build. The game and editor are already compiled by the nodes above. -->
+		<Node Name="Package Game" Requires="Compile Game;Compile Editor">
+			<Delete Files="$(OutputDir)/Package/..."/>
+			<Command Name="BuildCookRun" Arguments="-project=&quot;$(ProjectFile)&quot; -target=ChillFarmGame -platform=Win64 -clientconfig=$(Configuration) -cook -stage -pak -iostore -compressed -prereqs -archive -archivedirectory=&quot;$(OutputDir)/Package&quot; -nocompileeditor -unattended -utf8output -nop4"/>
+		</Node>
+
+		<!-- Plays the packaged build on the generation test map (fixed seed) and records generation time,
+		     frame time and memory against recent nights. Fails only if the game doesn't run; a regression
+		     writes Perf/REGRESSION, which Jenkins turns into an unstable build. -->
+		<Node Name="Perf Test" Requires="Package Game">
+			<Spawn Exe="powershell.exe" Arguments="-NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)/CI/Run-PerfTest.ps1&quot; -GameExe &quot;$(OutputDir)/Package/Windows/ChillFarmGame.exe&quot; -OutputDir &quot;$(OutputDir)/Perf&quot;"/>
+		</Node>
+
+	</Agent>
+
+	<Aggregate Name="CI" Requires="Compile Editor;Compile Game;Run Tests;Validate Content"/>
+	<Aggregate Name="Nightly" Requires="CI;Package Game;Perf Test"/>
+
+</BuildGraph>

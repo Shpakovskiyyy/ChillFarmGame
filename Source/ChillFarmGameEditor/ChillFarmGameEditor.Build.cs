@@ -32,6 +32,9 @@ public class ChillFarmGameEditor : ModuleRules
 	        "InputCore",
 	        "MaterialEditor",
 	        "RHI",
+	        "AssetRegistry",
+	        "DataValidation",
+	        "DeveloperSettings",
 	        "ChillFarmGame",
         });
     }

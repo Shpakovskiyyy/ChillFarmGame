@@ -13,6 +13,8 @@
 #include "Algo/Count.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 #include "Stats/StatsMisc.h"
 
 
@@ -89,6 +91,8 @@ FTileGridLayout ATileWorldGenerator::MakeLayout() const
 
 void ATileWorldGenerator::GenerateWorld()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(ATileWorldGenerator::GenerateWorld);
+
 	UWorld* World = GetWorld();
 	auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld)
@@ -149,15 +153,26 @@ void ATileWorldGenerator::GenerateWorld()
 			UE_LOG(LogTileWorldGenerator, Display, TEXT("%d resources"), Context.Resources.Num());
 		}
 
-		TileWorld->SetGrid(MoveTemp(Grid));
+		{
+			TRACE_CPUPROFILER_EVENT_SCOPE(UTileWorldSubsystem::SetGrid);
+			TileWorld->SetGrid(MoveTemp(Grid));
+		}
 
 		// After SetGrid: a new map clears the resources of the old one first.
 		if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>()) ResourceWorld->SetGeneratedResources(Context.Resources);
 
-		if (Visuals) Visuals->RebuildAll(*TileWorld, ChunkSize);
+		if (Visuals)
+		{
+			TRACE_CPUPROFILER_EVENT_SCOPE(ATileVisualGrid::RebuildAll);
+			Visuals->RebuildAll(*TileWorld, ChunkSize);
+		}
 	}
 
 	UE_LOG(LogTileWorldGenerator, Display, TEXT("World generated in %.3f s (%d x %d tiles, seed %d)"), TimeElapsed, GridSizeX, GridSizeY, WorldSeed);
+
+	// Marks the end of generation in a CSV profile. The nightly perf test starts its frame capture on it
+	// (-csvStartOnEvent=WorldGenerated), so the frames it measures are the generated world being played.
+	CSV_EVENT_GLOBAL(TEXT("WorldGenerated"));
 	OnTerrainGenerated.Broadcast();
 }
 
