@@ -106,6 +106,11 @@ void ATileWorldGenerator::GenerateWorld()
 	{
 		UE_LOG(LogTileWorldGenerator, Warning, TEXT("'%s': There is no ATileVisualGrid on the level, the map will not be drawn"), *GetNameSafe(this));
 	}
+	else
+	{
+		// The tile art loads in the background while the passes below run.
+		Visuals->RequestAssets();
+	}
 
 	double TimeElapsed = 0.0;
 	{

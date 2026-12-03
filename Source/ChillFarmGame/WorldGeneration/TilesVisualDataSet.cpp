@@ -29,7 +29,7 @@ EDataValidationResult UTilesVisualDataSet::IsDataValid(FDataValidationContext& C
 		}
 	}
 
-	if (!SlopeOuterCornerMesh || !SlopeInnerCornerMesh)
+	if (SlopeOuterCornerMesh.IsNull() || SlopeInnerCornerMesh.IsNull())
 	{
 		Context.AddWarning(LOCTEXT("MissingSlopeCorners", "A slope corner mesh is empty: outer corners are drawn flat and inner corners from two edge pieces until one is set."));
 	}
@@ -44,16 +44,30 @@ UStaticMesh* UTilesVisualDataSet::GetSlopeMesh(ETileSlopeShape InShape, FIntPoin
 	{
 		case ETileSlopeShape::Edge:
 			OutMeshFacing = TileData::GetDirectionOffset(SlopeEdgeMeshRisesTowards);
-			return SlopeEdgeMesh;
+			return SlopeEdgeMesh.LoadSynchronous();
 		case ETileSlopeShape::OuterCorner:
 			OutMeshFacing = TileData::GetCornerOffset(SlopeOuterCornerMeshRaisedCorner);
-			return SlopeOuterCornerMesh;
+			return SlopeOuterCornerMesh.LoadSynchronous();
 		case ETileSlopeShape::InnerCorner:
 			OutMeshFacing = TileData::GetCornerOffset(SlopeInnerCornerMeshLowCorner);
-			return SlopeInnerCornerMesh;
+			return SlopeInnerCornerMesh.LoadSynchronous();
 		default:
 			OutMeshFacing = FIntPoint::ZeroValue;
 			return nullptr;
+	}
+}
+
+void UTilesVisualDataSet::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
+{
+	for (const FSoftObjectPath& Path : { CliffMesh.ToSoftObjectPath(), CliffMaterial.ToSoftObjectPath(),
+		SlopeEdgeMesh.ToSoftObjectPath(), SlopeOuterCornerMesh.ToSoftObjectPath(), SlopeInnerCornerMesh.ToSoftObjectPath() })
+	{
+		if (!Path.IsNull()) OutPaths.AddUnique(Path);
+	}
+	for (const TPair<ETileType, UTileTypeVisualData*>& Pair : TileTypeVisuals)
+	{
+		if (!Pair.Value) continue;
+		for (const FTileTypeVisualVariant& Variant : Pair.Value->VisualsVariants) Variant.GetAssetPaths(OutPaths);
 	}
 }
 

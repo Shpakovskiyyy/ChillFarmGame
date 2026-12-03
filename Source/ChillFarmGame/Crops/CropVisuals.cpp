@@ -86,14 +86,17 @@ void ACropVisuals::RebuildAll()
 
 		const FCropStage& Stage = Type->Stages[Pair.Value.State.Stage];
 		const FTileData* Tile = TileWorld->GetGrid().FindTile(Pair.Key);
-		if (!Stage.Mesh || !Tile) continue;
+		// Loads the stage's art the first time it is drawn, unless something loaded it ahead
+		// (AFarmStation does for the seeds it sells).
+		UStaticMesh* Mesh = Stage.Mesh.LoadSynchronous();
+		if (!Mesh || !Tile) continue;
 
 		// Stand the mesh on the surface, centred on the tile, whatever its pivot.
-		const FBox Bounds = Stage.Mesh->GetBoundingBox();
+		const FBox Bounds = Mesh->GetBoundingBox();
 		const FVector Offset(-Bounds.GetCenter().X * Stage.Scale.X, -Bounds.GetCenter().Y * Stage.Scale.Y, -Bounds.Min.Z * Stage.Scale.Z);
 		const FVector Location = Layout.TileCenter(Pair.Key, Tile->Height) + Offset;
 
-		FCropInstances& Group = Instances.FindOrAdd(GetComponent(Stage.Mesh, Stage.Material));
+		FCropInstances& Group = Instances.FindOrAdd(GetComponent(Mesh, Stage.Material.LoadSynchronous()));
 		Group.Transforms.Add(FTransform(FQuat::Identity, Location, Stage.Scale));
 		Group.Wind.Add(Type->WindResponse);
 	}

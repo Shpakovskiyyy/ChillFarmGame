@@ -27,6 +27,8 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "MaterialShared.h"
 #include "SceneInterface.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 
 
 DEFINE_LOG_CATEGORY_STATIC(LogCFGSky, Log, All);
@@ -155,7 +157,9 @@ ASkyController::ASkyController()
 	Dome->SetCastShadow(false);
 	Dome->bAffectDistanceFieldLighting = false;
 	Dome->SetGenerateOverlapEvents(false);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> DomeMesh(TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere"));
+	// The engine's sky sphere, copied so its own material is M_SkyDome: the engine's SM_SkySphere brings its
+	// default sky material and ~16 MB of textures the dome never shows (D38).
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> DomeMesh(TEXT("/Game/ChillFarmGame/Rendering/SM_SkyDome.SM_SkyDome"));
 	if (DomeMesh.Succeeded()) Dome->SetStaticMesh(DomeMesh.Object);
 
 	Exposure = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Exposure"));
@@ -207,6 +211,7 @@ void ASkyController::BeginPlay()
 	FindLevelActors();
 	Apply(0.f);
 	UpdateDome();
+	if (!ThunderSound.IsNull()) ThunderSoundHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(ThunderSound.ToSoftObjectPath());
 }
 
 void ASkyController::Tick(float DeltaSeconds)
@@ -365,7 +370,7 @@ void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMin
 	if (ThunderSeconds >= 0.f)
 	{
 		ThunderSeconds -= InDeltaSeconds;
-		if (ThunderSeconds < 0.f && ThunderSound) UGameplayStatics::PlaySound2D(this, ThunderSound);
+		if (ThunderSeconds < 0.f && !ThunderSound.IsNull()) UGameplayStatics::PlaySound2D(this, ThunderSound.LoadSynchronous());
 	}
 
 	if (InStrikesPerMinute <= 0.f || InDeltaSeconds <= 0.f)

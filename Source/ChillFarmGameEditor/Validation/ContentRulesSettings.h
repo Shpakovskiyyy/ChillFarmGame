@@ -25,6 +25,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "References")
 	TArray<FString> ForbiddenReferenceRoots;
 
+	// Art classes a data asset should only reference softly (TSoftObjectPtr), by asset class name.
+	// A data asset with a hard reference to one of these is a warning: loading the data would load the art.
+	// See Architecture.md, D38.
+	UPROPERTY(Config, EditAnywhere, Category = "References")
+	TArray<FName> SoftOnlyFromData;
+
 	// Expected name prefix per asset class, by native class name. The asset's own class is looked up first,
 	// then its parents, so AnimBlueprint wins over Blueprint and CropType falls through to DataAsset.
 	// Several accepted prefixes can be given with "|", e.g. "A_|MM_". A missing prefix is a warning.

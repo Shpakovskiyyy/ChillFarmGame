@@ -2,10 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "TileVisualKey.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "TileTypeVisualVariant.generated.h"
-
-class UMaterialInterface;
-class UStaticMesh;
 
 // Represents a single variant of how an instance of the tile is visualized.
 USTRUCT(BlueprintType)
@@ -19,18 +18,33 @@ struct FTileTypeVisualVariant
 	UPROPERTY(EditAnywhere)
 	uint32 Rotation = 0;
 
+	// Soft, like every art reference in the tile visuals: loading the data doesn't load the art.
+	// ATileVisualGrid::RequestAssets loads it in the background before a world is generated; the
+	// getters below load anything still missing on the spot (the editor, tests).
 	UPROPERTY(EditAnywhere)
-	UStaticMesh* Mesh = nullptr;
+	TSoftObjectPtr<UStaticMesh> Mesh;
 
 	UPROPERTY(EditAnywhere)
-	UMaterialInterface* Material = nullptr;
+	TSoftObjectPtr<UMaterialInterface> Material;
 
 	// Used instead of Material while the tile is watered. Empty means watered tiles look like dry ones.
 	UPROPERTY(EditAnywhere)
-	UMaterialInterface* WateredMaterial = nullptr;
+	TSoftObjectPtr<UMaterialInterface> WateredMaterial;
+
+	bool HasMesh() const { return !Mesh.IsNull(); }
+
+	UStaticMesh* GetMesh() const { return Mesh.LoadSynchronous(); }
 
 	UMaterialInterface* GetMaterial(bool bWatered) const
 	{
-		return bWatered && WateredMaterial ? WateredMaterial : Material;
+		return bWatered && !WateredMaterial.IsNull() ? WateredMaterial.LoadSynchronous() : Material.LoadSynchronous();
+	}
+
+	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
+	{
+		for (const FSoftObjectPath& Path : { Mesh.ToSoftObjectPath(), Material.ToSoftObjectPath(), WateredMaterial.ToSoftObjectPath() })
+		{
+			if (!Path.IsNull()) OutPaths.AddUnique(Path);
+		}
 	}
 };

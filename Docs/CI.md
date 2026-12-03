@@ -69,6 +69,7 @@ Things to know:
 - **error**: a hard or soft reference into a folder that isn't in source control (the marketplace packs being evaluated, StarterContent, Developers). A clean checkout, and CI, can't load it. For a World Partition map this includes its external actor packages, which Data Validation otherwise skips.
 - **warning**: a name without the prefix for its class (`SM_`, `T_`, `MI_`, `DA_` ...). The importer's own `SK_<Mesh>_Skeleton` / `SK_<Mesh>_PhysicsAsset` names are accepted.
 - **warning**: a texture over 2048 px after its own Max Texture Size.
+- **warning**: a data asset with a hard reference to art (mesh, texture, material, sound, Niagara system, widget Blueprint). Art is referenced with `TSoftObjectPtr` and loaded ahead of use (Architecture.md, D38).
 
 Rules live in **Project Settings > Editor > Content Rules** (saved to `DefaultEditor.ini`). They run when an asset is saved, from the Content Browser (right click > **Asset Actions > Validate**), and in CI.
 

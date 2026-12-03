@@ -17,6 +17,7 @@ class UFarmerHudWidget;
 class URadialMenuWidget;
 struct FInputActionValue;
 struct FTileData;
+struct FStreamableHandle;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogCFGPlayerController, Log, All);
 
@@ -40,9 +41,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input)
 	float ShortPressThreshold = 0.3f;
 
-	/** FX Class that we will spawn when clicking */
+	/** FX Class that we will spawn when clicking. Soft: loaded in the background at BeginPlay. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input)
-	UNiagaraSystem* CursorPointEffect;
+	TSoftObjectPtr<UNiagaraSystem> CursorPointEffect;
 
 	/** MappingContext */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
@@ -78,14 +79,20 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float WheelTimeDilation = 0.2f;
 
+	// Widget classes are soft, so a widget Blueprint set here (and its textures and fonts) loads with
+	// the controller's BeginPlay, not with every asset that references the controller. Empty: the
+	// C++ widget. The wheels load in the background at BeginPlay, before they are first opened.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TSubclassOf<URadialMenuWidget> ToolWheelClass;
+	TSoftClassPtr<URadialMenuWidget> ToolWheelClass;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TSubclassOf<URadialMenuWidget> TileWheelClass;
+	TSoftClassPtr<URadialMenuWidget> TileWheelClass;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TSubclassOf<UFarmerHudWidget> HudClass;
+	TSoftClassPtr<UFarmerHudWidget> HudClass;
+
+	// Keeps the wheel widgets and the cursor effect loaded once BeginPlay has asked for them.
+	TSharedPtr<FStreamableHandle> UiAssetsHandle;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farming")
 	TObjectPtr<UFarmerComponent> Farmer;

@@ -60,7 +60,7 @@ inline const FTileTypeVisualVariant* UTileTypeVisualData::FindVisualVariantOrFal
 	{
 		for (const auto& Variant : VisualsVariants)
 		{
-			if (Variant.VisualType == Position && Variant.Mesh) return &Variant;
+			if (Variant.VisualType == Position && Variant.HasMesh()) return &Variant;
 		}
 		return nullptr;
 	};
@@ -71,7 +71,7 @@ inline const FTileTypeVisualVariant* UTileTypeVisualData::FindVisualVariantOrFal
 
 	for (const auto& Variant : VisualsVariants)
 	{
-		if (Variant.Mesh) return &Variant;
+		if (Variant.HasMesh()) return &Variant;
 	}
 	return nullptr;
 }

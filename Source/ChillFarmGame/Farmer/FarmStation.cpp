@@ -10,6 +10,8 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -232,6 +234,17 @@ void AFarmStation::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	BuildLook();
+}
+
+void AFarmStation::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (Kind != EFarmStationKind::SeedStall) return;
+
+	TArray<FSoftObjectPath> Paths;
+	for (const UCropType* Crop : GetStallSeeds()) Crop->GetAssetPaths(Paths);
+	if (!Paths.IsEmpty()) SeedArtHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 }
 
 TArray<const UCropType*> AFarmStation::GetStallSeeds() const
