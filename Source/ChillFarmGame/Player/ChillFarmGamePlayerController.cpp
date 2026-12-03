@@ -5,14 +5,26 @@
 #include "Engine/LocalPlayer.h"
 #include "Kismet/GameplayStatics.h"
 
+#include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "InputModifiers.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
+#include "Navigation/PathFollowingComponent.h"
 
+#include "CFGCollision.h"
+#include "ChillFarmGameCharacter.h"
+#include "OcclusionRules.h"
+#include "SkyController.h"
 #include "CropGrowth.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
@@ -51,6 +63,9 @@ AChillFarmGamePlayerController::AChillFarmGamePlayerController()
 void AChillFarmGamePlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+
+	MoveMachine = PlayerMoveRules::FMoveMachine(ShortPressThreshold);
+	WorldCollection = LoadObject<UMaterialParameterCollection>(nullptr, WorldParameters::CollectionPath);
 
 	if (IsLocalController() && HudClass)
 	{
@@ -168,23 +183,54 @@ void AChillFarmGamePlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 
 void AChillFarmGamePlayerController::CreateFallbackInput()
 {
-	// The tool wheel works before its input assets exist: the actions that are not assigned are made
-	// here, with their keys in a mapping context of their own. Assets assigned in the blueprint win.
-	if (ToolWheelAction && WheelAimAction) return;
+	// The game plays before its input assets exist: the actions that are not assigned are made here,
+	// with their keys in a mapping context of their own. Assets assigned in the blueprint win.
+	auto MakeAction = [this](UInputAction*& InOutAction, const TCHAR* InName, EInputActionValueType InType) -> UInputAction*
+	{
+		if (InOutAction) return nullptr;
+		if (!FallbackMappingContext) FallbackMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_FarmerFallback"));
+		InOutAction = NewObject<UInputAction>(this, InName);
+		InOutAction->ValueType = InType;
+		return InOutAction;
+	};
+	auto AddModifier = [](FEnhancedActionKeyMapping& InMapping, UInputModifier* InModifier) { InMapping.Modifiers.Add(InModifier); };
 
-	FallbackMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_FarmerFallback"));
-	if (!ToolWheelAction)
+	if (UInputAction* Action = MakeAction(ToolWheelAction, TEXT("IA_ToolWheel_Fallback"), EInputActionValueType::Boolean))
 	{
-		ToolWheelAction = NewObject<UInputAction>(this, TEXT("IA_ToolWheel_Fallback"));
-		ToolWheelAction->ValueType = EInputActionValueType::Boolean;
-		FallbackMappingContext->MapKey(ToolWheelAction, EKeys::Tab);
-		FallbackMappingContext->MapKey(ToolWheelAction, EKeys::Gamepad_LeftShoulder);
+		FallbackMappingContext->MapKey(Action, EKeys::Tab);
+		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_LeftShoulder);
 	}
-	if (!WheelAimAction)
+	if (UInputAction* Action = MakeAction(WheelAimAction, TEXT("IA_WheelAim_Fallback"), EInputActionValueType::Axis2D))
 	{
-		WheelAimAction = NewObject<UInputAction>(this, TEXT("IA_WheelAim_Fallback"));
-		WheelAimAction->ValueType = EInputActionValueType::Axis2D;
-		FallbackMappingContext->MapKey(WheelAimAction, EKeys::Gamepad_Right2D);
+		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Right2D);
+	}
+	if (UInputAction* Action = MakeAction(MoveAction, TEXT("IA_Move_Fallback"), EInputActionValueType::Axis2D))
+	{
+		// A key gives (1, 0, 0): D is +X as it is, A negated; W is swizzled to +Y, S swizzled and negated.
+		FallbackMappingContext->MapKey(Action, EKeys::D);
+		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::A), NewObject<UInputModifierNegate>(FallbackMappingContext));
+		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::W), NewObject<UInputModifierSwizzleAxis>(FallbackMappingContext));
+		FEnhancedActionKeyMapping& Back = FallbackMappingContext->MapKey(Action, EKeys::S);
+		AddModifier(Back, NewObject<UInputModifierSwizzleAxis>(FallbackMappingContext));
+		AddModifier(Back, NewObject<UInputModifierNegate>(FallbackMappingContext));
+		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Left2D);
+	}
+	if (UInputAction* Action = MakeAction(CameraZoomAction, TEXT("IA_CameraZoom_Fallback"), EInputActionValueType::Axis1D))
+	{
+		FallbackMappingContext->MapKey(Action, EKeys::MouseWheelAxis);
+	}
+	if (UInputAction* Action = MakeAction(CameraStepAction, TEXT("IA_CameraStep_Fallback"), EInputActionValueType::Axis1D))
+	{
+		FallbackMappingContext->MapKey(Action, EKeys::E);
+		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::Q), NewObject<UInputModifierNegate>(FallbackMappingContext));
+	}
+	if (UInputAction* Action = MakeAction(CameraDragAction, TEXT("IA_CameraDrag_Fallback"), EInputActionValueType::Boolean))
+	{
+		FallbackMappingContext->MapKey(Action, EKeys::MiddleMouseButton);
+	}
+	if (UInputAction* Action = MakeAction(CameraLookAction, TEXT("IA_CameraLook_Fallback"), EInputActionValueType::Axis1D))
+	{
+		FallbackMappingContext->MapKey(Action, EKeys::MouseX);
 	}
 }
 
@@ -224,14 +270,191 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 		EnhancedInputComponent->BindAction( ToolWheelAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnToolWheelClosed );
 		EnhancedInputComponent->BindAction( WheelAimAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnWheelAim );
 		EnhancedInputComponent->BindAction( WheelAimAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnWheelAim );
+
+		EnhancedInputComponent->BindAction( MoveAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnMove );
+		EnhancedInputComponent->BindAction( MoveAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnMoveCompleted );
+		EnhancedInputComponent->BindAction( MoveAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnMoveCompleted );
+		EnhancedInputComponent->BindAction( CameraZoomAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnCameraZoom );
+		EnhancedInputComponent->BindAction( CameraStepAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnCameraStep );
+		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnCameraDragStarted );
+		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnCameraDragCompleted );
+		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnCameraDragCompleted );
+		EnhancedInputComponent->BindAction( CameraLookAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnCameraLook );
 	}
 	else UE_LOG(LogCFGPlayerController, Error, TEXT("'%s' Failed to find EnhancedInputComponent"), *GetNameSafe(this));
+}
+
+void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
+{
+	// Input is processed in here, so the handlers above have run when it returns.
+	Super::PlayerTick(DeltaTime);
+
+	CheckPathEnded();
+
+	// The keys go through the machine every frame, so releasing them is noticed as well as pressing.
+	ApplyMoveCommand(MoveMachine.OnKeys(IsWheelOpen() ? FVector2D::ZeroVector : MoveKeys));
+	if (MoveMachine.GetMode() == PlayerMoveRules::EMoveMode::Direct)
+	{
+		if (APawn* ControlledPawn = GetPawn())
+		{
+			const AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter();
+			const float Yaw = FarmerCharacter ? FarmerCharacter->GetCameraYaw() : static_cast<float>(PlayerCameraManager ? PlayerCameraManager->GetCameraRotation().Yaw : 0.0);
+			ControlledPawn->AddMovementInput(PlayerMoveRules::KeysToWorld(MoveKeys, Yaw), 1.f, false);
+		}
+	}
+
+	UpdateSeeThrough();
+}
+
+void AChillFarmGamePlayerController::ApplyMoveCommand(const PlayerMoveRules::FMoveCommand& InCommand)
+{
+	if (InCommand.bStopPath)
+	{
+		// Abort only the path: the character keeps its speed, so walking on with the keys is seamless.
+		if (UPathFollowingComponent* PathFollowing = FindComponentByClass<UPathFollowingComponent>())
+		{
+			if (PathFollowing->GetStatus() != EPathFollowingStatus::Idle)
+			{
+				PathFollowing->AbortMove(*this, FPathFollowingResultFlags::UserAbort | FPathFollowingResultFlags::ForcedScript);
+			}
+		}
+	}
+	if (InCommand.bStartPath)
+	{
+		UAIBlueprintHelperLibrary::SimpleMoveToLocation( this, CachedDestination );
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect, CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
+	}
+}
+
+void AChillFarmGamePlayerController::CheckPathEnded()
+{
+	if (MoveMachine.GetMode() != PlayerMoveRules::EMoveMode::Path) return;
+	const UPathFollowingComponent* PathFollowing = FindComponentByClass<UPathFollowingComponent>();
+	if (!PathFollowing || PathFollowing->GetStatus() == EPathFollowingStatus::Idle) MoveMachine.OnPathEnded();
+}
+
+void AChillFarmGamePlayerController::OnMove(const FInputActionValue& InValue)
+{
+	MoveKeys = InValue.Get<FVector2D>();
+}
+
+void AChillFarmGamePlayerController::OnMoveCompleted()
+{
+	MoveKeys = FVector2D::ZeroVector;
+}
+
+void AChillFarmGamePlayerController::OnCameraZoom(const FInputActionValue& InValue)
+{
+	if (IsWheelOpen()) return;
+	if (AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->AddCameraZoom(InValue.Get<float>());
+}
+
+void AChillFarmGamePlayerController::OnCameraStep(const FInputActionValue& InValue)
+{
+	const float Value = InValue.Get<float>();
+	if (IsWheelOpen() || FMath::IsNearlyZero(Value)) return;
+	if (AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->StepCameraYaw(Value > 0.f ? 1 : -1);
+}
+
+void AChillFarmGamePlayerController::OnCameraDragStarted()
+{
+	bCameraDragging = true;
+}
+
+void AChillFarmGamePlayerController::OnCameraDragCompleted()
+{
+	bCameraDragging = false;
+}
+
+void AChillFarmGamePlayerController::OnCameraLook(const FInputActionValue& InValue)
+{
+	if (!bCameraDragging || IsWheelOpen()) return;
+	if (AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->DragCameraYaw(InValue.Get<float>());
+}
+
+AChillFarmGameCharacter* AChillFarmGamePlayerController::GetFarmerCharacter() const
+{
+	return Cast<AChillFarmGameCharacter>(GetPawn());
+}
+
+bool AChillFarmGamePlayerController::ClickAtScreen(const FVector2D& InPixel)
+{
+	FHitResult Hit;
+	if (IsWheelOpen() || !GetHitResultAtScreenPosition(InPixel, CFGCollision::Ground, true, Hit)) return false;
+	CachedDestination = Hit.Location;
+	ApplyMoveCommand(MoveMachine.OnClickStarted());
+	ApplyMoveCommand(MoveMachine.OnClickReleased(0.f));
+	return true;
+}
+
+bool AChillFarmGamePlayerController::GetGroundUnderCursor(FVector& OutLocation) const
+{
+	FHitResult Hit;
+	if (!GetHitResultUnderCursor(CFGCollision::Ground, true, Hit)) return false;
+	OutLocation = Hit.Location;
+	return true;
+}
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarSeeThrough(
+		TEXT("CFG.SeeThrough.Enable"), 1,
+		TEXT("1: trees, rocks and banks between the camera and the farmer (or the cursor) fade out (D39). 0: they stay."));
+
+	// A world position and one more value as a collection vector. The map is about a kilometre across,
+	// well inside float precision.
+	FLinearColor ToParameter(const FVector& InLocation, float InW)
+	{
+		return FLinearColor(static_cast<float>(InLocation.X), static_cast<float>(InLocation.Y), static_cast<float>(InLocation.Z), InW);
+	}
+}
+
+void AChillFarmGamePlayerController::UpdateSeeThrough()
+{
+	if (!IsLocalController() || !WorldCollection || !GetWorld()) return;
+	UMaterialParameterCollectionInstance* Instance = GetWorld()->GetParameterCollectionInstance(WorldCollection);
+	if (!Instance) return;
+
+	const APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn || !PlayerCameraManager || SeeThroughScreenRadius <= 0.f || CVarSeeThrough.GetValueOnGameThread() == 0)
+	{
+		Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, FLinearColor::Transparent);
+		return;
+	}
+
+	float Aspect = 16.f / 9.f;
+	if (const ULocalPlayer* ViewingPlayer = GetLocalPlayer(); ViewingPlayer && ViewingPlayer->ViewportClient)
+	{
+		FVector2D Size;
+		ViewingPlayer->ViewportClient->GetViewportSize(Size);
+		if (Size.Y > 0.0) Aspect = static_cast<float>(Size.X / Size.Y);
+	}
+	const float Fov = PlayerCameraManager->GetFOVAngle();
+
+	// The cone aims at the middle of the farmer; the feet keep the ground under them from fading.
+	const FVector Focus = ControlledPawn->GetActorLocation();
+	float FeetZ = static_cast<float>(Focus.Z);
+	if (const auto* PawnCharacter = Cast<ACharacter>(ControlledPawn)) FeetZ -= PawnCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+	const FVector Camera = PlayerCameraManager->GetCameraLocation();
+	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(Camera, 1.f));
+	Instance->SetVectorParameterValue(OcclusionRules::PawnParameter,
+		ToParameter(Focus, OcclusionRules::TanForScreenFraction(SeeThroughScreenRadius, Fov, Aspect)));
+
+	FVector Cursor;
+	const bool bCursor = SeeThroughCursorRadius > 0.f && !IsWheelOpen() && GetGroundUnderCursor(Cursor);
+	Instance->SetVectorParameterValue(OcclusionRules::CursorParameter,
+		bCursor ? ToParameter(Cursor, OcclusionRules::TanForScreenFraction(SeeThroughCursorRadius, Fov, Aspect)) : FLinearColor::Transparent);
+
+	Instance->SetVectorParameterValue(OcclusionRules::ShapeParameter, FLinearColor(SeeThroughSoftEdge, SeeThroughDepthSoft, FeetZ, SeeThroughMinOpacity));
 }
 
 void AChillFarmGamePlayerController::OnInputStarted()
 {
 	if (IsWheelOpen()) return;
-	StopMovement();
+	FollowTime = 0.f;
+	GetGroundUnderCursor(CachedDestination);
+	ApplyMoveCommand(MoveMachine.OnClickStarted());
 }
 
 // Triggered every frame when the input is held down
@@ -242,17 +465,17 @@ void AChillFarmGamePlayerController::OnSetDestinationTriggered()
 
 	FollowTime += GetWorld()->GetDeltaSeconds();
 
-	FHitResult Hit;
-	auto bHitSuccessful = GetHitResultUnderCursor(ECollisionChannel::ECC_Visibility, true, Hit);
+	// The ground under the cursor, through anything faded in front of it.
+	GetGroundUnderCursor(CachedDestination);
 
-	// If we hit a surface, cache the location
-	if (bHitSuccessful) CachedDestination = Hit.Location;
+	ApplyMoveCommand(MoveMachine.OnClickHeld(FollowTime));
+	if (MoveMachine.GetMode() != PlayerMoveRules::EMoveMode::FollowCursor) return;
 
-	// Move towards mouse pointer or touch
+	// Held: walk towards the cursor.
 	auto ControlledPawn = GetPawn();
 	if (!ControlledPawn) return;
 
-	auto WorldDirection = (CachedDestination - ControlledPawn->GetActorLocation()).GetSafeNormal();
+	auto WorldDirection = (CachedDestination - ControlledPawn->GetActorLocation()).GetSafeNormal2D();
 	ControlledPawn->AddMovementInput(WorldDirection, 1.0, false);
 }
 
@@ -264,15 +487,8 @@ void AChillFarmGamePlayerController::OnSetDestinationReleased()
 		return;
 	}
 
-	// If it was a short press
-	if ( FollowTime <= ShortPressThreshold )
-	{
-		// We move there and spawn some particles
-		UAIBlueprintHelperLibrary::SimpleMoveToLocation( this, CachedDestination );
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect, CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
-	}
-	else UE_LOG(LogTemp, Warning, TEXT("No MoveTo activated because FollowTime > ShortPressThreshold: FollowTime - %f, ShortPressThreshold - %f"), FollowTime, ShortPressThreshold)
-
+	// A short press paths there; the end of a long one stops following.
+	ApplyMoveCommand(MoveMachine.OnClickReleased(FollowTime));
 	FollowTime = 0.f;
 }
 
@@ -281,12 +497,13 @@ const FTileData* AChillFarmGamePlayerController::FindTileUnderCursor(FIntPoint& 
 	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld || !TileWorld->HasTiles()) return nullptr;
 
-	FHitResult Hit;
-	if (!GetHitResultUnderCursor(ECollisionChannel::ECC_Visibility, true, Hit)) return nullptr;
+	// The ground, not a tree or rock in front of it (CFGCollision::Ground).
+	FVector Ground;
+	if (!GetGroundUnderCursor(Ground)) return nullptr;
 
 	// The hit is on the tile's top surface; nudge it down so a hit exactly on a level edge still
 	// lands inside the tile below the cursor.
-	return TileWorld->FindTileAt(Hit.Location - FVector(0.0, 0.0, 1.0), &OutTile);
+	return TileWorld->FindTileAt(Ground - FVector(0.0, 0.0, 1.0), &OutTile);
 }
 
 bool AChillFarmGamePlayerController::IsInReach(const FIntPoint& InTile) const
