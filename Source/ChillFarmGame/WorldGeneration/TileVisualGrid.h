@@ -16,6 +16,7 @@ class UStaticMesh;
 class FTileGrid;
 class UTileWorldSubsystem;
 class UTilesVisualDataSet;
+struct FStreamableHandle;
 
 
 // Draws the tile map of the world's UTileWorldSubsystem.
@@ -48,6 +49,12 @@ public:
 	void RebuildChunks(const TSet<FIntPoint>& InChunks);
 
 	void ClearAllChunks();
+
+	// Starts loading the tile meshes and materials in the background (the visual set points at them
+	// with soft references). The world generator calls it before it generates, so the art loads while
+	// the generation passes run and is in memory by the time the chunks are built. Building never waits
+	// on it: anything not loaded yet is loaded on the spot then.
+	void RequestAssets();
 
 	// Where the editor camera is; the editor module calls this every frame. In a game the player is
 	// the focus instead.
@@ -159,4 +166,7 @@ private:
 
 	FVector ViewFocus = FVector::ZeroVector;
 	bool bHasViewFocus = false;
+
+	// Keeps the requested tile art loaded while the grid exists (RequestAssets).
+	TSharedPtr<FStreamableHandle> AssetsHandle;
 };

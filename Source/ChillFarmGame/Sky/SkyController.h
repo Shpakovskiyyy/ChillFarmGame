@@ -15,6 +15,7 @@ class UMaterialParameterCollection;
 class UMaterialParameterCollectionInstance;
 class UPostProcessComponent;
 class USoundBase;
+struct FStreamableHandle;
 struct FWeatherLook;
 class UStaticMeshComponent;
 class USkyLookData;
@@ -189,9 +190,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview", meta = (ClampMin = "0", ClampMax = "1"))
 	float PreviewPuddles = 0.f;
 
-	// Played a moment after each lightning strike, if set.
+	// Played a moment after each lightning strike, if set. Soft: loaded in the background at BeginPlay.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather")
-	TObjectPtr<USoundBase> ThunderSound;
+	TSoftObjectPtr<USoundBase> ThunderSound;
+
+	TSharedPtr<FStreamableHandle> ThunderSoundHandle;
 
 	// Unbound, with only exposure and lens flares (off: the dome's sun is drawn, not a light source to
 	// flare), so it blends with the level's post-process volume and its toon material.

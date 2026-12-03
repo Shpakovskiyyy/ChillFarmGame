@@ -3,6 +3,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "ContentRulesSettings.h"
+#include "Engine/DataAsset.h"
 #include "Engine/Level.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -39,6 +40,7 @@ bool UContentRulesValidator::CanValidateAsset_Implementation(const FAssetData& I
 EDataValidationResult UContentRulesValidator::ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context)
 {
 	const bool bReferencesOk = CheckReferences(InAssetData, InAsset);
+	CheckHardArtReferences(InAssetData, InAsset);
 	CheckNamePrefix(InAssetData, InAsset);
 	CheckTextureSize(InAsset);
 
@@ -92,6 +94,29 @@ bool UContentRulesValidator::CheckReferences(const FAssetData& InAssetData, UObj
 		}
 	}
 	return bOk;
+}
+
+void UContentRulesValidator::CheckHardArtReferences(const FAssetData& InAssetData, UObject* InAsset)
+{
+	const TArray<FName>& SoftOnly = GetDefault<UContentRulesSettings>()->SoftOnlyFromData;
+	if (SoftOnly.IsEmpty() || !InAsset->IsA<UDataAsset>()) return;
+
+	IAssetRegistry& AssetRegistry = IAssetRegistry::GetChecked();
+	TArray<FName> Dependencies;
+	AssetRegistry.GetDependencies(InAssetData.PackageName, Dependencies, UE::AssetRegistry::EDependencyCategory::Package, UE::AssetRegistry::EDependencyQuery::Hard);
+
+	for (const FName& Dependency : Dependencies)
+	{
+		TArray<FAssetData> Assets;
+		AssetRegistry.GetAssetsByPackageName(Dependency, Assets, /*bIncludeOnlyOnDiskAssets*/ true);
+		for (const FAssetData& Asset : Assets)
+		{
+			if (!SoftOnly.Contains(Asset.AssetClassPath.GetAssetName())) continue;
+			AssetWarning(InAsset, FText::Format(
+				LOCTEXT("HardArtReference", "Has a hard reference to {0} {1}: loading this data loads it too. Make the property a TSoftObjectPtr and load it ahead of use (Architecture.md, D41)"),
+				FText::FromName(Asset.AssetClassPath.GetAssetName()), FText::FromName(Asset.PackageName)));
+		}
+	}
 }
 
 void UContentRulesValidator::CheckNamePrefix(const FAssetData& InAssetData, UObject* InAsset)

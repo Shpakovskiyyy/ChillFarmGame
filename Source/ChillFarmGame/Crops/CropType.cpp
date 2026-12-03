@@ -2,7 +2,6 @@
 
 #include "Engine/StaticMesh.h"
 #include "Misc/DataValidation.h"
-#include "UObject/ConstructorHelpers.h"
 
 #define LOCTEXT_NAMESPACE "CropType"
 
@@ -11,22 +10,32 @@ UCropType::UCropType()
 {
 	// Placeholder crop from engine shapes: a seed, a sprout, a young plant and the ripe crop.
 	// Real crop assets replace all of this; it exists so the loop can be played without art.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	// Paths only: nothing is loaded until a crop is drawn (/Engine/BasicShapes is always cooked).
+	const TSoftObjectPtr<UStaticMesh> Sphere(FSoftObjectPath(TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+	const TSoftObjectPtr<UStaticMesh> Cone(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cone.Cone")));
 
 	DisplayName = LOCTEXT("PlaceholderName", "Placeholder crop");
 
-	auto AddStage = [this](int32 InDays, UStaticMesh* InMesh, const FVector& InScale)
+	auto AddStage = [this](int32 InDays, const TSoftObjectPtr<UStaticMesh>& InMesh, const FVector& InScale)
 	{
 		FCropStage& Stage = Stages.AddDefaulted_GetRef();
 		Stage.Days = InDays;
 		Stage.Mesh = InMesh;
 		Stage.Scale = InScale;
 	};
-	AddStage(1, Sphere.Object, FVector(0.12, 0.12, 0.06));
-	AddStage(1, Cone.Object, FVector(0.15, 0.15, 0.2));
-	AddStage(2, Cone.Object, FVector(0.3, 0.3, 0.45));
-	AddStage(1, Sphere.Object, FVector(0.45, 0.45, 0.45));
+	AddStage(1, Sphere, FVector(0.12, 0.12, 0.06));
+	AddStage(1, Cone, FVector(0.15, 0.15, 0.2));
+	AddStage(2, Cone, FVector(0.3, 0.3, 0.45));
+	AddStage(1, Sphere, FVector(0.45, 0.45, 0.45));
+}
+
+void UCropType::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
+{
+	for (const FCropStage& Stage : Stages)
+	{
+		if (!Stage.Mesh.IsNull()) OutPaths.AddUnique(Stage.Mesh.ToSoftObjectPath());
+		if (!Stage.Material.IsNull()) OutPaths.AddUnique(Stage.Material.ToSoftObjectPath());
+	}
 }
 
 int32 UCropType::GetDaysToRipe() const
@@ -63,7 +72,7 @@ EDataValidationResult UCropType::IsDataValid(FDataValidationContext& Context) co
 	}
 	for (int32 Index = 0; Index < Stages.Num(); ++Index)
 	{
-		if (!Stages[Index].Mesh)
+		if (Stages[Index].Mesh.IsNull())
 		{
 			Context.AddWarning(FText::Format(LOCTEXT("NoMesh", "Stage {0} has no mesh: the crop is invisible in it."), FText::AsNumber(Index)));
 		}

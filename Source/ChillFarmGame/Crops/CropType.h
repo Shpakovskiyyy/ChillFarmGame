@@ -2,10 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "CropType.generated.h"
-
-class UMaterialInterface;
-class UStaticMesh;
 
 
 // One look of a growing crop and how long it keeps it.
@@ -19,12 +18,14 @@ struct FCropStage
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "1"))
 	int32 Days = 1;
 
+	// Soft: a crop type's art loads when the crop is first drawn (or ahead of that, see
+	// UCropType::GetAssetPaths), not with every asset that mentions the crop type.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
-	TObjectPtr<UStaticMesh> Mesh = nullptr;
+	TSoftObjectPtr<UStaticMesh> Mesh;
 
 	// Optional. The mesh's own material when empty.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
-	TObjectPtr<UMaterialInterface> Material = nullptr;
+	TSoftObjectPtr<UMaterialInterface> Material;
 
 	// Scale of the mesh. The mesh stands on the tile's surface, centred on the tile, whatever its pivot.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
@@ -50,6 +51,9 @@ public:
 
 	// Watered nights from planting to ripe.
 	int32 GetDaysToRipe() const;
+
+	// Every stage's mesh and material, for loading them ahead of use.
+	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const;
 
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(class FDataValidationContext& Context) const override;

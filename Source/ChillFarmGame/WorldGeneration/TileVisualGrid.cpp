@@ -21,6 +21,8 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTileVisualGrid, Log, All);
 
@@ -103,6 +105,20 @@ void ATileVisualGrid::CheckLateCollision()
 		FNavigationSystem::UpdateComponentData(*Terrain);
 		return true;
 	});
+}
+
+void ATileVisualGrid::RequestAssets()
+{
+	if (!TilesVisualSet || (AssetsHandle.IsValid() && AssetsHandle->IsActive())) return;
+
+	// The smooth terrain draws no tile or slope pieces; switching back (CFG.Terrain.Smooth 0) loads them on the spot.
+	TArray<FSoftObjectPath> Paths;
+	TilesVisualSet->GetAssetPaths(Paths, /*bInWithPieceMeshes*/ !UTerrainSettings::UseSmoothTerrain());
+	if (Paths.IsEmpty()) return;
+
+	// AsyncLoadHighPriority: the first chunks need this art a few seconds from now.
+	AssetsHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority);
+	UE_LOG(LogTileVisualGrid, Verbose, TEXT("'%s': Loading %d tile meshes and materials in the background"), *GetNameSafe(this), Paths.Num());
 }
 
 void ATileVisualGrid::BeginDestroy()
@@ -357,7 +373,8 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 		const UTileTypeVisualData* const* TypeVisualsPtr = TilesVisualSet->TileTypeVisuals.Find(Key.TileType);
 		const UTileTypeVisualData* TypeVisuals = TypeVisualsPtr ? *TypeVisualsPtr : nullptr;
 		const FTileTypeVisualVariant* Variant = TypeVisuals ? TypeVisuals->FindVisualVariantOrFallback(Key) : nullptr;
-		if (!Variant || !Variant->Mesh)
+		UStaticMesh* VariantMesh = Variant ? Variant->GetMesh() : nullptr;
+		if (!VariantMesh)
 		{
 			UE_LOG(LogTileVisualGrid, Warning, TEXT("'%s' Has no mesh for tile type %s, %d tiles are not drawn"),
 				*GetNameSafe(TilesVisualSet), *UEnum::GetValueAsString(Key.TileType), Tiles.Num());
@@ -366,7 +383,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 
 		// Place the mesh so the centre of its bounds sits on the tile centre and its top is flush with
 		// the tile's level. Works whatever the mesh pivot is (centred plane, corner pivot, cube).
-		const FBox MeshBounds = Variant->Mesh->GetBoundingBox();
+		const FBox MeshBounds = VariantMesh->GetBoundingBox();
 		const FVector MeshAnchor(MeshBounds.GetCenter().X, MeshBounds.GetCenter().Y, MeshBounds.Max.Z);
 
 		TArray<FTransform> Transforms;
@@ -395,7 +412,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 			*UEnum::GetValueAsString(Key.VisualPositionType),
 			Key.bWatered ? TEXT("_Watered") : TEXT(""));
 
-		UHierarchicalInstancedStaticMeshComponent* Component = CreateChunkComponent(BaseName, Variant->Mesh, Variant->GetMaterial(Key.bWatered));
+		UHierarchicalInstancedStaticMeshComponent* Component = CreateChunkComponent(BaseName, VariantMesh, Variant->GetMaterial(Key.bWatered));
 		if (Key.TileType == ETileType::Water)
 		{
 			// Water is a type of its own, so its components are its own and other tiles carry no extra data.
@@ -497,7 +514,7 @@ FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
 		}
 		if (!Variant || !ReadColor(Variant->GetMaterial(true), Palette.WateredTypes[Index])) Palette.WateredTypes[Index] = Palette.Types[Index];
 	}
-	ReadColor(TilesVisualSet->CliffMaterial, Palette.Cliff);
+	ReadColor(TilesVisualSet->GetCliffMaterial(), Palette.Cliff);
 
 	// Only the shore's slope under the water shows: wet, darker sand.
 	Palette.WaterBed = Palette.Types[static_cast<int32>(ETileType::Sand)] * 0.7f;
@@ -577,7 +594,7 @@ void ATileVisualGrid::BuildChunkWaterBlockers(const FTileGrid& InGrid, const FIn
 	if (WaterTiles.IsEmpty()) return;
 
 	// Any box works; the cliff mesh is one the visual set already has.
-	UStaticMesh* Mesh = TilesVisualSet->CliffMesh;
+	UStaticMesh* Mesh = TilesVisualSet->GetCliffMesh();
 	if (!Mesh)
 	{
 		UE_LOG(LogTileVisualGrid, Warning, TEXT("'%s' Has no cliff mesh, water in chunk (%d, %d) can be walked on"),
@@ -615,7 +632,7 @@ void ATileVisualGrid::BuildChunkCliffs(const FTileGrid& InGrid, const FIntPoint&
 	TileCliffs::CollectFaces(InGrid, InFirst, InEnd, Faces);
 	if (Faces.IsEmpty()) return;
 
-	UStaticMesh* Mesh = TilesVisualSet->CliffMesh;
+	UStaticMesh* Mesh = TilesVisualSet->GetCliffMesh();
 	if (!Mesh)
 	{
 		UE_LOG(LogTileVisualGrid, Warning, TEXT("'%s' Has no cliff mesh, %d cliff sides in chunk (%d, %d) are not drawn"),
@@ -635,7 +652,7 @@ void ATileVisualGrid::BuildChunkCliffs(const FTileGrid& InGrid, const FIntPoint&
 	}
 
 	UHierarchicalInstancedStaticMeshComponent* Component = CreateChunkComponent(
-		FString::Printf(TEXT("Chunk_X%d_Y%d_Cliffs"), InChunk.X, InChunk.Y), Mesh, TilesVisualSet->CliffMaterial);
+		FString::Printf(TEXT("Chunk_X%d_Y%d_Cliffs"), InChunk.X, InChunk.Y), Mesh, TilesVisualSet->GetCliffMaterial());
 	Component->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ true);
 
 	Chunks.FindOrAdd(InChunk).Cliffs = Component;

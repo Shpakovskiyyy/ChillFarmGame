@@ -21,6 +21,13 @@ UContentRulesSettings::UContentRulesSettings()
 		TEXT("/Game/Developers/"),
 	};
 
+	SoftOnlyFromData = {
+		TEXT("StaticMesh"), TEXT("SkeletalMesh"), TEXT("Texture2D"), TEXT("TextureCube"),
+		TEXT("Material"), TEXT("MaterialInstanceConstant"),
+		TEXT("SoundWave"), TEXT("SoundCue"), TEXT("MetaSoundSource"),
+		TEXT("NiagaraSystem"), TEXT("WidgetBlueprint"),
+	};
+
 	NamePrefixes = {
 		{ TEXT("StaticMesh"), TEXT("SM_") },
 		{ TEXT("SkeletalMesh"), TEXT("SK_") },

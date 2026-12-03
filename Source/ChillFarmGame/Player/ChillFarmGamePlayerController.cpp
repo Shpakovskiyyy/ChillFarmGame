@@ -18,6 +18,9 @@
 #include "InputModifiers.h"
 
 #include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Navigation/PathFollowingComponent.h"
 
@@ -55,9 +58,9 @@ AChillFarmGamePlayerController::AChillFarmGamePlayerController()
 	FollowTime = 0.f;
 
 	Farmer = CreateDefaultSubobject<UFarmerComponent>(TEXT("Farmer"));
-	ToolWheelClass = URadialMenuWidget::StaticClass();
-	TileWheelClass = URadialMenuWidget::StaticClass();
-	HudClass = UFarmerHudWidget::StaticClass();
+	ToolWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
+	TileWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
+	HudClass = TSoftClassPtr<UFarmerHudWidget>(UFarmerHudWidget::StaticClass());
 }
 
 void AChillFarmGamePlayerController::BeginPlay()
@@ -67,10 +70,19 @@ void AChillFarmGamePlayerController::BeginPlay()
 	MoveMachine = PlayerMoveRules::FMoveMachine(ShortPressThreshold);
 	WorldCollection = LoadObject<UMaterialParameterCollection>(nullptr, WorldParameters::CollectionPath);
 
-	if (IsLocalController() && HudClass)
+	if (IsLocalController())
 	{
-		Hud = CreateWidget<UFarmerHudWidget>(this, HudClass);
+		// The HUD is needed now; the rest loads in the background for later.
+		UClass* HudWidgetClass = HudClass.LoadSynchronous();
+		Hud = CreateWidget<UFarmerHudWidget>(this, HudWidgetClass ? HudWidgetClass : UFarmerHudWidget::StaticClass());
 		if (Hud) Hud->AddToViewport(0);
+
+		TArray<FSoftObjectPath> Paths;
+		for (const FSoftObjectPath& Path : { ToolWheelClass.ToSoftObjectPath(), TileWheelClass.ToSoftObjectPath(), CursorPointEffect.ToSoftObjectPath() })
+		{
+			if (!Path.IsNull()) Paths.AddUnique(Path);
+		}
+		if (!Paths.IsEmpty()) UiAssetsHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 	}
 
 	if (auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr)
@@ -329,7 +341,7 @@ void AChillFarmGamePlayerController::ApplyMoveCommand(const PlayerMoveRules::FMo
 	if (InCommand.bStartPath)
 	{
 		UAIBlueprintHelperLibrary::SimpleMoveToLocation( this, CachedDestination );
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect, CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect.LoadSynchronous(), CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
 	}
 }
 
@@ -660,7 +672,8 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 
 	if (!ToolWheel)
 	{
-		ToolWheel = CreateWidget<URadialMenuWidget>(this, ToolWheelClass ? ToolWheelClass.Get() : URadialMenuWidget::StaticClass());
+		UClass* WheelClass = ToolWheelClass.LoadSynchronous();
+		ToolWheel = CreateWidget<URadialMenuWidget>(this, WheelClass ? WheelClass : URadialMenuWidget::StaticClass());
 		if (!ToolWheel) return;
 	}
 
@@ -720,7 +733,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 
 	if (!TileWheel)
 	{
-		TileWheel = CreateWidget<URadialMenuWidget>(this, TileWheelClass ? TileWheelClass.Get() : URadialMenuWidget::StaticClass());
+		UClass* WheelClass = TileWheelClass.LoadSynchronous();
+		TileWheel = CreateWidget<URadialMenuWidget>(this, WheelClass ? WheelClass : URadialMenuWidget::StaticClass());
 		if (!TileWheel) return;
 	}
 

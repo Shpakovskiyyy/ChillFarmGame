@@ -7,6 +7,8 @@
 
 #include "FarmStation.generated.h"
 
+struct FStreamableHandle;
+
 class UCropType;
 class UDayCycleSubsystem;
 class UFarmerComponent;
@@ -96,6 +98,7 @@ public:
 	AFarmStation();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
 
 	EFarmStationKind GetKind() const { return Kind; }
 	void SetKind(EFarmStationKind InKind);
@@ -107,6 +110,10 @@ public:
 
 protected:
 	void BuildLook();
+
+	// The seed stall loads the art of the crops it sells in the background, so the first crop the
+	// player plants doesn't wait for its meshes.
+	TSharedPtr<FStreamableHandle> SeedArtHandle;
 
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
