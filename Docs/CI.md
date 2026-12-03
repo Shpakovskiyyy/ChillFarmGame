@@ -50,7 +50,7 @@ Jenkins runs as a Windows service on `127.0.0.1:8080` with the Pipeline, Git and
    - Script Path: `Jenkinsfile`.
 3. Save, then **Build Now** once. The first run reads the `triggers` and `parameters` from the Jenkinsfile; after that:
    - it polls git every ~10 minutes and runs the **CI** target on a new commit (GitHub can't reach a Jenkins on localhost, so no webhook);
-   - at ~03:00 it runs **Nightly** (CI + packaged build, kept as an artifact for the last 5 builds);
+   - at ~03:30 (`H 3 * * *`; the hash picks the minute) it runs **Nightly** (CI + packaged build, kept as an artifact for the last 5 builds);
    - **Build with Parameters** > `PACKAGE` runs Nightly on demand.
 
 Things to know:
@@ -87,3 +87,35 @@ Rules live in **Project Settings > Editor > Content Rules** (saved to `DefaultEd
 | Run Tests, nightly (with `Reports.TerrainStats`, ~4 min alone) | ~6 min |
 | Validate Content | ~1 min |
 | Package Game (cook, stage, pak, archive) | ~5 min warm; the first cook compiles every shader |
+
+## Nightly build while the PC sleeps (or is off)
+
+Jenkins runs on this PC, so a sleeping PC runs no nightly build, and Jenkins doesn't make up a missed one.
+`CI/NightlyWake/` fixes that:
+
+- **`Install-NightlyWake.ps1`** (run once, admin PowerShell): turns on *Allow wake timers* in the active power
+  plan and registers the scheduled task **ChillFarmGame Nightly Build Wake**: daily at 03:20, as SYSTEM, allowed
+  to wake the PC. A missed 03:20 is skipped, never run later in the day.
+- **`Nightly-Power.ps1`** (what the task runs; installed to `%ProgramData%\ChillFarmGameCI`): holds the PC awake,
+  waits for the Jenkins nightly build (it reads the build logs on disk), then puts the PC back: **to sleep if it
+  was asleep, shut down if it was off** (with 5 minutes' notice; `shutdown /a` cancels). It leaves the PC on if it
+  was already on before 03:20, or if someone is signed in, unlocked and active. Log:
+  `%ProgramData%\ChillFarmGameCI\nightly-power.log`.
+
+```powershell
+Start-Process powershell -Verb RunAs -ArgumentList '-NoExit -ExecutionPolicy Bypass -File "W:\Dev\ChillFarmGame-CI\CI\NightlyWake\Install-NightlyWake.ps1"'
+```
+
+Options: `-ReturnTo Hibernate` (or `Sleep` / `Shutdown`) instead of "back to how it was"; `-At 03:20` if the
+nightly time changes (the job's *Build periodically* field shows Jenkins' next run: `H 3 * * *` is 03:30 for this
+job); `-Uninstall` removes the task.
+
+Timing: wake 03:20, Jenkins nightly 03:30, the build takes ~10-15 minutes (longer on its first cook), then back to
+sleep. The task gives up waiting after 45 minutes for the build to start and 4 hours for it to finish.
+
+**From off instead of asleep.** Windows can't wake a PC that is shut down; the motherboard can. In the BIOS/UEFI set
+the RTC alarm (often *Resume by RTC Alarm* / *Wake on RTC*, under power management) to every day at **03:15**.
+Windows boots, Jenkins (an auto-start service) comes up, the 03:20 task runs, and it shuts the PC down afterwards.
+Fast Startup is already disabled on this PC by policy, which RTC wake from a full shutdown needs.
+
+Nothing here signs in, so the PC sits at the lock screen while it builds.
