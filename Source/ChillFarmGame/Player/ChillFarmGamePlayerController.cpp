@@ -647,6 +647,7 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 	}
 
 	Farmer->SpendEnergy(InAction);
+	if (auto* FarmerCharacter = Cast<AChillFarmGameCharacter>(GetPawn())) FarmerCharacter->PlayFarmAction(InAction);
 
 	// The swing stirs the plants around the tile for a moment.
 	if (UWindSubsystem* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->AddToolPuff(TileCenter);
