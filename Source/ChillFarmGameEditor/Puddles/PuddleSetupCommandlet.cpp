@@ -1,6 +1,7 @@
 #include "PuddleSetupCommandlet.h"
 
 #include "MaterialSetupUtils.h"
+#include "PuddleShader.h"
 #include "SkyController.h"
 #include "TilePuddles.h"
 
@@ -31,7 +32,7 @@ namespace PuddleSetupPrivate
 	// the fuller the puddles (capacity x level), the higher the noise they cover, so they start as
 	// small pools in the noise's hollows and spread. Near a dry side the noise is raised, so puddles end
 	// before the grass. Base colour only, like the wet ground of M_PP_Toon: the toon bands light it.
-	const TCHAR* PuddleCode = TEXT(R"HLSL(
+	const TCHAR* const PuddleCode = TEXT(R"HLSL(
 // Base: the tile's colour. P: world position. Cap: how much water the tile holds, Edges: its dry
 // sides (N 1, E 2, S 4, W 8; north is -Y), both per-instance custom data (TilePuddles); 0 on every
 // tile that holds none. Puddles.x: how full the puddles are (WeatherRules::GetPuddleLevel).

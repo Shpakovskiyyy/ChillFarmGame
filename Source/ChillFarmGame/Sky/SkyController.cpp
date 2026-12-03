@@ -70,9 +70,17 @@ namespace SkyControllerPrivate
 			if (const UMaterialInterface* Material = Dome ? Dome->GetMaterial(0) : nullptr)
 			{
 				const FMaterialResource* Resource = InWorld->Scene ? Material->GetMaterialResource(InWorld->Scene->GetShaderPlatform()) : nullptr;
+				// Compile errors and the shader map's collection ids only exist in editor builds; a cooked game
+				// has precompiled shaders and reports -1 errors.
+#if WITH_EDITOR
+				const int32 NumCompileErrors = Resource ? Resource->GetCompileErrors().Num() : -1;
+#else
+				const int32 NumCompileErrors = -1;
+#endif
 				UE_LOG(LogCFGSky, Log, TEXT("  dome material: complete %d, resource %d, is sky %d, two sided %d, shader map %d, errors %d"),
 					Material->IsComplete(), Resource != nullptr, Resource && Resource->IsSky(), Resource && Resource->IsTwoSided(),
-					Resource && Resource->GetGameThreadShaderMap() != nullptr, Resource ? Resource->GetCompileErrors().Num() : -1);
+					Resource && Resource->GetGameThreadShaderMap() != nullptr, NumCompileErrors);
+#if WITH_EDITOR
 				if (Resource)
 				{
 					for (const FString& Error : Resource->GetCompileErrors()) UE_LOG(LogCFGSky, Warning, TEXT("    %s"), *Error);
@@ -81,6 +89,7 @@ namespace SkyControllerPrivate
 						for (const FGuid& Id : Map->GetShaderMapId().ReferencedParameterCollections) UE_LOG(LogCFGSky, Log, TEXT("    shader map reads collection %s"), *Id.ToString());
 					}
 				}
+#endif
 				for (const UMaterialParameterCollectionInstance* Instance : { Sky->GetSkyInstance(), Sky->GetWorldInstance() })
 				{
 					if (Instance && Instance->GetCollection()) UE_LOG(LogCFGSky, Log, TEXT("    %s state %s"), *Instance->GetCollection()->GetName(), *Instance->GetCollection()->StateId.ToString());
@@ -281,7 +290,7 @@ void ASkyController::FindLevelActors()
 		}
 	}
 	// A stationary light refuses to turn at runtime.
-	if (UDirectionalLightComponent* SunLight = Sun ? Sun->GetComponent() : nullptr)
+	if (UDirectionalLightComponent* SunLight = Sun ? Cast<UDirectionalLightComponent>(Sun->GetLightComponent()) : nullptr)
 	{
 		if (SunLight->Mobility != EComponentMobility::Movable) SunLight->SetMobility(EComponentMobility::Movable);
 		if (SunLight->ForwardShadingPriority <= SkyControllerPrivate::MoonForwardShadingPriority)
@@ -395,7 +404,7 @@ float ASkyController::GetRainSlant(const FWindState& InWind) const
 
 void ASkyController::ApplyLights(const FSkyTime& InTime, const FSkyLookSample& InLook)
 {
-	if (UDirectionalLightComponent* SunLight = Sun ? Sun->GetComponent() : nullptr)
+	if (UDirectionalLightComponent* SunLight = Sun ? Cast<UDirectionalLightComponent>(Sun->GetLightComponent()) : nullptr)
 	{
 		SkyControllerPrivate::SetLight(*SunLight, InTime.SunDirection, InLook.SunColor, InLook.SunIntensity);
 	}

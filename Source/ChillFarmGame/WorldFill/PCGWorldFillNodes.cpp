@@ -4,6 +4,8 @@
 #include "PCGWorldFillCommon.h"
 #include "ResourceLook.h"
 #include "ResourceSubsystem.h"
+#include "TerrainSettings.h"
+#include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
 #include "WorldFillRules.h"
 #include "WorldFillSettings.h"
@@ -315,6 +317,8 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 
 	const FTileGrid& Grid = Tiles->GetGrid();
 	const FTileGridLayout& Layout = Tiles->GetLayout();
+	const bool bSmoothTerrain = UTerrainSettings::UseSmoothTerrain();
+	const FTileTerrainShape& TerrainShape = GetDefault<UTerrainSettings>()->Shape;
 
 	TArray<WorldFillRules::FDecorationInstance> Instances;
 	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel))
@@ -356,7 +360,20 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 				Sample = WorldFillRules::SampleTile(Grid, Tile);
 			}
 
+			const int32 FirstNew = Instances.Num();
 			WorldFillRules::Scatter(Set->Layers, Layout, Sample, Instances);
+
+			// The smooth terrain rounds the tile's rim, so anything off its centre stands on the terrain
+			// rather than on the tile's flat level.
+			if (bSmoothTerrain)
+			{
+				for (int32 New = FirstNew; New < Instances.Num(); ++New)
+				{
+					FVector Location = Instances[New].Transform.GetLocation();
+					Location.Z = TileTerrain::GetSurfaceZ(Grid, TerrainShape, FVector2D(Location));
+					Instances[New].Transform.SetLocation(Location);
+				}
+			}
 		}
 	}
 
