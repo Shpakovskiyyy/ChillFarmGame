@@ -7,6 +7,8 @@
 #include "TileWaterBanks.h"
 #include "TileWorldSubsystem.h"
 #include "TilesVisualDataSet.h"
+#include "TerrainSettings.h"
+#include "TileTypeVisualData.h"
 
 #include "NavigationSystem.h"
 #include "GameFramework/PlayerController.h"
@@ -16,6 +18,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTileVisualGrid, Log, All);
 
@@ -44,6 +48,7 @@ void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunk
 
 	const FTileGrid& Grid = InTileWorld.GetGrid();
 	if (Grid.IsEmpty()) return;
+	FitNavigationBounds(Grid);
 
 	const double BuildStart = FPlatformTime::Seconds();
 	if (bStreamChunks)
@@ -76,8 +81,27 @@ void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunk
 bool ATileVisualGrid::TickStreaming(float DeltaSeconds)
 {
 	const UTileWorldSubsystem* World = TileWorld.Get();
-	if (bStreamChunks && World && World->HasTiles() && GetWorld() && !GetWorld()->bIsTearingDown) UpdateStreaming(/*bBuildAll*/ false);
+	if (bStreamChunks && World && World->HasTiles() && GetWorld() && !GetWorld()->bIsTearingDown)
+	{
+		UpdateStreaming(/*bBuildAll*/ false);
+		CheckLateCollision();
+	}
 	return true;
+}
+
+void ATileVisualGrid::CheckLateCollision()
+{
+	TerrainAwaitingCollision.RemoveAll([](const TWeakObjectPtr<UProceduralMeshComponent>& InTerrain)
+	{
+		UProceduralMeshComponent* Terrain = InTerrain.Get();
+		if (!Terrain) return true;
+		if (!Terrain->GetBodyInstance() || !Terrain->GetBodyInstance()->IsValidBodyInstance()) return false;
+
+		// The navigation keeps the geometry it read from the component when it first built there, which
+		// was before the collision was cooked: have it read the component again, which also rebuilds there.
+		FNavigationSystem::UpdateComponentData(*Terrain);
+		return true;
+	});
 }
 
 void ATileVisualGrid::BeginDestroy()
@@ -102,8 +126,20 @@ void ATileVisualGrid::LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds)
 		++Components;
 		Instances += Component->GetInstanceCount();
 	}
-	UE_LOG(LogTileVisualGrid, Display, TEXT("Drew %d chunks %s: %d components, %d instances, in %.3f s"),
-		Chunks.Num(), InWhat, Components, Instances, InBuildSeconds);
+
+	int32 TerrainMeshes = 0;
+	int32 TerrainTriangles = 0;
+	for (const auto& [Coordinate, Chunk] : Chunks)
+	{
+		if (!Chunk.Terrain) continue;
+		++TerrainMeshes;
+		for (int32 Section = 0; Section < Chunk.Terrain->GetNumSections(); ++Section)
+		{
+			if (const FProcMeshSection* Data = Chunk.Terrain->GetProcMeshSection(Section)) TerrainTriangles += Data->ProcIndexBuffer.Num() / 3;
+		}
+	}
+	UE_LOG(LogTileVisualGrid, Display, TEXT("Drew %d chunks %s: %d components, %d instances, %d terrain meshes with %d triangles, in %.3f s"),
+		Chunks.Num(), InWhat, Components, Instances, TerrainMeshes, TerrainTriangles, InBuildSeconds);
 }
 
 FVector ATileVisualGrid::GetFocus() const
@@ -193,7 +229,9 @@ void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
 		const bool bInBudget = (FPlatformTime::Seconds() - Start) * 1000.0 < BuildBudgetMs;
 		if (!bMustBuild && !bInBudget) break;
 
-		BuildChunk(Grid, Entry.Value);
+		// Chunks streamed in at the edge of the range get their collision a few frames late; nothing is
+		// near enough to stand on them yet, and cooking it here would cost most of the build.
+		BuildChunk(Grid, Entry.Value, /*bInCollisionLater*/ !bBuildAll && Entry.Key > MustBuildDistance);
 		DirtyArea += GetChunkBounds(Grid, Entry.Value);
 		++Built;
 	}
@@ -237,7 +275,7 @@ void ATileVisualGrid::ClearAllChunks()
 	}
 }
 
-void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk)
+void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk, bool bInCollisionLater)
 {
 	if (!TilesVisualSet)
 	{
@@ -248,6 +286,9 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 	const FTileGridLayout& Layout = InGrid.GetLayout();
 	const FIntPoint First(InChunk.X * ChunkSize, InChunk.Y * ChunkSize);
 	const FIntPoint End(FMath::Min(First.X + ChunkSize, Layout.Size.X), FMath::Min(First.Y + ChunkSize, Layout.Size.Y));
+
+	// The smooth terrain draws the ground and the water; only the water blockers are still pieces.
+	const bool bSmoothTerrain = UTerrainSettings::UseSmoothTerrain();
 
 	// Group the chunk's tiles by the piece they need. The key ignores rotation on purpose (all
 	// rotations of a piece share one component), so each tile keeps its own rotation next to it.
@@ -271,6 +312,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 			const FIntPoint Tile(X, Y);
 			const FTileData& Data = InGrid.GetTile(Tile);
 			if (!Data.IsGenerated()) continue;
+			if (bSmoothTerrain) continue;
 
 			// A slope is drawn with the plain centre piece's material: edge pieces would not line up with it.
 			FTileVisualKey Key = Data.IsSlope()
@@ -423,8 +465,97 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 		}
 	}
 
-	BuildChunkCliffs(InGrid, InChunk, First, End);
+	if (bSmoothTerrain) BuildChunkTerrain(InGrid, InChunk, First, End, bInCollisionLater);
+	else BuildChunkCliffs(InGrid, InChunk, First, End);
 	BuildChunkWaterBlockers(InGrid, InChunk, First, End);
+}
+
+FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
+{
+	const FName Parameter = GetDefault<UTerrainSettings>()->ColorParameter;
+	const auto ReadColor = [Parameter](const UMaterialInterface* InMaterial, FLinearColor& OutColor)
+	{
+		FLinearColor Color;
+		if (!InMaterial || !InMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(Parameter), Color)) return false;
+		OutColor = Color;
+		return true;
+	};
+
+	FTileTerrainPalette Palette;
+	for (const ETileType Type : TEnumRange<ETileType>())
+	{
+		const int32 Index = static_cast<int32>(Type);
+		const UTileTypeVisualData* const* VisualsPtr = TilesVisualSet->TileTypeVisuals.Find(Type);
+		FTileVisualKey Key;
+		Key.TileType = Type;
+		const FTileTypeVisualVariant* Variant = VisualsPtr && *VisualsPtr ? (*VisualsPtr)->FindVisualVariantOrFallback(Key) : nullptr;
+		if (!Variant || !ReadColor(Variant->GetMaterial(false), Palette.Types[Index]))
+		{
+			UE_LOG(LogTileVisualGrid, Warning, TEXT("'%s' No '%s' colour for tile type %s, the terrain paints it grey"),
+				*GetNameSafe(TilesVisualSet), *Parameter.ToString(), *UEnum::GetValueAsString(Type));
+		}
+		if (!Variant || !ReadColor(Variant->GetMaterial(true), Palette.WateredTypes[Index])) Palette.WateredTypes[Index] = Palette.Types[Index];
+	}
+	ReadColor(TilesVisualSet->CliffMaterial, Palette.Cliff);
+
+	// Only the shore's slope under the water shows: wet, darker sand.
+	Palette.WaterBed = Palette.Types[static_cast<int32>(ETileType::Sand)] * 0.7f;
+	Palette.WaterBed.A = 1.f;
+	return Palette;
+}
+
+void ATileVisualGrid::BuildChunkTerrain(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd, bool bInCollisionLater)
+{
+	const UTerrainSettings* Settings = GetDefault<UTerrainSettings>();
+	UMaterialInterface* Material = Settings->TerrainMaterial.LoadSynchronous();
+	if (!Material)
+	{
+		UE_LOG(LogTileVisualGrid, Warning, TEXT("No terrain material (Project Settings > Game > Terrain), chunk (%d, %d) uses the default material"), InChunk.X, InChunk.Y);
+	}
+
+	UMaterialInterface* WaterMaterial = Settings->WaterMaterial.LoadSynchronous();
+
+	const double MeshStart = FPlatformTime::Seconds();
+	FTileTerrainMesh Ground, Water;
+	TileTerrain::BuildChunk(InGrid, Settings->Shape, MakeTerrainPalette(), InFirst, InEnd, Ground, Water, WaterBankMaxDistance);
+	if (Ground.Triangles.IsEmpty()) return;
+	const double MeshSeconds = FPlatformTime::Seconds() - MeshStart;
+	const double ComponentStart = FPlatformTime::Seconds();
+
+	const FName UniqueName = MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), *FString::Printf(TEXT("Chunk_X%d_Y%d_Terrain"), InChunk.X, InChunk.Y));
+	auto* Component = NewObject<UProceduralMeshComponent>(this, UniqueName, RF_Transient);
+
+	// Like the instanced pieces: blocks everything, carries the navmesh, positions are in world space.
+	Component->SetMobility(EComponentMobility::Static);
+	Component->SetCollisionProfileName(TEXT("BlockAll"), true);
+	Component->SetCanEverAffectNavigation(true);
+	Component->bUseComplexAsSimpleCollision = true;
+	Component->bUseAsyncCooking = bInCollisionLater;
+	Component->SetUsingAbsoluteLocation(true);
+	Component->SetUsingAbsoluteRotation(true);
+	Component->SetUsingAbsoluteScale(true);
+	Component->SetupAttachment(RootComponent);
+	Component->SetRelativeTransform(FTransform::Identity);
+
+	// Section 0 the ground, which collides; section 1 the water, which does not (the water blockers
+	// keep characters out, and clicks go through it to the tile below). Every new section cooks the
+	// collision again, so the water goes in first, while there is nothing to cook yet.
+	const TArray<FVector2D> NoUVs;
+	if (!Water.Triangles.IsEmpty())
+	{
+		Component->CreateMeshSection_LinearColor(1, Water.Positions, Water.Triangles, Water.Normals, Water.UV0, Water.UV1, NoUVs, NoUVs,
+			Water.Colors, TArray<FProcMeshTangent>(), /*bCreateCollision*/ false, /*bSRGBConversion*/ false);
+		if (WaterMaterial) Component->SetMaterial(1, WaterMaterial);
+	}
+	Component->CreateMeshSection_LinearColor(0, Ground.Positions, Ground.Triangles, Ground.Normals, Ground.UV0, Ground.UV1, NoUVs, NoUVs,
+		Ground.Colors, TArray<FProcMeshTangent>(), /*bCreateCollision*/ true, /*bSRGBConversion*/ false);
+	if (Material) Component->SetMaterial(0, Material);
+	Component->RegisterComponent();
+	UE_LOG(LogTileVisualGrid, Verbose, TEXT("Terrain of chunk (%d, %d): mesh %.1f ms, component and collision %.1f ms, %d + %d triangles"),
+		InChunk.X, InChunk.Y, MeshSeconds * 1000.0, (FPlatformTime::Seconds() - ComponentStart) * 1000.0, Ground.NumTriangles(), Water.NumTriangles());
+
+	Chunks.FindOrAdd(InChunk).Terrain = Component;
+	if (bInCollisionLater) TerrainAwaitingCollision.Add(Component);
 }
 
 void ATileVisualGrid::BuildChunkWaterBlockers(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd)
@@ -546,6 +677,7 @@ void ATileVisualGrid::DestroyChunk(const FIntPoint& InChunk)
 	{
 		if (Component) Component->DestroyComponent();
 	}
+	if (Chunk->Terrain) Chunk->Terrain->DestroyComponent();
 	Chunks.Remove(InChunk);
 }
 
@@ -569,6 +701,34 @@ FBox ATileVisualGrid::GetChunkBounds(const FTileGrid& InGrid, const FIntPoint& I
 	Bounds += Layout.TileCenter(First, 0) - FVector(HalfTile, HalfTile, Layout.LevelHeight);
 	Bounds += Layout.TileCenter(Last, MaxLevel) + FVector(HalfTile, HalfTile, Layout.LevelHeight);
 	return Bounds;
+}
+
+void ATileVisualGrid::FitNavigationBounds(const FTileGrid& InGrid)
+{
+	ANavMeshBoundsVolume* Volume = NavMeshBoundsVolume.Get();
+	UWorld* World = GetWorld();
+	if (!Volume || !World || !World->IsGameWorld() || !Volume->GetRootComponent()) return;
+
+	uint8 MaxLevel = 0;
+	for (const FTileData& Tile : InGrid.GetTiles()) MaxLevel = FMath::Max(MaxLevel, Tile.Height);
+	const FTileGridLayout& Layout = InGrid.GetLayout();
+	FBox Wanted = Layout.GetWorldBounds(MaxLevel + 2);
+	Wanted.Min.Z = Layout.Origin.Z - 2.0 * Layout.LevelHeight;
+
+	// The volume's brush, unscaled, from its bounds now: the scale that makes it the wanted size.
+	const FBox Current = Volume->GetComponentsBoundingBox(/*bNonColliding*/ true);
+	const FVector Scale = Volume->GetActorScale3D();
+	if (!Current.IsValid || Scale.GetMin() <= UE_SMALL_NUMBER) return;
+	const FVector BrushSize = Current.GetSize() / Scale;
+	if (BrushSize.GetMin() <= UE_SMALL_NUMBER) return;
+	if (Current.IsInsideOrOn(Wanted.Min) && Current.IsInsideOrOn(Wanted.Max)) return;
+
+	// Placed volumes are static; this is a runtime change only, so let it move.
+	Volume->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+	Volume->SetActorScale3D(Wanted.GetSize() / BrushSize);
+	Volume->SetActorLocation(Volume->GetActorLocation() + (Wanted.GetCenter() - Current.GetCenter()));
+	if (auto* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)) NavSys->OnNavigationBoundsUpdated(Volume);
+	UE_LOG(LogTileVisualGrid, Log, TEXT("Navmesh bounds stretched from %s to the map, %s"), *Current.ToString(), *Volume->GetComponentsBoundingBox(true).ToString());
 }
 
 void ATileVisualGrid::FinalizeNavigation(const FBox& InDirtyArea)

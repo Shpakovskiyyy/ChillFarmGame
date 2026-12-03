@@ -4,6 +4,7 @@
 #include "TileChunkVisualData.generated.h"
 
 class UHierarchicalInstancedStaticMeshComponent;
+class UProceduralMeshComponent;
 
 USTRUCT()
 struct FTileChunkVisualData
@@ -27,4 +28,9 @@ struct FTileChunkVisualData
 	// the visual set has a mesh for.
 	UPROPERTY()
 	TArray<UHierarchicalInstancedStaticMeshComponent*> Slopes;
+
+	// The smooth ground of the chunk (TileTerrain), when the terrain settings draw it instead of the
+	// tile, slope and cliff pieces. Water is still drawn by its own instances above it.
+	UPROPERTY()
+	UProceduralMeshComponent* Terrain = nullptr;
 };
