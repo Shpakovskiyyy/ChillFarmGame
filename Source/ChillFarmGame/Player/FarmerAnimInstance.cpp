@@ -41,7 +41,10 @@ void UFarmerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	Velocity = MovementComp->Velocity;
 	GroundSpeed = Velocity.Size2D();
-	bShouldMove = GroundSpeed > MoveSpeedThreshold && !MovementComp->GetCurrentAcceleration().IsNearlyZero();
+	// Click-to-move steers through path following, which leaves the input acceleration at zero: its requested
+	// velocity counts as pushing on too.
+	const bool bPushing = !MovementComp->GetCurrentAcceleration().IsNearlyZero() || !MovementComp->GetLastUpdateRequestedVelocity().IsNearlyZero();
+	bShouldMove = GroundSpeed > MoveSpeedThreshold && bPushing;
 	bIsFalling = MovementComp->IsFalling();
 
 	// Walking off cuts the action short rather than sliding the farmer along in it.

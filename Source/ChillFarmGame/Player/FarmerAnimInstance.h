@@ -41,7 +41,8 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Locomotion")
 	float GroundSpeed = 0.f;
 
-	// Moving and still pushing on: false while sliding to a stop, so the idle comes in as the farmer brakes.
+	// Moving and still pushing on (keys or a click-to-move path): false while sliding to a stop, so the idle
+	// comes in as the farmer brakes.
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Locomotion")
 	bool bShouldMove = false;
 
