@@ -1,0 +1,4 @@
+# Live briefs and run logs are per-machine scratch; only the templates are tracked.
+BRIEF.md
+RESULT.md
+runs/

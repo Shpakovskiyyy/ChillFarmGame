@@ -23,3 +23,12 @@ Content/Stylized_Forest/
 Content/Stylized_Village/
 Content/VRS_LowPolyNature/
 LowPolyNature_511.png
+
+# Codex drafts: scripts and notes are tracked, generated binaries are not
+Art/Generated/**/*.png
+Art/Generated/**/*.jpg
+Art/Generated/**/*.wav
+Art/Generated/**/*.blend
+Art/Generated/**/*.blend1
+Art/Generated/**/*.fbx
+Art/Generated/**/*.glb
