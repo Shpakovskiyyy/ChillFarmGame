@@ -9,7 +9,7 @@
 void UCropSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	if (UTileWorldSubsystem* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>()) BindToTileWorld(*Tiles);
+	if (auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>()) BindToTileWorld(*Tiles);
 }
 
 void UCropSubsystem::Deinitialize()
@@ -43,7 +43,7 @@ void UCropSubsystem::BindToTileWorld(UTileWorldSubsystem& InTileWorld)
 
 void UCropSubsystem::UnbindFromTileWorld()
 {
-	if (UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (auto* Tiles = TileWorld.Get())
 	{
 		Tiles->OnTileChanged.RemoveAll(this);
 		Tiles->OnWorldCleared.RemoveAll(this);
@@ -54,10 +54,10 @@ void UCropSubsystem::UnbindFromTileWorld()
 
 bool UCropSubsystem::CanPlant(const FIntPoint& InTile, const UCropType* InType) const
 {
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !CropGrowth::IsPlantable(InType) || Crops.Contains(InTile)) return false;
 
-	const FTileData* Tile = Tiles->GetGrid().FindTile(InTile);
+	const auto* Tile = Tiles->GetGrid().FindTile(InTile);
 	return Tile && Tile->Type == ETileType::Farmland;
 }
 
@@ -65,7 +65,7 @@ bool UCropSubsystem::Plant(const FIntPoint& InTile, const UCropType& InType)
 {
 	if (!CanPlant(InTile, &InType)) return false;
 
-	FPlantedCrop& Crop = Crops.Add(InTile);
+	auto& Crop = Crops.Add(InTile);
 	Crop.Type = &InType;
 
 	const FIntPoint Changed[] = { InTile };
@@ -75,7 +75,7 @@ bool UCropSubsystem::Plant(const FIntPoint& InTile, const UCropType& InType)
 
 bool UCropSubsystem::CanHarvest(const FIntPoint& InTile) const
 {
-	const FPlantedCrop* Crop = Crops.Find(InTile);
+	const auto* Crop = Crops.Find(InTile);
 	return Crop && Crop->Type && CropGrowth::IsRipe(Crop->State, *Crop->Type);
 }
 
@@ -83,8 +83,8 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 {
 	if (!CanHarvest(InTile)) return 0;
 
-	FPlantedCrop& Crop = Crops[InTile];
-	const UCropType& Type = *Crop.Type;
+	auto& Crop = Crops[InTile];
+	const auto& Type = *Crop.Type;
 	const int32 Yield = FMath::Max(1, Type.HarvestYield);
 
 	if (!CropGrowth::Regrow(Crop.State, Type)) Crops.Remove(InTile);
@@ -97,15 +97,15 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 
 int32 UCropSubsystem::GrowOvernight()
 {
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
 
 	TArray<FIntPoint> Changed;
 	for (TPair<FIntPoint, FPlantedCrop>& Pair : Crops)
 	{
 		if (!Pair.Value.Type) continue;
-		const FTileData* Tile = Tiles->GetGrid().FindTile(Pair.Key);
-		const bool bWatered = Tile && Tile->HasFlag(ETileFlags::Watered);
+		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
+		const auto bWatered = Tile && Tile->HasFlag(ETileFlags::Watered);
 		if (CropGrowth::GrowOvernight(Pair.Value.State, *Pair.Value.Type, bWatered)) Changed.Add(Pair.Key);
 	}
 
@@ -117,7 +117,7 @@ bool UCropSubsystem::RestoreCrop(const FIntPoint& InTile, const UCropType& InTyp
 {
 	if (!CanPlant(InTile, &InType)) return false;
 
-	FPlantedCrop& Crop = Crops.Add(InTile);
+	auto& Crop = Crops.Add(InTile);
 	Crop.Type = &InType;
 	Crop.State.Stage = static_cast<uint8>(FMath::Clamp<int32>(InState.Stage, 0, InType.GetLastStage()));
 	Crop.State.DaysInStage = Crop.State.Stage == InState.Stage ? InState.DaysInStage : 0;

@@ -30,9 +30,9 @@ namespace WorldFillRulesPrivate
 
 		// Each layer reads the noise at its own offset, so grass and flowers do not share their gaps.
 		const FVector2D Offset(static_cast<double>(InSalt % 1009) * 3.17, static_cast<double>((InSalt / 1009) % 1013) * 2.71);
-		const FVector2D Point = (FVector2D(InTile) + FVector2D(0.5)) * InLayer.ClumpScale + Offset;
-		const float Noise = FMath::Clamp(FMath::PerlinNoise2D(Point) * 0.5f + 0.5f, 0.f, 1.f);
-		const float Patch = 2.f * FMath::SmoothStep(0.3f, 0.7f, Noise);
+		const auto Point = (FVector2D(InTile) + FVector2D(0.5)) * InLayer.ClumpScale + Offset;
+		const auto Noise = FMath::Clamp(FMath::PerlinNoise2D(Point) * 0.5f + 0.5f, 0.f, 1.f);
+		const auto Patch = 2.f * FMath::SmoothStep(0.3f, 0.7f, Noise);
 		return FMath::Lerp(1.f, Patch, InLayer.Clumping);
 	}
 }
@@ -40,7 +40,7 @@ namespace WorldFillRulesPrivate
 
 int32 WorldFillRules::NeighbourDistance(const FTileGrid& InGrid, const FIntPoint& InTile, TFunctionRef<bool(const FTileData&)> InIsTarget)
 {
-	const FTileData* Self = InGrid.FindTile(InTile);
+	const auto* Self = InGrid.FindTile(InTile);
 	if (Self && InIsTarget(*Self)) return 0;
 
 	for (int32 Ring = 1; Ring <= MaxNeighbourDistance; ++Ring)
@@ -48,11 +48,11 @@ int32 WorldFillRules::NeighbourDistance(const FTileGrid& InGrid, const FIntPoint
 		for (int32 DY = -Ring; DY <= Ring; ++DY)
 		{
 			// Whole rows at the top and bottom of the ring, only the two ends in between.
-			const bool bEdgeRow = FMath::Abs(DY) == Ring;
+			const auto bEdgeRow = FMath::Abs(DY) == Ring;
 			const int32 Step = bEdgeRow ? 1 : 2 * Ring;
 			for (int32 DX = -Ring; DX <= Ring; DX += Step)
 			{
-				const FTileData* Tile = InGrid.FindTile(InTile + FIntPoint(DX, DY));
+				const auto* Tile = InGrid.FindTile(InTile + FIntPoint(DX, DY));
 				if (Tile && Tile->IsGenerated() && InIsTarget(*Tile)) return Ring;
 			}
 		}
@@ -64,7 +64,7 @@ WorldFillRules::FTileSample WorldFillRules::SampleTile(const FTileGrid& InGrid, 
 {
 	FTileSample Sample;
 	Sample.Tile = InTile;
-	if (const FTileData* Tile = InGrid.FindTile(InTile)) Sample.Data = *Tile;
+	if (const auto* Tile = InGrid.FindTile(InTile)) Sample.Data = *Tile;
 	Sample.WaterDistance = NeighbourDistance(InGrid, InTile, [](const FTileData& Tile) { return Tile.IsWater(); });
 	Sample.RoadDistance = NeighbourDistance(InGrid, InTile, [](const FTileData& Tile) { return Tile.Type == ETileType::Road; });
 	return Sample;
@@ -94,8 +94,8 @@ double WorldFillRules::SurfaceLevels(const FTileData& InTile, double InU, double
 	if (!InTile.IsSlope()) return 0.0;
 
 	const auto Corner = [&InTile](ETileCorner InCorner) { return InTile.HasRaisedCorner(InCorner) ? 1.0 : 0.0; };
-	const double North = FMath::Lerp(Corner(ETileCorner::NorthWest), Corner(ETileCorner::NorthEast), InU);
-	const double South = FMath::Lerp(Corner(ETileCorner::SouthWest), Corner(ETileCorner::SouthEast), InU);
+	const auto North = FMath::Lerp(Corner(ETileCorner::NorthWest), Corner(ETileCorner::NorthEast), InU);
+	const auto South = FMath::Lerp(Corner(ETileCorner::SouthWest), Corner(ETileCorner::SouthEast), InU);
 	return FMath::Lerp(North, South, InV);
 }
 
@@ -109,7 +109,7 @@ FVector WorldFillRules::SurfacePoint(const FTileGridLayout& InLayout, const FInt
 
 bool WorldFillRules::CanGrow(const FDecorationLayer& InLayer, const FTileSample& InSample)
 {
-	const FTileData& Tile = InSample.Data;
+	const auto& Tile = InSample.Data;
 	if (!Tile.IsGenerated() || Tile.IsWater()) return false;
 	if (!InLayer.AllowedTiles.Contains(Tile.Type)) return false;
 	if (Tile.IsSlope() && !InLayer.bAllowSlopes) return false;
@@ -129,27 +129,27 @@ void WorldFillRules::Scatter(TConstArrayView<FDecorationLayer> InLayers, const F
 
 	for (int32 LayerIndex = 0; LayerIndex < InLayers.Num(); ++LayerIndex)
 	{
-		const FDecorationLayer& Layer = InLayers[LayerIndex];
+		const auto& Layer = InLayers[LayerIndex];
 		if (Layer.Meshes.IsEmpty() || !CanGrow(Layer, InSample)) continue;
 
 		const uint32 Salt = LayerSalt(Layer);
-		const float Density = Layer.GetDensity(InSample.Data.Biome) * ClumpFactor(Layer, Salt, InSample.Tile);
+		const auto Density = Layer.GetDensity(InSample.Data.Biome) * ClumpFactor(Layer, Salt, InSample.Tile);
 		if (Density <= 0.f) continue;
 
 		FRandomStream Stream(static_cast<int32>(HashTile(Salt, InSample.Tile)));
 		const int32 Whole = FMath::FloorToInt32(Density);
 		const int32 Count = Whole + (Stream.FRand() < Density - static_cast<float>(Whole) ? 1 : 0);
 
-		const double MinScale = FMath::Min(Layer.ScaleRange.X, Layer.ScaleRange.Y);
-		const double MaxScale = FMath::Max(Layer.ScaleRange.X, Layer.ScaleRange.Y);
+		const auto MinScale = FMath::Min(Layer.ScaleRange.X, Layer.ScaleRange.Y);
+		const auto MaxScale = FMath::Max(Layer.ScaleRange.X, Layer.ScaleRange.Y);
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
-			const double U = FMath::Lerp(EdgeMargin, 1.0 - EdgeMargin, static_cast<double>(Stream.FRand()));
-			const double V = FMath::Lerp(EdgeMargin, 1.0 - EdgeMargin, static_cast<double>(Stream.FRand()));
+			const auto U = FMath::Lerp(EdgeMargin, 1.0 - EdgeMargin, static_cast<double>(Stream.FRand()));
+			const auto V = FMath::Lerp(EdgeMargin, 1.0 - EdgeMargin, static_cast<double>(Stream.FRand()));
 			const float Yaw = Stream.FRandRange(0.f, 360.f);
-			const double Scale = FMath::Lerp(MinScale, MaxScale, static_cast<double>(Stream.FRand()));
+			const auto Scale = FMath::Lerp(MinScale, MaxScale, static_cast<double>(Stream.FRand()));
 
-			FDecorationInstance& Instance = OutInstances.AddDefaulted_GetRef();
+			auto& Instance = OutInstances.AddDefaulted_GetRef();
 			Instance.Layer = LayerIndex;
 			Instance.Mesh = Stream.RandHelper(Layer.Meshes.Num());
 			Instance.Transform = FTransform(FRotator(0.f, Yaw, 0.f), SurfacePoint(InLayout, InSample.Tile, InSample.Data, U, V), FVector(Scale));

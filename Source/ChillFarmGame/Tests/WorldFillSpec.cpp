@@ -74,8 +74,8 @@ void FWorldFillSpec::Define()
 		It("takes the tiles whose centres are inside, so neighbouring cells share none", [this]()
 		{
 			const FTileGridLayout Layout = MakeLayout(8, 8);
-			const FIntRect Left = WorldFillRules::TilesInBox(Layout, FBox(FVector(0.0, 0.0, -10.0), FVector(400.0, 400.0, 10.0)));
-			const FIntRect Right = WorldFillRules::TilesInBox(Layout, FBox(FVector(400.0, 0.0, -10.0), FVector(800.0, 400.0, 10.0)));
+			const auto Left = WorldFillRules::TilesInBox(Layout, FBox(FVector(0.0, 0.0, -10.0), FVector(400.0, 400.0, 10.0)));
+			const auto Right = WorldFillRules::TilesInBox(Layout, FBox(FVector(400.0, 0.0, -10.0), FVector(800.0, 400.0, 10.0)));
 			TestEq(*this, TEXT("Left min"), Left.Min, FIntPoint(0, 0));
 			TestEq(*this, TEXT("Left max"), Left.Max, FIntPoint(4, 4));
 			TestEq(*this, TEXT("Right starts where left ends"), Right.Min, FIntPoint(4, 0));
@@ -85,10 +85,10 @@ void FWorldFillSpec::Define()
 		It("clamps to the grid and is empty off the map", [this]()
 		{
 			const FTileGridLayout Layout = MakeLayout(8, 8, FVector(1000.0, 0.0, 0.0));
-			const FIntRect Partly = WorldFillRules::TilesInBox(Layout, FBox(FVector(500.0, -500.0, 0.0), FVector(1150.0, 120.0, 0.0)));
+			const auto Partly = WorldFillRules::TilesInBox(Layout, FBox(FVector(500.0, -500.0, 0.0), FVector(1150.0, 120.0, 0.0)));
 			TestEq(*this, TEXT("Partly min"), Partly.Min, FIntPoint(0, 0));
 			TestEq(*this, TEXT("Partly max (centres at 1050 and 50 are in, 1150 and 150 are not)"), Partly.Max, FIntPoint(1, 1));
-			const FIntRect Off = WorldFillRules::TilesInBox(Layout, FBox(FVector(-5000.0), FVector(-4000.0)));
+			const auto Off = WorldFillRules::TilesInBox(Layout, FBox(FVector(-5000.0), FVector(-4000.0)));
 			TestEq(*this, TEXT("Off the map"), Off.Area(), 0);
 		});
 	});
@@ -97,13 +97,13 @@ void FWorldFillSpec::Define()
 	{
 		It("counts rings to water and roads, diagonals as 1, far past the limit", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({
+			const auto Grid = MakeGrid({
 				TEXT("WGGGGGGG"),
 				TEXT("GGGGGGGG"),
 				TEXT("GGGGGGGG"),
 				TEXT("GGGGGGGP"),
 			});
-			const WorldFillRules::FTileSample Diagonal = WorldFillRules::SampleTile(Grid, FIntPoint(1, 1));
+			const auto Diagonal = WorldFillRules::SampleTile(Grid, FIntPoint(1, 1));
 			TestEq(*this, TEXT("Diagonal to water"), Diagonal.WaterDistance, 1);
 			TestEq(*this, TEXT("Road six away is far"), Diagonal.RoadDistance, WorldFillRules::FarDistance);
 			TestEq(*this, TEXT("Water itself"), WorldFillRules::SampleTile(Grid, FIntPoint(0, 0)).WaterDistance, 0);
@@ -121,7 +121,7 @@ void FWorldFillSpec::Define()
 			FTileData Flat;
 			Flat.Type = ETileType::Grass;
 			Flat.Height = 2;
-			const FVector Centre = WorldFillRules::SurfacePoint(Layout, FIntPoint(1, 1), Flat, 0.5, 0.5);
+			const auto Centre = WorldFillRules::SurfacePoint(Layout, FIntPoint(1, 1), Flat, 0.5, 0.5);
 			TestTrue(TEXT("Flat centre"), Centre.Equals(Layout.TileCenter(FIntPoint(1, 1), 2), 0.01));
 
 			// Rises towards the east: the two eastern corners are a level up.
@@ -130,7 +130,7 @@ void FWorldFillSpec::Define()
 			TestEqual(TEXT("West edge"), WorldFillRules::SurfaceLevels(Slope, 0.0, 0.3), 0.0, 1e-6);
 			TestEqual(TEXT("East edge"), WorldFillRules::SurfaceLevels(Slope, 1.0, 0.7), 1.0, 1e-6);
 			TestEqual(TEXT("Halfway"), WorldFillRules::SurfaceLevels(Slope, 0.5, 0.5), 0.5, 1e-6);
-			const FVector Up = WorldFillRules::SurfacePoint(Layout, FIntPoint(1, 1), Slope, 0.75, 0.5);
+			const auto Up = WorldFillRules::SurfacePoint(Layout, FIntPoint(1, 1), Slope, 0.75, 0.5);
 			TestEqual(TEXT("Height three quarters up"), Up.Z, Layout.LevelToZ(2) + 0.75 * Layout.LevelHeight, 0.01);
 			TestEqual(TEXT("X across the tile"), Up.X, 175.0, 0.01);
 		});
@@ -140,8 +140,8 @@ void FWorldFillSpec::Define()
 	{
 		It("follows the layer's surfaces, slopes, occupied tiles, soil and distances", [this]()
 		{
-			FDecorationLayer Layer = MakeLayer(TEXT("Grass"), 1.f);
-			const WorldFillRules::FTileSample Grass = MakeSample(FIntPoint(0, 0));
+			auto Layer = MakeLayer(TEXT("Grass"), 1.f);
+			const auto Grass = MakeSample(FIntPoint(0, 0));
 			TestTrue(TEXT("Plain grass"), WorldFillRules::CanGrow(Layer, Grass));
 			TestFalse(TEXT("Not on dirt unless listed"), WorldFillRules::CanGrow(Layer, MakeSample(FIntPoint(0, 0), ETileType::Dirt)));
 
@@ -207,7 +207,7 @@ void FWorldFillSpec::Define()
 		It("stays inside the tile, within the scale range, upright, with a valid mesh", [this]()
 		{
 			const FTileGridLayout Layout = MakeLayout(64, 64);
-			FDecorationLayer Layer = MakeLayer(TEXT("Flowers"), 4.f);
+			auto Layer = MakeLayer(TEXT("Flowers"), 4.f);
 			Layer.ScaleRange = FVector2D(0.5, 0.7);
 			Layer.Meshes.Add(TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Sphere.Sphere"))));
 
@@ -217,8 +217,8 @@ void FWorldFillSpec::Define()
 			TSet<int32> Meshes;
 			for (const WorldFillRules::FDecorationInstance& Instance : Instances)
 			{
-				const FVector Location = Instance.Transform.GetLocation();
-				const FIntPoint Tile = Layout.WorldToTile(Location);
+				const auto Location = Instance.Transform.GetLocation();
+				const auto Tile = Layout.WorldToTile(Location);
 				TestEq(*this, TEXT("Row of its tile"), Tile.Y, 3);
 				TestTrue(TEXT("Away from the tile's edges"), FMath::Fmod(Location.X, 100.0) >= 9.99 && FMath::Fmod(Location.X, 100.0) <= 90.01);
 				TestTrue(TEXT("Scale in range"), Instance.Transform.GetScale3D().X >= 0.5 && Instance.Transform.GetScale3D().X <= 0.7);
@@ -242,7 +242,7 @@ void FWorldFillSpec::Define()
 			const double Average = static_cast<double>(Instances.Num()) / 2000.0;
 			TestTrue(FString::Printf(TEXT("Average %.3f near 0.5"), Average), Average > 0.45 && Average < 0.55);
 
-			WorldFillRules::FTileSample Desert = MakeSample(FIntPoint(1, 1));
+			auto Desert = MakeSample(FIntPoint(1, 1));
 			Desert.Data.Biome = EBiomeType::Desert;
 			Instances.Reset();
 			WorldFillRules::Scatter(Layers, Layout, Desert, Instances);
@@ -252,7 +252,7 @@ void FWorldFillSpec::Define()
 		It("thins out into patches with clumping, keeping about the same total", [this]()
 		{
 			const FTileGridLayout Layout = MakeLayout(128, 128);
-			FDecorationLayer Layer = MakeLayer(TEXT("Clumped"), 1.f);
+			auto Layer = MakeLayer(TEXT("Clumped"), 1.f);
 			Layer.Clumping = 1.f;
 			Layer.ClumpScale = 0.1f;
 
@@ -275,7 +275,7 @@ void FWorldFillSpec::Define()
 		It("skips layers without meshes and puts two layers in different spots", [this]()
 		{
 			const FTileGridLayout Layout = MakeLayout(8, 8);
-			FDecorationLayer NoMesh = MakeLayer(TEXT("Empty"), 2.f);
+			auto NoMesh = MakeLayer(TEXT("Empty"), 2.f);
 			NoMesh.Meshes.Reset();
 			const TArray<FDecorationLayer> Layers = { NoMesh, MakeLayer(TEXT("Grass"), 1.f), MakeLayer(TEXT("Flowers"), 1.f) };
 
@@ -321,7 +321,7 @@ void FWorldFillSpec::Define()
 	{
 		It("draws resources on 32 m cells, blocking and passable apart, mesh and tint from attributes", [this]()
 		{
-			UPCGGraph* Graph = AWorldFillActor::BuildResourcesGraph(*GetTransientPackage(), 5000.f, 4000.f);
+			auto* Graph = AWorldFillActor::BuildResourcesGraph(*GetTransientPackage(), 5000.f, 4000.f);
 			TestTrue(TEXT("Hierarchical generation"), Graph->IsHierarchicalGenerationEnabled());
 			TestEq(*this, TEXT("Cell size"), Graph->GetDefaultGridSize(), static_cast<uint32>(AWorldFillActor::CellSize));
 			TestEq(*this, TEXT("One Resource Points"), CountNodes(*Graph, UPCGResourcePointsSettings::StaticClass()), 1);
@@ -344,7 +344,7 @@ void FWorldFillSpec::Define()
 
 		It("scatters decoration from tile points through one spawner", [this]()
 		{
-			UPCGGraph* Graph = AWorldFillActor::BuildDecorationGraph(*GetTransientPackage(), 3000.f, 2000.f);
+			auto* Graph = AWorldFillActor::BuildDecorationGraph(*GetTransientPackage(), 3000.f, 2000.f);
 			TestEq(*this, TEXT("Cell size"), Graph->GetDefaultGridSize(), static_cast<uint32>(AWorldFillActor::CellSize));
 			TestEq(*this, TEXT("Tile Points"), CountNodes(*Graph, UPCGTilePointsSettings::StaticClass()), 1);
 			TestEq(*this, TEXT("Decoration Points"), CountNodes(*Graph, UPCGDecorationPointsSettings::StaticClass()), 1);
@@ -355,14 +355,14 @@ void FWorldFillSpec::Define()
 				{
 					TestTrue(TEXT("Decoration fed by tile points"), Node->IsInputPinConnected(PCGPinConstants::DefaultInputLabel));
 				}
-				if (const auto* Spawner = Node ? Cast<UPCGStaticMeshSpawnerSettings>(Node->GetSettings()) : nullptr)
+				const auto* Spawner = Node ? Cast<UPCGStaticMeshSpawnerSettings>(Node->GetSettings()) : nullptr;
+				if (!Spawner) continue;
+
+				TestTrue(TEXT("Wind packed as custom data 0"), PacksWind(*Spawner));
+				const auto* Selector = Cast<UPCGMeshSelectorByAttribute>(Spawner->MeshSelectorParameters);
+				if (TestNotNull(TEXT("Selects by attribute"), Selector))
 				{
-					TestTrue(TEXT("Wind packed as custom data 0"), PacksWind(*Spawner));
-					const auto* Selector = Cast<UPCGMeshSelectorByAttribute>(Spawner->MeshSelectorParameters);
-					if (TestNotNull(TEXT("Selects by attribute"), Selector))
-					{
-						TestEq(*this, TEXT("Sway distance"), Selector->TemplateDescriptor.WorldPositionOffsetDisableDistance, 2000);
-					}
+					TestEq(*this, TEXT("Sway distance"), Selector->TemplateDescriptor.WorldPositionOffsetDisableDistance, 2000);
 				}
 			}
 		});

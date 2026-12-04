@@ -15,10 +15,7 @@ namespace ContentRules
 {
 	bool StartsWithAny(const FString& InPath, const TArray<FString>& InRoots)
 	{
-		for (const FString& Root : InRoots)
-		{
-			if (InPath.StartsWith(Root)) return true;
-		}
+		for (const auto& Root : InRoots) if (InPath.StartsWith(Root)) return true;
 		return false;
 	}
 
@@ -39,7 +36,7 @@ bool UContentRulesValidator::CanValidateAsset_Implementation(const FAssetData& I
 
 EDataValidationResult UContentRulesValidator::ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context)
 {
-	const bool bReferencesOk = CheckReferences(InAssetData, InAsset);
+	const auto bReferencesOk = CheckReferences(InAssetData, InAsset);
 	CheckHardArtReferences(InAssetData, InAsset);
 	CheckNamePrefix(InAssetData, InAsset);
 	CheckTextureSize(InAsset);
@@ -52,10 +49,10 @@ EDataValidationResult UContentRulesValidator::ValidateLoadedAsset_Implementation
 
 bool UContentRulesValidator::CheckReferences(const FAssetData& InAssetData, UObject* InAsset)
 {
-	const TArray<FString>& Forbidden = GetDefault<UContentRulesSettings>()->ForbiddenReferenceRoots;
+	const auto& Forbidden = GetDefault<UContentRulesSettings>()->ForbiddenReferenceRoots;
 	if (Forbidden.IsEmpty()) return true;
 
-	IAssetRegistry& AssetRegistry = IAssetRegistry::GetChecked();
+	auto& AssetRegistry = IAssetRegistry::GetChecked();
 
 	// The asset's own package, and for a World Partition map every external actor package: the actors
 	// placed in the map live there, not in the .umap, and Data Validation doesn't check them on their own.
@@ -68,23 +65,23 @@ bool UContentRulesValidator::CheckReferences(const FAssetData& InAssetData, UObj
 		Filter.bIncludeOnlyOnDiskAssets = true;
 		TArray<FAssetData> ExternalActors;
 		AssetRegistry.GetAssets(Filter, ExternalActors);
-		for (const FAssetData& Actor : ExternalActors) Packages.AddUnique(Actor.PackageName);
+		for (const auto& Actor : ExternalActors) Packages.AddUnique(Actor.PackageName);
 	}
 
-	bool bOk = true;
-	for (const FName& Package : Packages)
+	auto bOk = true;
+	for (const auto& Package : Packages)
 	{
 		// Hard and soft package references both count: a soft one is just as missing on a clean checkout,
 		// it only fails later (at load time in game) instead of when the asset opens.
 		TArray<FName> Dependencies;
 		AssetRegistry.GetDependencies(Package, Dependencies, UE::AssetRegistry::EDependencyCategory::Package);
 
-		for (const FName& Dependency : Dependencies)
+		for (const auto& Dependency : Dependencies)
 		{
-			const FString DependencyPath = Dependency.ToString();
+			const auto DependencyPath = Dependency.ToString();
 			if (!ContentRules::StartsWithAny(DependencyPath, Forbidden)) continue;
 
-			const FText Where = Package == InAssetData.PackageName
+			const auto Where = Package == InAssetData.PackageName
 				? FText::GetEmpty()
 				: FText::Format(LOCTEXT("FromExternalActor", " (from actor package {0})"), FText::FromName(Package));
 			AssetFails(InAsset, FText::Format(
@@ -98,18 +95,18 @@ bool UContentRulesValidator::CheckReferences(const FAssetData& InAssetData, UObj
 
 void UContentRulesValidator::CheckHardArtReferences(const FAssetData& InAssetData, UObject* InAsset)
 {
-	const TArray<FName>& SoftOnly = GetDefault<UContentRulesSettings>()->SoftOnlyFromData;
+	const auto& SoftOnly = GetDefault<UContentRulesSettings>()->SoftOnlyFromData;
 	if (SoftOnly.IsEmpty() || !InAsset->IsA<UDataAsset>()) return;
 
-	IAssetRegistry& AssetRegistry = IAssetRegistry::GetChecked();
+	auto& AssetRegistry = IAssetRegistry::GetChecked();
 	TArray<FName> Dependencies;
 	AssetRegistry.GetDependencies(InAssetData.PackageName, Dependencies, UE::AssetRegistry::EDependencyCategory::Package, UE::AssetRegistry::EDependencyQuery::Hard);
 
-	for (const FName& Dependency : Dependencies)
+	for (const auto& Dependency : Dependencies)
 	{
 		TArray<FAssetData> Assets;
 		AssetRegistry.GetAssetsByPackageName(Dependency, Assets, /*bIncludeOnlyOnDiskAssets*/ true);
-		for (const FAssetData& Asset : Assets)
+		for (const auto& Asset : Assets)
 		{
 			if (!SoftOnly.Contains(Asset.AssetClassPath.GetAssetName())) continue;
 			AssetWarning(InAsset, FText::Format(
@@ -121,24 +118,21 @@ void UContentRulesValidator::CheckHardArtReferences(const FAssetData& InAssetDat
 
 void UContentRulesValidator::CheckNamePrefix(const FAssetData& InAssetData, UObject* InAsset)
 {
-	const TMap<FName, FString>& NamePrefixes = GetDefault<UContentRulesSettings>()->NamePrefixes;
+	const auto& NamePrefixes = GetDefault<UContentRulesSettings>()->NamePrefixes;
 
 	// Walk up from the most derived class so AnimBlueprint is matched before Blueprint,
 	// and a UCropType data asset falls through to DataAsset. (A Blueprint asset's class is UBlueprint or a
 	// subclass, so BP_ / ABP_ / WBP_ come from the asset type, not from the class it generates.)
 	const FString* Prefixes = nullptr;
-	for (const UClass* Class = InAsset->GetClass(); Class && !Prefixes; Class = Class->GetSuperClass())
+	for (const auto* Class = InAsset->GetClass(); Class && !Prefixes; Class = Class->GetSuperClass())
 	{
 		Prefixes = NamePrefixes.Find(Class->GetFName());
 	}
 	if (!Prefixes) return;
 
-	const FString AssetName = InAssetData.AssetName.ToString();
-	const TArray<FString> Accepted = ContentRules::SplitPrefixes(*Prefixes);
-	for (const FString& Prefix : Accepted)
-	{
-		if (AssetName.StartsWith(Prefix, ESearchCase::CaseSensitive)) return;
-	}
+	const auto AssetName = InAssetData.AssetName.ToString();
+	const auto Accepted = ContentRules::SplitPrefixes(*Prefixes);
+	for (const auto& Prefix : Accepted) if (AssetName.StartsWith(Prefix, ESearchCase::CaseSensitive)) return;
 
 	AssetWarning(InAsset, FText::Format(
 		LOCTEXT("MissingPrefix", "{0} names should start with {1}"),
@@ -148,7 +142,7 @@ void UContentRulesValidator::CheckNamePrefix(const FAssetData& InAssetData, UObj
 
 void UContentRulesValidator::CheckTextureSize(UObject* InAsset)
 {
-	const UTexture2D* Texture = Cast<UTexture2D>(InAsset);
+	const auto* Texture = Cast<UTexture2D>(InAsset);
 	if (!Texture) return;
 
 	const int32 Budget = GetDefault<UContentRulesSettings>()->MaxTextureSize;

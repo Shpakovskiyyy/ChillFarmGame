@@ -106,8 +106,8 @@ void FWeatherSpec::Define()
 			const FWeatherWeights Weights;
 			for (int32 Day = 1; Day <= 50; ++Day)
 			{
-				const FDayWeather A = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
-				const FDayWeather B = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
+				const auto A = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
+				const auto B = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
 				if (!TestTrue(FString::Printf(TEXT("day %d repeats"), Day), A.Type == B.Type && A.RainStart01 == B.RainStart01 && A.WindYaw == B.WindYaw && A.WindStrength == B.WindStrength)) break;
 			}
 
@@ -186,15 +186,15 @@ void FWeatherSpec::Define()
 			FDayWeather Rain;
 			Rain.Type = EWeatherType::Rain;
 			Rain.RainStart01 = 0.4f;
-			const FWeatherNow Before = WeatherRules::GetWeatherAt(Rain, 0.3f);
+			const auto Before = WeatherRules::GetWeatherAt(Rain, 0.3f);
 			TestTrue(TEXT("dry before"), !Before.bRaining && Before.From == EWeatherType::Cloudy && Before.Blend == 0.f);
-			const FWeatherNow Starting = WeatherRules::GetWeatherAt(Rain, 0.4f + 0.5f * WeatherRules::TransitionDays);
+			const auto Starting = WeatherRules::GetWeatherAt(Rain, 0.4f + 0.5f * WeatherRules::TransitionDays);
 			TestTrue(TEXT("raining once begun"), Starting.bRaining && Starting.To == EWeatherType::Rain);
 			TestNearlyEqual(TEXT("halfway through the transition"), Starting.Blend, 0.5f, 0.01f);
 			TestNearlyEqual(TEXT("turned after the transition"), WeatherRules::GetWeatherAt(Rain, 0.9f).Blend, 1.f, 0.001f);
 
 			FDayWeather Clear;
-			const FWeatherNow ClearNow = WeatherRules::GetWeatherAt(Clear, 0.5f);
+			const auto ClearNow = WeatherRules::GetWeatherAt(Clear, 0.5f);
 			TestTrue(TEXT("clear day stays clear"), !ClearNow.bRaining && ClearNow.To == EWeatherType::Clear && ClearNow.Blend == 1.f);
 		});
 
@@ -244,7 +244,7 @@ void FWeatherSpec::Define()
 		It("makes rainy light dimmer, flatter and greyer, and the fog denser", [this]()
 		{
 			const USkyLookData& Look = *GetDefault<USkyLookData>();
-			const FSkyLookSample Clear = Look.SampleCurves(12.f);
+			const auto Clear = Look.SampleCurves(12.f);
 			FSkyLookSample Rainy = Clear;
 			USkyLookData::ApplyWeather(Rainy, Look.GetWeatherLook(EWeatherType::Rain));
 
@@ -286,14 +286,14 @@ void FWeatherSpec::Define()
 
 		It("shows tomorrow's forecast on the bed", [this]()
 		{
-			const FFarm Farm({TEXT("G")});
+			const auto Farm = FFarm({TEXT("G")});
 			Farm.SetTime(3, 0.5f);
 			FStationContext Context;
 			Context.DayCycle = Farm.Days;
 			Context.Weather = Farm.Weather;
 
 			const FString Expected = FString::Printf(TEXT("Tomorrow: %s"), *WeatherRules::DescribeDay(Farm.Weather->GetTomorrow()).ToString());
-			const FTileDescription Bed = FarmStations::Describe(EFarmStationKind::Bed, Context);
+			const auto Bed = FarmStations::Describe(EFarmStationKind::Bed, Context);
 			TestTrue(TEXT("forecast line"), Bed.Lines.ContainsByPredicate([&Expected](const FText& InLine) { return InLine.ToString() == Expected; }));
 
 			Context.Weather = nullptr;
@@ -306,11 +306,11 @@ void FWeatherSpec::Define()
 	{
 		It("forecasts tomorrow as the next day's weather", [this]()
 		{
-			const FFarm Farm({TEXT("GGG")});
+			const auto Farm = FFarm({TEXT("GGG")});
 			for (int32 Day = 1; Day <= 20; ++Day)
 			{
 				Farm.SetTime(Day, 0.5f);
-				const FDayWeather Tomorrow = Farm.Weather->GetTomorrow();
+				const auto Tomorrow = Farm.Weather->GetTomorrow();
 				Farm.SetTime(Day + 1, 0.f);
 				if (!TestTrue(FString::Printf(TEXT("forecast for day %d"), Day + 1), Farm.Weather->GetToday().Type == Tomorrow.Type)) break;
 			}
@@ -322,7 +322,7 @@ void FWeatherSpec::Define()
 			if (!TestTrue(TEXT("a late rain day exists"), Day != INDEX_NONE)) return;
 			const float Start = WeatherRules::GetWeatherForDay(Seed, Day, FWeatherWeights()).RainStart01;
 
-			const FFarm Farm({TEXT("FFG"), TEXT("DFW")});
+			const auto Farm = FFarm({TEXT("FFG"), TEXT("DFW")});
 			Farm.SetTime(Day, Start * 0.5f);
 			Farm.Weather->Update();
 			TestFalse(TEXT("dry before the rain"), Farm.IsWatered(FIntPoint(0, 0)));
@@ -340,7 +340,7 @@ void FWeatherSpec::Define()
 			const int32 Day = FindDay(EWeatherType::Rain);
 			if (!TestTrue(TEXT("a rain day exists"), Day != INDEX_NONE)) return;
 
-			const FFarm Farm({TEXT("FG")});
+			const auto Farm = FFarm({TEXT("FG")});
 			Farm.SetTime(Day, 0.95f);
 			Farm.Weather->Update();
 			Farm.Till(FIntPoint(1, 0));
@@ -354,7 +354,7 @@ void FWeatherSpec::Define()
 			const int32 Day = FindDay(EWeatherType::Clear);
 			if (!TestTrue(TEXT("a clear day exists"), Day != INDEX_NONE)) return;
 
-			const FFarm Farm({TEXT("FF")});
+			const auto Farm = FFarm({TEXT("FF")});
 			Farm.SetTime(Day, 0.9f);
 			Farm.Weather->Update();
 			TestFalse(TEXT("dry"), Farm.IsWatered(FIntPoint(0, 0)) || Farm.IsWatered(FIntPoint(1, 0)));
@@ -367,13 +367,13 @@ void FWeatherSpec::Define()
 
 			// A farm loaded in the middle of a rainy afternoon: a fresh weather subsystem, the day and
 			// time restored, the saved field dry because it was tilled after the save.
-			const FFarm Farm({TEXT("F")});
+			const auto Farm = FFarm({TEXT("F")});
 			Farm.SetTime(Day, 0.95f);
-			const FDayWeather Before = Farm.Weather->GetToday();
+			const auto Before = Farm.Weather->GetToday();
 			Farm.Weather->Update();
 			TestTrue(TEXT("watered after the load"), Farm.IsWatered(FIntPoint(0, 0)));
 
-			UWeatherSubsystem* Reloaded = NewObject<UWeatherSubsystem>();
+			auto* Reloaded = NewObject<UWeatherSubsystem>();
 			Reloaded->Bind(*Farm.Tiles, *Farm.Days);
 			Reloaded->SetSeed(Seed);
 			TestTrue(TEXT("same weather"), Reloaded->GetToday().Type == Before.Type && Reloaded->GetToday().RainStart01 == Before.RainStart01);

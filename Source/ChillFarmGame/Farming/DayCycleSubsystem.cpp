@@ -23,8 +23,14 @@ namespace DayCyclePrivate
 		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* InWorld)
 		{
 			auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-			if (DayCycle) DayCycle->StartNextDay();
-			else UE_LOG(LogCFGDayCycle, Warning, TEXT("No day cycle in this world: start Play first"));
+			if (DayCycle)
+			{
+				DayCycle->StartNextDay();
+			}
+			else
+			{
+				UE_LOG(LogCFGDayCycle, Warning, TEXT("No day cycle in this world: start Play first"));
+			}
 		}));
 }
 
@@ -39,8 +45,8 @@ void UDayCycleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	UTileWorldSubsystem* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
-	UCropSubsystem* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
+	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
+	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
 	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld);
 }
 
@@ -57,7 +63,7 @@ TStatId UDayCycleSubsystem::GetStatId() const
 
 float UDayCycleSubsystem::GetTimeOfDay01() const
 {
-	const float Length = DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread();
+	const auto Length = DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread();
 	return Length > 0.f ? FMath::Clamp(SecondsIntoDay / Length, 0.f, 1.f) : 0.f;
 }
 
@@ -71,8 +77,8 @@ void UDayCycleSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	const UWorld* World = GetWorld();
-	const float Length = DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread();
+	const auto* World = GetWorld();
+	const auto Length = DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread();
 	if (!World || !World->HasBegunPlay() || World->IsPaused() || Length <= 0.f) return;
 
 	SecondsIntoDay += DeltaTime;
@@ -85,11 +91,11 @@ void UDayCycleSubsystem::StartNextDay()
 	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight() : 0;
 
 	int32 Dried = 0;
-	if (UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (auto* Tiles = TileWorld.Get())
 	{
-		const FTileGrid& Grid = Tiles->GetGrid();
+		const auto& Grid = Tiles->GetGrid();
 		TArray<FIntPoint> Watered;
-		const TConstArrayView<FTileData> AllTiles = Grid.GetTiles();
+		const auto AllTiles = Grid.GetTiles();
 		for (int32 Index = 0; Index < AllTiles.Num(); ++Index)
 		{
 			if (AllTiles[Index].HasFlag(ETileFlags::Watered)) Watered.Add(Grid.GetLayout().ToTile(Index));

@@ -21,13 +21,25 @@ AChillFarmGameGameMode::AChillFarmGameGameMode()
 
 	// set default pawn class to our Blueprinted character
 	static ConstructorHelpers::FClassFinder<APawn> PlayerPawnBPClass(TEXT("/Game/ChillFarmGame/Blueprints/BP_CFG_Character"));
-	if ( PlayerPawnBPClass.Class ) DefaultPawnClass = PlayerPawnBPClass.Class;
-	else UE_LOG(LogCFGGameMode, Error, TEXT("'%s' Failed to find BP_CFG_Character blueprint class"), *GetNameSafe(this))
+	if (PlayerPawnBPClass.Class)
+	{
+		DefaultPawnClass = PlayerPawnBPClass.Class;
+	}
+	else
+	{
+		UE_LOG(LogCFGGameMode, Error, TEXT("'%s' Failed to find BP_CFG_Character blueprint class"), *GetNameSafe(this))
+	}
 
 	// set default controller to our Blueprinted controller
 	static ConstructorHelpers::FClassFinder<APlayerController> PlayerControllerBPClass(TEXT("/Game/ChillFarmGame/Blueprints/BP_CFG_PlayerController"));
-	if( PlayerControllerBPClass.Class ) PlayerControllerClass = PlayerControllerBPClass.Class;
-	else UE_LOG(LogCFGGameMode, Error, TEXT("'%s' Failed to find BP_CFG_PlayerController blueprint class"), *GetNameSafe(this))
+	if (PlayerControllerBPClass.Class)
+	{
+		PlayerControllerClass = PlayerControllerBPClass.Class;
+	}
+	else
+	{
+		UE_LOG(LogCFGGameMode, Error, TEXT("'%s' Failed to find BP_CFG_PlayerController blueprint class"), *GetNameSafe(this))
+	}
 
 	bStartPlayersAsSpectators = true;
 }
@@ -45,11 +57,11 @@ void AChillFarmGameGameMode::BeginPlay()
 
 void AChillFarmGameGameMode::BeginPlayDeferred()
 {
-	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	auto* Controller = GetWorld()->GetFirstPlayerController();
 	if (!Controller) return;
 
 	FIntPoint Home;
-	const bool bHasHome = FindHomeTile(Controller, Home);
+	const auto bHasHome = FindHomeTile(Controller, Home);
 
 	// A saved farm goes onto the freshly generated map before the player appears, and the player
 	// continues where they saved. Stations come after the load, so they see the loaded tiles.
@@ -63,8 +75,8 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	}
 
 	const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
-	const UClass* PawnClass = GetDefaultPawnClassForController(Controller);
-	const FTileData* Tile = bHasHome && TileWorld ? TileWorld->GetGrid().FindTile(Home) : nullptr;
+	const auto* PawnClass = GetDefaultPawnClassForController(Controller);
+	const auto* Tile = bHasHome && TileWorld ? TileWorld->GetGrid().FindTile(Home) : nullptr;
 	if (!Tile || !PawnClass)
 	{
 		RestartPlayer(Controller);
@@ -76,11 +88,11 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	// The PlayerStart is placed by hand, but the ground under it depends on the generated elevation.
 	// Stand the pawn in the middle of the home tile, on its top: a raised tile under the start, or a
 	// higher neighbour next to it, would otherwise block the spawn.
-	constexpr double SpawnClearance = 2.0;
+	constexpr auto SpawnClearance = 2.0;
 	// The top of the tile, so a slope's surface is never above the spawn point.
-	FVector Location = TileWorld->GetLayout().TileCenter(Home, TileData::GetTopLevel(*Tile));
+	auto Location = TileWorld->GetLayout().TileCenter(Home, TileData::GetTopLevel(*Tile));
 	Location.Z += PawnClass->GetDefaultObject<APawn>()->GetDefaultHalfHeight() + SpawnClearance;
-	const AActor* Start = FindPlayerStart(Controller);
+	const auto* Start = FindPlayerStart(Controller);
 	const FTransform SpawnTransform(FRotator(0.0, Start ? Start->GetActorRotation().Yaw : 0.0, 0.0), Location);
 
 	RestartPlayerAtTransform(Controller, SpawnTransform);
@@ -107,7 +119,7 @@ bool AChillFarmGameGameMode::FindHomeTile(AController* InController, FIntPoint& 
 	}
 
 	// FindPlayerStart is not const in the engine; it does not change the game mode.
-	const AActor* Start = const_cast<AChillFarmGameGameMode*>(this)->FindPlayerStart(InController);
+	const auto* Start = const_cast<AChillFarmGameGameMode*>(this)->FindPlayerStart(InController);
 	return Start && TileWorld->FindTileAt(Start->GetActorLocation(), &OutTile);
 }
 
@@ -118,14 +130,14 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 
 	auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
 	if (!TileWorld || !TileWorld->HasTiles()) return;
-	const FTileGrid& Grid = TileWorld->GetGrid();
+	const auto& Grid = TileWorld->GetGrid();
 
 	// A spot is flat dry land that is not farmed or a road, with no tree or rock on it. Occupied alone is
 	// fine: that is a station's own tile from a loaded save.
 	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
 	auto IsGoodSpot = [&Grid, ResourceWorld](const FIntPoint& InTile)
 	{
-		const FTileData* Tile = Grid.FindTile(InTile);
+		const auto* Tile = Grid.FindTile(InTile);
 		if (!Tile || !Tile->IsGenerated() || Tile->IsSlope()) return false;
 		if (ResourceWorld && ResourceWorld->HasResource(InTile)) return false;
 		return Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt || Tile->Type == ETileType::Sand;
@@ -140,9 +152,9 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	};
 	TSet<FIntPoint> Taken;
 	TArray<FIntPoint> Occupy;
-	for (const FPlan& Plan : Plans)
+	for (const auto& Plan : Plans)
 	{
-		const FIntPoint Wanted = InHome + Plan.Offset;
+		const auto Wanted = InHome + Plan.Offset;
 		TOptional<FIntPoint> Spot;
 		for (int32 Ring = 0; Ring <= 6 && !Spot.IsSet(); ++Ring)
 		{
@@ -151,7 +163,7 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 				for (int32 X = -Ring; X <= Ring && !Spot.IsSet(); ++X)
 				{
 					if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) != Ring) continue;
-					const FIntPoint Candidate = Wanted + FIntPoint(X, Y);
+					const auto Candidate = Wanted + FIntPoint(X, Y);
 					if (Candidate != InHome && !Taken.Contains(Candidate) && IsGoodSpot(Candidate)) Spot = Candidate;
 				}
 			}
@@ -163,7 +175,7 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 		}
 
 		Taken.Add(Spot.GetValue());
-		const FTileData& Tile = *Grid.FindTile(Spot.GetValue());
+		const auto& Tile = *Grid.FindTile(Spot.GetValue());
 		const FTransform Transform(TileWorld->GetLayout().TileCenter(Spot.GetValue(), TileData::GetTopLevel(Tile)));
 		if (auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform))
 		{
@@ -174,12 +186,11 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	}
 
 	// Nothing can be tilled or planted under a station.
-	if (!Occupy.IsEmpty())
-	{
-		FTileChangeContext Context;
-		Context.Source = ETileMutationSource::Gameplay;
-		Context.Step = TEXT("PlaceStation");
-		Context.Instigator = this;
-		TileWorld->MutateTiles(Occupy, FTileMutation().SetFlag(ETileFlags::Occupied, true), Context);
-	}
+	if (Occupy.IsEmpty()) return;
+
+	FTileChangeContext Context;
+	Context.Source = ETileMutationSource::Gameplay;
+	Context.Step = TEXT("PlaceStation");
+	Context.Instigator = this;
+	TileWorld->MutateTiles(Occupy, FTileMutation().SetFlag(ETileFlags::Occupied, true), Context);
 }

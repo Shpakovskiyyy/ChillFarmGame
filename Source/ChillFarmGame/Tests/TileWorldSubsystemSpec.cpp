@@ -91,7 +91,7 @@ void FTileWorldSubsystemSpec::Define()
 			World->SetGrid(MoveTemp(Grid));
 
 			FIntPoint Coordinates;
-			const FTileData* Tile = World->FindTileAt(FVector(1250.0, 2350.0, 75.0), &Coordinates);
+			const auto* Tile = World->FindTileAt(FVector(1250.0, 2350.0, 75.0), &Coordinates);
 			if (!TestNotNull(TEXT("Found"), Tile)) return;
 			TestEq(*this, TEXT("Coordinates"), Coordinates, FIntPoint(2, 3));
 			TestEq(*this, TEXT("Tile"), Tile->Type, ETileType::Rock);
@@ -116,7 +116,7 @@ void FTileWorldSubsystemSpec::Define()
 			Context.Step = TEXT("Till");
 			Context.Instigator = Player;
 
-			const ETileField Changed = World->MutateTile(FIntPoint(0, 0), FTileMutation().SetType(ETileType::Dirt).SetFlag(ETileFlags::Occupied, true), Context);
+			const auto Changed = World->MutateTile(FIntPoint(0, 0), FTileMutation().SetType(ETileType::Dirt).SetFlag(ETileFlags::Occupied, true), Context);
 
 			TestEq(*this, TEXT("Returned fields"), Changed, ETileField::Type | ETileField::Flags);
 			TestEq(*this, TEXT("Tile changed"), World->GetGrid().GetTile(FIntPoint(0, 0)).Type, ETileType::Dirt);
@@ -163,7 +163,7 @@ void FTileWorldSubsystemSpec::Define()
 			auto* World = NewObject<UTileWorldSubsystem>();
 			TestFalse(TEXT("Nobody yet"), World->WantsChangeNotifications());
 
-			const FDelegateHandle Handle = World->OnTileChanged.AddLambda([](const FTileChange&) {});
+			const auto Handle = World->OnTileChanged.AddLambda([](const FTileChange&) {});
 			TestTrue(TEXT("A listener"), World->WantsChangeNotifications());
 
 			World->OnTileChanged.Remove(Handle);

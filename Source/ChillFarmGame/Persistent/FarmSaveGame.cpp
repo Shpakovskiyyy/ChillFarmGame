@@ -8,7 +8,7 @@ namespace FarmSave
 	const UCropType* ResolveCrop(const FSoftObjectPath& InPath)
 	{
 		if (InPath.IsNull()) return nullptr;
-		UObject* Object = InPath.ResolveObject();
+		auto* Object = InPath.ResolveObject();
 		if (!Object) Object = InPath.TryLoad();
 		return Cast<UCropType>(Object);
 	}
@@ -16,11 +16,11 @@ namespace FarmSave
 	void SaveItems(const FFarmInventory& InInventory, TArray<FSavedItemStack>& OutStacks)
 	{
 		OutStacks.Reset();
-		for (const FItemStack& Stack : InInventory.GetStacks())
+		for (const auto& Stack : InInventory.GetStacks())
 		{
 			if (!Stack.Crop || Stack.Count < 1) continue;
 
-			FSavedItemStack& Saved = OutStacks.AddDefaulted_GetRef();
+			auto& Saved = OutStacks.AddDefaulted_GetRef();
 			Saved.Kind = Stack.Kind;
 			Saved.Crop = FSoftObjectPath(Stack.Crop.Get());
 			Saved.Count = Stack.Count;
@@ -31,9 +31,9 @@ namespace FarmSave
 	{
 		OutInventory.Reset();
 		int32 Dropped = 0;
-		for (const FSavedItemStack& Saved : InStacks)
+		for (const auto& Saved : InStacks)
 		{
-			const UCropType* Crop = ResolveCrop(Saved.Crop);
+			const auto* Crop = ResolveCrop(Saved.Crop);
 			if (!Crop)
 			{
 				++Dropped;

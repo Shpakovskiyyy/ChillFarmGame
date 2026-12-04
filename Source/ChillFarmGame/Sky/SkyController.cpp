@@ -47,21 +47,21 @@ namespace SkyControllerPrivate
 				UE_LOG(LogCFGSky, Warning, TEXT("No sky controller in this world."));
 				return;
 			}
-			for (const UMaterialParameterCollectionInstance* Instance : { Sky->GetSkyInstance(), Sky->GetWorldInstance() })
+			for (const auto* Instance : { Sky->GetSkyInstance(), Sky->GetWorldInstance() })
 			{
-				const UMaterialParameterCollection* Collection = Instance ? Instance->GetCollection() : nullptr;
+				const auto* Collection = Instance ? Instance->GetCollection() : nullptr;
 				if (!Collection) continue;
 				UE_LOG(LogCFGSky, Log, TEXT("%s:"), *Collection->GetName());
-				for (const FCollectionVectorParameter& Parameter : Collection->VectorParameters)
+				for (const auto& Parameter :Collection->VectorParameters)
 				{
 					FLinearColor Value;
 					Instance->GetVectorParameterValue(Parameter.ParameterName, Value);
-					const bool bFinite = FMath::IsFinite(Value.R) && FMath::IsFinite(Value.G) && FMath::IsFinite(Value.B) && FMath::IsFinite(Value.A);
+					const auto bFinite = FMath::IsFinite(Value.R) && FMath::IsFinite(Value.G) && FMath::IsFinite(Value.B) && FMath::IsFinite(Value.A);
 					UE_LOG(LogCFGSky, Log, TEXT("  %-14s (%g, %g, %g, %g)%s"), *Parameter.ParameterName.ToString(), Value.R, Value.G, Value.B, Value.A, bFinite ? TEXT("") : TEXT("  <-- NOT FINITE"));
 				}
-				for (const FCollectionScalarParameter& Parameter : Collection->ScalarParameters)
+				for (const auto& Parameter :Collection->ScalarParameters)
 				{
-					float Value = 0.f;
+					auto Value = 0.f;
 					Instance->GetScalarParameterValue(Parameter.ParameterName, Value);
 					UE_LOG(LogCFGSky, Log, TEXT("  %-14s %g%s"), *Parameter.ParameterName.ToString(), Value, FMath::IsFinite(Value) ? TEXT("") : TEXT("  <-- NOT FINITE"));
 				}
@@ -69,32 +69,43 @@ namespace SkyControllerPrivate
 			const UStaticMeshComponent* Dome = Sky->Dome;
 			UE_LOG(LogCFGSky, Log, TEXT("  dome: visible %d, at %s, scale %s, material %s"), Dome && Dome->IsVisible(), Dome ? *Dome->GetComponentLocation().ToString() : TEXT("-"),
 				Dome ? *Dome->GetComponentScale().ToString() : TEXT("-"), Dome && Dome->GetMaterial(0) ? *Dome->GetMaterial(0)->GetPathName() : TEXT("none"));
-			if (const UMaterialInterface* Material = Dome ? Dome->GetMaterial(0) : nullptr)
-			{
-				const FMaterialResource* Resource = InWorld->Scene ? Material->GetMaterialResource(InWorld->Scene->GetShaderPlatform()) : nullptr;
-				// Compile errors and the shader map's collection ids only exist in editor builds; a cooked game
-				// has precompiled shaders and reports -1 errors.
+			const auto* Material = Dome ? Dome->GetMaterial(0) : nullptr;
+			if (!Material) return;
+
+			const auto* Resource = InWorld->Scene ? Material->GetMaterialResource(InWorld->Scene->GetShaderPlatform()) : nullptr;
+			// Compile errors and the shader map's collection ids only exist in editor builds; a cooked game
+			// has precompiled shaders and reports -1 errors.
 #if WITH_EDITOR
-				const int32 NumCompileErrors = Resource ? Resource->GetCompileErrors().Num() : -1;
+			const int32 NumCompileErrors = Resource ? Resource->GetCompileErrors().Num() : -1;
 #else
-				const int32 NumCompileErrors = -1;
+			const int32 NumCompileErrors = -1;
 #endif
-				UE_LOG(LogCFGSky, Log, TEXT("  dome material: complete %d, resource %d, is sky %d, two sided %d, shader map %d, errors %d"),
-					Material->IsComplete(), Resource != nullptr, Resource && Resource->IsSky(), Resource && Resource->IsTwoSided(),
-					Resource && Resource->GetGameThreadShaderMap() != nullptr, NumCompileErrors);
+			UE_LOG(LogCFGSky, Log, TEXT("  dome material: complete %d, resource %d, is sky %d, two sided %d, shader map %d, errors %d"),
+				Material->IsComplete(), Resource != nullptr, Resource && Resource->IsSky(), Resource && Resource->IsTwoSided(),
+				Resource && Resource->GetGameThreadShaderMap() != nullptr, NumCompileErrors);
 #if WITH_EDITOR
-				if (Resource)
+			if (Resource)
+			{
+				for (const auto& Error : Resource->GetCompileErrors())
 				{
-					for (const FString& Error : Resource->GetCompileErrors()) UE_LOG(LogCFGSky, Warning, TEXT("    %s"), *Error);
-					if (const FMaterialShaderMap* Map = Resource->GetGameThreadShaderMap())
+					UE_LOG(LogCFGSky, Warning, TEXT("    %s"), *Error);
+				}
+				if (const auto* Map = Resource->GetGameThreadShaderMap())
+				{
+					for (const auto& Id : Map->GetShaderMapId().ReferencedParameterCollections)
 					{
-						for (const FGuid& Id : Map->GetShaderMapId().ReferencedParameterCollections) UE_LOG(LogCFGSky, Log, TEXT("    shader map reads collection %s"), *Id.ToString());
+						UE_LOG(LogCFGSky, Log, TEXT("    shader map reads collection %s"),
+							*Id.ToString());
 					}
 				}
+			}
 #endif
-				for (const UMaterialParameterCollectionInstance* Instance : { Sky->GetSkyInstance(), Sky->GetWorldInstance() })
+			for (const auto* Instance : { Sky->GetSkyInstance(), Sky->GetWorldInstance() })
+			{
+				if (Instance && Instance->GetCollection())
 				{
-					if (Instance && Instance->GetCollection()) UE_LOG(LogCFGSky, Log, TEXT("    %s state %s"), *Instance->GetCollection()->GetName(), *Instance->GetCollection()->StateId.ToString());
+					UE_LOG(LogCFGSky, Log, TEXT("    %s state %s"),
+						*Instance->GetCollection()->GetName(), *Instance->GetCollection()->StateId.ToString());
 				}
 			}
 		}));
@@ -122,7 +133,7 @@ namespace SkyControllerPrivate
 
 	void SetLight(UDirectionalLightComponent& InLight, const FVector& InTowardsLight, const FLinearColor& InColor, float InIntensity)
 	{
-		const bool bOn = InIntensity > MinLightIntensity;
+		const auto bOn = InIntensity > MinLightIntensity;
 		InLight.SetVisibility(bOn);
 		if (!bOn) return;
 
@@ -139,7 +150,7 @@ ASkyController::ASkyController()
 	// After the camera has moved this frame, so the dome is centred on where it is drawn from.
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 
-	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	auto* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
 	Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
@@ -165,7 +176,7 @@ ASkyController::ASkyController()
 	Exposure = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Exposure"));
 	Exposure->SetupAttachment(Root);
 	Exposure->bUnbound = true;
-	FPostProcessSettings& Settings = Exposure->Settings;
+	auto& Settings = Exposure->Settings;
 	Settings.bOverride_AutoExposureMethod = true;
 	Settings.AutoExposureMethod = AEM_Manual;
 	Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
@@ -180,14 +191,14 @@ ASkyController::ASkyController()
 
 UMaterialParameterCollectionInstance* ASkyController::GetSkyInstance() const
 {
-	UWorld* World = GetWorld();
+	auto* World = GetWorld();
 	return World && Parameters ? World->GetParameterCollectionInstance(Parameters) : nullptr;
 }
 
 UMaterialParameterCollectionInstance* ASkyController::GetWorldInstance() const
 {
-	UWorld* World = GetWorld();
-	UMaterialParameterCollection* Collection = World ? WorldParameters.LoadSynchronous() : nullptr;
+	auto* World = GetWorld();
+	auto* Collection = World ? WorldParameters.LoadSynchronous() : nullptr;
 	return Collection ? World->GetParameterCollectionInstance(Collection) : nullptr;
 }
 
@@ -195,7 +206,7 @@ void ASkyController::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	const UWorld* World = GetWorld();
+	const auto* World = GetWorld();
 	if (bPreviewInEditor && World && !World->IsGameWorld())
 	{
 		FindLevelActors();
@@ -207,7 +218,7 @@ void ASkyController::OnConstruction(const FTransform& Transform)
 void ASkyController::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UWindSubsystem* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->SetLook(&GetLook());
+	if (auto* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->SetLook(&GetLook());
 	FindLevelActors();
 	Apply(0.f);
 	UpdateDome();
@@ -219,7 +230,7 @@ void ASkyController::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	// In the editor only the wind moves on: the lights stay where OnConstruction put them.
-	const UWorld* World = GetWorld();
+	const auto* World = GetWorld();
 	if (World && !World->IsGameWorld())
 	{
 		AdvancePreviewWind(DeltaSeconds);
@@ -233,20 +244,20 @@ void ASkyController::Tick(float DeltaSeconds)
 
 bool ASkyController::ShouldTickIfViewportsOnly() const
 {
-	const UWorld* World = GetWorld();
+	const auto* World = GetWorld();
 	return bPreviewInEditor && World && !World->IsGameWorld();
 }
 
 const FWindState& ASkyController::GetWind() const
 {
-	const UWorld* World = GetWorld();
-	const UWindSubsystem* Wind = World ? World->GetSubsystem<UWindSubsystem>() : nullptr;
+	const auto* World = GetWorld();
+	const auto* Wind = World ? World->GetSubsystem<UWindSubsystem>() : nullptr;
 	return Wind ? Wind->GetState() : PreviewWind;
 }
 
 void ASkyController::AdvancePreviewWind(float InDeltaSeconds)
 {
-	const FWindTarget Target = WindRules::MakeTarget(PreviewWindYaw, PreviewWindStrength, GetLook().GetWeatherLook(PreviewWeather));
+	const auto Target = WindRules::MakeTarget(PreviewWindYaw, PreviewWindStrength, GetLook().GetWeatherLook(PreviewWeather));
 	WindRules::Advance(PreviewWind, Target, GetDefault<UWindSettings>()->Tuning, InDeltaSeconds);
 }
 
@@ -258,19 +269,17 @@ void ASkyController::UpdateDome()
 
 	// The dome must surround the camera wherever the farmer walks: a fixed dome would show its edge on a
 	// big map. The editor has no player camera, so there it stays on this actor.
-	const UWorld* World = GetWorld();
-	const APlayerController* Player = World && World->IsGameWorld() ? World->GetFirstPlayerController() : nullptr;
-	if (Player && Player->PlayerCameraManager)
-	{
-		Dome->SetWorldLocation(Player->PlayerCameraManager->GetCameraLocation());
-	}
+	const auto* World = GetWorld();
+	const auto* Player = World && World->IsGameWorld() ? World->GetFirstPlayerController() : nullptr;
+	if (!Player || !Player->PlayerCameraManager) return;
+	Dome->SetWorldLocation(Player->PlayerCameraManager->GetCameraLocation());
 }
 
 FSkyTime ASkyController::GetSkyTime() const
 {
-	const UWorld* World = GetWorld();
-	const UDayCycleSubsystem* DayCycle = World ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-	const FSkySunPath& Path = GetLook().SunPath;
+	const auto* World = GetWorld();
+	const auto* DayCycle = World ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	const auto& Path = GetLook().SunPath;
 	return DayCycle
 		? SkyMath::Evaluate(Path, DayCycle->GetDay(), DayCycle->GetTimeOfDay01())
 		: SkyMath::Evaluate(Path, PreviewDay, PreviewTimeOfDay01);
@@ -283,7 +292,7 @@ const USkyLookData& ASkyController::GetLook() const
 
 void ASkyController::FindLevelActors()
 {
-	UWorld* World = GetWorld();
+	auto* World = GetWorld();
 	if (!World) return;
 
 	if (!Sun)
@@ -295,7 +304,7 @@ void ASkyController::FindLevelActors()
 		}
 	}
 	// A stationary light refuses to turn at runtime.
-	if (UDirectionalLightComponent* SunLight = Sun ? Cast<UDirectionalLightComponent>(Sun->GetLightComponent()) : nullptr)
+	if (auto* SunLight = Sun ? Cast<UDirectionalLightComponent>(Sun->GetLightComponent()) : nullptr)
 	{
 		if (SunLight->Mobility != EComponentMobility::Movable) SunLight->SetMobility(EComponentMobility::Movable);
 		if (SunLight->ForwardShadingPriority <= SkyControllerPrivate::MoonForwardShadingPriority)
@@ -311,13 +320,12 @@ void ASkyController::FindLevelActors()
 			break;
 		}
 	}
-	if (!Fog)
+	if (Fog) return;
+
+	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
 	{
-		for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
-		{
-			Fog = *It;
-			break;
-		}
+		Fog = *It;
+		break;
 	}
 }
 
@@ -328,8 +336,8 @@ ASkyController::FSkyWeather ASkyController::GetSkyWeather() const
 	Weather.Wetness = PreviewWetness;
 	Weather.Puddles = PreviewPuddles;
 
-	const UWorld* World = GetWorld();
-	const UWeatherSubsystem* WeatherSystem = World ? World->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	const auto* World = GetWorld();
+	const auto* WeatherSystem = World ? World->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (WeatherSystem && WeatherSystem->HasSeed())
 	{
 		Weather.Now = WeatherSystem->GetNow();
@@ -341,14 +349,14 @@ ASkyController::FSkyWeather ASkyController::GetSkyWeather() const
 
 void ASkyController::Apply(float InDeltaSeconds)
 {
-	const UWorld* World = GetWorld();
+	const auto* World = GetWorld();
 	if (!World || !World->GetSubsystem<UWindSubsystem>()) AdvancePreviewWind(InDeltaSeconds);
 
-	const FSkyTime Time = GetSkyTime();
-	const FSkyWeather Weather = GetSkyWeather();
-	const FWeatherLook WeatherLook = GetLook().GetWeatherLook(Weather.Now);
+	const auto Time = GetSkyTime();
+	const auto Weather = GetSkyWeather();
+	const auto WeatherLook = GetLook().GetWeatherLook(Weather.Now);
 
-	FSkyLookSample Sample = GetLook().Sample(Time);
+	auto Sample = GetLook().Sample(Time);
 	USkyLookData::ApplyWeather(Sample, WeatherLook);
 
 	UpdateLightning(InDeltaSeconds, Weather.Now.bRaining ? WeatherLook.LightningPerMinute : 0.f);
@@ -381,24 +389,23 @@ void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMin
 
 	// Lightning is only for the eye and the ear, so plain random timing is fine here: unlike the
 	// weather, it does not have to repeat after a load.
-	const float MeanGap = 60.f / InStrikesPerMinute;
+	const auto MeanGap = 60.f / InStrikesPerMinute;
 	if (NextStrikeSeconds <= 0.f) NextStrikeSeconds = FMath::FRandRange(0.3f, 1.7f) * MeanGap;
 	NextStrikeSeconds -= InDeltaSeconds;
-	if (NextStrikeSeconds <= 0.f)
-	{
-		Flash = 1.f;
-		ThunderSeconds = FMath::FRandRange(ThunderDelayMin, ThunderDelayMax);
-		NextStrikeSeconds = FMath::FRandRange(0.3f, 1.7f) * MeanGap;
-	}
+	if (!(NextStrikeSeconds <= 0.f)) return;
+
+	Flash = 1.f;
+	ThunderSeconds = FMath::FRandRange(ThunderDelayMin, ThunderDelayMax);
+	NextStrikeSeconds = FMath::FRandRange(0.3f, 1.7f) * MeanGap;
 }
 
 float ASkyController::GetRainSlant(const FWindState& InWind) const
 {
 	// The streaks lean the way the wind blows across the screen: the wind's share along the camera's
 	// right, times its strength. Without a player camera (the editor) the world X axis stands in.
-	FVector CameraRight = FVector::RightVector;
-	const UWorld* World = GetWorld();
-	const APlayerController* Player = World && World->IsGameWorld() ? World->GetFirstPlayerController() : nullptr;
+	auto CameraRight = FVector::RightVector;
+	const auto* World = GetWorld();
+	const auto* Player = World && World->IsGameWorld() ? World->GetFirstPlayerController() : nullptr;
 	if (Player && Player->PlayerCameraManager)
 	{
 		CameraRight = FRotationMatrix(Player->PlayerCameraManager->GetCameraRotation()).GetUnitAxis(EAxis::Y);
@@ -409,19 +416,19 @@ float ASkyController::GetRainSlant(const FWindState& InWind) const
 
 void ASkyController::ApplyLights(const FSkyTime& InTime, const FSkyLookSample& InLook)
 {
-	if (UDirectionalLightComponent* SunLight = Sun ? Cast<UDirectionalLightComponent>(Sun->GetLightComponent()) : nullptr)
+	if (auto* SunLight = Sun ? Cast<UDirectionalLightComponent>(Sun->GetLightComponent()) : nullptr)
 	{
 		SkyControllerPrivate::SetLight(*SunLight, InTime.SunDirection, InLook.SunColor, InLook.SunIntensity);
 	}
 	SkyControllerPrivate::SetLight(*Moon, InTime.MoonDirection, InLook.MoonColor, InLook.MoonIntensity);
 
-	if (USkyLightComponent* Ambient = SkyLight ? SkyLight->GetLightComponent() : nullptr)
+	if (auto* Ambient = SkyLight ? SkyLight->GetLightComponent() : nullptr)
 	{
 		Ambient->SetLightColor(InLook.SkyLightColor);
 		Ambient->SetIntensity(InLook.SkyLightIntensity);
 	}
 
-	if (UExponentialHeightFogComponent* HeightFog = Fog ? Fog->GetComponent() : nullptr)
+	if (auto* HeightFog = Fog ? Fog->GetComponent() : nullptr)
 	{
 		HeightFog->SetFogInscatteringColor(InLook.HazeColor);
 		HeightFog->SetFogDensity(InLook.FogDensity);
@@ -437,16 +444,16 @@ void ASkyController::ApplyLights(const FSkyTime& InTime, const FSkyLookSample& I
 
 void ASkyController::ApplyParameters(const FSkyTime& InTime, const FSkyLookSample& InLook, const FSkyWeather& InWeather, const FWeatherLook& InWeatherLook) const
 {
-	UWorld* World = GetWorld();
-	UMaterialParameterCollectionInstance* Instance = World && Parameters ? World->GetParameterCollectionInstance(Parameters) : nullptr;
+	auto* World = GetWorld();
+	auto* Instance = World && Parameters ? World->GetParameterCollectionInstance(Parameters) : nullptr;
 	if (!Instance) return;
 
-	const FVector Light = SkyMath::GetKeyLightDirection(InTime);
+	const auto Light = SkyMath::GetKeyLightDirection(InTime);
 	Instance->SetVectorParameterValue(SkyParameters::SunDirection, FLinearColor(InTime.SunDirection.X, InTime.SunDirection.Y, InTime.SunDirection.Z, InTime.SunElevation));
 	Instance->SetVectorParameterValue(SkyParameters::MoonDirection, FLinearColor(InTime.MoonDirection.X, InTime.MoonDirection.Y, InTime.MoonDirection.Z, InTime.MoonIllumination));
 	Instance->SetVectorParameterValue(SkyParameters::LightDirection, FLinearColor(Light.X, Light.Y, Light.Z, 0.f));
 
-	FLinearColor SunColor = InLook.SunColor;
+	auto SunColor = InLook.SunColor;
 	SunColor.A = InLook.SunIntensity;
 	Instance->SetVectorParameterValue(SkyParameters::SunColor, SunColor);
 	Instance->SetVectorParameterValue(SkyParameters::ZenithColor, InLook.ZenithColor);
@@ -454,7 +461,7 @@ void ASkyController::ApplyParameters(const FSkyTime& InTime, const FSkyLookSampl
 	Instance->SetVectorParameterValue(SkyParameters::HazeColor, InLook.HazeColor);
 	Instance->SetVectorParameterValue(SkyParameters::ShadowTint, InLook.ShadowTint);
 
-	FLinearColor LitTint = InLook.LitTint;
+	auto LitTint = InLook.LitTint;
 	LitTint.A = (InLook.SunIntensity + InLook.MoonIntensity) / SkyParameters::ReferenceLux;
 	Instance->SetVectorParameterValue(SkyParameters::LitTint, LitTint);
 	Instance->SetVectorParameterValue(SkyParameters::Time, FLinearColor(InTime.SolarHour, InTime.ClockHour, InTime.YearFraction, InTime.MoonPhase));
@@ -469,15 +476,15 @@ void ASkyController::ApplyParameters(const FSkyTime& InTime, const FSkyLookSampl
 
 void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather) const
 {
-	UMaterialParameterCollectionInstance* Instance = GetWorldInstance();
+	auto* Instance = GetWorldInstance();
 	if (!Instance) return;
 
-	const UTileWorldSubsystem* Tiles = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
-	FLinearColor Ground = FLinearColor::Transparent;
-	FLinearColor Grid = FLinearColor::Transparent;
+	const auto* Tiles = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	auto Ground = FLinearColor::Transparent;
+	auto Grid = FLinearColor::Transparent;
 	if (Tiles && Tiles->HasTiles())
 	{
-		const FTileGridLayout& Layout = Tiles->GetLayout();
+		const auto& Layout = Tiles->GetLayout();
 		Ground = FLinearColor(static_cast<float>(Layout.Origin.Z), Layout.LevelHeight, 0.f, 0.f);
 		Grid = FLinearColor(static_cast<float>(Layout.Origin.X), static_cast<float>(Layout.Origin.Y), Layout.TileSize, 0.f);
 	}
@@ -488,13 +495,13 @@ void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather) const
 
 void ASkyController::ApplyWindParameters() const
 {
-	UMaterialParameterCollectionInstance* SkyInstance = GetSkyInstance();
-	UMaterialParameterCollectionInstance* WorldInstance = GetWorldInstance();
+	auto* SkyInstance = GetSkyInstance();
+	auto* WorldInstance = GetWorldInstance();
 	if (!SkyInstance && !WorldInstance) return;
 
-	const FWindState& Wind = GetWind();
-	const FWindTuning& Tuning = GetDefault<UWindSettings>()->Tuning;
-	const FVector2D Direction = Wind.GetDirection();
+	const auto& Wind = GetWind();
+	const auto& Tuning = GetDefault<UWindSettings>()->Tuning;
+	const auto Direction = Wind.GetDirection();
 	const auto Color = [](double InX, double InY, double InZ, double InW)
 	{
 		return FLinearColor(static_cast<float>(InX), static_cast<float>(InY), static_cast<float>(InZ), static_cast<float>(InW));
@@ -510,10 +517,10 @@ void ASkyController::ApplyWindParameters() const
 	WorldInstance->SetVectorParameterValue(WorldParameters::WindGust, Color(Tuning.GustLean, Tuning.GustSize, Tuning.SwayWavelength, 0.0));
 
 	// Unused slots get lean 0, which the material skips.
-	const TArray<FWindPuff, TInlineAllocator<WindRules::MaxPuffs>> Puffs = WindRules::GetActivePuffs(Wind);
+	const auto Puffs = WindRules::GetActivePuffs(Wind);
 	for (int32 Slot = 0; Slot < WindRules::MaxPuffs; ++Slot)
 	{
-		const FWindPuff Puff = Puffs.IsValidIndex(Slot) ? Puffs[Slot] : FWindPuff();
+		const auto Puff = Puffs.IsValidIndex(Slot) ? Puffs[Slot] : FWindPuff();
 		WorldInstance->SetVectorParameterValue(WorldParameters::WindPuff[Slot], Color(Puff.Center.X, Puff.Center.Y, Puff.Radius, Puff.Lean));
 		WorldInstance->SetVectorParameterValue(WorldParameters::WindPuffDir[Slot], Color(Puff.Direction.X, Puff.Direction.Y, Puff.Outward, Puff.Swirl));
 	}

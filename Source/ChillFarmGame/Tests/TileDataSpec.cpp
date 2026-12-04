@@ -65,7 +65,7 @@ void FTileDataSpec::Define()
 				TileData::GetEdgeCorners(FIntPoint::ZeroValue - Offset, OtherFirst, OtherSecond);
 
 				// The same point seen from the neighbour: the corner offsets (in half tiles) differ by two half tiles.
-				const FIntPoint Step(Offset.X * 2, Offset.Y * 2);
+				const auto Step = FIntPoint(Offset.X * 2, Offset.Y * 2);
 				TestEq(*this, TEXT("First corner"), TileData::GetCornerOffset(First), TileData::GetCornerOffset(OtherFirst) + Step);
 				TestEq(*this, TEXT("Second corner"), TileData::GetCornerOffset(Second), TileData::GetCornerOffset(OtherSecond) + Step);
 			}
@@ -96,7 +96,7 @@ void FTileDataSpec::Define()
 
 			for (const auto& [Field, Mutation] : Cases)
 			{
-				FTileData Changed = Base;
+				auto Changed = Base;
 				Mutation.ApplyTo(Changed);
 				TestEq(*this, FString::Printf(TEXT("Diff of %s"), TileData::GetFieldName(Field)), TileData::Diff(Base, Changed), Field);
 				TestTrue(TEXT("Tiles differ"), Base != Changed);
@@ -143,7 +143,7 @@ void FTileDataSpec::Define()
 			FTileData Tile;
 			FTileMutation().SetType(ETileType::Grass).SetBiome(EBiomeType::Plains).SetHeight(1).SetFertility(30).SetMoisture(40).ApplyTo(Tile);
 
-			const ETileField Changed = FTileMutation().SetType(ETileType::Sand).SetMoisture(90).ApplyTo(Tile);
+			const auto Changed = FTileMutation().SetType(ETileType::Sand).SetMoisture(90).ApplyTo(Tile);
 			TestEq(*this, TEXT("Changed fields"), Changed, ETileField::Type | ETileField::Moisture);
 			TestEq(*this, TEXT("Type"), Tile.Type, ETileType::Sand);
 			TestEq(*this, TEXT("Moisture"), Tile.Moisture, static_cast<uint8>(90));
@@ -155,7 +155,7 @@ void FTileDataSpec::Define()
 		It("does not count a value that is already there as a change", [this]()
 		{
 			FTileData Tile;
-			const FTileMutation Mutation = FTileMutation().SetType(ETileType::Rock).SetHeight(3);
+			const auto Mutation = FTileMutation().SetType(ETileType::Rock).SetHeight(3);
 			TestEq(*this, TEXT("First apply"), Mutation.ApplyTo(Tile), ETileField::Type | ETileField::Height);
 			TestEq(*this, TEXT("Second apply"), Mutation.ApplyTo(Tile), ETileField::None);
 		});
@@ -188,7 +188,7 @@ void FTileDataSpec::Define()
 
 		It("round trips between coordinates and indices", [this]()
 		{
-			const FTileGridLayout Layout = MakeLayout(7, 3);
+			const auto Layout = MakeLayout(7, 3);
 			for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 			{
 				TestEq(*this, TEXT("Index round trip"), Layout.ToIndex(Layout.ToTile(Index)), Index);
@@ -198,7 +198,7 @@ void FTileDataSpec::Define()
 
 		It("maps every tile centre back to its tile, on every level", [this]()
 		{
-			const FTileGridLayout Layout = MakeLayout(9, 5, FVector(1000.0, -500.0, 20.0));
+			const auto Layout = MakeLayout(9, 5, FVector(1000.0, -500.0, 20.0));
 			for (int32 Y = 0; Y < Layout.Size.Y; ++Y)
 			{
 				for (int32 X = 0; X < Layout.Size.X; ++X)
@@ -213,8 +213,8 @@ void FTileDataSpec::Define()
 
 		It("includes the lower edge of a tile and excludes the upper edge", [this]()
 		{
-			const FTileGridLayout Layout = MakeLayout(4, 4, FVector(1000.0, -500.0, 0.0));
-			const FVector Origin = Layout.Origin;
+			const auto Layout = MakeLayout(4, 4, FVector(1000.0, -500.0, 0.0));
+			const auto Origin = Layout.Origin;
 			TestEq(*this, TEXT("Exactly on the origin"), Layout.WorldToTile(Origin), FIntPoint(0, 0));
 			TestEq(*this, TEXT("Just below the next tile"), Layout.WorldToTile(Origin + FVector(99.99, 99.99, 0.0)), FIntPoint(0, 0));
 			TestEq(*this, TEXT("Exactly on the next tile"), Layout.WorldToTile(Origin + FVector(100.0, 100.0, 0.0)), FIntPoint(1, 1));
@@ -222,7 +222,7 @@ void FTileDataSpec::Define()
 
 		It("rounds down for points before the origin", [this]()
 		{
-			const FTileGridLayout Layout = MakeLayout(4, 4);
+			const auto Layout = MakeLayout(4, 4);
 			TestEq(*this, TEXT("Just before the origin"), Layout.WorldToTile(FVector(-0.01, -0.01, 0.0)), FIntPoint(-1, -1));
 			TestEq(*this, TEXT("Further away"), Layout.WorldToTile(FVector(-150.0, 250.0, 0.0)), FIntPoint(-2, 2));
 			TestFalse(TEXT("Negative tile is outside"), Layout.Contains(FIntPoint(-1, 0)));
@@ -232,12 +232,12 @@ void FTileDataSpec::Define()
 
 		It("places levels and bounds from the origin", [this]()
 		{
-			const FTileGridLayout Layout = MakeLayout(4, 2, FVector(10.0, 20.0, 30.0));
+			const auto Layout = MakeLayout(4, 2, FVector(10.0, 20.0, 30.0));
 			TestEqual(TEXT("Level 0"), Layout.LevelToZ(0), 30.0);
 			TestEqual(TEXT("Level 3"), Layout.LevelToZ(3), 30.0 + 3 * 50.0);
 			TestEqual(TEXT("Centre of tile (1, 0)"), Layout.TileCenter(FIntPoint(1, 0), 2), FVector(160.0, 70.0, 130.0));
 
-			const FBox Bounds = Layout.GetWorldBounds(2);
+			const auto Bounds = Layout.GetWorldBounds(2);
 			TestEqual(TEXT("Bounds min"), Bounds.Min, FVector(10.0, 20.0, 30.0));
 			TestEqual(TEXT("Bounds max"), Bounds.Max, FVector(410.0, 220.0, 130.0));
 		});
@@ -247,17 +247,17 @@ void FTileDataSpec::Define()
 	{
 		It("starts with one not generated tile per layout tile", [this]()
 		{
-			const FTileGrid Grid(MakeLayout(5, 4));
+			const auto Grid = FTileGrid(MakeLayout(5, 4));
 			TestEq(*this, TEXT("Tile count"), Grid.GetTiles().Num(), 20);
 			TestEq(*this, TEXT("Size"), Grid.GetSize(), FIntPoint(5, 4));
-			for (const FTileData& Tile : Grid.GetTiles()) TestFalse(TEXT("Not generated"), Tile.IsGenerated());
+			for (const auto& Tile : Grid.GetTiles()) TestFalse(TEXT("Not generated"), Tile.IsGenerated());
 
 			TestTrue(TEXT("Default grid is empty"), FTileGrid().IsEmpty());
 		});
 
 		It("finds tiles only inside the grid", [this]()
 		{
-			const FTileGrid Grid(MakeLayout(3, 3));
+			const auto Grid = FTileGrid(MakeLayout(3, 3));
 			TestNotNull(TEXT("Inside"), Grid.FindTile(FIntPoint(2, 2)));
 			TestNull(TEXT("Negative"), Grid.FindTile(FIntPoint(-1, 0)));
 			TestNull(TEXT("Past the end"), Grid.FindTile(FIntPoint(0, 3)));
@@ -265,11 +265,11 @@ void FTileDataSpec::Define()
 
 		It("applies mutations and reports the tile as it was", [this]()
 		{
-			FTileGrid Grid(MakeLayout(3, 3));
+			auto Grid = FTileGrid(MakeLayout(3, 3));
 			Grid.ApplyMutation(FIntPoint(1, 1), FTileMutation().SetType(ETileType::Grass).SetHeight(2));
 
 			FTileData Before;
-			const ETileField Changed = Grid.ApplyMutation(FIntPoint(1, 1), FTileMutation().SetType(ETileType::Dirt), &Before);
+			const auto Changed = Grid.ApplyMutation(FIntPoint(1, 1), FTileMutation().SetType(ETileType::Dirt), &Before);
 			TestEq(*this, TEXT("Changed"), Changed, ETileField::Type);
 			TestEq(*this, TEXT("Before type"), Before.Type, ETileType::Grass);
 			TestEq(*this, TEXT("Before height"), Before.Height, static_cast<uint8>(2));
@@ -279,14 +279,14 @@ void FTileDataSpec::Define()
 
 		It("ignores mutations outside the grid and empty mutations", [this]()
 		{
-			FTileGrid Grid(MakeLayout(3, 3));
+			auto Grid = FTileGrid(MakeLayout(3, 3));
 			TestEq(*this, TEXT("Outside"), Grid.ApplyMutation(FIntPoint(5, 5), FTileMutation().SetHeight(1)), ETileField::None);
 			TestEq(*this, TEXT("Empty"), Grid.ApplyMutation(FIntPoint(1, 1), FTileMutation()), ETileField::None);
 		});
 
 		It("looks for neighbour types on the four sides only", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({
+			const auto Grid = MakeGrid({
 				TEXT("WGG"),
 				TEXT("GGG"),
 				TEXT("GGR"),
@@ -309,7 +309,7 @@ void FTileDataSpec::Define()
 
 		It("is built from rows by the test helper as expected", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GW."), TEXT("SDR") });
+			const auto Grid = MakeGrid({ TEXT("GW."), TEXT("SDR") });
 			TestEq(*this, TEXT("Round trip"), DescribeTypes(Grid), FString(TEXT("GW./SDR")));
 			TestEq(*this, TEXT("Water gets the water biome"), Grid.GetTile(FIntPoint(1, 0)).Biome, EBiomeType::Water);
 			TestEq(*this, TEXT("Land gets the land biome"), Grid.GetTile(FIntPoint(0, 0)).Biome, EBiomeType::Plains);

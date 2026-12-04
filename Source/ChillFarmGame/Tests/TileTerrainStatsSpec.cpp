@@ -19,8 +19,8 @@ void FTileTerrainStatsSpec::Define()
 	{
 		It("measures a flat map as one big flat area", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG") });
-			const FTileTerrainStats Stats = TileTerrainStats::Compute(Grid, 5);
+			const auto Grid = MakeGrid({ TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG") });
+			const auto Stats = TileTerrainStats::Compute(Grid, 5);
 
 			TestEq(*this, TEXT("Land"), Stats.LandTiles, 25);
 			TestEq(*this, TEXT("Flat"), Stats.FlatTiles, 25);
@@ -63,7 +63,7 @@ void FTileTerrainStatsSpec::Define()
 		It("counts plots that do not overlap, several in one big area", [this]()
 		{
 			// One flat 7 x 4 area: three 2 x 2 plots across, two rows of them, six in all.
-			const FTileGrid Grid = MakeGrid({ TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG") });
+			const auto Grid = MakeGrid({ TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG") });
 			const FTileTerrainStats Stats = TileTerrainStats::Compute(Grid, 2);
 			TestEq(*this, TEXT("One site"), Stats.FarmSites, 1);
 			TestEq(*this, TEXT("Six plots"), Stats.FarmPlots, 6);
@@ -71,9 +71,9 @@ void FTileTerrainStatsSpec::Define()
 
 		It("counts farm sites against the plot size and ignores water", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGGWGGG"), TEXT("GGGWGGG"), TEXT("GGGWGGG") });
+			const auto Grid = MakeGrid({ TEXT("GGGWGGG"), TEXT("GGGWGGG"), TEXT("GGGWGGG") });
 
-			const FTileTerrainStats Fits = TileTerrainStats::Compute(Grid, 3);
+			const auto Fits = TileTerrainStats::Compute(Grid, 3);
 			TestEq(*this, TEXT("Land"), Fits.LandTiles, 18);
 			TestEq(*this, TEXT("Two 3 x 3 sites"), Fits.FarmSites, 2);
 			TestEq(*this, TEXT("One plot each"), Fits.FarmPlots, 2);

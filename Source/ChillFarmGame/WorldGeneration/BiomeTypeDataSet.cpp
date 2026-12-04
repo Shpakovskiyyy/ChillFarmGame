@@ -11,12 +11,12 @@
 #if WITH_EDITOR
 EDataValidationResult UBiomeTypeDataSet::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
 	TSet<EBiomeType> SeenTypes;
 	for (int32 Index = 0; Index < BiomeData.Num(); ++Index)
 	{
-		const UBiomeTypeData* Biome = BiomeData[Index];
+		const auto* Biome = BiomeData[Index];
 		if (!Biome)
 		{
 			Context.AddError(FText::Format(LOCTEXT("EmptySlot", "Biome slot {0} is empty."), FText::AsNumber(Index)));
@@ -24,25 +24,23 @@ EDataValidationResult UBiomeTypeDataSet::IsDataValid(FDataValidationContext& Con
 			continue;
 		}
 
-		bool bAlreadyInSet = false;
+		auto bAlreadyInSet = false;
 		SeenTypes.Add(Biome->BiomeType, &bAlreadyInSet);
-		if (bAlreadyInSet)
-		{
-			Context.AddError(FText::Format(
-				LOCTEXT("DuplicateType", "Biome type {0} is used by more than one asset ({1}); only the first one is ever used."),
-				UEnum::GetDisplayValueAsText(Biome->BiomeType), FText::FromString(GetNameSafe(Biome))));
-			Result = EDataValidationResult::Invalid;
-		}
+		if (!bAlreadyInSet) continue;
+
+		Context.AddError(FText::Format(
+			LOCTEXT("DuplicateType", "Biome type {0} is used by more than one asset ({1}); only the first one is ever used."),
+			UEnum::GetDisplayValueAsText(Biome->BiomeType), FText::FromString(GetNameSafe(Biome))));
+		Result = EDataValidationResult::Invalid;
 	}
 
-	for (const ETileType TileType : TEnumRange<ETileType>())
+	for (const auto TileType : TEnumRange<ETileType>())
 	{
-		if (TileType != ETileType::Water && !SoilFertility.Contains(TileType))
-		{
-			Context.AddWarning(FText::Format(
-				LOCTEXT("MissingSoil", "Tile type {0} has no soil fertility entry, so nothing grows on it."),
-				UEnum::GetDisplayValueAsText(TileType)));
-		}
+		if (TileType == ETileType::Water || SoilFertility.Contains(TileType)) continue;
+
+		Context.AddWarning(FText::Format(
+			LOCTEXT("MissingSoil", "Tile type {0} has no soil fertility entry, so nothing grows on it."),
+			UEnum::GetDisplayValueAsText(TileType)));
 	}
 
 	if (!SeenTypes.Contains(EBiomeType::Water))

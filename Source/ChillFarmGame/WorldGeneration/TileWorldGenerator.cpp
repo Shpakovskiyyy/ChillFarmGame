@@ -70,7 +70,7 @@ void ATileWorldGenerator::AddMissingDefaultPasses()
 		}
 
 		// A copy of the default pass, with its default settings, owned by this generator like the others.
-		const FName Name = MakeUniqueObjectName(this, DefaultPass->GetClass(), DefaultPass->GetFName());
+		const auto Name = MakeUniqueObjectName(this, DefaultPass->GetClass(), DefaultPass->GetFName());
 		auto* Added = NewObject<UTileGenerationPass>(this, DefaultPass->GetClass(), Name, RF_Transactional, const_cast<UTileGenerationPass*>(DefaultPass));
 		Passes.Insert(Added, InsertAt++);
 
@@ -93,7 +93,7 @@ void ATileWorldGenerator::GenerateWorld()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(ATileWorldGenerator::GenerateWorld);
 
-	UWorld* World = GetWorld();
+	auto* World = GetWorld();
 	auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld)
 	{
@@ -101,7 +101,7 @@ void ATileWorldGenerator::GenerateWorld()
 		return;
 	}
 
-	ATileVisualGrid* Visuals = FindVisualGrid();
+	auto* Visuals = FindVisualGrid();
 	if (!Visuals)
 	{
 		UE_LOG(LogTileWorldGenerator, Warning, TEXT("'%s': There is no ATileVisualGrid on the level, the map will not be drawn"), *GetNameSafe(this));
@@ -119,8 +119,8 @@ void ATileWorldGenerator::GenerateWorld()
 		// Listeners (visuals, the editor's history) drop what they know about the previous map.
 		TileWorld->ClearWorld();
 
-		FTileGrid Grid(MakeLayout());
-		FTileGenerationContext Context(Grid, WorldSeed);
+		auto Grid = FTileGrid(MakeLayout());
+		auto Context = FTileGenerationContext(Grid, WorldSeed);
 		Context.Biomes = BiomeDataSet;
 		Context.DefaultRuleSet = DefaultTileGenerationRuleSet;
 		Context.Instigator = this;
@@ -164,7 +164,10 @@ void ATileWorldGenerator::GenerateWorld()
 		}
 
 		// After SetGrid: a new map clears the resources of the old one first.
-		if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>()) ResourceWorld->SetGeneratedResources(Context.Resources);
+		if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>())
+		{
+			ResourceWorld->SetGeneratedResources(Context.Resources);
+		}
 
 		if (Visuals)
 		{
@@ -207,14 +210,14 @@ bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmS
 	if (ChosenFarmSite == FIntPoint::NoneValue) return false;
 
 	const int32 Size = FMath::Max(2, FarmSiteSettings.PlotSize);
-	const FTileData* First = InGrid.FindTile(ChosenFarmSite);
+	const auto* First = InGrid.FindTile(ChosenFarmSite);
 	if (!First || !InGrid.Contains(ChosenFarmSite + FIntPoint(Size - 1, Size - 1))) return false;
 
 	for (int32 Y = ChosenFarmSite.Y; Y < ChosenFarmSite.Y + Size; ++Y)
 	{
 		for (int32 X = ChosenFarmSite.X; X < ChosenFarmSite.X + Size; ++X)
 		{
-			const FTileData& Tile = InGrid.GetTile(FIntPoint(X, Y));
+			const auto& Tile = InGrid.GetTile(FIntPoint(X, Y));
 			if (!TileFarmSites::IsFlatLand(Tile) || Tile.Height != First->Height) return false;
 		}
 	}

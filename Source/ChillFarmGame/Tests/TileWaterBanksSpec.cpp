@@ -37,7 +37,7 @@ void FTileWaterBanksSpec::Define()
 	{
 		It("is true for every corner of a land tile and false for corners among water only", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("WWW"), TEXT("WGW"), TEXT("WWW") });
+			const auto Grid = MakeGrid({ TEXT("WWW"), TEXT("WGW"), TEXT("WWW") });
 			for (const FIntPoint& Corner : { FIntPoint(1, 1), FIntPoint(2, 1), FIntPoint(1, 2), FIntPoint(2, 2) })
 			{
 				TestTrue(*FString::Printf(TEXT("Corner %s of the land tile"), *ToTestString(Corner)), FTileWaterBankField::IsBankCorner(Grid, Corner));
@@ -48,7 +48,7 @@ void FTileWaterBanksSpec::Define()
 
 		It("treats the tiles beyond the map edge as water", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("WW"), TEXT("WW") });
+			const auto Grid = MakeGrid({ TEXT("WW"), TEXT("WW") });
 			for (int32 Y = 0; Y <= 2; ++Y)
 			{
 				for (int32 X = 0; X <= 2; ++X)
@@ -63,7 +63,7 @@ void FTileWaterBanksSpec::Define()
 	{
 		It("counts tiles away from a straight bank, capped at the maximum", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GWWWWWWW"), TEXT("GWWWWWWW"), TEXT("GWWWWWWW") });
+			const auto Grid = MakeGrid({ TEXT("GWWWWWWW"), TEXT("GWWWWWWW"), TEXT("GWWWWWWW") });
 			const FTileWaterBankField Field = ComputeAll(Grid, 4.f);
 
 			// Corners 0 and 1 touch the land column; from there one tile per corner, up to 4.
@@ -76,7 +76,7 @@ void FTileWaterBanksSpec::Define()
 
 		It("measures across tiles diagonally", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GWWWW"), TEXT("WWWWW"), TEXT("WWWWW"), TEXT("WWWWW"), TEXT("WWWWW") });
+			const auto Grid = MakeGrid({ TEXT("GWWWW"), TEXT("WWWWW"), TEXT("WWWWW"), TEXT("WWWWW"), TEXT("WWWWW") });
 			const FTileWaterBankField Field = ComputeAll(Grid, 4.f);
 
 			TestNear(*this, TEXT("Corner (2, 2), one diagonal from the land tile's corner"), Field.GetCornerDistance(FIntPoint(2, 2)), UE_SQRT_2);
@@ -86,7 +86,7 @@ void FTileWaterBanksSpec::Define()
 
 		It("gives open water with no bank in reach the maximum everywhere", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("WWW"), TEXT("WWW"), TEXT("WWW") });
+			const auto Grid = MakeGrid({ TEXT("WWW"), TEXT("WWW"), TEXT("WWW") });
 			const FTileWaterBankField Field = ComputeAll(Grid, 3.f);
 			TestNear(*this, TEXT("Corner (0, 0)"), Field.GetCornerDistance(FIntPoint(0, 0)), 3.f);
 			TestNear(*this, TEXT("Corner (2, 1)"), Field.GetCornerDistance(FIntPoint(2, 1)), 3.f);
@@ -95,16 +95,16 @@ void FTileWaterBanksSpec::Define()
 		It("agrees with the whole map on both sides of a chunk border", [this]()
 		{
 			// Banks on both sides of the border, reachable only by reading past it.
-			const FTileGrid Grid = MakeGrid({
+			const auto Grid = MakeGrid({
 				TEXT("GWWWWWWWWWWG"),
 				TEXT("WWWWWWWWWWWW"),
 				TEXT("WWWWWGWWWWWW"),
 				TEXT("WWWWWWWWWWWW"),
 				TEXT("GWWWWWWWWWWW"),
 			});
-			const FTileWaterBankField Whole = ComputeAll(Grid, 4.f);
-			const FTileWaterBankField Left = FTileWaterBankField::Compute(Grid, FIntPoint(0, 0), FIntPoint(6, 5), 4.f);
-			const FTileWaterBankField Right = FTileWaterBankField::Compute(Grid, FIntPoint(6, 0), FIntPoint(12, 5), 4.f);
+			const auto Whole = ComputeAll(Grid, 4.f);
+			const auto Left = FTileWaterBankField::Compute(Grid, FIntPoint(0, 0), FIntPoint(6, 5), 4.f);
+			const auto Right = FTileWaterBankField::Compute(Grid, FIntPoint(6, 0), FIntPoint(12, 5), 4.f);
 
 			for (int32 Y = 0; Y <= 5; ++Y)
 			{
@@ -115,7 +115,7 @@ void FTileWaterBanksSpec::Define()
 			}
 			for (int32 X = 0; X <= 12; ++X)
 			{
-				const FTileWaterBankField& Part = X <= 6 ? Left : Right;
+				const auto& Part = X <= 6 ? Left : Right;
 				TestNear(*this, FString::Printf(TEXT("Corner (%d, 3)"), X), Part.GetCornerDistance(FIntPoint(X, 3)), Whole.GetCornerDistance(FIntPoint(X, 3)));
 			}
 		});
@@ -158,7 +158,7 @@ void FTileWaterBanksSpec::Define()
 	{
 		It("marks both banks of a river one tile wide", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GWG"), TEXT("GWG"), TEXT("GWG") });
+			const auto Grid = MakeGrid({ TEXT("GWG"), TEXT("GWG"), TEXT("GWG") });
 			// Left column is bits 0, 3, 5; right column bits 2, 4, 7.
 			const uint8 BothBanks = (1 << 0) | (1 << 3) | (1 << 5) | (1 << 2) | (1 << 4) | (1 << 7);
 			TestEq(*this, TEXT("Mask of the river's middle tile"), FTileWaterBankField::GetLandNeighborMask(Grid, FIntPoint(1, 1)), BothBanks);
@@ -166,7 +166,7 @@ void FTileWaterBanksSpec::Define()
 
 		It("treats the tiles beyond the map edge as water", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("WW"), TEXT("WG") });
+			const auto Grid = MakeGrid({ TEXT("WW"), TEXT("WG") });
 			TestEq(*this, TEXT("Mask of (0, 0): only the grass at (1, 1), bit 7"), FTileWaterBankField::GetLandNeighborMask(Grid, FIntPoint(0, 0)), static_cast<uint8>(1 << 7));
 		});
 	});

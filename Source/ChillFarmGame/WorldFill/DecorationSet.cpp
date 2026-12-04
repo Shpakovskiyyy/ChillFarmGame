@@ -7,22 +7,22 @@
 
 float FDecorationLayer::GetDensity(EBiomeType InBiome) const
 {
-	const float* Value = Density.Find(InBiome);
+	const auto* Value = Density.Find(InBiome);
 	return Value ? FMath::Max(*Value, 0.f) : 0.f;
 }
 
 #if WITH_EDITOR
 EDataValidationResult UDecorationSet::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
 	TSet<FName> Ids;
 	for (int32 Index = 0; Index < Layers.Num(); ++Index)
 	{
-		const FDecorationLayer& Layer = Layers[Index];
-		const FText Name = Layer.Id.IsNone() ? FText::Format(LOCTEXT("Unnamed", "Layer {0}"), FText::AsNumber(Index)) : FText::FromName(Layer.Id);
+		const auto& Layer = Layers[Index];
+		const auto Name = Layer.Id.IsNone() ? FText::Format(LOCTEXT("Unnamed", "Layer {0}"), FText::AsNumber(Index)) : FText::FromName(Layer.Id);
 
-		bool bDuplicate = false;
+		auto bDuplicate = false;
 		Ids.Add(Layer.Id, &bDuplicate);
 		if (Layer.Id.IsNone() || bDuplicate)
 		{
@@ -48,11 +48,10 @@ EDataValidationResult UDecorationSet::IsDataValid(FDataValidationContext& Contex
 			Context.AddError(FText::Format(LOCTEXT("EmptyWater", "{0}: max water distance is below the minimum."), Name));
 			Result = EDataValidationResult::Invalid;
 		}
-		if (Layer.ScaleRange.X > Layer.ScaleRange.Y)
-		{
-			Context.AddError(FText::Format(LOCTEXT("BadScale", "{0}: the scale range's minimum is above its maximum."), Name));
-			Result = EDataValidationResult::Invalid;
-		}
+		if (!(Layer.ScaleRange.X > Layer.ScaleRange.Y)) continue;
+
+		Context.AddError(FText::Format(LOCTEXT("BadScale", "{0}: the scale range's minimum is above its maximum."), Name));
+		Result = EDataValidationResult::Invalid;
 	}
 	return Result;
 }

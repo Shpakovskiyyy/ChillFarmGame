@@ -53,11 +53,11 @@ void UTileDebugSelectionEditorSubsystem::SelectTile(UWorld* InWorld, const FIntP
 	{
 		TArray<FTileDebugDrawTile> TilesToDraw;
 
-		if (const FTileData* Tile = TileWorld->GetGrid().FindTile(InTile))
+		if (const auto* Tile = TileWorld->GetGrid().FindTile(InTile))
 		{
 			// The box comes from the layout, so it matches the tile whatever mesh draws it.
-			const FTileGridLayout& Layout = TileWorld->GetLayout();
-			FTileDebugDrawTile& DrawTile = TilesToDraw.AddDefaulted_GetRef();
+			const auto& Layout = TileWorld->GetLayout();
+			auto& DrawTile = TilesToDraw.AddDefaulted_GetRef();
 			DrawTile.Center = Layout.TileCenter(InTile, Tile->Height);
 			DrawTile.Extent = FVector(Layout.TileSize * 0.5, Layout.TileSize * 0.5, 5.0);
 			DrawTile.Color = FColor::Yellow;
@@ -72,16 +72,16 @@ void UTileDebugSelectionEditorSubsystem::SelectTile(UWorld* InWorld, const FIntP
 void UTileDebugSelectionEditorSubsystem::HandleViewportMouseClick(const FHitResult& InHitResult)
 {
 	// Only clicks on the tile map select tiles; clicks on other actors keep normal editor behaviour.
-	const AActor* HitActor = InHitResult.GetActor();
+	const auto* HitActor = InHitResult.GetActor();
 	if (!HitActor || !HitActor->IsA<ATileVisualGrid>()) return;
 
-	UWorld* World = HitActor->GetWorld();
+	auto* World = HitActor->GetWorld();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld || !TileWorld->HasTiles()) return;
 
 	// Step slightly into the surface that was hit. On a tile top that is the tile itself; on the side
 	// of a cliff it is the higher tile the cliff belongs to, not the one in front of it.
-	const FVector PointInsideSurface = InHitResult.ImpactPoint - InHitResult.ImpactNormal * 1.0;
+	const auto PointInsideSurface = InHitResult.ImpactPoint - InHitResult.ImpactNormal * 1.0;
 
 	FIntPoint Coordinates;
 	if (!TileWorld->FindTileAt(PointInsideSurface, &Coordinates)) return;

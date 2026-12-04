@@ -36,7 +36,7 @@ void FTileReachabilitySpec::Define()
 {
 	Describe("CanStep", [this]()
 	{
-		const FIntPoint East(1, 0);
+		const auto East = FIntPoint(1, 0);
 
 		It("walks between land tiles on the same level", [this, East]()
 		{
@@ -45,7 +45,7 @@ void FTileReachabilitySpec::Define()
 
 		It("does not walk into water or onto tiles that are not generated", [this, East]()
 		{
-			FTileData Water = MakeLand(0);
+			auto Water = MakeLand(0);
 			Water.Type = ETileType::Water;
 			TestFalse(TEXT("Into water"), TileReachability::CanStep(MakeLand(0), Water, East));
 			TestFalse(TEXT("Out of water"), TileReachability::CanStep(Water, MakeLand(0), East));
@@ -54,7 +54,7 @@ void FTileReachabilitySpec::Define()
 
 		It("climbs a level where the surfaces meet", [this, East]()
 		{
-			const FIntPoint West(-1, 0);
+			const auto West = FIntPoint(-1, 0);
 			TestFalse(TEXT("Cliff up"), TileReachability::CanStep(MakeLand(0), MakeLand(1), East));
 			TestTrue(TEXT("Slope up"), TileReachability::CanStep(MakeLand(0, TileData::MakeEdgeSlope(East)), MakeLand(1), East));
 			TestTrue(TEXT("Down the same slope"), TileReachability::CanStep(MakeLand(1), MakeLand(0, TileData::MakeEdgeSlope(West)), East));

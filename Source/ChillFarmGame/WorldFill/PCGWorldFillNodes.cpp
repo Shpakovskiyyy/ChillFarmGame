@@ -55,14 +55,14 @@ namespace PCGWorldFillNodesPrivate
 
 	void AddOutput(FPCGContext& InContext, UPCGData* InData, const FName& InPin)
 	{
-		FPCGTaggedData& Output = InContext.OutputData.TaggedData.Emplace_GetRef();
+		auto& Output = InContext.OutputData.TaggedData.Emplace_GetRef();
 		Output.Data = InData;
 		Output.Pin = InPin;
 	}
 
 	const UTileWorldSubsystem* FindTileWorld(const FPCGContext& InContext)
 	{
-		const UWorld* World = PCGWorldFill::GetWorld(InContext);
+		const auto* World = PCGWorldFill::GetWorld(InContext);
 		const auto* Tiles = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 		return Tiles && Tiles->HasTiles() ? Tiles : nullptr;
 	}
@@ -86,19 +86,19 @@ namespace PCGWorldFillNodesPrivate
 
 	UPCGBasePointData* MakeResourcePoints(FPCGContext& InContext, TConstArrayView<FResourcePoint> InPoints)
 	{
-		UPCGBasePointData* Data = PCGWorldFill::NewPoints(InContext, InPoints.Num());
+		auto* Data = PCGWorldFill::NewPoints(InContext, InPoints.Num());
 		auto* MeshAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Mesh);
 		auto* MaterialAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Material);
 		auto* TypeAttribute = PCGWorldFill::MakeAttribute<FName>(*Data, WorldFillAttributes::ResourceType);
 		auto* VariantAttribute = PCGWorldFill::MakeAttribute<int32>(*Data, WorldFillAttributes::Variant);
 		auto* WindAttribute = PCGWorldFill::MakeAttribute<float>(*Data, WorldFillAttributes::Wind);
 
-		TPCGValueRange<FTransform> Transforms = Data->GetTransformValueRange(false);
-		TPCGValueRange<int32> Seeds = Data->GetSeedValueRange(false);
-		TPCGValueRange<int64> Entries = Data->GetMetadataEntryValueRange(false);
+		auto Transforms = Data->GetTransformValueRange(false);
+		auto Seeds = Data->GetSeedValueRange(false);
+		auto Entries = Data->GetMetadataEntryValueRange(false);
 		for (int32 Index = 0; Index < InPoints.Num(); ++Index)
 		{
-			const FResourcePoint& Point = InPoints[Index];
+			const auto& Point = InPoints[Index];
 			Transforms[Index] = Point.Transform;
 			Seeds[Index] = Point.Seed;
 			MeshAttribute->SetValue(Entries[Index], Point.Mesh);
@@ -140,12 +140,12 @@ bool PCGWorldFillNodesPrivate::FTilePointsElement::ExecuteInternal(FPCGContext* 
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(FTilePointsElement::Execute);
 	const auto* Settings = Context->GetInputSettings<UPCGTilePointsSettings>();
-	const UTileWorldSubsystem* Tiles = FindTileWorld(*Context);
+	const auto* Tiles = FindTileWorld(*Context);
 	if (!Settings || !Tiles) return true;
 
-	const FTileGrid& Grid = Tiles->GetGrid();
-	const FTileGridLayout& Layout = Tiles->GetLayout();
-	const FIntRect Rect = WorldFillRules::TilesInBox(Layout, PCGWorldFill::GetBounds(*Context));
+	const auto& Grid = Tiles->GetGrid();
+	const auto& Layout = Tiles->GetLayout();
+	const auto Rect = WorldFillRules::TilesInBox(Layout, PCGWorldFill::GetBounds(*Context));
 
 	TArray<WorldFillRules::FTileSample> Samples;
 	Samples.Reserve(Rect.Area());
@@ -153,13 +153,13 @@ bool PCGWorldFillNodesPrivate::FTilePointsElement::ExecuteInternal(FPCGContext* 
 	{
 		for (int32 X = Rect.Min.X; X < Rect.Max.X; ++X)
 		{
-			const FTileData& Tile = Grid.GetTile(FIntPoint(X, Y));
+			const auto& Tile = Grid.GetTile(FIntPoint(X, Y));
 			if (!Tile.IsGenerated() || (Tile.IsWater() && !Settings->bIncludeWater)) continue;
 			Samples.Add(WorldFillRules::SampleTile(Grid, FIntPoint(X, Y)));
 		}
 	}
 
-	UPCGBasePointData* Data = PCGWorldFill::NewPoints(*Context, Samples.Num());
+	auto* Data = PCGWorldFill::NewPoints(*Context, Samples.Num());
 	Data->SetExtents(FVector(Layout.TileSize * 0.5, Layout.TileSize * 0.5, Layout.LevelHeight * 0.5));
 
 	using namespace WorldFillAttributes;
@@ -172,12 +172,12 @@ bool PCGWorldFillNodesPrivate::FTilePointsElement::ExecuteInternal(FPCGContext* 
 		PCGWorldFill::MakeAttribute<int32>(*Data, RoadDistance),
 	};
 
-	TPCGValueRange<FTransform> Transforms = Data->GetTransformValueRange(false);
-	TPCGValueRange<int32> Seeds = Data->GetSeedValueRange(false);
-	TPCGValueRange<int64> Entries = Data->GetMetadataEntryValueRange(false);
+	auto Transforms = Data->GetTransformValueRange(false);
+	auto Seeds = Data->GetSeedValueRange(false);
+	auto Entries = Data->GetMetadataEntryValueRange(false);
 	for (int32 Index = 0; Index < Samples.Num(); ++Index)
 	{
-		const WorldFillRules::FTileSample& Sample = Samples[Index];
+		const auto& Sample = Samples[Index];
 		Transforms[Index] = FTransform(WorldFillRules::SurfacePoint(Layout, Sample.Tile, Sample.Data, 0.5, 0.5));
 		Seeds[Index] = PointSeed(Sample.Tile);
 
@@ -229,15 +229,15 @@ FPCGElementPtr UPCGResourcePointsSettings::CreateElement() const
 bool PCGWorldFillNodesPrivate::FResourcePointsElement::ExecuteInternal(FPCGContext* Context) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(FResourcePointsElement::Execute);
-	UWorld* World = PCGWorldFill::GetWorld(*Context);
+	auto* World = PCGWorldFill::GetWorld(*Context);
 	const auto* Resources = World ? World->GetSubsystem<UResourceSubsystem>() : nullptr;
 	auto* Fill = World ? World->GetSubsystem<UWorldFillSubsystem>() : nullptr;
-	const UTileWorldSubsystem* Tiles = FindTileWorld(*Context);
+	const auto* Tiles = FindTileWorld(*Context);
 	if (!Resources || !Fill || !Tiles || Resources->NumResources() == 0) return true;
 
-	const FTileGrid& Grid = Tiles->GetGrid();
-	const FTileGridLayout& Layout = Tiles->GetLayout();
-	const FIntRect Rect = WorldFillRules::TilesInBox(Layout, PCGWorldFill::GetBounds(*Context));
+	const auto& Grid = Tiles->GetGrid();
+	const auto& Layout = Tiles->GetLayout();
+	const auto Rect = WorldFillRules::TilesInBox(Layout, PCGWorldFill::GetBounds(*Context));
 
 	TArray<FResourcePoint> Blocking;
 	TArray<FResourcePoint> Passable;
@@ -246,13 +246,13 @@ bool PCGWorldFillNodesPrivate::FResourcePointsElement::ExecuteInternal(FPCGConte
 		for (int32 X = Rect.Min.X; X < Rect.Max.X; ++X)
 		{
 			const FIntPoint Tile(X, Y);
-			const FTileResource* Resource = Resources->FindResource(Tile);
+			const auto* Resource = Resources->FindResource(Tile);
 			if (!Resource || !Resource->Type) continue;
 
-			const FResourceLook Look = Fill->GetResourceLook(*Resource->Type, Resource->Variant);
+			const auto Look = Fill->GetResourceLook(*Resource->Type, Resource->Variant);
 			if (!Look.Mesh) continue;
 
-			FResourcePoint& Point = (Resource->Type->bBlocksMovement ? Blocking : Passable).AddDefaulted_GetRef();
+			auto& Point = (Resource->Type->bBlocksMovement ? Blocking : Passable).AddDefaulted_GetRef();
 			Point.Transform = ResourceLooks::MakeInstanceTransform(Layout, Grid.GetTile(Tile), *Resource, Look.Mesh->GetBoundingBox(), Look.BaseScale);
 			Point.Mesh = FSoftObjectPath(Look.Mesh);
 			Point.Material = Look.Material ? FSoftObjectPath(Look.Material) : FSoftObjectPath();
@@ -292,7 +292,7 @@ const UDecorationSet* UPCGDecorationPointsSettings::LoadDecorationSet() const
 
 TArray<FPCGPinProperties> UPCGDecorationPointsSettings::InputPinProperties() const
 {
-	FPCGPinProperties Pin = PCGWorldFillNodesPrivate::PointPin(PCGPinConstants::DefaultInputLabel);
+	auto Pin = PCGWorldFillNodesPrivate::PointPin(PCGPinConstants::DefaultInputLabel);
 	Pin.SetRequiredPin();
 	return { Pin };
 }
@@ -311,14 +311,14 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(FDecorationPointsElement::Execute);
 	const auto* Settings = Context->GetInputSettings<UPCGDecorationPointsSettings>();
-	const UDecorationSet* Set = Settings ? Settings->LoadDecorationSet() : nullptr;
-	const UTileWorldSubsystem* Tiles = FindTileWorld(*Context);
+	const auto* Set = Settings ? Settings->LoadDecorationSet() : nullptr;
+	const auto* Tiles = FindTileWorld(*Context);
 	if (!Set || Set->Layers.IsEmpty() || !Tiles) return true;
 
-	const FTileGrid& Grid = Tiles->GetGrid();
-	const FTileGridLayout& Layout = Tiles->GetLayout();
-	const bool bSmoothTerrain = UTerrainSettings::UseSmoothTerrain();
-	const FTileTerrainShape& TerrainShape = GetDefault<UTerrainSettings>()->Shape;
+	const auto& Grid = Tiles->GetGrid();
+	const auto& Layout = Tiles->GetLayout();
+	const auto bSmoothTerrain = UTerrainSettings::UseSmoothTerrain();
+	const auto& TerrainShape = GetDefault<UTerrainSettings>()->Shape;
 
 	TArray<WorldFillRules::FDecorationInstance> Instances;
 	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel))
@@ -326,10 +326,10 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 		const auto* Points = Cast<UPCGBasePointData>(Input.Data);
 		if (!Points) continue;
 
-		const UPCGMetadata* Metadata = Points->ConstMetadata();
+		const auto* Metadata = Points->ConstMetadata();
 		const auto Find = [Metadata](FName InName) { return Metadata ? Metadata->GetConstTypedAttribute<int32>(InName) : nullptr; };
-		const FPCGMetadataAttribute<int32>* TileXAttribute = Find(WorldFillAttributes::TileX);
-		const FPCGMetadataAttribute<int32>* TileYAttribute = Find(WorldFillAttributes::TileY);
+		const auto* TileXAttribute = Find(WorldFillAttributes::TileX);
+		const auto* TileYAttribute = Find(WorldFillAttributes::TileY);
 		if (!TileXAttribute || !TileYAttribute)
 		{
 			PCGE_LOG(Warning, GraphAndLog, LOCTEXT("NoTileAttributes", "Decoration Points needs TileX and TileY attributes: connect Tile Points."));
@@ -338,10 +338,10 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 
 		// The tile's data comes from the grid; the distances from the points when Tile Points measured
 		// them already, so they are not scanned for twice.
-		const FPCGMetadataAttribute<int32>* WaterAttribute = Find(WorldFillAttributes::WaterDistance);
-		const FPCGMetadataAttribute<int32>* RoadAttribute = Find(WorldFillAttributes::RoadDistance);
+		const auto* WaterAttribute = Find(WorldFillAttributes::WaterDistance);
+		const auto* RoadAttribute = Find(WorldFillAttributes::RoadDistance);
 
-		const TConstPCGValueRange<int64> Entries = Points->GetConstMetadataEntryValueRange();
+		const auto Entries = Points->GetConstMetadataEntryValueRange();
 		for (int32 Index = 0; Index < Points->GetNumPoints(); ++Index)
 		{
 			const FIntPoint Tile(TileXAttribute->GetValueFromItemKey(Entries[Index]), TileYAttribute->GetValueFromItemKey(Entries[Index]));
@@ -365,30 +365,29 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 
 			// The smooth terrain rounds the tile's rim, so anything off its centre stands on the terrain
 			// rather than on the tile's flat level.
-			if (bSmoothTerrain)
+			if (!bSmoothTerrain) continue;
+
+			for (int32 New = FirstNew; New < Instances.Num(); ++New)
 			{
-				for (int32 New = FirstNew; New < Instances.Num(); ++New)
-				{
-					FVector Location = Instances[New].Transform.GetLocation();
-					Location.Z = TileTerrain::GetSurfaceZ(Grid, TerrainShape, FVector2D(Location));
-					Instances[New].Transform.SetLocation(Location);
-				}
+				auto Location = Instances[New].Transform.GetLocation();
+				Location.Z = TileTerrain::GetSurfaceZ(Grid, TerrainShape, FVector2D(Location));
+				Instances[New].Transform.SetLocation(Location);
 			}
 		}
 	}
 
-	UPCGBasePointData* Data = PCGWorldFill::NewPoints(*Context, Instances.Num());
+	auto* Data = PCGWorldFill::NewPoints(*Context, Instances.Num());
 	auto* MeshAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Mesh);
 	auto* LayerAttribute = PCGWorldFill::MakeAttribute<FName>(*Data, WorldFillAttributes::Layer);
 	auto* WindAttribute = PCGWorldFill::MakeAttribute<float>(*Data, WorldFillAttributes::Wind);
 
-	TPCGValueRange<FTransform> Transforms = Data->GetTransformValueRange(false);
-	TPCGValueRange<int32> Seeds = Data->GetSeedValueRange(false);
-	TPCGValueRange<int64> Entries = Data->GetMetadataEntryValueRange(false);
+	auto Transforms = Data->GetTransformValueRange(false);
+	auto Seeds = Data->GetSeedValueRange(false);
+	auto Entries = Data->GetMetadataEntryValueRange(false);
 	for (int32 Index = 0; Index < Instances.Num(); ++Index)
 	{
-		const WorldFillRules::FDecorationInstance& Instance = Instances[Index];
-		const FDecorationLayer& Layer = Set->Layers[Instance.Layer];
+		const auto& Instance = Instances[Index];
+		const auto& Layer = Set->Layers[Instance.Layer];
 		Transforms[Index] = Instance.Transform;
 		Seeds[Index] = PointSeed(Layout.WorldToTile(Instance.Transform.GetLocation()), Index);
 		MeshAttribute->SetValue(Entries[Index], Layer.Meshes[Instance.Mesh].ToSoftObjectPath());

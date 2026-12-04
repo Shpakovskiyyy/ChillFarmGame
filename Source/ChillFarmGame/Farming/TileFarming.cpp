@@ -47,7 +47,7 @@ namespace TileFarming
 	{
 		// Plant before watering, so a fresh bed takes the seed first and the next click waters it.
 		TArray<EFarmAction> Actions;
-		for (const EFarmAction Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water })
+		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water })
 		{
 			if (IsActionAllowed(Action, InTile, InInput)) Actions.Add(Action);
 		}
@@ -56,7 +56,7 @@ namespace TileFarming
 
 	EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput)
 	{
-		const TArray<EFarmAction> Actions = GetAllowedActions(InTile, InInput);
+		const auto Actions = GetAllowedActions(InTile, InInput);
 		return Actions.IsEmpty() ? EFarmAction::None : Actions[0];
 	}
 

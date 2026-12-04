@@ -88,8 +88,8 @@ void FWindSpec::Define()
 		It("stay within 0..1 and leave both calm patches and full gusts across a field", [this]()
 		{
 			const FWindTuning Tuning;
-			const FWindState State = MakeWind(30.f, 1.f, Tuning);
-			const TArray<float> Gusts = SampleGusts(State, Tuning, 60, 230.0);
+			const auto State = MakeWind(30.f, 1.f, Tuning);
+			const auto Gusts = SampleGusts(State, Tuning, 60, 230.0);
 
 			float Min = 1.f, Max = 0.f, Sum = 0.f;
 			int32 Calm = 0;
@@ -110,8 +110,8 @@ void FWindSpec::Define()
 		It("travel with the gust offset: the pattern moved by the offset is the same pattern", [this]()
 		{
 			const FWindTuning Tuning;
-			FWindState Before = MakeWind(30.f, 1.f, Tuning);
-			FWindState After = Before;
+			auto Before = MakeWind(30.f, 1.f, Tuning);
+			auto After = Before;
 			After.GustOffset = FVector2D(1234.0, -567.0);
 			for (int32 Index = 0; Index < 50; ++Index)
 			{
@@ -125,7 +125,7 @@ void FWindSpec::Define()
 		It("repeat every gust period, so the offset wraps without a seam", [this]()
 		{
 			const FWindTuning Tuning;
-			const FWindState State = MakeWind(30.f, 1.f, Tuning);
+			const auto State = MakeWind(30.f, 1.f, Tuning);
 			const double Period = WindRules::GetGustPeriod(Tuning);
 			for (int32 Index = 0; Index < 50; ++Index)
 			{
@@ -139,7 +139,7 @@ void FWindSpec::Define()
 		It("drift downwind at the wind's speed", [this]()
 		{
 			const FWindTuning Tuning = StillTuning();
-			FWindState State = MakeWind(0.f, 2.f, Tuning);
+			auto State = MakeWind(0.f, 2.f, Tuning);
 			const FVector2D Start = State.GustOffset;
 			WindRules::Advance(State, FWindTarget{ 0.f, 2.f }, Tuning, 0.5f);
 			const FVector2D Moved = State.GustOffset - Start;
@@ -152,7 +152,7 @@ void FWindSpec::Define()
 		It("starts at the target on the first advance", [this]()
 		{
 			const FWindTuning Tuning = StillTuning();
-			const FWindState State = MakeWind(250.f, 1.8f, Tuning);
+			const auto State = MakeWind(250.f, 1.8f, Tuning);
 			TestTrue(TEXT("yaw"), FMath::IsNearlyEqual(State.Yaw, 250.f, 0.01f));
 			TestTrue(TEXT("speed"), FMath::IsNearlyEqual(State.Speed, 1.8f, 0.001f));
 			TestTrue(TEXT("lean"), FMath::IsNearlyEqual(State.Lean, WindRules::LeanFor(1.8f, Tuning), 1e-5f));
@@ -161,7 +161,7 @@ void FWindSpec::Define()
 		It("turns the short way round and arrives without jumps", [this]()
 		{
 			const FWindTuning Tuning = StillTuning();
-			FWindState State = MakeWind(350.f, 1.f, Tuning);
+			auto State = MakeWind(350.f, 1.f, Tuning);
 			const FWindTarget Target{ 20.f, 1.f };
 			float MaxStep = 0.f;
 			for (float Time = 0.f; Time < 6.f * Tuning.EaseSeconds; Time += Frame)
@@ -179,7 +179,7 @@ void FWindSpec::Define()
 		It("keeps the clouds moving smoothly when the weather turns windy", [this]()
 		{
 			const FWindTuning Tuning = StillTuning();
-			FWindState State = MakeWind(90.f, 1.2f, Tuning);
+			auto State = MakeWind(90.f, 1.2f, Tuning);
 			const FWindTarget Storm{ 90.f, 3.f };
 			double MaxStep = 0.0;
 			for (int32 Step = 0; Step < 600; ++Step)
@@ -271,7 +271,7 @@ void FWindSpec::Define()
 		{
 			const FWindTuning Tuning;
 			TestTrue(TEXT("standing"), WindRules::MakeStepPuff(FVector2D::ZeroVector, FVector2D(5.0, 0.0), Tuning).Lean == 0.f);
-			const FWindPuff Walking = WindRules::MakeStepPuff(FVector2D::ZeroVector, FVector2D(0.0, 2.0 * Tuning.StepPuffFullSpeed), Tuning);
+			const auto Walking = WindRules::MakeStepPuff(FVector2D::ZeroVector, FVector2D(0.0, 2.0 * Tuning.StepPuffFullSpeed), Tuning);
 			TestTrue(TEXT("full at walking speed"), FMath::IsNearlyEqual(Walking.Lean, Tuning.StepPuffLean));
 			TestTrue(TEXT("pushes along the walk"), Walking.Direction.Y > 0.0);
 		});
@@ -282,10 +282,10 @@ void FWindSpec::Define()
 		It("leans downwind between the steady lean and the steady lean plus a full gust", [this]()
 		{
 			const FWindTuning Tuning = StillTuning();
-			const FWindState State = MakeWind(90.f, 1.5f, Tuning);
+			const auto State = MakeWind(90.f, 1.5f, Tuning);
 			for (int32 Index = 0; Index < 40; ++Index)
 			{
-				const FVector2D Lean = WindRules::Sample(State, Tuning, FVector2D(Index * 433.0, -Index * 251.0));
+				const auto Lean = WindRules::Sample(State, Tuning, FVector2D(Index * 433.0, -Index * 251.0));
 				const bool bDownwind = FMath::Abs(Lean.X) < 1e-4 && Lean.Y > 0.0;
 				const bool bInRange = Lean.Y >= State.Lean - 1e-5 && Lean.Y <= State.Lean * (1.f + Tuning.GustLean) + 1e-5;
 				if (!TestTrue(FString::Printf(TEXT("point %d (%.4f, %.4f)"), Index, Lean.X, Lean.Y), bDownwind && bInRange)) break;
@@ -297,13 +297,13 @@ void FWindSpec::Define()
 			const FWindTuning Tuning = StillTuning();
 			FWindState State = MakeWind(0.f, 1.f, Tuning);
 			const FVector2D Point(10000.0, 0.0);
-			const FVector2D Without = WindRules::Sample(State, Tuning, Point);
+			const auto Without = WindRules::Sample(State, Tuning, Point);
 			FWindPuff Puff;
 			Puff.Center = Point + FVector2D(0.0, -50.0);
 			Puff.Radius = 200.f;
 			Puff.Lean = 0.2f;
 			WindRules::AddPuff(State, Puff);
-			const FVector2D With = WindRules::Sample(State, Tuning, Point);
+			const auto With = WindRules::Sample(State, Tuning, Point);
 			TestTrue(TEXT("the puff's push is added"), (With - Without).Equals(WindRules::SamplePuff(Puff, Point), 1e-6));
 		});
 	});
@@ -313,17 +313,17 @@ void FWindSpec::Define()
 		It("follows the day's direction and the weather's speed", [this]()
 		{
 			const USkyLookData& Look = *GetDefault<USkyLookData>();
-			const FWindTarget Clear = WindRules::MakeTarget(123.f, 1.f, Look.GetWeatherLook(EWeatherType::Clear));
-			const FWindTarget Storm = WindRules::MakeTarget(123.f, 1.f, Look.GetWeatherLook(EWeatherType::Storm));
+			const auto Clear = WindRules::MakeTarget(123.f, 1.f, Look.GetWeatherLook(EWeatherType::Clear));
+			const auto Storm = WindRules::MakeTarget(123.f, 1.f, Look.GetWeatherLook(EWeatherType::Storm));
 			TestTrue(TEXT("direction"), Clear.Yaw == 123.f);
 			TestTrue(TEXT("storms blow harder"), Storm.Speed > Clear.Speed);
 		});
 
 		It("scales the weather's speed by the day's strength", [this]()
 		{
-			const FWeatherLook Clear = GetDefault<USkyLookData>()->GetWeatherLook(EWeatherType::Clear);
-			const FWindTarget Calm = WindRules::MakeTarget(0.f, 0.5f, Clear);
-			const FWindTarget Breezy = WindRules::MakeTarget(0.f, 1.1f, Clear);
+			const auto Clear = GetDefault<USkyLookData>()->GetWeatherLook(EWeatherType::Clear);
+			const auto Calm = WindRules::MakeTarget(0.f, 0.5f, Clear);
+			const auto Breezy = WindRules::MakeTarget(0.f, 1.1f, Clear);
 			TestTrue(TEXT("calm day"), FMath::IsNearlyEqual(Calm.Speed, 0.5f * Clear.WindSpeed, 1e-5f));
 			TestTrue(TEXT("breezy day"), FMath::IsNearlyEqual(Breezy.Speed, 1.1f * Clear.WindSpeed, 1e-5f));
 			TestTrue(TEXT("never negative"), WindRules::MakeTarget(0.f, -1.f, Clear).Speed == 0.f);

@@ -18,7 +18,7 @@ namespace PlayerMoveSpecPrivate
 
 	FMoveMachine Clicked()
 	{
-		FMoveMachine Machine(0.3f);
+		auto Machine = FMoveMachine(0.3f);
 		Machine.OnClickStarted();
 		Machine.OnClickHeld(Short);
 		Machine.OnClickReleased(Short);
@@ -53,10 +53,10 @@ void FPlayerMoveSpec::Define()
 	{
 		It("a short click starts a path once, on release", [this]()
 		{
-			FMoveMachine Machine(0.3f);
+			auto Machine = FMoveMachine(0.3f);
 			TestTrue(TEXT("pressing does nothing yet"), Machine.OnClickStarted() == FMoveCommand{});
 			TestTrue(TEXT("holding briefly does nothing yet"), Machine.OnClickHeld(Short) == FMoveCommand{});
-			const FMoveCommand Release = Machine.OnClickReleased(Short);
+			const auto Release = Machine.OnClickReleased(Short);
 			TestTrue(TEXT("releasing starts the path"), Release.bStartPath);
 			TestFalse(TEXT("nothing to stop"), Release.bStopPath);
 			TestMode(TEXT("pathing"), Machine, EMoveMode::Path);
@@ -64,20 +64,20 @@ void FPlayerMoveSpec::Define()
 
 		It("a held click follows the cursor, stopping a path first, and goes idle on release", [this]()
 		{
-			FMoveMachine Machine = Clicked();
+			auto Machine = Clicked();
 			Machine.OnClickStarted();
-			const FMoveCommand Held = Machine.OnClickHeld(Long);
+			const auto Held = Machine.OnClickHeld(Long);
 			TestTrue(TEXT("the path stops"), Held.bStopPath);
 			TestMode(TEXT("following"), Machine, EMoveMode::FollowCursor);
 			TestTrue(TEXT("holding on stops nothing more"), Machine.OnClickHeld(Long + 0.1f) == FMoveCommand{});
-			const FMoveCommand Release = Machine.OnClickReleased(Long + 0.2f);
+			const auto Release = Machine.OnClickReleased(Long + 0.2f);
 			TestFalse(TEXT("no path after a long press"), Release.bStartPath);
 			TestMode(TEXT("idle"), Machine, EMoveMode::Idle);
 		});
 
 		It("a new click while pathing starts a new path", [this]()
 		{
-			FMoveMachine Machine = Clicked();
+			auto Machine = Clicked();
 			Machine.OnClickStarted();
 			TestTrue(TEXT("new path"), Machine.OnClickReleased(Short).bStartPath);
 			TestMode(TEXT("still pathing"), Machine, EMoveMode::Path);
@@ -85,7 +85,7 @@ void FPlayerMoveSpec::Define()
 
 		It("goes idle when the path ends, and only then", [this]()
 		{
-			FMoveMachine Machine = Clicked();
+			auto Machine = Clicked();
 			Machine.OnPathEnded();
 			TestMode(TEXT("arrived"), Machine, EMoveMode::Idle);
 
@@ -96,7 +96,7 @@ void FPlayerMoveSpec::Define()
 
 		It("a cancelled click ends a follow, and the next press does not walk at once", [this]()
 		{
-			FMoveMachine Machine(0.3f);
+			auto Machine = FMoveMachine(0.3f);
 			Machine.OnClickStarted();
 			Machine.OnClickHeld(Long);
 			TestMode(TEXT("following"), Machine, EMoveMode::FollowCursor);
@@ -110,12 +110,12 @@ void FPlayerMoveSpec::Define()
 
 		It("a cancelled click leaves a path walking, and forgets a swallowed click", [this]()
 		{
-			FMoveMachine Machine = Clicked();
+			auto Machine = Clicked();
 			Machine.OnClickStarted();
 			TestTrue(TEXT("no stop, no new path"), Machine.OnClickCancelled() == FMoveCommand{});
 			TestMode(TEXT("still pathing"), Machine, EMoveMode::Path);
 
-			FMoveMachine Keys(0.3f);
+			auto Keys = FMoveMachine(0.3f);
 			Keys.OnKeys(KeysForward);
 			Keys.OnClickStarted();
 			Keys.OnClickCancelled();
@@ -129,8 +129,8 @@ void FPlayerMoveSpec::Define()
 	{
 		It("cancel a click path", [this]()
 		{
-			FMoveMachine Machine = Clicked();
-			const FMoveCommand Command = Machine.OnKeys(KeysForward);
+			auto Machine = Clicked();
+			const auto Command = Machine.OnKeys(KeysForward);
 			TestTrue(TEXT("the path stops"), Command.bStopPath);
 			TestMode(TEXT("walking directly"), Machine, EMoveMode::Direct);
 			TestFalse(TEXT("held keys do not stop it again"), Machine.OnKeys(KeysForward).bStopPath);
@@ -138,10 +138,10 @@ void FPlayerMoveSpec::Define()
 
 		It("take over from a held click without a path to stop", [this]()
 		{
-			FMoveMachine Machine(0.3f);
+			auto Machine = FMoveMachine(0.3f);
 			Machine.OnClickStarted();
 			Machine.OnClickHeld(Long);
-			const FMoveCommand Command = Machine.OnKeys(KeysForward);
+			const auto Command = Machine.OnKeys(KeysForward);
 			TestFalse(TEXT("no path was running"), Command.bStopPath);
 			TestMode(TEXT("walking directly"), Machine, EMoveMode::Direct);
 			TestTrue(TEXT("the click's release does nothing"), Machine.OnClickReleased(Long) == FMoveCommand{});
@@ -150,7 +150,7 @@ void FPlayerMoveSpec::Define()
 
 		It("go idle when released, and a click afterwards paths again", [this]()
 		{
-			FMoveMachine Machine = Clicked();
+			auto Machine = Clicked();
 			Machine.OnKeys(KeysForward);
 			Machine.OnKeys(FVector2D::ZeroVector);
 			TestMode(TEXT("idle after release"), Machine, EMoveMode::Idle);
@@ -162,7 +162,7 @@ void FPlayerMoveSpec::Define()
 
 		It("win over a click made while they are down, even once they are released", [this]()
 		{
-			FMoveMachine Machine(0.3f);
+			auto Machine = FMoveMachine(0.3f);
 			Machine.OnKeys(KeysForward);
 			Machine.OnClickStarted();
 			TestTrue(TEXT("holding is ignored"), Machine.OnClickHeld(Long) == FMoveCommand{});
@@ -173,7 +173,7 @@ void FPlayerMoveSpec::Define()
 
 		It("release without having been pressed changes nothing", [this]()
 		{
-			FMoveMachine Machine = Clicked();
+			auto Machine = Clicked();
 			TestTrue(TEXT("no command"), Machine.OnKeys(FVector2D::ZeroVector) == FMoveCommand{});
 			TestMode(TEXT("still pathing"), Machine, EMoveMode::Path);
 		});
@@ -191,9 +191,9 @@ void FPlayerMoveSpec::Define()
 
 		It("matches the camera's own forward and right vectors at any yaw", [this]()
 		{
-			for (float Yaw = -180.f; Yaw <= 180.f; Yaw += 15.f)
+			for (auto Yaw = -180.f; Yaw <= 180.f; Yaw += 15.f)
 			{
-				const FRotator Camera(0.f, Yaw, 0.f);
+				const auto Camera = FRotator(0.f, Yaw, 0.f);
 				if (!TestTrue(FString::Printf(TEXT("forward at %.0f"), Yaw), KeysToWorld(KeysForward, Yaw).Equals(Camera.Vector(), 1e-4))) break;
 				if (!TestTrue(FString::Printf(TEXT("right at %.0f"), Yaw), KeysToWorld(FVector2D(1.0, 0.0), Yaw).Equals(FRotationMatrix(Camera).GetUnitAxis(EAxis::Y), 1e-4))) break;
 			}

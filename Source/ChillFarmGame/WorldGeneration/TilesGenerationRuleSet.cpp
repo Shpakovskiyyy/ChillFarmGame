@@ -13,7 +13,7 @@
 #if WITH_EDITOR
 EDataValidationResult UTilesGenerationRuleSet::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
 	if (Rules.IsEmpty())
 	{
@@ -23,7 +23,7 @@ EDataValidationResult UTilesGenerationRuleSet::IsDataValid(FDataValidationContex
 
 	for (int32 Index = 0; Index < Rules.Num(); ++Index)
 	{
-		const FTileGenerationRule& Rule = Rules[Index];
+		const auto& Rule = Rules[Index];
 
 		if (Rule.TileType == ETileType::ETileType_MAX)
 		{
@@ -31,13 +31,12 @@ EDataValidationResult UTilesGenerationRuleSet::IsDataValid(FDataValidationContex
 			Result = EDataValidationResult::Invalid;
 		}
 
-		if (Rule.MinNoise >= Rule.MaxNoise)
-		{
-			Context.AddError(FText::Format(
-				LOCTEXT("EmptyNoiseRange", "Rule {0} can never match: MinNoise ({1}) is not below MaxNoise ({2})."),
-				FText::AsNumber(Index), FText::AsNumber(Rule.MinNoise), FText::AsNumber(Rule.MaxNoise)));
-			Result = EDataValidationResult::Invalid;
-		}
+		if (!(Rule.MinNoise >= Rule.MaxNoise)) continue;
+
+		Context.AddError(FText::Format(
+			LOCTEXT("EmptyNoiseRange", "Rule {0} can never match: MinNoise ({1}) is not below MaxNoise ({2})."),
+			FText::AsNumber(Index), FText::AsNumber(Rule.MinNoise), FText::AsNumber(Rule.MaxNoise)));
+		Result = EDataValidationResult::Invalid;
 	}
 
 	return Result;
@@ -52,8 +51,7 @@ ETileType UTilesGenerationRuleSet::ResolveTileType(const STileNoiseContext& Cont
 	{
 		auto Noise = GetNoiseBySource(Rule.NoiseSource, Context);
 
-		if (Noise >= Rule.MinNoise && Noise < Rule.MaxNoise)
-			return Rule.TileType;
+		if (Noise >= Rule.MinNoise && Noise < Rule.MaxNoise) return Rule.TileType;
 	}
 	return ETileType::Grass;
 }

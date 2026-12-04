@@ -73,12 +73,14 @@ void AChillFarmGamePlayerController::BeginPlay()
 	if (IsLocalController())
 	{
 		// The HUD is needed now; the rest loads in the background for later.
-		UClass* HudWidgetClass = HudClass.LoadSynchronous();
+		auto* HudWidgetClass = HudClass.LoadSynchronous();
 		Hud = CreateWidget<UFarmerHudWidget>(this, HudWidgetClass ? HudWidgetClass : UFarmerHudWidget::StaticClass());
 		if (Hud) Hud->AddToViewport(0);
 
 		TArray<FSoftObjectPath> Paths;
-		for (const FSoftObjectPath& Path : { ToolWheelClass.ToSoftObjectPath(), TileWheelClass.ToSoftObjectPath(), CursorPointEffect.ToSoftObjectPath() })
+		for (const auto& Path
+			: { ToolWheelClass.ToSoftObjectPath(), TileWheelClass.ToSoftObjectPath(),
+				CursorPointEffect.ToSoftObjectPath() })
 		{
 			if (!Path.IsNull()) Paths.AddUnique(Path);
 		}
@@ -96,14 +98,14 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	// The night has run by now: tell the player what the bin brought.
 	if (!Hud || !Farmer) return;
 
-	const FShippingPayout& Payout = Farmer->GetLastNightPayout();
+	const auto& Payout = Farmer->GetLastNightPayout();
 	TArray<FText> Lines;
-	const UWeatherSubsystem* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (Weather && Weather->HasSeed())
 	{
 		Lines.Add(FText::Format(LOCTEXT("WeatherToday", "Weather: {0}"), WeatherRules::DescribeDay(Weather->GetToday())));
 	}
-	for (const FItemStack& Stack : Payout.Sold)
+	for (const auto& Stack : Payout.Sold)
 	{
 		if (!Stack.Crop) continue;
 		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), Stack.Crop->DisplayName,
@@ -159,21 +161,21 @@ void AChillFarmGamePlayerController::OpenStationWheel(AFarmStation& InStation)
 {
 	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	FIntPoint StationTile;
-	const bool bInReach = TileWorld && TileWorld->FindTileAt(InStation.GetActorLocation(), &StationTile) && IsInReach(StationTile);
+	const auto bInReach = TileWorld && TileWorld->FindTileAt(InStation.GetActorLocation(), &StationTile) && IsInReach(StationTile);
 
-	const FStationContext Context = InStation.MakeContext(Farmer);
+	const auto Context = InStation.MakeContext(Farmer);
 	StationChoices = FarmStations::GetOptions(InStation.GetKind(), InStation.GetStallSeeds(), Context);
 	TArray<FRadialMenuEntry> Entries;
-	for (const FStationOption& Option : StationChoices)
+	for (const auto& Option : StationChoices)
 	{
-		FRadialMenuEntry& Entry = Entries.AddDefaulted_GetRef();
+		auto& Entry = Entries.AddDefaulted_GetRef();
 		Entry.Label = Option.Label;
 		Entry.Detail = Option.Detail;
 		Entry.bEnabled = bInReach && Option.bEnabled;
 		Entry.Description = bInReach ? Option.Description : LOCTEXT("StationOutOfReachShort", "Out of reach: walk closer");
 	}
 
-	const FTileDescription Info = FarmStations::Describe(InStation.GetKind(), Context);
+	const auto Info = FarmStations::Describe(InStation.GetKind(), Context);
 	WheelStation = &InStation;
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
@@ -207,41 +209,41 @@ void AChillFarmGamePlayerController::CreateFallbackInput()
 	};
 	auto AddModifier = [](FEnhancedActionKeyMapping& InMapping, UInputModifier* InModifier) { InMapping.Modifiers.Add(InModifier); };
 
-	if (UInputAction* Action = MakeAction(ToolWheelAction, TEXT("IA_ToolWheel_Fallback"), EInputActionValueType::Boolean))
+	if (auto* Action = MakeAction(ToolWheelAction, TEXT("IA_ToolWheel_Fallback"), EInputActionValueType::Boolean))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::Tab);
 		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_LeftShoulder);
 	}
-	if (UInputAction* Action = MakeAction(WheelAimAction, TEXT("IA_WheelAim_Fallback"), EInputActionValueType::Axis2D))
+	if (auto* Action = MakeAction(WheelAimAction, TEXT("IA_WheelAim_Fallback"), EInputActionValueType::Axis2D))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Right2D);
 	}
-	if (UInputAction* Action = MakeAction(MoveAction, TEXT("IA_Move_Fallback"), EInputActionValueType::Axis2D))
+	if (auto* Action = MakeAction(MoveAction, TEXT("IA_Move_Fallback"), EInputActionValueType::Axis2D))
 	{
 		// A key gives (1, 0, 0): D is +X as it is, A negated; W is swizzled to +Y, S swizzled and negated.
 		FallbackMappingContext->MapKey(Action, EKeys::D);
 		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::A), NewObject<UInputModifierNegate>(FallbackMappingContext));
 		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::W), NewObject<UInputModifierSwizzleAxis>(FallbackMappingContext));
-		FEnhancedActionKeyMapping& Back = FallbackMappingContext->MapKey(Action, EKeys::S);
+		auto& Back = FallbackMappingContext->MapKey(Action, EKeys::S);
 		AddModifier(Back, NewObject<UInputModifierSwizzleAxis>(FallbackMappingContext));
 		AddModifier(Back, NewObject<UInputModifierNegate>(FallbackMappingContext));
 		// A dead zone, or a drifting stick would count as held keys and cancel every click path.
 		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Left2D), NewObject<UInputModifierDeadZone>(FallbackMappingContext));
 	}
-	if (UInputAction* Action = MakeAction(CameraZoomAction, TEXT("IA_CameraZoom_Fallback"), EInputActionValueType::Axis1D))
+	if (auto* Action = MakeAction(CameraZoomAction, TEXT("IA_CameraZoom_Fallback"), EInputActionValueType::Axis1D))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::MouseWheelAxis);
 	}
-	if (UInputAction* Action = MakeAction(CameraStepAction, TEXT("IA_CameraStep_Fallback"), EInputActionValueType::Axis1D))
+	if (auto* Action = MakeAction(CameraStepAction, TEXT("IA_CameraStep_Fallback"), EInputActionValueType::Axis1D))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::E);
 		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::Q), NewObject<UInputModifierNegate>(FallbackMappingContext));
 	}
-	if (UInputAction* Action = MakeAction(CameraDragAction, TEXT("IA_CameraDrag_Fallback"), EInputActionValueType::Boolean))
+	if (auto* Action = MakeAction(CameraDragAction, TEXT("IA_CameraDrag_Fallback"), EInputActionValueType::Boolean))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::MiddleMouseButton);
 	}
-	if (UInputAction* Action = MakeAction(CameraLookAction, TEXT("IA_CameraLook_Fallback"), EInputActionValueType::Axis1D))
+	if (auto* Action = MakeAction(CameraLookAction, TEXT("IA_CameraLook_Fallback"), EInputActionValueType::Axis1D))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::MouseX);
 	}
@@ -276,7 +278,10 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 			EnhancedInputComponent->BindAction( UseToolAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnUseToolReleased );
 			EnhancedInputComponent->BindAction( UseToolAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnUseToolReleased );
 		}
-		else UE_LOG(LogCFGPlayerController, Warning, TEXT("'%s' Has no UseToolAction, the farming tool is unavailable"), *GetNameSafe(this));
+		else
+			{
+				UE_LOG(LogCFGPlayerController, Warning, TEXT("'%s' Has no UseToolAction, the farming tool is unavailable"), *GetNameSafe(this));
+			}
 
 		EnhancedInputComponent->BindAction( ToolWheelAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnToolWheelOpened );
 		EnhancedInputComponent->BindAction( ToolWheelAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnToolWheelClosed );
@@ -294,7 +299,10 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnCameraDragCompleted );
 		EnhancedInputComponent->BindAction( CameraLookAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnCameraLook );
 	}
-	else UE_LOG(LogCFGPlayerController, Error, TEXT("'%s' Failed to find EnhancedInputComponent"), *GetNameSafe(this));
+	else
+	{
+		UE_LOG(LogCFGPlayerController, Error, TEXT("'%s' Failed to find EnhancedInputComponent"), *GetNameSafe(this));
+	}
 }
 
 void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
@@ -306,15 +314,14 @@ void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
 
 	// The keys go through the machine every frame, so releasing them is noticed as well as pressing.
 	ApplyMoveCommand(MoveMachine.OnKeys(IsWheelOpen() ? FVector2D::ZeroVector : MoveKeys));
-	if (MoveMachine.GetMode() == PlayerMoveRules::EMoveMode::Direct)
-	{
-		if (APawn* ControlledPawn = GetPawn())
-		{
-			const AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter();
-			const float Yaw = FarmerCharacter ? FarmerCharacter->GetCameraYaw() : static_cast<float>(PlayerCameraManager ? PlayerCameraManager->GetCameraRotation().Yaw : 0.0);
-			ControlledPawn->AddMovementInput(PlayerMoveRules::KeysToWorld(MoveKeys, Yaw), 1.f, false);
-		}
-	}
+	if (MoveMachine.GetMode() != PlayerMoveRules::EMoveMode::Direct) return;
+
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn) return;
+
+	const auto* FarmerCharacter = GetFarmerCharacter();
+	const auto Yaw = FarmerCharacter ? FarmerCharacter->GetCameraYaw() : static_cast<float>(PlayerCameraManager ? PlayerCameraManager->GetCameraRotation().Yaw : 0.0);
+	ControlledPawn->AddMovementInput(PlayerMoveRules::KeysToWorld(MoveKeys, Yaw), 1.f, false);
 }
 
 void AChillFarmGamePlayerController::UpdateCameraManager(float DeltaSeconds)
@@ -330,7 +337,7 @@ void AChillFarmGamePlayerController::ApplyMoveCommand(const PlayerMoveRules::FMo
 	if (InCommand.bStopPath)
 	{
 		// Abort only the path: the character keeps its speed, so walking on with the keys is seamless.
-		if (UPathFollowingComponent* PathFollowing = FindComponentByClass<UPathFollowingComponent>())
+		if (auto* PathFollowing = FindComponentByClass<UPathFollowingComponent>())
 		{
 			if (PathFollowing->GetStatus() != EPathFollowingStatus::Idle)
 			{
@@ -338,17 +345,16 @@ void AChillFarmGamePlayerController::ApplyMoveCommand(const PlayerMoveRules::FMo
 			}
 		}
 	}
-	if (InCommand.bStartPath)
-	{
-		UAIBlueprintHelperLibrary::SimpleMoveToLocation( this, CachedDestination );
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect.LoadSynchronous(), CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
-	}
+	if (!InCommand.bStartPath) return;
+
+	UAIBlueprintHelperLibrary::SimpleMoveToLocation( this, CachedDestination );
+	UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect.LoadSynchronous(), CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
 }
 
 void AChillFarmGamePlayerController::CheckPathEnded()
 {
 	if (MoveMachine.GetMode() != PlayerMoveRules::EMoveMode::Path) return;
-	const UPathFollowingComponent* PathFollowing = FindComponentByClass<UPathFollowingComponent>();
+	const auto* PathFollowing = FindComponentByClass<UPathFollowingComponent>();
 	if (!PathFollowing || PathFollowing->GetStatus() == EPathFollowingStatus::Idle) MoveMachine.OnPathEnded();
 }
 
@@ -365,14 +371,14 @@ void AChillFarmGamePlayerController::OnMoveCompleted()
 void AChillFarmGamePlayerController::OnCameraZoom(const FInputActionValue& InValue)
 {
 	if (IsWheelOpen()) return;
-	if (AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->AddCameraZoom(InValue.Get<float>());
+	if (auto* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->AddCameraZoom(InValue.Get<float>());
 }
 
 void AChillFarmGamePlayerController::OnCameraStep(const FInputActionValue& InValue)
 {
-	const float Value = InValue.Get<float>();
+	const auto Value = InValue.Get<float>();
 	if (IsWheelOpen() || FMath::IsNearlyZero(Value)) return;
-	if (AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->StepCameraYaw(Value > 0.f ? 1 : -1);
+	if (auto* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->StepCameraYaw(Value > 0.f ? 1 : -1);
 }
 
 void AChillFarmGamePlayerController::OnCameraDragStarted()
@@ -388,7 +394,7 @@ void AChillFarmGamePlayerController::OnCameraDragCompleted()
 void AChillFarmGamePlayerController::OnCameraLook(const FInputActionValue& InValue)
 {
 	if (!bCameraDragging || IsWheelOpen()) return;
-	if (AChillFarmGameCharacter* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->DragCameraYaw(InValue.Get<float>());
+	if (auto* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->DragCameraYaw(InValue.Get<float>());
 }
 
 AChillFarmGameCharacter* AChillFarmGamePlayerController::GetFarmerCharacter() const
@@ -410,7 +416,7 @@ ECollisionChannel AChillFarmGamePlayerController::GetGroundChannel() const
 {
 	// Only the tile world's terrain blocks the Ground channel. A map without one (a test map, the
 	// default map) has ordinary floors, so it falls back to what is visible.
-	const UTileWorldSubsystem* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	return TileWorld && TileWorld->HasTiles() ? CFGCollision::Ground : ECC_Visibility;
 }
 
@@ -439,7 +445,7 @@ namespace
 void AChillFarmGamePlayerController::UpdateSeeThrough()
 {
 	if (!IsLocalController() || !WorldCollection || !GetWorld()) return;
-	UMaterialParameterCollectionInstance* Instance = GetWorld()->GetParameterCollectionInstance(WorldCollection);
+	auto* Instance = GetWorld()->GetParameterCollectionInstance(WorldCollection);
 	if (!Instance) return;
 
 	const APawn* ControlledPawn = GetPawn();
@@ -449,27 +455,27 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 		return;
 	}
 
-	float Aspect = 16.f / 9.f;
-	if (const ULocalPlayer* ViewingPlayer = GetLocalPlayer(); ViewingPlayer && ViewingPlayer->ViewportClient)
+	auto Aspect = 16.f / 9.f;
+	if (const auto* ViewingPlayer = GetLocalPlayer(); ViewingPlayer && ViewingPlayer->ViewportClient)
 	{
 		FVector2D Size;
 		ViewingPlayer->ViewportClient->GetViewportSize(Size);
 		if (Size.Y > 0.0) Aspect = static_cast<float>(Size.X / Size.Y);
 	}
-	const float Fov = PlayerCameraManager->GetFOVAngle();
+	const auto Fov = PlayerCameraManager->GetFOVAngle();
 
 	// The cone aims at the middle of the farmer; the feet keep the ground under them from fading.
 	const FVector Focus = ControlledPawn->GetActorLocation();
 	float FeetZ = static_cast<float>(Focus.Z);
 	if (const auto* PawnCharacter = Cast<ACharacter>(ControlledPawn)) FeetZ -= PawnCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 
-	const FVector Camera = PlayerCameraManager->GetCameraLocation();
+	const auto Camera = PlayerCameraManager->GetCameraLocation();
 	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(Camera, 1.f));
 	Instance->SetVectorParameterValue(OcclusionRules::PawnParameter,
 		ToParameter(Focus, OcclusionRules::TanForScreenFraction(SeeThroughScreenRadius, Fov, Aspect)));
 
 	FVector Cursor;
-	const bool bCursor = SeeThroughCursorRadius > 0.f && !IsWheelOpen() && GetGroundUnderCursor(Cursor);
+	const auto bCursor = SeeThroughCursorRadius > 0.f && !IsWheelOpen() && GetGroundUnderCursor(Cursor);
 	Instance->SetVectorParameterValue(OcclusionRules::CursorParameter,
 		bCursor ? ToParameter(Cursor, OcclusionRules::TanForScreenFraction(SeeThroughCursorRadius, Fov, Aspect)) : FLinearColor::Transparent);
 
@@ -514,9 +520,15 @@ void AChillFarmGamePlayerController::OnSetDestinationReleased()
 {
 	// A click that ended over an open wheel, or never found ground, moves nothing, and a follow it
 	// started ends: the next press starts afresh.
-	if (IsWheelOpen() || !bClickFoundGround) ApplyMoveCommand(MoveMachine.OnClickCancelled());
+	if (IsWheelOpen() || !bClickFoundGround)
+	{
+		ApplyMoveCommand(MoveMachine.OnClickCancelled());
+	}
 	// A short press paths there; the end of a long one stops following.
-	else ApplyMoveCommand(MoveMachine.OnClickReleased(FollowTime));
+	else
+	{
+		ApplyMoveCommand(MoveMachine.OnClickReleased(FollowTime));
+	}
 
 	FollowTime = 0.f;
 	bClickFoundGround = false;
@@ -543,7 +555,7 @@ bool AChillFarmGamePlayerController::IsInReach(const FIntPoint& InTile) const
 	FIntPoint Standing;
 	if (!TileWorld || !ControlledPawn || !TileWorld->FindTileAt(ControlledPawn->GetActorLocation(), &Standing)) return false;
 
-	const FIntPoint Delta = InTile - Standing;
+	const auto Delta = InTile - Standing;
 	return FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y)) <= UseToolRange;
 }
 
@@ -575,8 +587,14 @@ void AChillFarmGamePlayerController::OnUseToolReleased()
 	bUseHeld = false;
 	GetWorldTimerManager().ClearTimer(TileWheelTimer);
 
-	if (OpenWheel == EOpenWheel::Tile) CloseTileWheel();
-	else if (!IsWheelOpen()) OnUseTool();
+	if (OpenWheel == EOpenWheel::Tile)
+	{
+		CloseTileWheel();
+	}
+	else if (!IsWheelOpen())
+	{
+		OnUseTool();
+	}
 }
 
 void AChillFarmGamePlayerController::OnUseTool()
@@ -584,15 +602,15 @@ void AChillFarmGamePlayerController::OnUseTool()
 	if (IsWheelOpen() || !Farmer) return;
 
 	// A tap on a station does its first choice: ship all, buy one, sleep.
-	if (AFarmStation* Station = FindStationUnderCursor())
+	if (auto* Station = FindStationUnderCursor())
 	{
-		const TArray<FStationOption> Options = FarmStations::GetOptions(Station->GetKind(), Station->GetStallSeeds(), Station->MakeContext(Farmer));
+		const auto Options = FarmStations::GetOptions(Station->GetKind(), Station->GetStallSeeds(), Station->MakeContext(Farmer));
 		if (!Options.IsEmpty()) UseStation(*Station, Options[0]);
 		return;
 	}
 
 	FIntPoint Target;
-	const FTileData* Tile = FindTileUnderCursor(Target);
+	const auto* Tile = FindTileUnderCursor(Target);
 	if (!Tile) return;
 
 	if (!IsInReach(Target))
@@ -601,8 +619,8 @@ void AChillFarmGamePlayerController::OnUseTool()
 		return;
 	}
 
-	const FFarmToolSlot Slot = Farmer->GetSelectedSlot();
-	const TileFarming::EFarmAction Action = FarmTools::ActionFor(Slot.Tool, *Tile, MakeActionInput(Target, Slot));
+	const auto Slot = Farmer->GetSelectedSlot();
+	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, MakeActionInput(Target, Slot));
 	if (Action == TileFarming::EFarmAction::None) return;
 
 	PerformFarmAction(Action, Target, Slot);
@@ -614,7 +632,7 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 	auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
 	if (!Farmer || !TileWorld || !Crops || !TileWorld->HasTiles() || !IsInReach(InTile)) return false;
 
-	const FTileData* Tile = TileWorld->GetGrid().FindTile(InTile);
+	const auto* Tile = TileWorld->GetGrid().FindTile(InTile);
 	if (!Tile || !TileFarming::IsActionAllowed(InAction, *Tile, MakeActionInput(InTile, InSlot))) return false;
 
 	if (!Farmer->CanAfford(InAction))
@@ -623,15 +641,15 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 		return false;
 	}
 
-	const FVector TileCenter = TileWorld->GetLayout().TileCenter(InTile, Tile->Height);
+	const auto TileCenter = TileWorld->GetLayout().TileCenter(InTile, Tile->Height);
 
 	switch (InAction)
 	{
 		case TileFarming::EFarmAction::Harvest:
 		{
 			// The crop may be gone after the harvest; its type is an asset and stays.
-			const FPlantedCrop* Crop = Crops->FindCrop(InTile);
-			const UCropType* Type = Crop ? Crop->Type.Get() : nullptr;
+			const auto* Crop = Crops->FindCrop(InTile);
+			const auto* Type = Crop ? Crop->Type.Get() : nullptr;
 			const int32 Yield = Type ? Crops->Harvest(InTile) : 0;
 			if (Yield <= 0) return false;
 
@@ -662,7 +680,7 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 	if (auto* FarmerCharacter = Cast<AChillFarmGameCharacter>(GetPawn())) FarmerCharacter->PlayFarmAction(InAction);
 
 	// The swing stirs the plants around the tile for a moment.
-	if (UWindSubsystem* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->AddToolPuff(TileCenter);
+	if (auto* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->AddToolPuff(TileCenter);
 	return true;
 }
 
@@ -672,31 +690,34 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 
 	if (!ToolWheel)
 	{
-		UClass* WheelClass = ToolWheelClass.LoadSynchronous();
+		auto* WheelClass = ToolWheelClass.LoadSynchronous();
 		ToolWheel = CreateWidget<URadialMenuWidget>(this, WheelClass ? WheelClass : URadialMenuWidget::StaticClass());
 		if (!ToolWheel) return;
 	}
 
 	ToolWheelSlots = Farmer->GetToolSlots();
 	TArray<FRadialMenuEntry> Entries;
-	for (const FFarmToolSlot& Slot : ToolWheelSlots)
+	for (const auto& Slot : ToolWheelSlots)
 	{
-		FRadialMenuEntry& Entry = Entries.AddDefaulted_GetRef();
+		auto& Entry = Entries.AddDefaulted_GetRef();
 		Entry.Description = FarmTools::GetToolDescription(Slot.Tool);
 		if (Slot.Tool == EFarmTool::Seeds && Slot.Seed)
 		{
 			Entry.Label = Slot.Seed->DisplayName;
 			Entry.Detail = FText::Format(LOCTEXT("SeedCount", "Seeds x{0}"), FText::AsNumber(Farmer->GetInventory().Count(EItemKind::Seed, Slot.Seed)));
 		}
-		else Entry.Label = FarmTools::GetToolName(Slot);
+		else
+		{
+			Entry.Label = FarmTools::GetToolName(Slot);
+		}
 	}
 	ToolWheel->SetEntries(Entries, ToolWheelSlots.IndexOfByKey(Farmer->GetSelectedSlot()));
 	ToolWheel->SetInfo(LOCTEXT("ToolWheelTitle", "Tools"));
 	ToolWheel->AddToViewport(10);
 
 	// The wheel is aimed from the screen centre, so the cursor starts there and comes back afterwards.
-	float MouseX = 0.f;
-	float MouseY = 0.f;
+	auto MouseX = 0.f;
+	auto MouseY = 0.f;
 	if (GetMousePosition(MouseX, MouseY)) CursorBeforeWheel = FVector2D(MouseX, MouseY);
 	int32 ViewportX = 0;
 	int32 ViewportY = 0;
@@ -733,13 +754,13 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 
 	if (!TileWheel)
 	{
-		UClass* WheelClass = TileWheelClass.LoadSynchronous();
+		auto* WheelClass = TileWheelClass.LoadSynchronous();
 		TileWheel = CreateWidget<URadialMenuWidget>(this, WheelClass ? WheelClass : URadialMenuWidget::StaticClass());
 		if (!TileWheel) return;
 	}
 
 	WheelStation.Reset();
-	if (AFarmStation* Station = FindStationUnderCursor())
+	if (auto* Station = FindStationUnderCursor())
 	{
 		OpenStationWheel(*Station);
 		return;
@@ -747,22 +768,19 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 
 	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
 	FIntPoint Target;
-	const FTileData* Tile = FindTileUnderCursor(Target);
+	const auto* Tile = FindTileUnderCursor(Target);
 	if (!Tile || !Crops) return;
 
 	// Every action the tile allows. Planting is asked with "any seed" and then offered once per
 	// carried seed that can be planted.
 	TArray<const UCropType*> Seeds;
-	for (const UCropType* Crop : Farmer->GetInventory().GetSeedCrops())
-	{
-		if (CropGrowth::IsPlantable(Crop)) Seeds.Add(Crop);
-	}
-	TileFarming::FFarmActionInput Input = MakeActionInput(Target, FFarmToolSlot());
+	for (const auto* Crop : Farmer->GetInventory().GetSeedCrops()) if (CropGrowth::IsPlantable(Crop)) Seeds.Add(Crop);
+	auto Input = MakeActionInput(Target, FFarmToolSlot());
 	Input.bHasSeed = !Seeds.IsEmpty();
 
 	TileWheelTarget = Target;
 	TileWheelChoices.Reset();
-	for (const TileFarming::EFarmAction Action : TileFarming::GetAllowedActions(*Tile, Input))
+	for (const auto Action : TileFarming::GetAllowedActions(*Tile, Input))
 	{
 		switch (Action)
 		{
@@ -777,18 +795,18 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	}
 
 	// Out of reach or too tired: the actions are still shown, greyed out, with the reason.
-	const bool bInReach = IsInReach(Target);
+	const auto bInReach = IsInReach(Target);
 	TArray<FRadialMenuEntry> Entries;
-	for (const FTileWheelChoice& Choice : TileWheelChoices)
+	for (const auto& Choice : TileWheelChoices)
 	{
-		FRadialMenuEntry& Entry = Entries.AddDefaulted_GetRef();
-		const bool bAfford = Farmer->CanAfford(Choice.Action);
+		auto& Entry = Entries.AddDefaulted_GetRef();
+		const auto bAfford = Farmer->CanAfford(Choice.Action);
 		Entry.bEnabled = bInReach && bAfford;
 		Entry.Description = !bInReach ? LOCTEXT("OutOfReach", "Out of reach: walk closer")
 			: !bAfford ? LOCTEXT("TooTiredShort", "Too tired")
 			: FarmTools::GetToolDescription(Choice.Slot.Tool);
 
-		const FText Cost = FText::Format(LOCTEXT("EnergyCost", "{0} energy"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetEnergyCost(Choice.Action))));
+		const auto Cost = FText::Format(LOCTEXT("EnergyCost", "{0} energy"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetEnergyCost(Choice.Action))));
 		switch (Choice.Action)
 		{
 			case TileFarming::EFarmAction::Harvest: Entry.Label = LOCTEXT("Harvest", "Harvest"); Entry.Detail = Cost; break;
@@ -803,8 +821,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		}
 	}
 
-	const UResourceSubsystem* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
-	const FTileDescription Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr);
+	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
+	const auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr);
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
 	TileWheel->CenterOnCursor();
@@ -823,13 +841,13 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 	// Released over the middle (nothing highlighted) closes the wheel without doing anything.
 	const int32 Chosen = TileWheel ? TileWheel->GetHighlighted() : INDEX_NONE;
 	if (TileWheel) TileWheel->RemoveFromParent();
-	if (AFarmStation* Station = WheelStation.Get())
+	if (auto* Station = WheelStation.Get())
 	{
 		if (StationChoices.IsValidIndex(Chosen)) UseStation(*Station, StationChoices[Chosen]);
 	}
 	else if (TileWheelChoices.IsValidIndex(Chosen))
 	{
-		const FTileWheelChoice Choice = TileWheelChoices[Chosen];
+		const auto Choice = TileWheelChoices[Chosen];
 		PerformFarmAction(Choice.Action, TileWheelTarget, Choice.Slot);
 	}
 	TileWheelChoices.Reset();
@@ -839,7 +857,7 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 
 void AChillFarmGamePlayerController::OnWheelAim(const FInputActionValue& InValue)
 {
-	const FVector2D Aim = InValue.Get<FVector2D>();
+	const auto Aim = InValue.Get<FVector2D>();
 	if (OpenWheel == EOpenWheel::Tools && ToolWheel) ToolWheel->SetStickAim(Aim);
 	if (OpenWheel == EOpenWheel::Tile && TileWheel) TileWheel->SetStickAim(Aim);
 }
@@ -853,7 +871,10 @@ void AChillFarmGamePlayerController::SetWheelSlowMotion(bool bInSlow)
 		TimeDilationBeforeWheel = UGameplayStatics::GetGlobalTimeDilation(this);
 		UGameplayStatics::SetGlobalTimeDilation(this, TimeDilationBeforeWheel * WheelTimeDilation);
 	}
-	else UGameplayStatics::SetGlobalTimeDilation(this, TimeDilationBeforeWheel);
+	else
+	{
+		UGameplayStatics::SetGlobalTimeDilation(this, TimeDilationBeforeWheel);
+	}
 }
 
 void AChillFarmGamePlayerController::ShowMessage(const FText& InMessage) const

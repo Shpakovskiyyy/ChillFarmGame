@@ -67,16 +67,16 @@ namespace PlayerControlsDebugPrivate
 	// A tile's middle, on the ground as it is drawn.
 	FVector GroundPoint(const FTileGrid& InGrid, const FIntPoint& InTile)
 	{
-		FVector Point = InGrid.GetLayout().TileCenter(InTile, InGrid.GetTile(InTile).Height);
+		auto Point = InGrid.GetLayout().TileCenter(InTile, InGrid.GetTile(InTile).Height);
 		if (UTerrainSettings::UseSmoothTerrain()) Point.Z = TileTerrain::GetSurfaceZ(InGrid, GetDefault<UTerrainSettings>()->Shape, FVector2D(Point));
 		return Point;
 	}
 
 	void Teleport(const FContext& InContext, const FIntPoint& InTile)
 	{
-		const FTileGrid& Grid = InContext.Tiles->GetGrid();
-		const FVector Ground = GroundPoint(Grid, InTile);
-		const float HalfHeight = InContext.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const auto& Grid = InContext.Tiles->GetGrid();
+		const auto Ground = GroundPoint(Grid, InTile);
+		const auto HalfHeight = InContext.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		InContext.Character->TeleportTo(Ground + FVector(0.0, 0.0, HalfHeight + 5.0), InContext.Character->GetActorRotation());
 	}
 
@@ -85,18 +85,20 @@ namespace PlayerControlsDebugPrivate
 		FContext Context;
 		if (!GetContext(InWorld, Context)) return;
 
-		const FVector Location = Context.Character->GetActorLocation();
+		const auto Location = Context.Character->GetActorLocation();
 		FIntPoint Tile;
-		const FTileData* Data = Context.Tiles->FindTileAt(Location - FVector(0.0, 0.0, Context.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 1.0), &Tile);
-		const USpringArmComponent* Arm = Context.Character->FindComponentByClass<USpringArmComponent>();
+		const auto* Data = Context.Tiles->FindTileAt(Location - FVector(0.0, 0.0, Context.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 1.0), &Tile);
+		const auto* Arm = Context.Character->FindComponentByClass<USpringArmComponent>();
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Farmer at %s, tile (%d, %d) level %d, moving %s at %.0f cm/s; camera %.0f cm away, pitch %.1f, yaw %.1f"),
 			*Location.ToCompactString(), Tile.X, Tile.Y, Data ? Data->Height : -1, ModeName(Context.Controller->GetMoveMode()), Context.Character->GetVelocity().Size2D(),
 			Arm ? Arm->TargetArmLength : 0.f, Arm ? -Arm->GetComponentRotation().Pitch : 0.0, Context.Character->GetCameraYaw());
 
-		const UMaterialParameterCollection* Collection = LoadObject<UMaterialParameterCollection>(nullptr, WorldParameters::CollectionPath);
-		const UMaterialParameterCollectionInstance* Instance = Collection ? InWorld->GetParameterCollectionInstance(Collection) : nullptr;
+		const auto* Collection = LoadObject<UMaterialParameterCollection>(nullptr, WorldParameters::CollectionPath);
+		const auto* Instance = Collection ? InWorld->GetParameterCollectionInstance(Collection) : nullptr;
 		if (!Instance) return;
-		for (const FName Name : { OcclusionRules::CameraParameter, OcclusionRules::PawnParameter, OcclusionRules::CursorParameter, OcclusionRules::ShapeParameter })
+		for (const auto Name
+			: { OcclusionRules::CameraParameter, OcclusionRules::PawnParameter,
+				OcclusionRules::CursorParameter, OcclusionRules::ShapeParameter })
 		{
 			FLinearColor Value;
 			Instance->GetVectorParameterValue(Name, Value);
@@ -109,9 +111,12 @@ namespace PlayerControlsDebugPrivate
 		FContext Context;
 		if (!GetContext(InWorld, Context) || InArgs.Num() < 2) return;
 		FVector2D Size(1280.0, 720.0);
-		if (const ULocalPlayer* Player = Context.Controller->GetLocalPlayer(); Player && Player->ViewportClient) Player->ViewportClient->GetViewportSize(Size);
+		if (const auto* Player = Context.Controller->GetLocalPlayer(); Player && Player->ViewportClient)
+		{
+			Player->ViewportClient->GetViewportSize(Size);
+		}
 		const FVector2D Pixel(FCString::Atod(*InArgs[0]) * Size.X, FCString::Atod(*InArgs[1]) * Size.Y);
-		const bool bHit = Context.Controller->ClickAtScreen(Pixel);
+		const auto bHit = Context.Controller->ClickAtScreen(Pixel);
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Click at %s: %s"), *Pixel.ToString(), bHit ? TEXT("walking") : TEXT("no ground there"));
 	}
 
@@ -121,17 +126,17 @@ namespace PlayerControlsDebugPrivate
 		if (!GetContext(InWorld, Context)) return;
 
 		const int32 Radius = InArgs.Num() > 0 ? FMath::Max(1, FCString::Atoi(*InArgs[0])) : 64;
-		const FTileGrid& Grid = Context.Tiles->GetGrid();
-		const FIntPoint Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
-		const UResourceSubsystem* Resources = InWorld->GetSubsystem<UResourceSubsystem>();
+		const auto& Grid = Context.Tiles->GetGrid();
+		const auto Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
+		const auto* Resources = InWorld->GetSubsystem<UResourceSubsystem>();
 
 		// Ramps that join flat ground below to flat ground a level up, with room to walk on both ends.
 		TOptional<FIntPoint> Best;
-		FIntPoint BestUphill = FIntPoint::ZeroValue;
+		auto BestUphill = FIntPoint::ZeroValue;
 		int64 BestDistance = MAX_int64;
 		const auto IsFlatGround = [&Grid, Resources](const FIntPoint& InTile, int32 InLevel)
 		{
-			const FTileData* Data = Grid.FindTile(InTile);
+			const auto* Data = Grid.FindTile(InTile);
 			// Resources do not cut the navmesh (D33): a tree on the way would stop the walk, not the check.
 			return Data && !Data->IsSlope() && TileReachability::IsWalkable(*Data) && Data->Height == InLevel && !(Resources && Resources->HasResource(InTile));
 		};
@@ -140,21 +145,20 @@ namespace PlayerControlsDebugPrivate
 			for (int32 X = Centre.X - Radius; X <= Centre.X + Radius; ++X)
 			{
 				const FIntPoint Tile(X, Y);
-				const FTileData* Ramp = Grid.FindTile(Tile);
+				const auto* Ramp = Grid.FindTile(Tile);
 				if (!Ramp || Ramp->IsWater() || TileData::GetSlopeShape(Ramp->Slope) != ETileSlopeShape::Edge) continue;
 				if (Resources && Resources->HasResource(Tile)) continue;
-				const FIntPoint Uphill = TileData::GetSlopeFacing(Ramp->Slope);
-				bool bRoom = true;
+				const auto Uphill = TileData::GetSlopeFacing(Ramp->Slope);
+				auto bRoom = true;
 				for (int32 Step = 1; Step <= 3 && bRoom; ++Step) bRoom = IsFlatGround(Tile - Uphill * Step, Ramp->Height);
 				for (int32 Step = 1; Step <= 2 && bRoom; ++Step) bRoom = IsFlatGround(Tile + Uphill * Step, Ramp->Height + 1);
 				if (!bRoom) continue;
 				const int64 Distance = (Tile - Centre).SizeSquared();
-				if (Distance < BestDistance)
-				{
-					BestDistance = Distance;
-					Best = Tile;
-					BestUphill = Uphill;
-				}
+				if (!(Distance < BestDistance)) continue;
+
+				BestDistance = Distance;
+				Best = Tile;
+				BestUphill = Uphill;
 			}
 		}
 		if (!Best)
@@ -163,7 +167,7 @@ namespace PlayerControlsDebugPrivate
 			return;
 		}
 
-		const FIntPoint Start = *Best - BestUphill * 3;
+		const auto Start = *Best - BestUphill * 3;
 		RampTop = *Best + BestUphill * 2;
 		Teleport(Context, Start);
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Ramp (%d, %d) up towards (%d, %d): farmer put on (%d, %d) level %d, top (%d, %d) level %d"),
@@ -179,7 +183,7 @@ namespace PlayerControlsDebugPrivate
 			UE_LOG(LogCFGPlayerDebug, Warning, TEXT("Run CFG.Player.GoToRamp first"));
 			return;
 		}
-		const FVector Target = GroundPoint(Context.Tiles->GetGrid(), *RampTop);
+		const auto Target = GroundPoint(Context.Tiles->GetGrid(), *RampTop);
 		FVector2D Pixel;
 		int32 Width = 0, Height = 0;
 		Context.Controller->GetViewportSize(Width, Height);
@@ -188,30 +192,30 @@ namespace PlayerControlsDebugPrivate
 			UE_LOG(LogCFGPlayerDebug, Warning, TEXT("The ramp's top is off screen"));
 			return;
 		}
-		const bool bHit = Context.Controller->ClickAtScreen(Pixel);
+		const auto bHit = Context.Controller->ClickAtScreen(Pixel);
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Clicked the ramp's top (%d, %d) at pixel %s: %s"), RampTop->X, RampTop->Y, *Pixel.ToString(), bHit ? TEXT("walking") : TEXT("no ground there"));
 	}
 
 	void GoBehindTrees(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		FContext Context;
-		const UResourceSubsystem* Resources = InWorld ? InWorld->GetSubsystem<UResourceSubsystem>() : nullptr;
+		const auto* Resources = InWorld ? InWorld->GetSubsystem<UResourceSubsystem>() : nullptr;
 		if (!GetContext(InWorld, Context) || !Resources) return;
 
 		const int32 Radius = InArgs.Num() > 0 ? FMath::Max(1, FCString::Atoi(*InArgs[0])) : 48;
-		const FTileGrid& Grid = Context.Tiles->GetGrid();
-		const FIntPoint Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
+		const auto& Grid = Context.Tiles->GetGrid();
+		const auto Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
 
 		// The camera sits back along its yaw: tiles between it and the farmer are the ones a step back.
-		const FVector Back = -FRotator(0.f, Context.Character->GetCameraYaw(), 0.f).Vector();
+		const auto Back = -FRotator(0.f, Context.Character->GetCameraYaw(), 0.f).Vector();
 		// Trees only: bushes and rocks are too low to hide the farmer from this high up.
 		const auto IsTree = [&](const FIntPoint& InTile)
 		{
-			const FTileResource* Resource = Resources->FindResource(InTile);
-			const FString Name = Resource && Resource->Type ? Resource->Type->GetName() : FString();
+			const auto* Resource = Resources->FindResource(InTile);
+			const auto Name = Resource && Resource->Type ? Resource->Type->GetName() : FString();
 			return Name.Contains(TEXT("Oak")) || Name.Contains(TEXT("Pine")) || Name.Contains(TEXT("Tree"));
 		};
-		const FTileGridLayout& Layout = Grid.GetLayout();
+		const auto& Layout = Grid.GetLayout();
 
 		TOptional<FIntPoint> Best;
 		int64 BestDistance = MAX_int64;
@@ -220,22 +224,21 @@ namespace PlayerControlsDebugPrivate
 			for (int32 X = Centre.X - Radius; X <= Centre.X + Radius; ++X)
 			{
 				const FIntPoint Tile(X, Y);
-				const FTileData* Data = Grid.FindTile(Tile);
+				const auto* Data = Grid.FindTile(Tile);
 				if (!Data || Data->IsSlope() || !TileReachability::IsWalkable(*Data) || Resources->HasResource(Tile)) continue;
 				// A canopy hides the farmer's middle when it stands 1 to 3 m towards the camera.
-				bool bHidden = false;
+				auto bHidden = false;
 				for (int32 Step = 1; Step <= 3 && !bHidden; ++Step)
 				{
-					const FVector Toward = Layout.TileCenter(Tile) + Back * (Step * Layout.TileSize);
+					const auto Toward = Layout.TileCenter(Tile) + Back * (Step * Layout.TileSize);
 					bHidden = IsTree(Layout.WorldToTile(Toward));
 				}
 				if (!bHidden) continue;
 				const int64 Distance = (Tile - Centre).SizeSquared();
-				if (Distance < BestDistance)
-				{
-					BestDistance = Distance;
-					Best = Tile;
-				}
+				if (!(Distance < BestDistance)) continue;
+
+				BestDistance = Distance;
+				Best = Tile;
 			}
 		}
 		if (!Best)

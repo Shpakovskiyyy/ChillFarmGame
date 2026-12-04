@@ -59,7 +59,7 @@ void FOcclusionSpec::Define()
 		It("leaves alone what is behind the farmer, beside the cone, or with no strength", [this]()
 		{
 			TestEqual(TEXT("behind"), Opacity(OnAxis(1.3f)), 1.f);
-			const FVector3f Beside = OnAxis(0.5f) + FVector3f(0.f, 600.f, 0.f);
+			const auto Beside = OnAxis(0.5f) + FVector3f(0.f, 600.f, 0.f);
 			TestEqual(TEXT("well outside the cone"), Opacity(Beside), 1.f);
 			TestEqual(TEXT("strength 0"), Opacity(OnAxis(0.5f), 0.f), 1.f);
 			TestEqual(TEXT("behind the camera"), Opacity(OnAxis(-0.2f)), 1.f);
@@ -67,20 +67,20 @@ void FOcclusionSpec::Define()
 
 		It("fades in over DepthSoft in front of the farmer, not at once", [this]()
 		{
-			const FVector3f Dir = (Farmer - Camera).GetSafeNormal();
-			const float Near = Opacity(Farmer - Dir * 30.f);
-			const float Mid = Opacity(Farmer - Dir * 90.f);
+			const auto Dir = (Farmer - Camera).GetSafeNormal();
+			const auto Near = Opacity(Farmer - Dir * 30.f);
+			const auto Mid = Opacity(Farmer - Dir * 90.f);
 			TestTrue(FString::Printf(TEXT("partly faded close in front (%.2f, %.2f)"), Near, Mid), Near > Mid && Mid > MakeShape().MinOpacity && Near < 1.f);
 		});
 
 		It("has a soft edge: opacity rises steadily from the middle of the cone out", [this]()
 		{
-			const FVector3f Middle = OnAxis(0.5f);
-			const float Along = (Middle - Camera).Length();
-			float Previous = 0.f;
-			for (float Share = 0.f; Share <= 1.2f; Share += 0.05f)
+			const auto Middle = OnAxis(0.5f);
+			const auto Along = (Middle - Camera).Length();
+			auto Previous = 0.f;
+			for (auto Share = 0.f; Share <= 1.2f; Share += 0.05f)
 			{
-				const float Value = Opacity(Middle + FVector3f(0.f, Along * Tan * Share, 0.f));
+				const auto Value = Opacity(Middle + FVector3f(0.f, Along * Tan * Share, 0.f));
 				if (!TestTrue(FString::Printf(TEXT("never drops at %.2f of the radius"), Share), Value >= Previous - 1e-5f)) break;
 				Previous = Value;
 			}
@@ -89,13 +89,13 @@ void FOcclusionSpec::Define()
 
 		It("keeps the ground at the farmer's feet and grass below MinRise", [this]()
 		{
-			const FShape Shape = MakeShape();
-			const FVector3f Dir = (Farmer - Camera).GetSafeNormal();
+			const auto Shape = MakeShape();
+			const auto Dir = (Farmer - Camera).GetSafeNormal();
 			// A spot 3 m in front of the farmer along the view: low there, it is grass in the cone's
 			// lower half; 2 m up, it is a canopy in the cone's middle.
-			FVector3f Grass = Farmer - Dir * 300.f;
+			auto Grass = Farmer - Dir * 300.f;
 			Grass.Z = Shape.FeetZ + MinRise - 14.f;
-			FVector3f Canopy = Grass;
+			auto Canopy = Grass;
 			Canopy.Z = 200.f;
 			TestEqual(TEXT("grass at the feet stays"), Opacity(Grass), 1.f);
 			TestEqual(TEXT("a canopy over the same spot fades"), Opacity(Canopy), Shape.MinOpacity, 1e-4f);
@@ -106,8 +106,8 @@ void FOcclusionSpec::Define()
 	{
 		It("fades what is in front of the point under the cursor, and only when it is on", [this]()
 		{
-			const FVector3f Cursor(800.f, 900.f, 4.f);
-			const FVector3f Tree = OnAxis(0.8f, Cursor);
+			const auto Cursor = FVector3f(800.f, 900.f, 4.f);
+			const auto Tree = OnAxis(0.8f, Cursor);
 			TestEqual(TEXT("off"), Opacity(Tree), 1.f);
 			TestTrue(TEXT("on"), Opacity(Tree, 1.f, 0.1f, Cursor) < 1.f);
 		});

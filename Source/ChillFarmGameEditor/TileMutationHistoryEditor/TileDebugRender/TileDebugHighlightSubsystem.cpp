@@ -7,7 +7,7 @@
 
 bool UTileDebugHighlightSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
-	const UWorld* World = Outer ? Outer->GetWorld() : nullptr;
+	const auto* World = Outer ? Outer->GetWorld() : nullptr;
 	return World && World->IsEditorWorld() && !World->IsGameWorld();
 }
 
@@ -22,17 +22,14 @@ void UTileDebugHighlightSubsystem::Deinitialize()
 
 void UTileDebugHighlightSubsystem::SetTiles(const TArray<FTileDebugDrawTile>& InTiles)
 {
-	if (UTileDebugHighlightComponent* Component = GetOrCreateRenderComponent())
-	{
-		Component->SetTiles(InTiles);
-	}
+	if (auto* Component = GetOrCreateRenderComponent()) Component->SetTiles(InTiles);
 }
 
 UTileDebugHighlightComponent* UTileDebugHighlightSubsystem::GetOrCreateRenderComponent()
 {
 	if (RenderComponent) return RenderComponent;
 
-	UWorld* World = GetWorld();
+	auto* World = GetWorld();
 	if (!World) return nullptr;
 
 	// Created on first use in this subsystem's own world, and registered without an owning actor:
@@ -46,17 +43,14 @@ UTileDebugHighlightComponent* UTileDebugHighlightSubsystem::GetOrCreateRenderCom
 void UTileDebugHighlightSubsystem::SetOverlay(FTileOverlayData&& InOverlay)
 {
 	if (InOverlay.IsEmpty() && !OverlayComponent) return;
-	if (UTileOverlayComponent* Component = GetOrCreateOverlayComponent())
-	{
-		Component->SetOverlay(MoveTemp(InOverlay));
-	}
+	if (auto* Component = GetOrCreateOverlayComponent()) Component->SetOverlay(MoveTemp(InOverlay));
 }
 
 UTileOverlayComponent* UTileDebugHighlightSubsystem::GetOrCreateOverlayComponent()
 {
 	if (OverlayComponent) return OverlayComponent;
 
-	UWorld* World = GetWorld();
+	auto* World = GetWorld();
 	if (!World) return nullptr;
 
 	// Same as the highlight: transient, no owning actor, nothing saved with the level.

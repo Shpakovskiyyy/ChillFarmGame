@@ -15,18 +15,17 @@
 #if WITH_EDITOR
 EDataValidationResult UTilesVisualDataSet::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
-	for (const ETileType TileType : TEnumRange<ETileType>())
+	for (const auto TileType : TEnumRange<ETileType>())
 	{
 		const auto* VisualData = TileTypeVisuals.Find(TileType);
-		if (!VisualData || !*VisualData)
-		{
-			Context.AddError(FText::Format(
-				LOCTEXT("MissingTileTypeVisual", "Tile type {0} has no visual data, tiles of this type will not be drawn."),
-				UEnum::GetDisplayValueAsText(TileType)));
-			Result = EDataValidationResult::Invalid;
-		}
+		if (VisualData && *VisualData) continue;
+
+		Context.AddError(FText::Format(
+			LOCTEXT("MissingTileTypeVisual", "Tile type {0} has no visual data, tiles of this type will not be drawn."),
+			UEnum::GetDisplayValueAsText(TileType)));
+		Result = EDataValidationResult::Invalid;
 	}
 
 	if (SlopeOuterCornerMesh.IsNull() || SlopeInnerCornerMesh.IsNull())
@@ -59,21 +58,23 @@ UStaticMesh* UTilesVisualDataSet::GetSlopeMesh(ETileSlopeShape InShape, FIntPoin
 
 void UTilesVisualDataSet::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths, bool bInWithPieceMeshes) const
 {
-	for (const FSoftObjectPath& Path : { CliffMesh.ToSoftObjectPath(), CliffMaterial.ToSoftObjectPath() })
+	for (const auto& Path : { CliffMesh.ToSoftObjectPath(), CliffMaterial.ToSoftObjectPath() })
 	{
 		if (!Path.IsNull()) OutPaths.AddUnique(Path);
 	}
 	if (bInWithPieceMeshes)
 	{
-		for (const FSoftObjectPath& Path : { SlopeEdgeMesh.ToSoftObjectPath(), SlopeOuterCornerMesh.ToSoftObjectPath(), SlopeInnerCornerMesh.ToSoftObjectPath() })
+		for (const auto& Path
+			: { SlopeEdgeMesh.ToSoftObjectPath(), SlopeOuterCornerMesh.ToSoftObjectPath(),
+				SlopeInnerCornerMesh.ToSoftObjectPath() })
 		{
 			if (!Path.IsNull()) OutPaths.AddUnique(Path);
 		}
 	}
-	for (const TPair<ETileType, UTileTypeVisualData*>& Pair : TileTypeVisuals)
+	for (const auto& Pair : TileTypeVisuals)
 	{
 		if (!Pair.Value) continue;
-		for (const FTileTypeVisualVariant& Variant : Pair.Value->VisualsVariants) Variant.GetAssetPaths(OutPaths, bInWithPieceMeshes);
+		for (const auto& Variant : Pair.Value->VisualsVariants) Variant.GetAssetPaths(OutPaths, bInWithPieceMeshes);
 	}
 }
 

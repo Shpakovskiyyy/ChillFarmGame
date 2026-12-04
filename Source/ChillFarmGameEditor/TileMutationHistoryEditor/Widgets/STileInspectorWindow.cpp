@@ -43,8 +43,8 @@ namespace TileInspector
 	// "north", "south-east"... for a facing from TileData::GetSlopeFacing.
 	FText FormatFacing(const FIntPoint& InFacing)
 	{
-		const FText NorthSouth = InFacing.Y < 0 ? LOCTEXT("North", "north") : InFacing.Y > 0 ? LOCTEXT("South", "south") : FText::GetEmpty();
-		const FText EastWest = InFacing.X > 0 ? LOCTEXT("East", "east") : InFacing.X < 0 ? LOCTEXT("West", "west") : FText::GetEmpty();
+		const auto NorthSouth = InFacing.Y < 0 ? LOCTEXT("North", "north") : InFacing.Y > 0 ? LOCTEXT("South", "south") : FText::GetEmpty();
+		const auto EastWest = InFacing.X > 0 ? LOCTEXT("East", "east") : InFacing.X < 0 ? LOCTEXT("West", "west") : FText::GetEmpty();
 		if (NorthSouth.IsEmpty()) return EastWest;
 		if (EastWest.IsEmpty()) return NorthSouth;
 		return FText::Format(LOCTEXT("Diagonal", "{0}-{1}"), NorthSouth, EastWest);
@@ -52,7 +52,7 @@ namespace TileInspector
 
 	FText FormatSlope(uint8 InSlope)
 	{
-		const FText Facing = FormatFacing(TileData::GetSlopeFacing(InSlope));
+		const auto Facing = FormatFacing(TileData::GetSlopeFacing(InSlope));
 		switch (TileData::GetSlopeShape(InSlope))
 		{
 			case ETileSlopeShape::Flat:        return LOCTEXT("Flat", "Flat");
@@ -137,12 +137,11 @@ void STileInspectorWindow::Construct(const FArguments& InArgs)
 
 STileInspectorWindow::~STileInspectorWindow()
 {
-	if (GEditor && SelectionHandle.IsValid())
+	if (!GEditor || !SelectionHandle.IsValid()) return;
+
+	if (auto* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
 	{
-		if (auto* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
-		{
-			Selection->OnTileSelected.Remove(SelectionHandle);
-		}
+		Selection->OnTileSelected.Remove(SelectionHandle);
 	}
 }
 
@@ -232,7 +231,7 @@ TSharedRef<SWidget> STileInspectorWindow::BuildHistorySection()
 TSharedRef<ITableRow> STileInspectorWindow::GenerateHistoryRow(TSharedPtr<FTileInspectorHistoryRow> InRow, const TSharedRef<STableViewBase>& OwnerTable)
 {
 	TSharedRef<SVerticalBox> Changes = SNew(SVerticalBox);
-	for (const FText& FieldChange : InRow->FieldChanges)
+	for (const auto& FieldChange : InRow->FieldChanges)
 	{
 		Changes->AddSlot().AutoHeight().Padding(16.f, 0.f, 0.f, 0.f)
 		[
@@ -268,20 +267,17 @@ TSharedRef<ITableRow> STileInspectorWindow::GenerateHistoryRow(TSharedPtr<FTileI
 
 EActiveTimerReturnType STileInspectorWindow::RefreshIfNeeded(double InCurrentTime, float InDeltaTime)
 {
-	UWorld* World = GetEditorWorld();
+	auto* World = GetEditorWorld();
 	const auto* History = World ? World->GetSubsystem<UTileHistoryEditorSubsystem>() : nullptr;
 	const uint32 HistoryVersion = History ? History->GetVersion() : 0;
 
-	if (CachedWorld.Get() != World || CachedTile != SelectedTile || CachedHistoryVersion != HistoryVersion)
-	{
-		Refresh();
-	}
+	if (CachedWorld.Get() != World || CachedTile != SelectedTile || CachedHistoryVersion != HistoryVersion) Refresh();
 	return EActiveTimerReturnType::Continue;
 }
 
 void STileInspectorWindow::Refresh()
 {
-	UWorld* World = GetEditorWorld();
+	auto* World = GetEditorWorld();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	const auto* History = World ? World->GetSubsystem<UTileHistoryEditorSubsystem>() : nullptr;
 
@@ -292,7 +288,7 @@ void STileInspectorWindow::Refresh()
 	OverviewValues.Init(LOCTEXT("NoValue", "-"), TileInspector::Count);
 	HistoryRows.Reset();
 
-	const FTileData* Tile = TileWorld ? TileWorld->GetGrid().FindTile(SelectedTile) : nullptr;
+	const auto* Tile = TileWorld ? TileWorld->GetGrid().FindTile(SelectedTile) : nullptr;
 	if (SelectedTile != FIntPoint::NoneValue)
 	{
 		OverviewValues[TileInspector::Coordinates] = FText::Format(LOCTEXT("CoordinatesValue", "({0}, {1})"), FText::AsNumber(SelectedTile.X), FText::AsNumber(SelectedTile.Y));
@@ -315,7 +311,7 @@ void STileInspectorWindow::Refresh()
 
 	if (History && Tile)
 	{
-		const TConstArrayView<FTileChange> Changes = History->GetHistory(SelectedTile);
+		const auto Changes = History->GetHistory(SelectedTile);
 		for (int32 Index = 0; Index < Changes.Num(); ++Index)
 		{
 			HistoryRows.Add(MakeHistoryRow(Index + 1, Changes[Index]));
@@ -336,15 +332,15 @@ TSharedPtr<FTileInspectorHistoryRow> STileInspectorWindow::MakeHistoryRow(int32 
 	TSharedPtr<FTileInspectorHistoryRow> Row = MakeShared<FTileInspectorHistoryRow>();
 	Row->Index = InIndex;
 
-	const FTileChangeContext& Context = InChange.Context;
-	const FText Source = UEnum::GetDisplayValueAsText(Context.Source);
-	const FText Step = Context.Step.IsNone() ? LOCTEXT("UnknownStep", "Unknown step") : FText::FromName(Context.Step);
+	const auto& Context = InChange.Context;
+	const auto Source = UEnum::GetDisplayValueAsText(Context.Source);
+	const auto Step = Context.Step.IsNone() ? LOCTEXT("UnknownStep", "Unknown step") : FText::FromName(Context.Step);
 
 	Row->Header = Context.Reason.IsNone()
 		? FText::Format(LOCTEXT("HeaderNoReason", "#{0}  {1} / {2}"), FText::AsNumber(InIndex), Source, Step)
 		: FText::Format(LOCTEXT("HeaderWithReason", "#{0}  {1} / {2}: {3}"), FText::AsNumber(InIndex), Source, Step, FText::FromName(Context.Reason));
 
-	for (const ETileField Field : TileInspector::AllFields)
+	for (const auto Field : TileInspector::AllFields)
 	{
 		if (!EnumHasAnyFlags(InChange.ChangedFields, Field)) continue;
 
@@ -354,7 +350,7 @@ TSharedPtr<FTileInspectorHistoryRow> STileInspectorWindow::MakeHistoryRow(int32 
 			TileInspector::FormatField(Field, InChange.After)));
 	}
 
-	const UObject* Instigator = Context.Instigator.Get();
+	const auto* Instigator = Context.Instigator.Get();
 	Row->Instigator = Instigator
 		? FText::Format(LOCTEXT("ByInstigator", "By {0}"), FText::FromString(Instigator->GetName()))
 		: (Context.Instigator.IsExplicitlyNull() ? FText::GetEmpty() : LOCTEXT("ByDestroyed", "By an object that no longer exists"));

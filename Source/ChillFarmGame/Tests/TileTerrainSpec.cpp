@@ -34,7 +34,7 @@ namespace TileTerrainSpecPrivate
 	// A 9 x 9 field of grass on level 2 with a 3 x 3 plateau on level 4 in the middle.
 	FTileGrid MakePlateau()
 	{
-		FTileGrid Grid = MakeGrid({ TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"),
+		auto Grid = MakeGrid({ TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"),
 			TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG") });
 		SetHeights(Grid, { TEXT("222222222"), TEXT("222222222"), TEXT("222222222"), TEXT("222444222"), TEXT("222444222"),
 			TEXT("222444222"), TEXT("222222222"), TEXT("222222222"), TEXT("222222222") });
@@ -44,7 +44,7 @@ namespace TileTerrainSpecPrivate
 	// A 9 x 5 field of grass, level 3 in the west four columns and level 2 in the rest.
 	FTileGrid MakeStep()
 	{
-		FTileGrid Grid = MakeGrid({ TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG") });
+		auto Grid = MakeGrid({ TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG"), TEXT("GGGGGGGGG") });
 		SetHeights(Grid, { TEXT("333322222"), TEXT("333322222"), TEXT("333322222"), TEXT("333322222"), TEXT("333322222") });
 		return Grid;
 	}
@@ -60,11 +60,10 @@ namespace TileTerrainSpecPrivate
 	{
 		for (int32 Index = 0; Index < InMesh.Positions.Num(); ++Index)
 		{
-			if (FVector2D(InMesh.Positions[Index]).Equals(InXY, 1e-6) && InMesh.Normals[Index].Z > 0.0)
-			{
-				if (OutIndex) *OutIndex = Index;
-				return &InMesh.Positions[Index];
-			}
+			if (!FVector2D(InMesh.Positions[Index]).Equals(InXY, 1e-6) || !(InMesh.Normals[Index].Z > 0.0)) continue;
+
+			if (OutIndex) *OutIndex = Index;
+			return &InMesh.Positions[Index];
 		}
 		return nullptr;
 	}
@@ -82,14 +81,14 @@ void FTileTerrainSpec::Define()
 	{
 		It("keeps every tile centre within a tenth of a level of its level", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
-			const FTileTerrainShape Shape = MakeShape(0.12f);
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto Grid = MakePlateau();
+			const auto Shape = MakeShape(0.12f);
+			const auto& Layout = Grid.GetLayout();
 			for (int32 Y = 0; Y < 9; ++Y)
 			{
 				for (int32 X = 0; X < 9; ++X)
 				{
-					const FIntPoint Tile(X, Y);
+					const auto Tile = FIntPoint(X, Y);
 					const double Expected = Layout.LevelToZ(Grid.GetTile(Tile).Height);
 					TestEqual(*FString::Printf(TEXT("Centre of (%d, %d)"), X, Y), CentreZ(Grid, Shape, Tile), Expected, 0.1 * Layout.LevelHeight);
 				}
@@ -98,14 +97,14 @@ void FTileTerrainSpec::Define()
 
 		It("turns a step into a bank that falls steadily from the high level to the low one", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
-			const FTileTerrainShape Shape = MakeShape();
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto Grid = MakePlateau();
+			const auto Shape = MakeShape();
+			const auto& Layout = Grid.GetLayout();
 
 			// Along row 4 from the plateau's middle (tile 4) out to the field (tile 7).
 			const double Y = Layout.TileCenter(FIntPoint(4, 4)).Y;
 			double Previous = TNumericLimits<double>::Max();
-			for (double X = 4.5; X <= 7.5; X += 0.05)
+			for (auto X = 4.5; X <= 7.5; X += 0.05)
 			{
 				const double Z = TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(X * Layout.TileSize, Y));
 				TestTrue(*FString::Printf(TEXT("Never rises going out (x %.2f)"), X), Z <= Previous + 1e-6);
@@ -120,10 +119,10 @@ void FTileTerrainSpec::Define()
 
 		It("keeps the steps as walls without softness", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
-			FTileTerrainShape Shape = MakeShape();
+			const auto Grid = MakePlateau();
+			auto Shape = MakeShape();
 			Shape.Softness = 0.f;
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto& Layout = Grid.GetLayout();
 			const double Y = Layout.TileCenter(FIntPoint(4, 4)).Y;
 			TestEqual(TEXT("A quarter tile inside the plateau"), TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(5.75 * Layout.TileSize, Y)), Layout.LevelToZ(4), 1e-6);
 			TestEqual(TEXT("A quarter tile outside it"), TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(6.25 * Layout.TileSize, Y)), Layout.LevelToZ(2), 1e-6);
@@ -131,12 +130,12 @@ void FTileTerrainSpec::Define()
 
 		It("follows a slope from its low corners to its high ones", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG") });
+			auto Grid = MakeGrid({ TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG") });
 			SetHeights(Grid, { TEXT("22233"), TEXT("22233"), TEXT("22233") });
 			for (int32 Y = 0; Y < 3; ++Y) Grid.ApplyMutation(FIntPoint(2, Y), FTileMutation().SetSlope(TileData::MakeEdgeSlope(FIntPoint(1, 0))));
 
-			const FTileTerrainShape Shape = MakeShape();
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto Shape = MakeShape();
+			const auto& Layout = Grid.GetLayout();
 			TestEqual(TEXT("Middle of the slope"), CentreZ(Grid, Shape, FIntPoint(2, 1)), Layout.LevelToZ(2) + 0.5 * Layout.LevelHeight, 0.02 * Layout.LevelHeight);
 		});
 	});
@@ -147,7 +146,7 @@ void FTileTerrainSpec::Define()
 		{
 			// Level 3 in the north, level 2 in the south, and one ramp up the bank at (3, 3), like the ramps
 			// the generator joins terraces with.
-			FTileGrid Grid = MakeGrid({ TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG") });
+			auto Grid = MakeGrid({ TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG"), TEXT("GGGGGGG") });
 			SetHeights(Grid, { TEXT("3333333"), TEXT("3333333"), TEXT("3333333"), TEXT("2222222"), TEXT("2222222"), TEXT("2222222"), TEXT("2222222") });
 			Grid.ApplyMutation(FIntPoint(3, 3), FTileMutation().SetSlope(TileData::MakeEdgeSlope(FIntPoint(0, -1))));
 
@@ -155,12 +154,12 @@ void FTileTerrainSpec::Define()
 			// navmesh agent is 0.68 tiles across; ask for a margin over that.
 			const double MaxGradient = FMath::Tan(FMath::DegreesToRadians(44.0));
 			constexpr double MinWidth = 0.9;
-			for (const float Wobble : { 0.f, 0.1f })
+			for (const auto Wobble : { 0.f, 0.1f })
 			{
-				FTileTerrainShape Shape = MakeShape(Wobble);
+				auto Shape = MakeShape(Wobble);
 				Shape.Subdivisions = 8;
 				const int32 S = Shape.Subdivisions;
-				const FIntPoint Max(7 * S, 7 * S);
+				const auto Max = FIntPoint(7 * S, 7 * S);
 				TArray<double> Levels;
 				TileTerrain::ComputeLevels(Grid, Shape, FIntPoint(0, 0), Max, Levels);
 				const int32 Stride = Max.X + 1;
@@ -194,11 +193,11 @@ void FTileTerrainSpec::Define()
 		It("lays the bed below the water, puts the water over it and keeps the tops of the banks dry", [this]()
 		{
 			// Water on level 2 with banks on level 2 (flush) to the west and level 3 to the east.
-			FTileGrid Grid = MakeGrid({ TEXT("GGWWWGG"), TEXT("GGWWWGG"), TEXT("GGWWWGG"), TEXT("GGWWWGG") });
+			auto Grid = MakeGrid({ TEXT("GGWWWGG"), TEXT("GGWWWGG"), TEXT("GGWWWGG"), TEXT("GGWWWGG") });
 			SetHeights(Grid, { TEXT("2222233"), TEXT("2222233"), TEXT("2222233"), TEXT("2222233") });
 
-			const FTileTerrainShape Shape = MakeShape(0.1f);
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto Shape = MakeShape(0.1f);
+			const auto& Layout = Grid.GetLayout();
 			const double WaterZ = Layout.LevelToZ(2) - Shape.WaterSurfaceDrop * Layout.LevelHeight;
 			TestEqual(TEXT("Bed under the middle of the water"), CentreZ(Grid, Shape, FIntPoint(3, 1)), Layout.LevelToZ(2) - Shape.WaterBedDepth * Layout.LevelHeight, 0.1 * Layout.LevelHeight);
 
@@ -206,7 +205,7 @@ void FTileTerrainSpec::Define()
 			{
 				for (int32 X = 0; X < 7; ++X)
 				{
-					const bool bWater = Grid.GetTile(FIntPoint(X, Y)).IsWater();
+					const auto bWater = Grid.GetTile(FIntPoint(X, Y)).IsWater();
 					const double Z = CentreZ(Grid, Shape, FIntPoint(X, Y));
 					TestTrue(*FString::Printf(TEXT("Centre of (%d, %d) is %s the water"), X, Y, bWater ? TEXT("under") : TEXT("above")), bWater ? Z < WaterZ : Z > WaterZ);
 				}
@@ -217,18 +216,17 @@ void FTileTerrainSpec::Define()
 			TestTrue(TEXT("There is water"), Water.NumTriangles() > 0);
 			for (const FVector& Vertex : Water.Positions)
 			{
-				if (!FMath::IsNearlyEqual(Vertex.Z, WaterZ, 1e-6))
-				{
-					AddError(FString::Printf(TEXT("Water vertex at (%.1f, %.1f) is not on the surface: %.2f"), Vertex.X, Vertex.Y, Vertex.Z));
-					return;
-				}
+				if (FMath::IsNearlyEqual(Vertex.Z, WaterZ, 1e-6)) continue;
+
+				AddError(FString::Printf(TEXT("Water vertex at (%.1f, %.1f) is not on the surface: %.2f"), Vertex.X, Vertex.Y, Vertex.Z));
+				return;
 			}
 
 			// Every water tile's middle is covered: the sheet has a triangle around it.
 			for (int32 X = 2; X <= 4; ++X)
 			{
-				const FVector2D Middle(Layout.TileCenter(FIntPoint(X, 1)));
-				const bool bCovered = Water.Positions.ContainsByPredicate([&Middle](const FVector& Vertex) { return FVector2D(Vertex).Equals(Middle, 1e-6); });
+				const auto Middle = FVector2D(Layout.TileCenter(FIntPoint(X, 1)));
+				const auto bCovered = Water.Positions.ContainsByPredicate([&Middle](const FVector& Vertex) { return FVector2D(Vertex).Equals(Middle, 1e-6); });
 				TestTrue(*FString::Printf(TEXT("Water over the middle of tile (%d, 1)"), X), bCovered);
 			}
 			TestTrue(TEXT("The sheet covers the water out to its tiles' edges"), Water.Bounds.Min.X <= 2.0 * Layout.TileSize + 1e-6 && Water.Bounds.Max.X >= 5.0 * Layout.TileSize - 1e-6);
@@ -236,7 +234,7 @@ void FTileTerrainSpec::Define()
 
 		It("builds no water where there is none", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
+			const auto Grid = MakePlateau();
 			FTileTerrainMesh Ground, Water;
 			TileTerrain::BuildChunk(Grid, MakeShape(), MakePalette(), FIntPoint(0, 0), Grid.GetSize(), Ground, Water);
 			TestEq(*this, TEXT("Water triangles"), Water.NumTriangles(), 0);
@@ -247,8 +245,8 @@ void FTileTerrainSpec::Define()
 	{
 		It("gives every tile its own grid of vertices and two triangles per cell", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
-			const FTileTerrainShape Shape = MakeShape();
+			const auto Grid = MakePlateau();
+			const auto Shape = MakeShape();
 			FTileTerrainMesh Mesh, Water;
 			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(2, 2), FIntPoint(5, 4), Mesh, Water);
 			TestEq(*this, TEXT("Vertices (inner chunk, no skirt)"), Mesh.Positions.Num(), 6 * 25);
@@ -260,29 +258,28 @@ void FTileTerrainSpec::Define()
 
 		It("faces every triangle the way its normals point", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
+			const auto Grid = MakePlateau();
 			FTileTerrainMesh Mesh, Water;
 			TileTerrain::BuildChunk(Grid, MakeShape(0.12f), MakePalette(), FIntPoint(0, 0), Grid.GetSize(), Mesh, Water);
 			TestEq(*this, TEXT("No water on the plateau"), Water.NumTriangles(), 0);
 			for (int32 Index = 0; Index < Mesh.Triangles.Num(); Index += 3)
 			{
-				const FVector& A = Mesh.Positions[Mesh.Triangles[Index]];
-				const FVector& B = Mesh.Positions[Mesh.Triangles[Index + 1]];
-				const FVector& C = Mesh.Positions[Mesh.Triangles[Index + 2]];
-				const FVector Face = (B - C) ^ (A - C);
+				const auto& A = Mesh.Positions[Mesh.Triangles[Index]];
+				const auto& B = Mesh.Positions[Mesh.Triangles[Index + 1]];
+				const auto& C = Mesh.Positions[Mesh.Triangles[Index + 2]];
+				const auto Face = (B - C) ^ (A - C);
 				const FVector Normal = Mesh.Normals[Mesh.Triangles[Index]] + Mesh.Normals[Mesh.Triangles[Index + 1]] + Mesh.Normals[Mesh.Triangles[Index + 2]];
-				if (Face.SizeSquared() > 1e-8 && FVector::DotProduct(Face, Normal) <= 0.0)
-				{
-					AddError(FString::Printf(TEXT("Triangle %d faces away from its normals"), Index / 3));
-					return;
-				}
+				if (!(Face.SizeSquared() > 1e-8) || !(FVector::DotProduct(Face, Normal) <= 0.0)) continue;
+
+				AddError(FString::Printf(TEXT("Triangle %d faces away from its normals"), Index / 3));
+				return;
 			}
 		});
 
 		It("adds skirts only along the map's edges", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
-			const FTileTerrainShape Shape = MakeShape();
+			const auto Grid = MakePlateau();
+			const auto Shape = MakeShape();
 			FTileTerrainMesh Corner, Water;
 			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), FIntPoint(3, 3), Corner, Water);
 			TestEq(*this, TEXT("Corner chunk: two skirts of 13 vertex pairs"), Corner.Positions.Num(), 9 * 25 + 2 * 2 * 13);
@@ -291,9 +288,9 @@ void FTileTerrainSpec::Define()
 
 		It("meets the next chunk with the same positions and normals, and GetSurfaceZ lies on its triangles", [this]()
 		{
-			const FTileGrid Grid = MakePlateau();
-			const FTileTerrainShape Shape = MakeShape(0.12f);
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto Grid = MakePlateau();
+			const auto Shape = MakeShape(0.12f);
+			const auto& Layout = Grid.GetLayout();
 
 			FTileTerrainMesh West, East, Water;
 			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), FIntPoint(5, 9), West, Water);
@@ -302,10 +299,10 @@ void FTileTerrainSpec::Define()
 			// Every sample on the border X = 5 tiles.
 			for (int32 Sample = 0; Sample <= 9 * Shape.Subdivisions; ++Sample)
 			{
-				const FVector2D XY(5.0 * Layout.TileSize, Sample * Layout.TileSize / Shape.Subdivisions);
+				const auto XY = FVector2D(5.0 * Layout.TileSize, Sample * Layout.TileSize / Shape.Subdivisions);
 				int32 WestIndex = INDEX_NONE, EastIndex = INDEX_NONE;
-				const FVector* A = FindVertex(West, XY, &WestIndex);
-				const FVector* B = FindVertex(East, XY, &EastIndex);
+				const auto* A = FindVertex(West, XY, &WestIndex);
+				const auto* B = FindVertex(East, XY, &EastIndex);
 				if (!A || !B)
 				{
 					AddError(FString::Printf(TEXT("No vertex at border sample %d"), Sample));
@@ -318,11 +315,11 @@ void FTileTerrainSpec::Define()
 			// GetSurfaceZ at the vertices and in between, against the mesh's triangles.
 			for (int32 Index = 0; Index < West.Triangles.Num(); Index += 3 * 7)
 			{
-				const FVector& A = West.Positions[West.Triangles[Index]];
-				const FVector& B = West.Positions[West.Triangles[Index + 1]];
-				const FVector& C = West.Positions[West.Triangles[Index + 2]];
+				const auto& A = West.Positions[West.Triangles[Index]];
+				const auto& B = West.Positions[West.Triangles[Index + 1]];
+				const auto& C = West.Positions[West.Triangles[Index + 2]];
 				if (FMath::Abs(West.Normals[West.Triangles[Index]].Z) < 0.01) continue;
-				const FVector Middle = (A + B + C) / 3.0;
+				const auto Middle = (A + B + C) / 3.0;
 				TestEqual(*FString::Printf(TEXT("Surface at a vertex (%.1f, %.1f)"), A.X, A.Y), TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(A)), A.Z, 1e-6);
 				TestEqual(*FString::Printf(TEXT("Surface inside triangle %d"), Index / 3), TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(Middle)), Middle.Z, 1e-6);
 			}
@@ -330,11 +327,11 @@ void FTileTerrainSpec::Define()
 
 		It("paints flat ground with its tile's colour and steep ground with the cliff's", [this]()
 		{
-			const FTileGrid Grid = MakeStep();
-			FTileTerrainShape Shape = MakeShape();
+			const auto Grid = MakeStep();
+			auto Shape = MakeShape();
 			Shape.CliffAngleStart = 30.f;
 			Shape.CliffAngleEnd = 45.f;
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto& Layout = Grid.GetLayout();
 			FTileTerrainMesh Mesh, Water;
 			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), Grid.GetSize(), Mesh, Water);
 
@@ -348,8 +345,8 @@ void FTileTerrainSpec::Define()
 
 		It("colours a lone tile of another type in its middle", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGG"), TEXT("GDG"), TEXT("GGG") });
-			const FIntPoint Tile = TileTerrain::GetColorTile(Grid, MakeShape(), FVector2D(1.5, 1.5));
+			const auto Grid = MakeGrid({ TEXT("GGG"), TEXT("GDG"), TEXT("GGG") });
+			const auto Tile = TileTerrain::GetColorTile(Grid, MakeShape(), FVector2D(1.5, 1.5));
 			TestEq(*this, TEXT("Colour tile"), Tile, FIntPoint(1, 1));
 		});
 	});

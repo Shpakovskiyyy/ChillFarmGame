@@ -32,8 +32,8 @@ FResourceLook ResourceLooks::Resolve(const UResourceTypeData& InType, uint8 InVa
 	Look.Mesh = LoadObject<UStaticMesh>(nullptr, GetPlaceholderMeshPath(InType.PlaceholderShape));
 	Look.BaseScale = InType.PlaceholderSize;
 
-	const FName Id = InType.GetResourceId();
-	if (const TObjectPtr<UMaterialInterface>* Found = InOutPlaceholderMaterials.Find(Id))
+	const auto Id = InType.GetResourceId();
+	if (const auto* Found = InOutPlaceholderMaterials.Find(Id))
 	{
 		Look.Material = *Found;
 		return Look;
@@ -41,8 +41,8 @@ FResourceLook ResourceLooks::Resolve(const UResourceTypeData& InType, uint8 InVa
 	if (auto* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
 	{
 		// A readable name: PCG refers to the tint by its path.
-		const FName Name = MakeUniqueObjectName(&InOuter, UMaterialInstanceDynamic::StaticClass(), *FString::Printf(TEXT("Placeholder_%s"), *Id.ToString()));
-		UMaterialInstanceDynamic* Tinted = UMaterialInstanceDynamic::Create(Base, &InOuter, Name);
+		const auto Name = MakeUniqueObjectName(&InOuter, UMaterialInstanceDynamic::StaticClass(), *FString::Printf(TEXT("Placeholder_%s"), *Id.ToString()));
+		auto* Tinted = UMaterialInstanceDynamic::Create(Base, &InOuter, Name);
 		Tinted->SetVectorParameterValue(TEXT("Color"), InType.PlaceholderColor);
 		Look.Material = Tinted;
 	}
@@ -55,13 +55,13 @@ FTransform ResourceLooks::MakeInstanceTransform(const FTileGridLayout& InLayout,
 {
 	FRandomStream Stream(InResource.Seed);
 	const float Yaw = Stream.FRandRange(0.f, 360.f);
-	const FVector2D Range = InResource.Type ? InResource.Type->ScaleRange : FVector2D(1.0, 1.0);
-	const double Uniform = FMath::Lerp(FMath::Min(Range.X, Range.Y), FMath::Max(Range.X, Range.Y), static_cast<double>(Stream.FRand()));
-	const FVector Scale = InBaseScale * Uniform;
+	const auto Range = InResource.Type ? InResource.Type->ScaleRange : FVector2D(1.0, 1.0);
+	const auto Uniform = FMath::Lerp(FMath::Min(Range.X, Range.Y), FMath::Max(Range.X, Range.Y), static_cast<double>(Stream.FRand()));
+	const auto Scale = InBaseScale * Uniform;
 
 	// The centre of the mesh's base on the centre of the tile's top, after the turn.
 	const FQuat Rotation(FVector::UpVector, FMath::DegreesToRadians(Yaw));
 	const FVector PivotToBase(-InMeshBounds.GetCenter().X * Scale.X, -InMeshBounds.GetCenter().Y * Scale.Y, -InMeshBounds.Min.Z * Scale.Z);
-	const FVector Location = InLayout.TileCenter(InResource.Tile, InTile.Height) + Rotation.RotateVector(PivotToBase);
+	const auto Location = InLayout.TileCenter(InResource.Tile, InTile.Height) + Rotation.RotateVector(PivotToBase);
 	return FTransform(Rotation, Location, Scale);
 }

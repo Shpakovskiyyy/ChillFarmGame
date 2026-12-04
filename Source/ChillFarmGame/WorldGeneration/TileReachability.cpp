@@ -27,7 +27,7 @@ namespace
 	template <typename ConnectedType>
 	int32 LabelAreas(const FTileGrid& InGrid, TArray<int32>& OutLabels, ConnectedType&& Connected)
 	{
-		const FTileGridLayout& Layout = InGrid.GetLayout();
+		const auto& Layout = InGrid.GetLayout();
 		OutLabels.Init(INDEX_NONE, Layout.NumTiles());
 
 		int32 NumLabels = 0;
@@ -44,12 +44,12 @@ namespace
 			// Breadth-first: the queue only grows, so reading by index visits every tile once.
 			for (int32 Head = 0; Head < Queue.Num(); ++Head)
 			{
-				const FIntPoint Tile = Layout.ToTile(Queue[Head]);
-				const FTileData& Data = InGrid.GetTile(Tile);
+				const auto Tile = Layout.ToTile(Queue[Head]);
+				const auto& Data = InGrid.GetTile(Tile);
 
-				for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+				for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 				{
-					const FIntPoint Next = Tile + Offset;
+					const auto Next = Tile + Offset;
 					if (!Layout.Contains(Next)) continue;
 
 					const int32 NextIndex = Layout.ToIndex(Next);

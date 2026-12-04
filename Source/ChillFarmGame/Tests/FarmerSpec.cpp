@@ -92,7 +92,7 @@ void FFarmerSpec::Define()
 			Inventory.Add(EItemKind::Seed, A, 1);
 			Inventory.Add(EItemKind::Seed, B, 4);
 
-			const TArray<const UCropType*> Seeds = Inventory.GetSeedCrops();
+			const auto Seeds = Inventory.GetSeedCrops();
 			TestEqual(TEXT("Seed crops"), Seeds.Num(), 2);
 			TestTrue(TEXT("B first, A second"), Seeds.Num() == 2 && Seeds[0] == B && Seeds[1] == A);
 		});
@@ -110,8 +110,8 @@ void FFarmerSpec::Define()
 			Ripe.bHasCrop = true;
 			Ripe.bCropRipe = true;
 
-			const FTileData Grass = MakeFarmTile(ETileType::Grass);
-			const FTileData Farmland = MakeFarmTile(ETileType::Farmland);
+			const auto Grass = MakeFarmTile(ETileType::Grass);
+			const auto Farmland = MakeFarmTile(ETileType::Farmland);
 
 			auto Check = [this](const TCHAR* InWhat, EFarmAction InGot, EFarmAction InExpected)
 			{
@@ -139,7 +139,7 @@ void FFarmerSpec::Define()
 			Farmer->AddItem(EItemKind::Produce, Carrot, 3);
 			Farmer->AddItem(EItemKind::Seed, Carrot, 2);
 
-			const TArray<FFarmToolSlot> Slots = Farmer->GetToolSlots();
+			const auto Slots = Farmer->GetToolSlots();
 			TestEqual(TEXT("Slots"), Slots.Num(), 4);
 			TestTrue(TEXT("Hand, hoe, can"), Slots.Num() == 4 && Slots[0].Tool == EFarmTool::Hand && Slots[1].Tool == EFarmTool::Hoe && Slots[2].Tool == EFarmTool::WateringCan);
 			TestTrue(TEXT("Carrot seeds last"), Slots.Num() == 4 && Slots[3] == FFarmToolSlot::MakeSeeds(Carrot));
@@ -183,7 +183,7 @@ void FFarmerSpec::Define()
 		It("saves and restores the inventory, energy and tool", [this]()
 		{
 			// The class default object resolves from its path, like a crop asset would.
-			const UCropType* Placeholder = GetDefault<UCropType>();
+			const auto* Placeholder = GetDefault<UCropType>();
 			auto* Farmer = NewObject<UFarmerComponent>();
 			Farmer->RefillEnergy();
 			Farmer->AddItem(EItemKind::Seed, Placeholder, 7);
@@ -207,7 +207,7 @@ void FFarmerSpec::Define()
 		It("drops saved items whose crop is gone", [this]()
 		{
 			FSavedFarmer Saved;
-			FSavedItemStack& Stack = Saved.Items.AddDefaulted_GetRef();
+			auto& Stack = Saved.Items.AddDefaulted_GetRef();
 			Stack.Crop = FSoftObjectPath(TEXT("/Game/Does/Not/Exist.Exist"));
 			Stack.Count = 4;
 
@@ -229,11 +229,11 @@ void FFarmerSpec::Define()
 			Ripe.bHasCrop = true;
 			Ripe.bCropRipe = true;
 
-			const TArray<EFarmAction> Fresh = TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Farmland), Seed);
+			const auto Fresh = TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Farmland), Seed);
 			TestEqual(TEXT("Empty dry farmland: plant and water"), Fresh.Num(), 2);
 			TestTrue(TEXT("Plant before water"), Fresh.Num() == 2 && Fresh[0] == EFarmAction::Plant && Fresh[1] == EFarmAction::Water);
 
-			const TArray<EFarmAction> Harvest = TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Farmland), Ripe);
+			const auto Harvest = TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Farmland), Ripe);
 			TestTrue(TEXT("Ripe crop on dry farmland: harvest, then water"), Harvest.Num() == 2 && Harvest[0] == EFarmAction::Harvest && Harvest[1] == EFarmAction::Water);
 
 			TestTrue(TEXT("Grass: till"), TileFarming::GetAllowedActions(MakeFarmTile(ETileType::Grass), Seed) == TArray<EFarmAction>{ EFarmAction::Till });
@@ -262,38 +262,38 @@ void FFarmerSpec::Define()
 
 		It("describes the surface, the crop, water and soil", [this]()
 		{
-			FTileData Tile = MakeFarmTile(ETileType::Farmland);
+			auto Tile = MakeFarmTile(ETileType::Farmland);
 			Tile.Fertility = 42;
 			Tile.Moisture = 37;
 
-			const FTileDescription Bare = TileInfo::Describe(Tile, nullptr);
+			const auto Bare = TileInfo::Describe(Tile, nullptr);
 			TestEqual(TEXT("Title"), Bare.Title.ToString(), FString(TEXT("Farmland")));
 			TestEqual(TEXT("Lines: water and soil"), Bare.Lines.Num(), 2);
 			TestTrue(TEXT("Dry"), Bare.Lines.Num() == 2 && Bare.Lines[0].ToString().Contains(TEXT("needs water")));
 			TestTrue(TEXT("Soil"), Bare.Lines.Num() == 2 && Bare.Lines[1].ToString().Contains(TEXT("42%")) && Bare.Lines[1].ToString().Contains(TEXT("37%")));
 
-			const UCropType* Placeholder = GetDefault<UCropType>();
+			const auto* Placeholder = GetDefault<UCropType>();
 			FPlantedCrop Crop;
 			Crop.Type = Placeholder;
 			Tile.Flags |= static_cast<uint8>(ETileFlags::Watered);
-			const FTileDescription Growing = TileInfo::Describe(Tile, &Crop);
+			const auto Growing = TileInfo::Describe(Tile, &Crop);
 			TestEqual(TEXT("Lines: crop, water and soil"), Growing.Lines.Num(), 3);
-			const FString Expected = FString::Printf(TEXT("ripe in %d watered days"), CropGrowth::DaysUntilRipe(Crop.State, *Placeholder));
+			const auto Expected = FString::Printf(TEXT("ripe in %d watered days"), CropGrowth::DaysUntilRipe(Crop.State, *Placeholder));
 			TestTrue(TEXT("Crop and days left"), Growing.Lines.Num() == 3 && Growing.Lines[0].ToString().Contains(Expected));
 			TestTrue(TEXT("Watered"), Growing.Lines.Num() == 3 && Growing.Lines[1].ToString().Contains(TEXT("Watered")));
 
 			Crop.State.Stage = static_cast<uint8>(Placeholder->GetLastStage());
-			const FTileDescription Ripe = TileInfo::Describe(Tile, &Crop);
+			const auto Ripe = TileInfo::Describe(Tile, &Crop);
 			TestTrue(TEXT("Ripe"), Ripe.Lines.Num() == 3 && Ripe.Lines[0].ToString().Contains(TEXT("ready to harvest")));
 		});
 
 		It("names slopes and leaves soil off where nothing grows", [this]()
 		{
-			FTileData Slope = MakeFarmTile(ETileType::Grass);
+			auto Slope = MakeFarmTile(ETileType::Grass);
 			Slope.Slope = 1;
 			TestEqual(TEXT("Slope title"), TileInfo::Describe(Slope, nullptr).Title.ToString(), FString(TEXT("Grass slope")));
 
-			const FTileDescription Rock = TileInfo::Describe(MakeFarmTile(ETileType::Rock), nullptr);
+			const auto Rock = TileInfo::Describe(MakeFarmTile(ETileType::Rock), nullptr);
 			TestEqual(TEXT("Rock title"), Rock.Title.ToString(), FString(TEXT("Rock")));
 			TestTrue(TEXT("No lines for rock"), Rock.Lines.IsEmpty());
 		});
@@ -345,13 +345,13 @@ void FFarmerSpec::Define()
 			Context.Farmer = Farmer;
 			Context.Shipping = Shipping;
 
-			const TArray<FStationOption> Empty = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
+			const auto Empty = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
 			TestTrue(TEXT("Ship all is there but disabled"), Empty.Num() == 1 && Empty[0].Verb == EStationVerb::ShipAll && !Empty[0].bEnabled);
 
 			Farmer->AddItem(EItemKind::Produce, Carrot, 2);
 			Farmer->AddItem(EItemKind::Seed, Carrot, 4);
 			Farmer->AddItem(EItemKind::Produce, Bean, 1);
-			const TArray<FStationOption> Options = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
 			TestEqual(TEXT("Ship all, then one per produce"), Options.Num(), 3);
 			TestTrue(TEXT("Ship all first, worth all produce"), Options.Num() == 3 && Options[0].bEnabled && Options[0].Money == 3 * Carrot->SellPrice);
 
@@ -372,7 +372,7 @@ void FFarmerSpec::Define()
 			Context.Farmer = Farmer;
 
 			const TArray<const UCropType*> Seeds = { Crop };
-			const TArray<FStationOption> Options = FarmStations::GetOptions(EFarmStationKind::SeedStall, Seeds, Context);
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::SeedStall, Seeds, Context);
 			TestEqual(TEXT("One and five"), Options.Num(), 2);
 			TestTrue(TEXT("One affordable, five not"), Options.Num() == 2 && Options[0].bEnabled && !Options[1].bEnabled && Options[1].Money == 200);
 
@@ -389,7 +389,7 @@ void FFarmerSpec::Define()
 			Context.Farmer = NewObject<UFarmerComponent>();
 			Context.DayCycle = Days;
 
-			const TArray<FStationOption> Options = FarmStations::GetOptions(EFarmStationKind::Bed, {}, Context);
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::Bed, {}, Context);
 			TestTrue(TEXT("Sleep"), Options.Num() == 1 && Options[0].Verb == EStationVerb::Sleep && Options[0].bEnabled);
 			const int32 Day = Days->GetDay();
 			TestTrue(TEXT("Slept"), FarmStations::Do(Options[0], Context));

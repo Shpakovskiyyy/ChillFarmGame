@@ -19,7 +19,7 @@ namespace TileFarmSitesSpecPrivate
 	{
 		for (int32 Index = 0; Index < InOutGrid.GetLayout().NumTiles(); ++Index)
 		{
-			const FIntPoint Tile = InOutGrid.GetLayout().ToTile(Index);
+			const auto Tile = InOutGrid.GetLayout().ToTile(Index);
 			if (!InOutGrid.GetTile(Tile).IsWater()) InOutGrid.ApplyMutation(Tile, FTileMutation().SetFertility(InFertility));
 		}
 	}
@@ -50,7 +50,7 @@ namespace TileFarmSitesSpecPrivate
 		auto* Roads = NewObject<URoadPass>();
 		Roads->NumConnectedSites = InConnected;
 		Roads->bRoadToMapEdge = bInToEdge;
-		FTileGenerationContext Context(InOutGrid, 1);
+		auto Context = FTileGenerationContext(InOutGrid, 1);
 		Context.FarmSiteSettings = InSettings;
 		Roads->Execute(Context);
 	}
@@ -62,7 +62,7 @@ namespace TileFarmSitesSpecPrivate
 		{
 			for (int32 X = InSite.Min.X - 1; X <= InSite.GetMax().X + 1; ++X)
 			{
-				const FTileData* Tile = InGrid.FindTile(FIntPoint(X, Y));
+				const auto* Tile = InGrid.FindTile(FIntPoint(X, Y));
 				if (Tile && Tile->Type == ETileType::Road && !InSite.Contains(FIntPoint(X, Y))) return true;
 			}
 		}
@@ -82,7 +82,7 @@ void FTileFarmSitesSpec::Define()
 	{
 		It("counts steps to the nearest source over any ground", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGGW"), TEXT("GRGG"), TEXT("WGGG") });
+			const auto Grid = MakeGrid({ TEXT("GGGW"), TEXT("GRGG"), TEXT("WGGG") });
 			TArray<int32> Distances;
 			TileFarmSites::ComputeDistanceField(Grid, [](const FTileData& Tile) { return Tile.IsWater(); }, Distances);
 
@@ -95,7 +95,7 @@ void FTileFarmSitesSpec::Define()
 
 		It("gives every tile INDEX_NONE when there is no source", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGG"), TEXT("GGG") });
+			const auto Grid = MakeGrid({ TEXT("GGG"), TEXT("GGG") });
 			TArray<int32> Distances;
 			TileFarmSites::ComputeDistanceField(Grid, [](const FTileData& Tile) { return Tile.Type == ETileType::Road; }, Distances);
 			TestTrue(TEXT("All none"), !Distances.ContainsByPredicate([](int32 Value) { return Value != INDEX_NONE; }));
@@ -117,12 +117,12 @@ void FTileFarmSitesSpec::Define()
 	{
 		It("only puts plots on flat land of one level, off roads", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GGGGP"), TEXT("GGGGP"), TEXT("GGGGP"), TEXT("GGGGP") });
+			auto Grid = MakeGrid({ TEXT("GGGGP"), TEXT("GGGGP"), TEXT("GGGGP"), TEXT("GGGGP") });
 			SetHeights(Grid, { TEXT("00011"), TEXT("00011"), TEXT("00011"), TEXT("00011") });
 			Grid.ApplyMutation(FIntPoint(1, 3), FTileMutation().SetSlope(TileData::MakeEdgeSlope(FIntPoint(1, 0))));
 
 			// A 3 x 3 plot fits only in the top-left corner: column 3 is a level up, column 4 a road, (1, 3) a slope.
-			const FTileFarmSiteMap Map = TileFarmSites::FindSites(Grid, MakeSettings(3));
+			const auto Map = TileFarmSites::FindSites(Grid, MakeSettings(3));
 			if (!TestEq(*this, TEXT("Sites"), Map.Sites.Num(), 1)) return;
 			TestEq(*this, TEXT("Plot"), Map.Sites[0].Min, FIntPoint(0, 0));
 			TestEq(*this, TEXT("Road next to it"), Map.Sites[0].RoadDistance, 2);
@@ -130,8 +130,8 @@ void FTileFarmSitesSpec::Define()
 
 		It("keeps sites MinSpacing apart, first in grid order on a tie", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGGGGGGGGGGG"), TEXT("GGGGGGGGGGGG"), TEXT("GGGGGGGGGGGG") });
-			const FTileFarmSiteMap Map = TileFarmSites::FindSites(Grid, MakeSettings(3, 2));
+			const auto Grid = MakeGrid({ TEXT("GGGGGGGGGGGG"), TEXT("GGGGGGGGGGGG"), TEXT("GGGGGGGGGGGG") });
+			const auto Map = TileFarmSites::FindSites(Grid, MakeSettings(3, 2));
 			if (!TestEq(*this, TEXT("Sites"), Map.Sites.Num(), 2)) return;
 			TestEq(*this, TEXT("First"), Map.Sites[0].Min, FIntPoint(0, 0));
 			TestEq(*this, TEXT("Second, a plot and the spacing further"), Map.Sites[1].Min, FIntPoint(5, 0));
@@ -139,17 +139,17 @@ void FTileFarmSitesSpec::Define()
 
 		It("ranks fertile land near water first", [this]()
 		{
-			FTileGrid Grid = MakeGrid({
+			auto Grid = MakeGrid({
 				TEXT("GGGGWGGGGGGGGGGG"),
 				TEXT("GGGGWGGGGGGGGGGG"),
 				TEXT("GGGGWGGGGGGGGGGG"),
 				TEXT("GGGGWGGGGGGGGGGG") });
 			SetFertility(Grid, 40);
-			FFarmSiteSettings Settings = MakeSettings(3, 1);
+			auto Settings = MakeSettings(3, 1);
 			Settings.RoomWeight = 0.f;
 
 			// Right of the river: the plot touching the water beats the dry ones further east.
-			const FTileFarmSiteMap Wet = TileFarmSites::FindSites(Grid, Settings);
+			const auto Wet = TileFarmSites::FindSites(Grid, Settings);
 			if (!TestTrue(TEXT("Sites"), Wet.Sites.Num() >= 3)) return;
 			TestEq(*this, TEXT("Wet first, beside the river"), Wet.Sites[0].WaterDistance, 1);
 			TestTrue(TEXT("Dry sites score lower"), Wet.Sites.Last().Score < Wet.Sites[0].Score);
@@ -159,20 +159,20 @@ void FTileFarmSitesSpec::Define()
 			{
 				for (int32 X = 13; X < 16; ++X) Grid.ApplyMutation(FIntPoint(X, Y), FTileMutation().SetFertility(100));
 			}
-			const FTileFarmSiteMap Rich = TileFarmSites::FindSites(Grid, Settings);
+			const auto Rich = TileFarmSites::FindSites(Grid, Settings);
 			TestEq(*this, TEXT("Rich plot first"), Rich.Sites[0].Min.X, 13);
 			TestTrue(TEXT("Mean fertility"), FMath::IsNearlyEqual(Rich.Sites[0].Fertility, 100.f));
 		});
 
 		It("rates room to grow from the size of the flat area", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GGGWGGGGGG"), TEXT("GGGWGGGGGG"), TEXT("GGGWGGGGGG") });
-			FFarmSiteSettings Settings = MakeSettings(3, 0);
+			const auto Grid = MakeGrid({ TEXT("GGGWGGGGGG"), TEXT("GGGWGGGGGG"), TEXT("GGGWGGGGGG") });
+			auto Settings = MakeSettings(3, 0);
 			Settings.RoomPlots = 3.f;
-			const FTileFarmSiteMap Map = TileFarmSites::FindSites(Grid, Settings);
+			const auto Map = TileFarmSites::FindSites(Grid, Settings);
 
-			const FTileFarmSite* Small = Map.FindSiteAt(FIntPoint(0, 0));
-			const FTileFarmSite* Large = Map.FindSiteAt(FIntPoint(9, 0));
+			const auto* Small = Map.FindSiteAt(FIntPoint(0, 0));
+			const auto* Large = Map.FindSiteAt(FIntPoint(9, 0));
 			if (!TestTrue(TEXT("Both found"), Small && Large)) return;
 			TestTrue(TEXT("9 tiles of 27"), FMath::IsNearlyEqual(Small->RoomScore, 9.f / 27.f));
 			TestTrue(TEXT("18 tiles of 27"), FMath::IsNearlyEqual(Large->RoomScore, 18.f / 27.f));
@@ -180,7 +180,7 @@ void FTileFarmSitesSpec::Define()
 
 		It("finds nothing when the plot does not fit", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
+			const auto Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
 			TestEq(*this, TEXT("Sites"), TileFarmSites::FindSites(Grid, MakeSettings(3)).Sites.Num(), 0);
 		});
 	});
@@ -190,7 +190,7 @@ void FTileFarmSitesSpec::Define()
 		It("joins the connected sites to each other and to the map edge", [this]()
 		{
 			// Two sites far apart on open land.
-			FTileGrid Grid = MakeGrid({
+			auto Grid = MakeGrid({
 				TEXT("GGGGGGGGGGGGGGGGGGGG"),
 				TEXT("GGGGGGGGGGGGGGGGGGGG"),
 				TEXT("GGGGGGGGGGGGGGGGGGGG"),
@@ -199,8 +199,8 @@ void FTileFarmSitesSpec::Define()
 				TEXT("GGGGGGGGGGGGGGGGGGGG"),
 				TEXT("GGGGGGGGGGGGGGGGGGGG") });
 			SetFertility(Grid, 50);
-			const FFarmSiteSettings Settings = MakeSettings(3, 6);
-			const FTileFarmSiteMap Before = TileFarmSites::FindSites(Grid, Settings);
+			const auto Settings = MakeSettings(3, 6);
+			const auto Before = TileFarmSites::FindSites(Grid, Settings);
 			if (!TestTrue(TEXT("Two sites or more"), Before.Sites.Num() >= 2)) return;
 
 			RunRoads(Grid, Settings, 2);
@@ -209,7 +209,7 @@ void FTileFarmSitesSpec::Define()
 			TestTrue(TEXT("Road beside the second site"), HasRoadBeside(Grid, Before.Sites[1]));
 			for (int32 SiteIndex = 0; SiteIndex < 2; ++SiteIndex)
 			{
-				const FTileFarmSite& Site = Before.Sites[SiteIndex];
+				const auto& Site = Before.Sites[SiteIndex];
 				for (int32 Y = Site.Min.Y; Y <= Site.GetMax().Y; ++Y)
 				{
 					for (int32 X = Site.Min.X; X <= Site.GetMax().X; ++X)
@@ -222,12 +222,12 @@ void FTileFarmSitesSpec::Define()
 			// One road network: every road tile can be walked to from every other along roads.
 			TArray<int32> RoadTiles;
 			int32 OnEdge = 0;
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto& Layout = Grid.GetLayout();
 			for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 			{
 				if (Grid.GetTiles()[Index].Type != ETileType::Road) continue;
 				RoadTiles.Add(Index);
-				const FIntPoint Tile = Layout.ToTile(Index);
+				const auto Tile = Layout.ToTile(Index);
 				OnEdge += (Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1) ? 1 : 0;
 			}
 			TestTrue(TEXT("Reaches the map edge"), OnEdge > 0);
@@ -239,10 +239,10 @@ void FTileFarmSitesSpec::Define()
 			TArray<int32> Queue = { RoadTiles[0] };
 			for (int32 Head = 0; Head < Queue.Num(); ++Head)
 			{
-				const FIntPoint Tile = Layout.ToTile(Queue[Head]);
-				for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+				const auto Tile = Layout.ToTile(Queue[Head]);
+				for (const auto& Offset :FTileGrid::GetCardinalOffsets())
 				{
-					const FTileData* Next = Grid.FindTile(Tile + Offset);
+					const auto* Next = Grid.FindTile(Tile + Offset);
 					if (!Next || Next->Type != ETileType::Road || Reached.Contains(Layout.ToIndex(Tile + Offset))) continue;
 					Reached.Add(Layout.ToIndex(Tile + Offset));
 					Queue.Add(Layout.ToIndex(Tile + Offset));
@@ -255,7 +255,7 @@ void FTileFarmSitesSpec::Define()
 
 		It("keeps roads off the tiles next to water and off cliffs", [this]()
 		{
-			FTileGrid Grid = MakeGrid({
+			auto Grid = MakeGrid({
 				TEXT("GGGGGGGGGGGG"),
 				TEXT("GGGGGGGGGGGG"),
 				TEXT("GGGGGGGGGGGG"),
@@ -269,17 +269,17 @@ void FTileFarmSitesSpec::Define()
 			RunRoads(Grid, MakeSettings(3, 1), 4, false);
 
 			int32 NextToWater = 0, Roads = 0, UnwalkableSteps = 0;
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto& Layout = Grid.GetLayout();
 			for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 			{
-				const FIntPoint Tile = Layout.ToTile(Index);
-				const FTileData& Data = Grid.GetTile(Tile);
+				const auto Tile = Layout.ToTile(Index);
+				const auto& Data = Grid.GetTile(Tile);
 				if (Data.Type != ETileType::Road) continue;
 				++Roads;
 				NextToWater += Grid.HasNeighborOfType(Tile, ETileType::Water) ? 1 : 0;
-				for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+				for (const auto& Offset :FTileGrid::GetCardinalOffsets())
 				{
-					const FTileData* Next = Grid.FindTile(Tile + Offset);
+					const auto* Next = Grid.FindTile(Tile + Offset);
 					if (Next && Next->Type == ETileType::Road && !TileReachability::CanStep(Data, *Next, Offset)) ++UnwalkableSteps;
 				}
 			}
@@ -291,15 +291,15 @@ void FTileFarmSitesSpec::Define()
 		It("gives a site no road can reach its own road to the map edge", [this]()
 		{
 			// A river splits the map; the road from one side cannot cross it.
-			FTileGrid Grid = MakeGrid({
+			auto Grid = MakeGrid({
 				TEXT("GGGGGGWGGGGGG"),
 				TEXT("GGGGGGWGGGGGG"),
 				TEXT("GGGGGGWGGGGGG"),
 				TEXT("GGGGGGWGGGGGG"),
 				TEXT("GGGGGGWGGGGGG") });
 			SetFertility(Grid, 50);
-			const FFarmSiteSettings Settings = MakeSettings(3, 1);
-			const FTileFarmSiteMap Before = TileFarmSites::FindSites(Grid, Settings);
+			const auto Settings = MakeSettings(3, 1);
+			const auto Before = TileFarmSites::FindSites(Grid, Settings);
 			RunRoads(Grid, Settings, 2);
 
 			int32 WestRoads = 0, EastRoads = 0;
@@ -316,7 +316,7 @@ void FTileFarmSitesSpec::Define()
 		{
 			const auto Make = []()
 			{
-				FTileGrid Grid = MakeGrid({ TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG") });
+				auto Grid = MakeGrid({ TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG"), TEXT("GGGGGGGGGGGGGG") });
 				SetFertility(Grid, 50);
 				RunRoads(Grid, MakeSettings(3, 2), 3);
 				return Grid;

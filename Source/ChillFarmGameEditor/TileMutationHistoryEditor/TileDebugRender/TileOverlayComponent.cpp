@@ -20,7 +20,7 @@ namespace
 			, Overlay(MoveTemp(InOverlay))
 		{
 			// Unlit vertex colours; looked up here, on the game thread.
-			const UMaterial* Material = GEngine && GEngine->VertexColorMaterial ? GEngine->VertexColorMaterial.Get() : UMaterial::GetDefaultMaterial(MD_Surface);
+			const auto* Material = GEngine && GEngine->VertexColorMaterial ? GEngine->VertexColorMaterial.Get() : UMaterial::GetDefaultMaterial(MD_Surface);
 			MaterialProxy = Material->GetRenderProxy();
 		}
 
@@ -35,7 +35,7 @@ namespace
 					FDynamicMeshBuilder Builder(Views[ViewIndex]->GetFeatureLevel());
 					Builder.ReserveVertices(Overlay.Quads.Num() * 4);
 					Builder.ReserveTriangles(Overlay.Quads.Num() * 2);
-					for (const FTileOverlayQuad& Quad : Overlay.Quads)
+					for (const auto& Quad : Overlay.Quads)
 					{
 						int32 First = INDEX_NONE;
 						for (int32 Corner = 0; Corner < 4; ++Corner)
@@ -50,8 +50,8 @@ namespace
 					Builder.GetMesh(FMatrix::Identity, MaterialProxy, SDPG_World, /*bDisableBackfaceCulling*/ true, /*bReceivesDecals*/ false, ViewIndex, Collector);
 				}
 
-				FPrimitiveDrawInterface* PDI = Collector.GetPDI(ViewIndex);
-				for (const FTileOverlayLine& Line : Overlay.Lines)
+				auto* PDI = Collector.GetPDI(ViewIndex);
+				for (const auto& Line : Overlay.Lines)
 				{
 					PDI->DrawLine(Line.Start, Line.End, Line.Color, SDPG_World, Line.Thickness);
 				}
@@ -110,11 +110,8 @@ FPrimitiveSceneProxy* UTileOverlayComponent::CreateSceneProxy()
 FBoxSphereBounds UTileOverlayComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
 	FBox Box(ForceInit);
-	for (const FTileOverlayQuad& Quad : Overlay.Quads)
-	{
-		for (const FVector& Corner : Quad.Corners) Box += Corner;
-	}
-	for (const FTileOverlayLine& Line : Overlay.Lines)
+	for (const auto& Quad : Overlay.Quads) for (const auto& Corner : Quad.Corners) Box += Corner;
+	for (const auto& Line : Overlay.Lines)
 	{
 		Box += Line.Start;
 		Box += Line.End;

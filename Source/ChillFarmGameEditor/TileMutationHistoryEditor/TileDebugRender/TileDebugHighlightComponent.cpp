@@ -26,10 +26,7 @@ FPrimitiveSceneProxy* UTileDebugHighlightComponent::CreateSceneProxy()
 FBoxSphereBounds UTileDebugHighlightComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
 	FBox Box(ForceInit);
-	for (const auto& Tile : Tiles)
-	{
-		Box += FBox(Tile.Center - Tile.Extent, Tile.Center + Tile.Extent);
-	}
+	for (const auto& Tile : Tiles) Box += FBox(Tile.Center - Tile.Extent, Tile.Center + Tile.Extent);
 
 	// Bounds must never be invalid, or the primitive is culled before it is drawn.
 	if (!Box.IsValid) Box = FBox(FVector(-1.0), FVector(1.0));

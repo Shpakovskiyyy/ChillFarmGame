@@ -51,7 +51,7 @@ void FTileFarmingSpec::Define()
 		{
 			TestFalse(TEXT("Occupied grass"), TileFarming::CanTill(MakeTile(ETileType::Grass, ETileFlags::Occupied)));
 
-			FTileData Slope = MakeTile(ETileType::Grass);
+			auto Slope = MakeTile(ETileType::Grass);
 			Slope.Slope = TileData::MakeEdgeSlope(FIntPoint(1, 0));
 			TestFalse(TEXT("Grass slope"), TileFarming::CanTill(Slope));
 
@@ -61,9 +61,9 @@ void FTileFarmingSpec::Define()
 
 		It("turns the tile into farmland and keeps the rest of the land", [this]()
 		{
-			const FTileData Before = MakeTile(ETileType::Grass);
-			FTileData After = Before;
-			const ETileField Changed = TileFarming::MakeTill().ApplyTo(After);
+			const auto Before = MakeTile(ETileType::Grass);
+			auto After = Before;
+			const auto Changed = TileFarming::MakeTill().ApplyTo(After);
 
 			TestEq(*this, TEXT("Changed fields"), Changed, ETileField::Type);
 			TestEq(*this, TEXT("Type"), After.Type, ETileType::Farmland);
@@ -85,9 +85,9 @@ void FTileFarmingSpec::Define()
 
 		It("sets the watered flag and leaves the natural moisture alone", [this]()
 		{
-			const FTileData Before = MakeTile(ETileType::Farmland, ETileFlags::Occupied);
-			FTileData After = Before;
-			const ETileField Changed = TileFarming::MakeWater().ApplyTo(After);
+			const auto Before = MakeTile(ETileType::Farmland, ETileFlags::Occupied);
+			auto After = Before;
+			const auto Changed = TileFarming::MakeWater().ApplyTo(After);
 
 			TestEq(*this, TEXT("Changed fields"), Changed, ETileField::Flags);
 			TestTrue(TEXT("Watered"), After.HasFlag(ETileFlags::Watered));
@@ -101,7 +101,7 @@ void FTileFarmingSpec::Define()
 		It("goes through the loop: till, plant, water, then waits, then harvests", [this]()
 		{
 			using namespace TileFarming;
-			FTileData Tile = MakeTile(ETileType::Dirt);
+			auto Tile = MakeTile(ETileType::Dirt);
 			FFarmActionInput Input;
 			Input.bHasSeed = true;
 
@@ -138,7 +138,7 @@ void FTileFarmingSpec::Define()
 			using namespace TileFarming;
 			FFarmActionInput Input;
 			Input.bHasSeed = true;
-			for (const ETileType Type : { ETileType::Sand, ETileType::Rock, ETileType::Water })
+			for (const auto Type : { ETileType::Sand, ETileType::Rock, ETileType::Water })
 			{
 				TestEq(*this, *UEnum::GetValueAsString(Type), ChooseAction(MakeTile(Type), Input), EFarmAction::None);
 			}
@@ -160,7 +160,7 @@ void FTileFarmingSpec::Define()
 
 		It("dries watered land and keeps other flags", [this]()
 		{
-			FTileData Tile = MakeTile(ETileType::Farmland, ETileFlags::Watered | ETileFlags::Occupied);
+			auto Tile = MakeTile(ETileType::Farmland, ETileFlags::Watered | ETileFlags::Occupied);
 			TestEq(*this, TEXT("Changed"), TileFarming::MakeDry().ApplyTo(Tile), ETileField::Flags);
 			TestFalse(TEXT("Dry"), Tile.HasFlag(ETileFlags::Watered));
 			TestTrue(TEXT("Still occupied"), Tile.HasFlag(ETileFlags::Occupied));
@@ -176,11 +176,11 @@ void FTileFarmingSpec::Define()
 			World->OnTileChanged.AddLambda([&Changes](const FTileChange& Change) { Changes.Add(Change); });
 			World->OnTilesChanged.AddLambda([&ChangedTiles](TConstArrayView<FIntPoint> Tiles) { ChangedTiles.Append(Tiles.GetData(), Tiles.Num()); });
 
-			const FIntPoint Target(1, 0);
+			const auto Target = FIntPoint(1, 0);
 			FTileMutation Mutation;
 			FTileChangeContext Context;
 			Context.Source = ETileMutationSource::Gameplay;
-			const TileFarming::EFarmAction Action = TileFarming::ChooseAction(*World->GetGrid().FindTile(Target), TileFarming::FFarmActionInput());
+			const auto Action = TileFarming::ChooseAction(*World->GetGrid().FindTile(Target), TileFarming::FFarmActionInput());
 			TestTrue(TEXT("Grass can be used"), TileFarming::MakeActionMutation(Action, Mutation, Context.Step));
 			World->MutateTile(Target, Mutation, Context);
 

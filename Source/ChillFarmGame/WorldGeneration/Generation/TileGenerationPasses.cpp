@@ -40,11 +40,11 @@ namespace
 
 void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 
 	// Every offset comes from the seed, including the detail noise (it used to ignore the seed, so
 	// biome borders had the same pattern in every world).
-	FRandomStream Stream = Context.MakeStream(0x5EED7E44u);
+	auto Stream = Context.MakeStream(0x5EED7E44u);
 	const auto RandomOffset = [&Stream, this]()
 	{
 		return FVector2D(Stream.FRandRange(0.f, SeedOffsetRange), Stream.FRandRange(0.f, SeedOffsetRange));
@@ -59,30 +59,29 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 	{
 		for (int32 X = 0; X < Layout.Size.X; ++X)
 		{
-			const FIntPoint Tile(X, Y);
+			const auto Tile = FIntPoint(X, Y);
 			const int32 Index = Context.ToIndex(Tile);
 
-			const double PX = X * NoiseScale + NoiseOffset.X;
-			const double PY = Y * NoiseScale + NoiseOffset.Y;
+			const auto PX = X * NoiseScale + NoiseOffset.X;
+			const auto PY = Y * NoiseScale + NoiseOffset.Y;
 
-			const float WarpX = FMath::PerlinNoise2D(FVector2D(PX + WarpOffset.X, PY + WarpOffset.Y));
-			const float WarpY = FMath::PerlinNoise2D(FVector2D(PX - WarpOffset.Y, PY + WarpOffset.X));
-			const FVector2D Warped(PX + WarpX * WarpStrength, PY + WarpY * WarpStrength);
+			const auto WarpX = FMath::PerlinNoise2D(FVector2D(PX + WarpOffset.X, PY + WarpOffset.Y));
+			const auto WarpY = FMath::PerlinNoise2D(FVector2D(PX - WarpOffset.Y, PY + WarpOffset.X));
+			const auto Warped = FVector2D(PX + WarpX * WarpStrength, PY + WarpY * WarpStrength);
 
-			const float Height = Perlin01(Warped);
-			const float Moisture = Perlin01(Warped + MoistureOffset);
-			const float Detail = Perlin01(FVector2D(X * DetailNoiseScale + DetailOffset.X, Y * DetailNoiseScale + DetailOffset.Y));
+			const auto Height = Perlin01(Warped);
+			const auto Moisture = Perlin01(Warped + MoistureOffset);
+			const auto Detail = Perlin01(FVector2D(X * DetailNoiseScale + DetailOffset.X, Y * DetailNoiseScale + DetailOffset.Y));
 
 			Context.HeightField[Index] = Height;
 			Context.MoistureField[Index] = Moisture;
 			Context.DetailField[Index] = Detail;
 
-			if (Height <= WaterLevel)
-			{
-				Context.Mutate(Tile,
-					FTileMutation().SetType(ETileType::Water).SetBiome(EBiomeType::Water).SetMoisture(100).SetHeight(0),
-					TEXT("Below water level"));
-			}
+			if (!(Height <= WaterLevel)) continue;
+
+			Context.Mutate(Tile,
+				FTileMutation().SetType(ETileType::Water).SetBiome(EBiomeType::Water).SetMoisture(100).SetHeight(0),
+				TEXT("Below water level"));
 		}
 	}
 }
@@ -92,10 +91,10 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 
 void UElevationPass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
+		const auto Tile = Layout.ToTile(Index);
 		if (Context.Grid.GetTile(Tile).IsWater())
 		{
 			// The low lakes from the height noise: one level below the ground.
@@ -103,11 +102,11 @@ void UElevationPass::Execute(FTileGenerationContext& Context) const
 			continue;
 		}
 
-		float Scale = 1.f;
+		auto Scale = 1.f;
 		auto BiomeCap = static_cast<float>(MaxLevel);
 		if (Context.Biomes)
 		{
-			const SResolvedBiomeBlend Blend = Context.Biomes->ResolveBiomeBlend(Context.HeightField[Index], Context.MoistureField[Index]);
+			const auto Blend = Context.Biomes->ResolveBiomeBlend(Context.HeightField[Index], Context.MoistureField[Index]);
 			if (Blend.Primary)
 			{
 				// The continuous blend, not the biome the tile ended up with: neighbours across a border
@@ -119,7 +118,7 @@ void UElevationPass::Execute(FTileGenerationContext& Context) const
 		}
 
 		const int32 Cap = FMath::Min(MaxLevel, FMath::RoundToInt32(BiomeCap));
-		const float AboveWater = FMath::Max(Context.HeightField[Index] - Context.WaterLevel, 0.f);
+		const auto AboveWater = FMath::Max(Context.HeightField[Index] - Context.WaterLevel, 0.f);
 		const int32 Level = FMath::Clamp(FMath::FloorToInt32(AboveWater * Scale / LevelStep), 0, FMath::Max(Cap, 0));
 		Context.Mutate(Tile, FTileMutation().SetHeight(static_cast<uint8>(BaseLevel + Level)), TEXT("Elevation from height noise and biome"));
 	}
@@ -131,7 +130,7 @@ void UElevationPass::Execute(FTileGenerationContext& Context) const
 int32 ULakesAndRiversPass::GetRiverTarget(int32 InNumTiles) const
 {
 	// Rounded up, so any density gives a small map at least one river.
-	constexpr double TilesPerDensityArea = 128.0 * 128.0;
+	constexpr auto TilesPerDensityArea = 128.0 * 128.0;
 	return FMath::CeilToInt32(static_cast<double>(RiverDensity) * InNumTiles / TilesPerDensityArea);
 }
 
@@ -139,21 +138,21 @@ int32 ULakesAndRiversPass::PickBankDrop(const FTileGenerationContext& Context, i
 {
 	// Its own stream per body, so the choice depends on the seed and the body only.
 	const uint32 PassSeed = static_cast<uint32>(Context.MakeStream(0x5B4A7E01u).GetInitialSeed());
-	const FRandomStream Stream(static_cast<int32>(HashCombineFast(PassSeed, static_cast<uint32>(InBodyKey))));
+	const auto Stream = FRandomStream(static_cast<int32>(HashCombineFast(PassSeed, static_cast<uint32>(InBodyKey))));
 	return Stream.FRand() < FlushShoreChance ? 0 : 1;
 }
 
 void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGrid& Grid = Context.Grid;
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Grid = Context.Grid;
+	const auto& Layout = Context.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (NumTiles == 0 || Context.HeightField.Num() != NumTiles) return;
 
 	// Priority flood: from the map edge and the existing water inwards, lowest first. Filled[i] is the
 	// lowest height at which water on tile i could run off; Downstream[i] is where it runs to (none for
 	// the starting tiles). A tiny rise per step keeps water running across flat filled ground.
-	constexpr float FlatRise = 1e-5f;
+	constexpr auto FlatRise = 1e-5f;
 	TArray<float> Filled;
 	Filled.Init(MAX_flt, NumTiles);
 	TArray<int32> Downstream;
@@ -168,8 +167,8 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	TArray<FFloodNode> Open;
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const bool bEdge = Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1;
+		const auto Tile = Layout.ToTile(Index);
+		const auto bEdge = Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1;
 		if (!bEdge && !Grid.GetTile(Tile).IsWater()) continue;
 		Filled[Index] = Context.HeightField[Index];
 		Open.HeapPush({ Filled[Index], Index });
@@ -184,15 +183,15 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		if (Done[Node.Index]) continue;
 		Done[Node.Index] = true;
 
-		const FIntPoint Tile = Layout.ToTile(Node.Index);
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		const auto Tile = Layout.ToTile(Node.Index);
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FIntPoint Next = Tile + Offset;
+			const auto Next = Tile + Offset;
 			if (!Layout.Contains(Next)) continue;
 			const int32 NextIndex = Layout.ToIndex(Next);
 			if (Done[NextIndex]) continue;
 
-			const float Height = FMath::Max(Context.HeightField[NextIndex], Filled[Node.Index] + FlatRise);
+			const auto Height = FMath::Max(Context.HeightField[NextIndex], Filled[Node.Index] + FlatRise);
 			if (Height >= Filled[NextIndex]) continue;
 			Filled[NextIndex] = Height;
 			Downstream[NextIndex] = Node.Index;
@@ -214,10 +213,10 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	const auto LowestLandAround = [&](int32 Index)
 	{
 		int32 Lowest = MAX_int32;
-		const FIntPoint Tile = Layout.ToTile(Index);
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		const auto Tile = Layout.ToTile(Index);
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FIntPoint Next = Tile + Offset;
+			const auto Next = Tile + Offset;
 			if (!Layout.Contains(Next)) continue;
 			const int32 NextIndex = Layout.ToIndex(Next);
 			if (!IsWater[NextIndex] && !NewWater.Contains(NextIndex)) Lowest = FMath::Min(Lowest, LandLevel[NextIndex]);
@@ -231,9 +230,9 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	BodyDrop.Init(INDEX_NONE, NumTiles);
 
 	// For Terraces (see FTileGenerationContext::WaterBody and WaterNeverAbove).
-	TArray<int32>& Body = Context.WaterBody;
+	auto& Body = Context.WaterBody;
 	Body.Init(INDEX_NONE, NumTiles);
-	TArray<TPair<int32, int32>>& NeverAbove = Context.WaterNeverAbove;
+	auto& NeverAbove = Context.WaterNeverAbove;
 	NeverAbove.Reset();
 
 	// Seas from the Terrain pass: level with their lowest bank or one below it.
@@ -250,10 +249,10 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		Body[Start] = Start;
 		for (int32 Head = 0; Head < Group.Num(); ++Head)
 		{
-			const FIntPoint Tile = Layout.ToTile(Group[Head]);
-			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+			const auto Tile = Layout.ToTile(Group[Head]);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 			{
-				const FIntPoint Next = Tile + Offset;
+				const auto Next = Tile + Offset;
 				if (!Layout.Contains(Next)) continue;
 				const int32 NextIndex = Layout.ToIndex(Next);
 				if (!IsWater[NextIndex] || BodyDrop[NextIndex] != INDEX_NONE) continue;
@@ -285,13 +284,17 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		Visited[Start] = true;
 		for (int32 Head = 0; Head < Group.Num(); ++Head)
 		{
-			const FIntPoint Tile = Layout.ToTile(Group[Head]);
-			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+			const auto Tile = Layout.ToTile(Group[Head]);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 			{
-				const FIntPoint Next = Tile + Offset;
+				const auto Next = Tile + Offset;
 				if (!Layout.Contains(Next)) continue;
 				const int32 NextIndex = Layout.ToIndex(Next);
-				if (Visited[NextIndex] || IsWater[NextIndex] || Filled[NextIndex] - Context.HeightField[NextIndex] < MinLakeDepth) continue;
+				if (Visited[NextIndex] || IsWater[NextIndex]
+					|| Filled[NextIndex] - Context.HeightField[NextIndex] < MinLakeDepth)
+				{
+					continue;
+				}
 				Visited[NextIndex] = true;
 				Group.Add(NextIndex);
 			}
@@ -316,12 +319,12 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 
 	// River sources: high land, in an order the seed picks, apart from each other. Not on the map edge,
 	// where water runs off the map at once.
-	FRandomStream Stream = Context.MakeStream(0x21FE4A11u);
+	auto Stream = Context.MakeStream(0x21FE4A11u);
 	TArray<int32> Candidates;
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const bool bEdge = Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1;
+		const auto Tile = Layout.ToTile(Index);
+		const auto bEdge = Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1;
 		if (!bEdge && !IsWater[Index] && Context.HeightField[Index] >= SourceMinHeight) Candidates.Add(Index);
 	}
 	for (int32 Index = Candidates.Num() - 1; Index > 0; --Index) Candidates.Swap(Index, Stream.RandRange(0, Index));
@@ -343,8 +346,8 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	for (const int32 Candidate : Candidates)
 	{
 		if (Sources.Num() >= TargetRivers) break;
-		const FIntPoint Tile = Layout.ToTile(Candidate);
-		const bool bFarEnough = !Sources.ContainsByPredicate([&](int32 Source)
+		const auto Tile = Layout.ToTile(Candidate);
+		const auto bFarEnough = !Sources.ContainsByPredicate([&](int32 Source)
 		{
 			const FIntPoint Other = Layout.ToTile(Source);
 			return FMath::Max(FMath::Abs(Other.X - Tile.X), FMath::Abs(Other.Y - Tile.Y)) < MinSourceSpacing;
@@ -384,7 +387,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 
 	for (int32 RiverIndex = 0; RiverIndex < Rivers.Num(); ++RiverIndex)
 	{
-		const TArray<int32>& Path = Rivers[RiverIndex];
+		const auto& Path = Rivers[RiverIndex];
 		const int32 Drop = RiverDrops[RiverIndex];
 		for (int32 Step = 0; Step < Path.Num(); ++Step)
 		{
@@ -403,14 +406,14 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			if (Width <= 1) continue;
 
 			// Widen across the direction of flow: the right bank first, then the left.
-			const FIntPoint Tile = Layout.ToTile(Index);
+			const auto Tile = Layout.ToTile(Index);
 			const int32 NextIndex = Step + 1 < Path.Num() ? Path[Step + 1] : Downstream[Index];
-			const FIntPoint Direction = NextIndex != INDEX_NONE ? Layout.ToTile(NextIndex) - Tile : FIntPoint(1, 0);
-			const FIntPoint Right(-Direction.Y, Direction.X);
+			const auto Direction = NextIndex != INDEX_NONE ? Layout.ToTile(NextIndex) - Tile : FIntPoint(1, 0);
+			const auto Right = FIntPoint(-Direction.Y, Direction.X);
 			for (int32 Extra = 1; Extra < Width; ++Extra)
 			{
 				const int32 Side = (Extra + 1) / 2;
-				const FIntPoint Bank = Tile + (Extra % 2 == 1 ? Right * Side : FIntPoint::ZeroValue - Right * Side);
+				const auto Bank = Tile +(Extra % 2 == 1 ? Right * Side : FIntPoint::ZeroValue - Right * Side);
 				if (!Layout.Contains(Bank)) continue;
 				const int32 BankIndex = Layout.ToIndex(Bank);
 				if (IsWater[BankIndex] || NewWater.Contains(BankIndex)) continue;
@@ -460,18 +463,18 @@ void UBiomeAssignmentPass::Execute(FTileGenerationContext& Context) const
 {
 	if (!Context.Biomes) return;
 
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
+		const auto Tile = Layout.ToTile(Index);
 		if (Context.Grid.GetTile(Tile).IsWater()) continue;
 
-		const float Height = Context.HeightField[Index];
-		const float Moisture = Context.MoistureField[Index];
+		const auto Height = Context.HeightField[Index];
+		const auto Moisture = Context.MoistureField[Index];
 
 		// Inside a biome's ranges the biome wins outright. Between two biomes the detail noise decides,
 		// which gives ragged borders instead of straight lines along the range limits.
-		const SResolvedBiomeBlend Blend = Context.Biomes->ResolveBiomeBlend(Height, Moisture);
+		const auto Blend = Context.Biomes->ResolveBiomeBlend(Height, Moisture);
 		const UBiomeTypeData* Biome = (Blend.Secondary && Context.DetailField[Index] < Blend.BlendAlpha) ? Blend.Secondary : Blend.Primary;
 		if (!Biome) continue;
 
@@ -488,18 +491,18 @@ void UBiomeAssignmentPass::Execute(FTileGenerationContext& Context) const
 
 void UTileTypePass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const FTileData& Data = Context.Grid.GetTile(Tile);
+		const auto Tile = Layout.ToTile(Index);
+		const auto& Data = Context.Grid.GetTile(Tile);
 		if (Data.IsWater()) continue;
 
-		const UBiomeTypeData* Biome = FindBiome(Context, Data.Biome);
+		const auto* Biome = FindBiome(Context, Data.Biome);
 		const UTilesGenerationRuleSet* RuleSet = Biome && Biome->TilesGenerationRuleSet ? Biome->TilesGenerationRuleSet : Context.DefaultRuleSet;
 
-		const STileNoiseContext Noise{ Context.HeightField[Index], Context.MoistureField[Index], Context.DetailField[Index] };
-		const ETileType Type = RuleSet ? RuleSet->ResolveTileType(Noise) : ETileType::Grass;
+		const auto Noise = STileNoiseContext{ Context.HeightField[Index], Context.MoistureField[Index], Context.DetailField[Index] };
+		const auto Type = RuleSet ? RuleSet->ResolveTileType(Noise) : ETileType::Grass;
 
 		Context.Mutate(Tile, FTileMutation().SetType(Type), RuleSet ? FName(TEXT("Biome rules")) : FName(TEXT("No rule set, default")));
 	}
@@ -510,8 +513,8 @@ void UTileTypePass::Execute(FTileGenerationContext& Context) const
 
 void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGridLayout& Layout = Context.GetLayout();
-	const TConstArrayView<FTileData> Tiles = Context.Grid.GetTiles();
+	const auto& Layout = Context.GetLayout();
+	const auto Tiles = Context.Grid.GetTiles();
 
 	TArray<uint8> Levels;
 	Levels.SetNumUninitialized(Tiles.Num());
@@ -572,17 +575,17 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 
 void UShorePass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 
 	// Collect first, change after: otherwise a new shore tile could influence its neighbours' decision.
 	TArray<TPair<FIntPoint, ETileType>> Changes;
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const FTileData& Data = Context.Grid.GetTile(Tile);
+		const auto Tile = Layout.ToTile(Index);
+		const auto& Data = Context.Grid.GetTile(Tile);
 		if (Data.IsWater() || !Context.Grid.HasNeighborOfType(Tile, ETileType::Water)) continue;
 
-		const UBiomeTypeData* Biome = FindBiome(Context, Data.Biome);
+		const auto* Biome = FindBiome(Context, Data.Biome);
 		if (!Biome || Biome->ShoreTile == ETileType::Water || Biome->ShoreTile == ETileType::ETileType_MAX) continue;
 
 		Changes.Emplace(Tile, Biome->ShoreTile);
@@ -599,14 +602,14 @@ void UShorePass::Execute(FTileGenerationContext& Context) const
 
 void UTileSmoothingPass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 	constexpr auto NumTypes = static_cast<int32>(ETileType::ETileType_MAX);
 
 	TArray<TPair<FIntPoint, ETileType>> Changes;
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const FTileData& Data = Context.Grid.GetTile(Tile);
+		const auto Tile = Layout.ToTile(Index);
+		const auto& Data = Context.Grid.GetTile(Tile);
 
 		// Water and shores keep their shape: they are handled by their own passes.
 		if (Data.IsWater() || Context.Grid.HasNeighborOfType(Tile, ETileType::Water)) continue;
@@ -615,24 +618,30 @@ void UTileSmoothingPass::Execute(FTileGenerationContext& Context) const
 		int32 TotalNeighbors = 0;
 		int32 TypeCounts[NumTypes] = {};
 
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FTileData* Neighbor = Context.Grid.FindTile(Tile + Offset);
+			const auto* Neighbor = Context.Grid.FindTile(Tile + Offset);
 			if (!Neighbor || !Neighbor->IsGenerated()) continue;
 
 			++TotalNeighbors;
-			if (Neighbor->Type == Data.Type) ++SameNeighbors;
-			else ++TypeCounts[static_cast<int32>(Neighbor->Type)];
+			if (Neighbor->Type == Data.Type)
+			{
+				++SameNeighbors;
+			}
+			else
+			{
+				++TypeCounts[static_cast<int32>(Neighbor->Type)];
+			}
 		}
 
 		if (TotalNeighbors <= 1 || SameNeighbors > 1) continue;
 
-		ETileType Replacement = ETileType::ETileType_MAX;
+		auto Replacement = ETileType::ETileType_MAX;
 
 		// The biome's override is a preference, not a command: it only wins when a neighbour already has
 		// that type. Otherwise a lone tile would become a lone tile of another type, which is still an island.
-		const UBiomeTypeData* Biome = FindBiome(Context, Data.Biome);
-		const ETileType* Override = Biome ? Biome->SmoothingOverrides.Find(Data.Type) : nullptr;
+		const auto* Biome = FindBiome(Context, Data.Biome);
+		const auto* Override = Biome ? Biome->SmoothingOverrides.Find(Data.Type) : nullptr;
 		if (Override && *Override < ETileType::ETileType_MAX && TypeCounts[static_cast<int32>(*Override)] > 0)
 		{
 			Replacement = *Override;
@@ -642,15 +651,17 @@ void UTileSmoothingPass::Execute(FTileGenerationContext& Context) const
 			int32 BestCount = 0;
 			for (int32 TypeIndex = 0; TypeIndex < NumTypes; ++TypeIndex)
 			{
-				if (TypeCounts[TypeIndex] > BestCount)
-				{
-					BestCount = TypeCounts[TypeIndex];
-					Replacement = static_cast<ETileType>(TypeIndex);
-				}
+				if (TypeCounts[TypeIndex] <= BestCount) continue;
+
+				BestCount = TypeCounts[TypeIndex];
+				Replacement = static_cast<ETileType>(TypeIndex);
 			}
 		}
 
-		if (Replacement == ETileType::ETileType_MAX || Replacement == ETileType::Water || Replacement == Data.Type) continue;
+		if (Replacement == ETileType::ETileType_MAX || Replacement == ETileType::Water || Replacement == Data.Type)
+		{
+			continue;
+		}
 		Changes.Emplace(Tile, Replacement);
 	}
 
@@ -676,21 +687,21 @@ void UFertilityPass::Execute(FTileGenerationContext& Context) const
 {
 	if (!Context.Biomes) return;
 
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Layout = Context.GetLayout();
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const FTileData& Data = Context.Grid.GetTile(Tile);
+		const auto Tile = Layout.ToTile(Index);
+		const auto& Data = Context.Grid.GetTile(Tile);
 		if (!Data.IsGenerated()) continue;
 
-		const UBiomeTypeData* Biome = FindBiome(Context, Data.Biome);
-		const float BaseFertility = Biome ? static_cast<float>(Biome->BaseFertility) : 0.f;
-		const float Soil = Context.Biomes->GetSoilFertility(Data.Type);
+		const auto* Biome = FindBiome(Context, Data.Biome);
+		const auto BaseFertility = Biome ? static_cast<float>(Biome->BaseFertility) : 0.f;
+		const auto Soil = Context.Biomes->GetSoilFertility(Data.Type);
 
 		// The stored moisture, not the noise field, so the same formula works later for runtime changes.
-		const float MoistureFactor = FMath::Lerp(DryFactor, WetFactor, Data.Moisture / 100.f);
+		const auto MoistureFactor = FMath::Lerp(DryFactor, WetFactor, Data.Moisture / 100.f);
 
-		const float Fertility = BaseFertility * Soil * MoistureFactor;
+		const auto Fertility = BaseFertility * Soil * MoistureFactor;
 		Context.Mutate(Tile, FTileMutation().SetFertility(TileData::ToPercent(Fertility / 100.f)),
 			Soil > 0.f ? FName(TEXT("Biome, soil and moisture")) : FName(TEXT("Nothing grows on this surface")));
 	}
@@ -701,11 +712,11 @@ void UFertilityPass::Execute(FTileGenerationContext& Context) const
 
 void USlopePass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGrid& Grid = Context.Grid;
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Grid = Context.Grid;
+	const auto& Layout = Context.GetLayout();
 
-	FRandomStream Stream = Context.MakeStream(0x51097E5Au);
-	const FVector2D NoiseOffset(Stream.FRandRange(0.f, SeedOffsetRange), Stream.FRandRange(0.f, SeedOffsetRange));
+	auto Stream = Context.MakeStream(0x51097E5Au);
+	const auto NoiseOffset = FVector2D(Stream.FRandRange(0.f, SeedOffsetRange), Stream.FRandRange(0.f, SeedOffsetRange));
 
 	// Corners are numbered like tiles: corner (X, Y) is the north-west corner of tile (X, Y).
 	const auto IsSoft = [this, &NoiseOffset](const FIntPoint& InCorner)
@@ -718,38 +729,38 @@ void USlopePass::Execute(FTileGenerationContext& Context) const
 	TArray<TPair<FIntPoint, uint8>> Slopes;
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const FTileData& Data = Grid.GetTile(Tile);
+		const auto Tile = Layout.ToTile(Index);
+		const auto& Data = Grid.GetTile(Tile);
 		if (!CanChangeShape(Data) || Data.IsSlope()) continue;
 
 		uint8 Mask = 0;
-		for (const ETileCorner Corner : TileData::AllCorners)
+		for (const auto Corner : TileData::AllCorners)
 		{
 			// The three other tiles that share this corner.
-			const FIntPoint Toward = TileData::GetCornerOffset(Corner);
+			const auto Toward = TileData::GetCornerOffset(Corner);
 			const FIntPoint Around[] = { Tile + FIntPoint(Toward.X, 0), Tile + FIntPoint(0, Toward.Y), Tile + Toward };
 
-			bool bNextToHigher = false;
-			for (const FIntPoint& Other : Around)
+			auto bNextToHigher = false;
+			for (const auto& Other : Around)
 			{
-				const FTileData* OtherData = Grid.FindTile(Other);
+				const auto* OtherData = Grid.FindTile(Other);
 				bNextToHigher |= OtherData && TileReachability::IsWalkable(*OtherData) && OtherData->Height == Data.Height + 1;
 			}
 			if (!bNextToHigher) continue;
 
-			const FIntPoint CornerPoint(Tile.X + (Toward.X > 0 ? 1 : 0), Tile.Y + (Toward.Y > 0 ? 1 : 0));
+			const auto CornerPoint = FIntPoint(Tile.X + (Toward.X > 0 ? 1 : 0), Tile.Y + (Toward.Y > 0 ? 1 : 0));
 			if (IsSoft(CornerPoint)) Mask |= static_cast<uint8>(Corner);
 		}
 
-		const ETileSlopeShape Shape = TileData::GetSlopeShape(Mask);
+		const auto Shape = TileData::GetSlopeShape(Mask);
 		if (Shape == ETileSlopeShape::Flat || Shape == ETileSlopeShape::Invalid) continue;
 		Slopes.Add({ Tile, Mask });
 	}
 
 	for (const auto& [Tile, Mask] : Slopes)
 	{
-		const ETileSlopeShape Shape = TileData::GetSlopeShape(Mask);
-		const TCHAR* Reason = Shape == ETileSlopeShape::Edge ? TEXT("Slopes up to the higher ground")
+		const auto Shape = TileData::GetSlopeShape(Mask);
+		const auto* Reason = Shape == ETileSlopeShape::Edge ? TEXT("Slopes up to the higher ground")
 			: Shape == ETileSlopeShape::OuterCorner ? TEXT("Rounds the outside of a hill's corner")
 			: TEXT("Fills the inside of a hill's corner");
 		Context.Mutate(Tile, FTileMutation().SetSlope(Mask), Reason);
@@ -761,8 +772,8 @@ void USlopePass::Execute(FTileGenerationContext& Context) const
 
 void URampPass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGrid& Grid = Context.Grid;
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Grid = Context.Grid;
+	const auto& Layout = Context.GetLayout();
 
 	TArray<int32> Regions;
 	const int32 NumRegions = TileReachability::ComputeWalkRegions(Grid, Regions);
@@ -804,9 +815,9 @@ void URampPass::Execute(FTileGenerationContext& Context) const
 	};
 	const auto CanPlace = [&Grid](const FIntPoint& InTile, const FIntPoint& InOffset)
 	{
-		const FTileData& Data = Grid.GetTile(InTile);
-		const FTileData* High = Grid.FindTile(InTile + InOffset);
-		const FTileData* Back = Grid.FindTile(InTile - InOffset);
+		const auto& Data = Grid.GetTile(InTile);
+		const auto* High = Grid.FindTile(InTile + InOffset);
+		const auto* Back = Grid.FindTile(InTile - InOffset);
 		return CanChangeShape(Data) && !Data.IsSlope()
 			&& High && TileReachability::IsWalkable(*High) && IsEdgeAtLevel(*High, FIntPoint::ZeroValue - InOffset, Data.Height + 1)
 			&& Back && TileReachability::IsWalkable(*Back) && IsEdgeAtLevel(*Back, InOffset, Data.Height);
@@ -815,10 +826,10 @@ void URampPass::Execute(FTileGenerationContext& Context) const
 	TArray<FCandidate> Candidates;
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
+		const auto Tile = Layout.ToTile(Index);
 		if (Regions[Index] == INDEX_NONE) continue;
 
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
 			if (!CanPlace(Tile, Offset)) continue;
 
@@ -832,14 +843,14 @@ void URampPass::Execute(FTileGenerationContext& Context) const
 	Reached.Init(false, NumRegions);
 	for (const int32 Start : IslandStart) Reached[Start] = true;
 
-	FRandomStream Stream = Context.MakeStream(0x4A3B9001u);
+	auto Stream = Context.MakeStream(0x4A3B9001u);
 	TArray<int32> Valid;
 	while (true)
 	{
 		Valid.Reset();
 		for (int32 Index = 0; Index < Candidates.Num(); ++Index)
 		{
-			const FCandidate& Candidate = Candidates[Index];
+			const auto& Candidate = Candidates[Index];
 			if (Reached[Candidate.LowRegion] == Reached[Candidate.HighRegion]) continue;
 			// An earlier ramp may have used the tile, or the ground in front of or behind it.
 			if (!CanPlace(Candidate.Tile, Candidate.Offset)) continue;
@@ -849,7 +860,7 @@ void URampPass::Execute(FTileGenerationContext& Context) const
 
 		// Any valid place joins one more area; picking from the seed spreads ramps around instead of
 		// always using the first edge in grid order.
-		const FCandidate& Chosen = Candidates[Valid[Stream.RandRange(0, Valid.Num() - 1)]];
+		const auto& Chosen = Candidates[Valid[Stream.RandRange(0, Valid.Num() - 1)]];
 		Context.Mutate(Chosen.Tile, FTileMutation().SetSlope(TileData::MakeEdgeSlope(Chosen.Offset)), TEXT("Joins a terrace to the rest of the land"));
 
 		Reached[Chosen.LowRegion] = true;

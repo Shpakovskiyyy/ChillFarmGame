@@ -43,7 +43,7 @@ int32 UFarmerComponent::AddItem(EItemKind InKind, const UCropType* InCrop, int32
 
 bool UFarmerComponent::RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount)
 {
-	const bool bRemoved = Inventory.Remove(InKind, InCrop, InCount);
+	const auto bRemoved = Inventory.Remove(InKind, InCrop, InCount);
 	if (bRemoved) ValidateSelection();
 	return bRemoved;
 }
@@ -81,7 +81,7 @@ TArray<FFarmToolSlot> UFarmerComponent::GetToolSlots() const
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Hand));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Hoe));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::WateringCan));
-	for (const UCropType* Crop : Inventory.GetSeedCrops()) Slots.Add(FFarmToolSlot::MakeSeeds(Crop));
+	for (const auto* Crop : Inventory.GetSeedCrops()) Slots.Add(FFarmToolSlot::MakeSeeds(Crop));
 	return Slots;
 }
 
@@ -93,10 +93,9 @@ void UFarmerComponent::SelectSlot(const FFarmToolSlot& InSlot)
 
 void UFarmerComponent::ValidateSelection()
 {
-	if (Selected.Tool == EFarmTool::Seeds && !Inventory.Has(EItemKind::Seed, Selected.Seed))
-	{
-		Selected = FFarmToolSlot::MakeTool(EFarmTool::Hand);
-	}
+	if (Selected.Tool != EFarmTool::Seeds || Inventory.Has(EItemKind::Seed, Selected.Seed)) return;
+
+	Selected = FFarmToolSlot::MakeTool(EFarmTool::Hand);
 }
 
 float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
@@ -113,7 +112,7 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 
 bool UFarmerComponent::SpendEnergy(TileFarming::EFarmAction InAction)
 {
-	const float Cost = GetEnergyCost(InAction);
+	const auto Cost = GetEnergyCost(InAction);
 	if (Energy < Cost) return false;
 	Energy -= Cost;
 	return true;

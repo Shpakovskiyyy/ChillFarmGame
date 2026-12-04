@@ -45,22 +45,22 @@ float SkyMath::GetNoonElevation(const FSkySunPath& InPath, float InYearFraction)
 
 float SkyMath::ToSolarHour(float InClockHour, float InSunriseHour, float InSunsetHour)
 {
-	const float Daylight = FMath::Max(InSunsetHour - InSunriseHour, UE_KINDA_SMALL_NUMBER);
-	const float Hour = FarmCalendar::WrapHour(InClockHour);
-	const float Sunrise = FarmCalendar::WrapHour(InSunriseHour);
+	const auto Daylight = FMath::Max(InSunsetHour - InSunriseHour, UE_KINDA_SMALL_NUMBER);
+	const auto Hour = FarmCalendar::WrapHour(InClockHour);
+	const auto Sunrise = FarmCalendar::WrapHour(InSunriseHour);
 
 	// Hours since sunrise, 0..24, so the night after midnight is not mistaken for the morning.
-	const float SinceSunrise = FarmCalendar::WrapHour(Hour - Sunrise);
+	const auto SinceSunrise = FarmCalendar::WrapHour(Hour - Sunrise);
 	if (SinceSunrise <= Daylight) return 6.f + 12.f * SinceSunrise / Daylight;
 
-	const float Night = FMath::Max(24.f - Daylight, UE_KINDA_SMALL_NUMBER);
+	const auto Night = FMath::Max(24.f - Daylight, UE_KINDA_SMALL_NUMBER);
 	return FarmCalendar::WrapHour(18.f + 12.f * (SinceSunrise - Daylight) / Night);
 }
 
 FVector SkyMath::ArcDirection(float InHourAngle, float InMaxElevation, float InNoonYaw)
 {
-	const float Elevation = InMaxElevation * FMath::Cos(InHourAngle);
-	const float Yaw = InNoonYaw + FMath::RadiansToDegrees(InHourAngle);
+	const auto Elevation = InMaxElevation * FMath::Cos(InHourAngle);
+	const auto Yaw = InNoonYaw + FMath::RadiansToDegrees(InHourAngle);
 	return FRotator(Elevation, Yaw, 0.f).Vector();
 }
 
@@ -107,8 +107,8 @@ float SkyMath::GetNightAmount(const FSkyTime& InTime)
 
 FVector SkyMath::GetKeyLightDirection(const FSkyTime& InTime)
 {
-	const float SunWeight = FMath::SmoothStep(SkyMathPrivate::KeyLightMoonElevation, SkyMathPrivate::KeyLightSunElevation, InTime.SunElevation);
-	FVector Direction = FMath::Lerp(InTime.MoonDirection, InTime.SunDirection, SunWeight);
+	const auto SunWeight = FMath::SmoothStep(SkyMathPrivate::KeyLightMoonElevation, SkyMathPrivate::KeyLightSunElevation, InTime.SunElevation);
+	auto Direction = FMath::Lerp(InTime.MoonDirection, InTime.SunDirection, SunWeight);
 
 	// Sun and moon nearly opposite (full moon at twilight) can cancel out: fall back to straight up.
 	if (Direction.SizeSquared() < UE_KINDA_SMALL_NUMBER) Direction = FVector::UpVector;
@@ -116,8 +116,8 @@ FVector SkyMath::GetKeyLightDirection(const FSkyTime& InTime)
 
 	if (Direction.Z < SkyMathPrivate::KeyLightMinZ)
 	{
-		const FVector Flat = FVector(Direction.X, Direction.Y, 0.f).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-		const float FlatLength = FMath::Sqrt(1.f - FMath::Square(SkyMathPrivate::KeyLightMinZ));
+		const auto Flat = FVector(Direction.X, Direction.Y, 0.f).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		const auto FlatLength = FMath::Sqrt(1.f - FMath::Square(SkyMathPrivate::KeyLightMinZ));
 		Direction = Flat * FlatLength + FVector::UpVector * SkyMathPrivate::KeyLightMinZ;
 	}
 	return Direction;

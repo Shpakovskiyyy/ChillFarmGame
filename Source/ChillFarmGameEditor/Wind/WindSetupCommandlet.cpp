@@ -161,8 +161,8 @@ return Offset;
 	// Points a material's reads of the moved parameters at MPC_World. True when it changed.
 	bool MoveToWorldCollection(UMaterial& InMaterial, const UMaterialParameterCollection& InSky, UMaterialParameterCollection& InWorld)
 	{
-		const TArray<FName> Names = GetWorldNames();
-		bool bChanged = false;
+		const auto Names = GetWorldNames();
+		auto bChanged = false;
 		for (UMaterialExpression* Expression : InMaterial.GetExpressions())
 		{
 			auto* Node = Cast<UMaterialExpressionCollectionParameter>(Expression);
@@ -187,7 +187,7 @@ return Offset;
 			auto* Custom = Cast<UMaterialExpressionCustom>(Expression);
 			if (!Custom) continue;
 
-			const bool bHasInput = Custom->Inputs.ContainsByPredicate([](const FCustomInput& InInput) { return InInput.InputName == SkyParameters::WindDrift; });
+			const auto bHasInput = Custom->Inputs.ContainsByPredicate([](const FCustomInput& InInput) { return InInput.InputName == SkyParameters::WindDrift; });
 			if (Custom->Code.Contains(InNewDrift) && bHasInput)
 			{
 				UE_LOG(LogCFGWindSetup, Display, TEXT("%s: cloud drift already follows WindDrift"), *InMaterial.GetName());
@@ -225,12 +225,12 @@ return Offset;
 	// Points the sway's bounds and up vector at the instance, not the whole ISM. True when it changed.
 	bool FixSwayInputs(UMaterial& InMaterial, UMaterialExpressionCustom& InCustom)
 	{
-		bool bChanged = false;
+		auto bChanged = false;
 		UMaterialExpression* OldBounds = nullptr;
 		UMaterialExpressionBounds* NewBounds = nullptr;
-		for (FCustomInput& Input : InCustom.Inputs)
+		for (auto& Input : InCustom.Inputs)
 		{
-			const bool bMin = Input.InputName == TEXT("BoundsMin");
+			const auto bMin = Input.InputName == TEXT("BoundsMin");
 			if (bMin || Input.InputName == TEXT("BoundsMax"))
 			{
 				auto* Existing = Cast<UMaterialExpressionBounds>(Input.Input.Expression);
@@ -290,9 +290,9 @@ return Offset;
 	{
 		InMaterial.PreEditChange(nullptr);
 
-		if (UMaterialExpressionCustom* Custom = FindCustom(InMaterial, SwayNodeDescription))
+		if (auto* Custom = FindCustom(InMaterial, SwayNodeDescription))
 		{
-			bool bChanged = FixSwayInputs(InMaterial, *Custom);
+			auto bChanged = FixSwayInputs(InMaterial, *Custom);
 			bChanged |= Custom->Code != SwayCode || InMaterial.MaxWorldPositionOffsetDisplacement != MaxSwayDisplacement;
 			if (!bChanged)
 			{
@@ -323,7 +323,7 @@ return Offset;
 
 		auto* Local = CastChecked<UMaterialExpressionLocalPosition>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionLocalPosition::StaticClass(), X, 480));
 		Local->IncludedOffsets = EPositionIncludedOffsets::ExcludeOffsets;
-		UMaterialExpressionBounds* Bounds = AddInstanceBounds(InMaterial, X, 560);
+		auto* Bounds = AddInstanceBounds(InMaterial, X, 560);
 
 		auto* Up = CastChecked<UMaterialExpressionConstant3Vector>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionConstant3Vector::StaticClass(), X - 300, 700));
 		Up->Constant = FLinearColor(0.f, 0.f, 1.f);
@@ -344,12 +344,12 @@ return Offset;
 		AddCustomInput(*Custom, TEXT("Response"), *Response);
 
 		int32 Y = 880;
-		for (const FName Name : GetSkyWindNames())
+		for (const auto Name : GetSkyWindNames())
 		{
 			AddCustomInput(*Custom, Name, *AddCollectionParameter(InMaterial, InSky, Name, X, Y));
 			Y += 80;
 		}
-		for (const FName Name : GetWorldNames())
+		for (const auto Name : GetWorldNames())
 		{
 			if (Name == WorldParameters::Ground) continue;
 			AddCustomInput(*Custom, Name, *AddCollectionParameter(InMaterial, InWorld, Name, X, Y));
@@ -359,7 +359,7 @@ return Offset;
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_WorldPositionOffset);
 		InMaterial.MaxWorldPositionOffsetDisplacement = MaxSwayDisplacement;
 
-		bool bNeedsRecompile = false;
+		auto bNeedsRecompile = false;
 		UMaterialEditingLibrary::SetMaterialUsage(&InMaterial, MATUSAGE_InstancedStaticMeshes, bNeedsRecompile);
 
 		Custom->PostEditChange();
@@ -370,11 +370,11 @@ return Offset;
 
 	bool SetUpResponses(TArray<UPackage*>& OutPackages)
 	{
-		bool bAllFound = true;
-		for (const TPair<const TCHAR*, float>& Entry : ResourceResponses)
+		auto bAllFound = true;
+		for (const auto& Entry : ResourceResponses)
 		{
-			const FString Path = FString::Printf(TEXT("%s%s.%s"), ResourceFolder, Entry.Key, Entry.Key);
-			UResourceTypeData* Type = Load<UResourceTypeData>(*Path);
+			const auto Path = FString::Printf(TEXT("%s%s.%s"), ResourceFolder, Entry.Key, Entry.Key);
+			auto* Type = Load<UResourceTypeData>(*Path);
 			if (!Type)
 			{
 				bAllFound = false;
@@ -387,11 +387,11 @@ return Offset;
 			UE_LOG(LogCFGWindSetup, Display, TEXT("%s: wind response %.2f"), Entry.Key, Entry.Value);
 		}
 
-		UDecorationSet* Set = Load<UDecorationSet>(DecorationSetPath);
+		auto* Set = Load<UDecorationSet>(DecorationSetPath);
 		if (!Set) return false;
-		for (const TPair<const TCHAR*, float>& Entry : DecorationResponses)
+		for (const auto& Entry : DecorationResponses)
 		{
-			FDecorationLayer* Layer = Set->Layers.FindByPredicate([&Entry](const FDecorationLayer& InLayer) { return InLayer.Id == FName(Entry.Key); });
+			auto* Layer = Set->Layers.FindByPredicate([&Entry](const FDecorationLayer& InLayer) { return InLayer.Id == FName(Entry.Key); });
 			if (!Layer)
 			{
 				UE_LOG(LogCFGWindSetup, Warning, TEXT("DA_DecorationSet has no layer %s"), Entry.Key);
@@ -421,44 +421,41 @@ int32 UWindSetupCommandlet::Main(const FString& Params)
 {
 	using namespace WindSetupPrivate;
 
-	UMaterialParameterCollection* Sky = Load<UMaterialParameterCollection>(SkyCollectionPath);
-	UMaterial* SkyDome = Load<UMaterial>(SkyDomePath);
-	UMaterial* ToonPost = Load<UMaterial>(ToonPostPath);
-	UMaterial* ToonProp = Load<UMaterial>(ToonPropPath);
+	auto* Sky = Load<UMaterialParameterCollection>(SkyCollectionPath);
+	auto* SkyDome = Load<UMaterial>(SkyDomePath);
+	auto* ToonPost = Load<UMaterial>(ToonPostPath);
+	auto* ToonProp = Load<UMaterial>(ToonPropPath);
 	if (!Sky || !SkyDome || !ToonPost || !ToonProp) return 1;
 
 	TArray<UPackage*> Packages;
-	bool bOk = true;
+	auto bOk = true;
 	const TArray<UMaterial*> Materials = { SkyDome, ToonPost, ToonProp };
 
 	// MPC_World first, then every read of a moved parameter points there, then MPC_Sky lets them go.
-	UMaterialParameterCollection* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
+	auto* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
 	if (AddVectors(*World, GetWorldNames())) Packages.AddUnique(World->GetPackage());
-	for (UMaterial* Material : Materials)
+	for (auto* Material : Materials)
 	{
 		if (MoveToWorldCollection(*Material, *Sky, *World)) Packages.AddUnique(Material->GetPackage());
 	}
 	if (KeepReservedLast(*World)) Packages.AddUnique(World->GetPackage());
-	bool bSkyChanged = RemoveVectors(*Sky, GetWorldNames());
+	auto bSkyChanged = RemoveVectors(*Sky, GetWorldNames());
 	bSkyChanged |= AddVectors(*Sky, GetSkyWindNames());
 	bSkyChanged |= KeepReservedLast(*Sky);
 	if (bSkyChanged)
 	{
 		// Every material reading MPC_Sky is compiled against its layout.
 		Packages.AddUnique(Sky->GetPackage());
-		for (UMaterial* Material : Materials) Packages.AddUnique(Material->GetPackage());
+		for (auto* Material : Materials) Packages.AddUnique(Material->GetPackage());
 	}
 
 	if (SetUpCloudDrift(*SkyDome, *Sky, TEXT("Wind.xy * Wind.z * Seconds * CloudSpeed"), TEXT("WindDrift.xy * CloudSpeed"))) Packages.AddUnique(SkyDome->GetPackage());
-	const bool bPostDrift = SetUpCloudDrift(*ToonPost, *Sky, TEXT("Wind.xy * Wind.z * Seconds * ShadowSpeed"), TEXT("WindDrift.xy * ShadowSpeed"));
+	const auto bPostDrift = SetUpCloudDrift(*ToonPost, *Sky, TEXT("Wind.xy * Wind.z * Seconds * ShadowSpeed"), TEXT("WindDrift.xy * ShadowSpeed"));
 	if (SetUpSplashGround(*ToonPost, *World) || bPostDrift) Packages.AddUnique(ToonPost->GetPackage());
 	if (SetUpSway(*ToonProp, *Sky, *World)) Packages.AddUnique(ToonProp->GetPackage());
 	bOk &= SetUpResponses(Packages);
 
-	for (UMaterial* Material : Materials)
-	{
-		bOk &= CheckCompiles(*Material);
-	}
+	for (auto* Material : Materials) bOk &= CheckCompiles(*Material);
 
 	if (!MaterialSetup::SavePackages(Packages)) return 1;
 	UE_LOG(LogCFGWindSetup, Display, TEXT("Wind setup %s, %d package(s) saved"), bOk ? TEXT("done") : TEXT("finished with problems"), Packages.Num());

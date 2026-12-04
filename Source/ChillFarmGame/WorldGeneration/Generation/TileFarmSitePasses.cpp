@@ -49,16 +49,19 @@ namespace
 				if (Node.Cost > Best[Node.Index]) continue;
 				if (IsGoal(Node.Index)) return Trace(Node.Index);
 
-				const FIntPoint Tile = Layout.ToTile(Node.Index);
-				const FTileData& From = Grid.GetTiles()[Node.Index];
-				for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+				const auto Tile = Layout.ToTile(Node.Index);
+				const auto& From = Grid.GetTiles()[Node.Index];
+				for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 				{
-					const FIntPoint Next = Tile + Offset;
+					const auto Next = Tile + Offset;
 					if (!Layout.Contains(Next)) continue;
 					const int32 NextIndex = Layout.ToIndex(Next);
-					if (Costs[NextIndex] < 0.f || !TileReachability::CanStep(From, Grid.GetTiles()[NextIndex], Offset)) continue;
+					if (Costs[NextIndex] < 0.f || !TileReachability::CanStep(From, Grid.GetTiles()[NextIndex], Offset))
+					{
+						continue;
+					}
 
-					const float NextCost = Node.Cost + Costs[NextIndex];
+					const auto NextCost = Node.Cost + Costs[NextIndex];
 					if (NextCost >= Best[NextIndex]) continue;
 					Visit(NextIndex, NextCost, Node.Index);
 					Push(NextIndex, NextCost, NextCost + Heuristic(NextIndex));
@@ -132,21 +135,21 @@ float URoadPass::GetStepCost(const FTileData& InTile) const
 {
 	if (!TileReachability::IsWalkable(InTile) || InTile.HasFlag(ETileFlags::Occupied)) return -1.f;
 
-	const float* Type = TypeCost.Find(InTile.Type);
-	const float* Biome = BiomeCost.Find(InTile.Biome);
-	float Cost = FMath::Max(0.1f, Type ? *Type : 1.f) * FMath::Max(0.1f, Biome ? *Biome : 1.f);
+	const auto* Type = TypeCost.Find(InTile.Type);
+	const auto* Biome = BiomeCost.Find(InTile.Biome);
+	auto Cost = FMath::Max(0.1f, Type ? *Type : 1.f) * FMath::Max(0.1f, Biome ? *Biome : 1.f);
 	if (InTile.IsSlope()) Cost += FMath::Max(0.f, SlopeCost);
 	return Cost;
 }
 
 void URoadPass::Execute(FTileGenerationContext& Context) const
 {
-	const FTileGrid& Grid = Context.Grid;
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Grid = Context.Grid;
+	const auto& Layout = Context.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (NumTiles == 0 || NumConnectedSites <= 0) return;
 
-	const FTileFarmSiteMap SiteMap = TileFarmSites::FindSites(Grid, Context.FarmSiteSettings);
+	const auto SiteMap = TileFarmSites::FindSites(Grid, Context.FarmSiteSettings);
 	const int32 NumAnchors = FMath::Min(NumConnectedSites, SiteMap.Sites.Num());
 	if (NumAnchors == 0) return;
 
@@ -156,25 +159,25 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 	Costs.SetNumUninitialized(NumTiles);
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
+		const auto Tile = Layout.ToTile(Index);
 		Costs[Index] = Grid.HasNeighborOfType(Tile, ETileType::Water) ? -1.f : GetStepCost(Grid.GetTiles()[Index]);
 	}
 	for (int32 SiteIndex = 0; SiteIndex < SiteMap.Sites.Num(); ++SiteIndex)
 	{
-		const FTileFarmSite& Site = SiteMap.Sites[SiteIndex];
+		const auto& Site = SiteMap.Sites[SiteIndex];
 		for (int32 Y = Site.Min.Y; Y <= Site.GetMax().Y; ++Y)
 		{
 			for (int32 X = Site.Min.X; X <= Site.GetMax().X; ++X)
 			{
-				float& Cost = Costs[Layout.ToIndex(FIntPoint(X, Y))];
+				auto& Cost = Costs[Layout.ToIndex(FIntPoint(X, Y))];
 				if (Cost < 0.f) continue;
 				Cost = SiteIndex < NumAnchors ? -1.f : Cost * SitePlotCostScale;
 			}
 		}
 	}
 
-	float MinCost = MAX_flt;
-	for (const float Cost : Costs)
+	auto MinCost = MAX_flt;
+	for (const auto Cost : Costs)
 	{
 		if (Cost >= 0.f) MinCost = FMath::Min(MinCost, Cost);
 	}
@@ -196,15 +199,21 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 			Queue.Add(Start);
 			for (int32 Head = 0; Head < Queue.Num(); ++Head)
 			{
-				const FIntPoint Tile = Layout.ToTile(Queue[Head]);
-				if (Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1) AreaTouchesEdge[Area] = true;
-				for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+				const auto Tile = Layout.ToTile(Queue[Head]);
+				if (Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1)
 				{
-					const FIntPoint Next = Tile + Offset;
+					AreaTouchesEdge[Area] = true;
+				}
+				for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+				{
+					const auto Next = Tile + Offset;
 					if (!Layout.Contains(Next)) continue;
 					const int32 NextIndex = Layout.ToIndex(Next);
 					if (Areas[NextIndex] != INDEX_NONE || Costs[NextIndex] < 0.f) continue;
-					if (!TileReachability::CanStep(Grid.GetTiles()[Queue[Head]], Grid.GetTiles()[NextIndex], Offset)) continue;
+					if (!TileReachability::CanStep(Grid.GetTiles()[Queue[Head]], Grid.GetTiles()[NextIndex], Offset))
+					{
+						continue;
+					}
 					Areas[NextIndex] = Area;
 					Queue.Add(NextIndex);
 				}
@@ -231,8 +240,8 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 	TArray<int32> Ring;
 	for (int32 SiteIndex = 0; SiteIndex < NumAnchors; ++SiteIndex)
 	{
-		const FTileFarmSite& Site = SiteMap.Sites[SiteIndex];
-		const FIntPoint Max = Site.GetMax();
+		const auto& Site = SiteMap.Sites[SiteIndex];
+		const auto Max = Site.GetMax();
 
 		// The tiles around the plot a road can end on: open to roads, and a step away from the plot.
 		Ring.Reset();
@@ -240,22 +249,22 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 		{
 			for (int32 X = Site.Min.X - 1; X <= Max.X + 1; ++X)
 			{
-				const FIntPoint Tile(X, Y);
-				const bool bOnRing = X == Site.Min.X - 1 || X == Max.X + 1 || Y == Site.Min.Y - 1 || Y == Max.Y + 1;
-				const bool bCorner = (X == Site.Min.X - 1 || X == Max.X + 1) && (Y == Site.Min.Y - 1 || Y == Max.Y + 1);
+				const auto Tile = FIntPoint(X, Y);
+				const auto bOnRing = X == Site.Min.X - 1 || X == Max.X + 1 || Y == Site.Min.Y - 1 || Y == Max.Y + 1;
+				const auto bCorner = (X == Site.Min.X - 1 || X == Max.X + 1) && (Y == Site.Min.Y - 1 || Y == Max.Y + 1);
 				if (!bOnRing || bCorner || !Layout.Contains(Tile)) continue;
 
 				const int32 Index = Layout.ToIndex(Tile);
 				if (Costs[Index] < 0.f) continue;
-				const FIntPoint Inside(FMath::Clamp(X, Site.Min.X, Max.X), FMath::Clamp(Y, Site.Min.Y, Max.Y));
+				const auto Inside = FIntPoint(FMath::Clamp(X, Site.Min.X, Max.X), FMath::Clamp(Y, Site.Min.Y, Max.Y));
 				if (!TileReachability::CanStep(Grid.GetTile(Tile), Grid.GetTile(Inside), Inside - Tile)) continue;
 				Ring.Add(Index);
 			}
 		}
 		if (Ring.IsEmpty()) continue;
 
-		bool bReachesNetwork = false;
-		bool bReachesEdge = false;
+		auto bReachesNetwork = false;
+		auto bReachesEdge = false;
 		for (const int32 Index : Ring)
 		{
 			bReachesNetwork |= NetworkAreas[Areas[Index]];
@@ -272,7 +281,7 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 				[&Layout, &Site, &Max, MinCost](int32 Index)
 				{
 					// Steps to the nearest tile around the plot: one less than to the plot itself.
-					const FIntPoint Tile = Layout.ToTile(Index);
+					const auto Tile = Layout.ToTile(Index);
 					const int32 DX = FMath::Max3(Site.Min.X - Tile.X, 0, Tile.X - Max.X);
 					const int32 DY = FMath::Max3(Site.Min.Y - Tile.Y, 0, Tile.Y - Max.Y);
 					return FMath::Max(0, DX + DY - 1) * MinCost;
@@ -285,12 +294,12 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 			Path = Search.Find(Ring,
 				[&Layout](int32 Index)
 				{
-					const FIntPoint Tile = Layout.ToTile(Index);
+					const auto Tile = Layout.ToTile(Index);
 					return Tile.X == 0 || Tile.Y == 0 || Tile.X == Layout.Size.X - 1 || Tile.Y == Layout.Size.Y - 1;
 				},
 				[&Layout, MinCost](int32 Index)
 				{
-					const FIntPoint Tile = Layout.ToTile(Index);
+					const auto Tile = Layout.ToTile(Index);
 					return FMath::Min(FMath::Min(Tile.X, Tile.Y), FMath::Min(Layout.Size.X - 1 - Tile.X, Layout.Size.Y - 1 - Tile.Y)) * MinCost;
 				});
 			Reason = TEXT("Road to the map edge");
@@ -312,13 +321,12 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 
 void UFarmSitePass::Execute(FTileGenerationContext& Context) const
 {
-	FTileFarmSiteMap SiteMap = TileFarmSites::FindSites(Context.Grid, Context.FarmSiteSettings);
+	auto SiteMap = TileFarmSites::FindSites(Context.Grid, Context.FarmSiteSettings);
 	const int32 NumGood = SiteMap.CountGood(Context.FarmSiteSettings);
 	Context.FarmSites = MoveTemp(SiteMap.Sites);
 
-	if (NumGood < MinGoodSites)
-	{
-		UE_LOG(LogTileFarmSites, Warning, TEXT("Seed %d: only %d good farm sites (score %d or more), fewer than the %d a map should have. %d sites in all"),
-			Context.Seed, NumGood, Context.FarmSiteSettings.GoodScore, MinGoodSites, Context.FarmSites.Num());
-	}
+	if (NumGood >= MinGoodSites) return;
+
+	UE_LOG(LogTileFarmSites, Warning, TEXT("Seed %d: only %d good farm sites (score %d or more), fewer than the %d a map should have. %d sites in all"),
+		Context.Seed, NumGood, Context.FarmSiteSettings.GoodScore, MinGoodSites, Context.FarmSites.Num());
 }

@@ -58,7 +58,10 @@ bool FViewportMouseClickNotifier::HandleMouseButtonUpEvent(FSlateApplication& Sl
 
 	FHitResult Hit;
 	auto TraceEnd = WorldOrigin + WorldDirection * sWorldTraceDistance;
-	if (World->LineTraceSingleByChannel(Hit, WorldOrigin, TraceEnd, ECC_Visibility)) { OnViewportMouseClick.Broadcast(Hit); }
+	if (World->LineTraceSingleByChannel(Hit, WorldOrigin, TraceEnd, ECC_Visibility))
+	{
+		OnViewportMouseClick.Broadcast(Hit);
+	}
 
 	return false;
 }
@@ -67,7 +70,7 @@ FEditorViewportClient* FViewportMouseClickNotifier::FindEditorViewportClient(con
 {
 	if (!GEditor || !InViewport) return nullptr;
 
-	for (auto ViewportClient : GEditor->GetAllViewportClients())
+	for (auto* ViewportClient : GEditor->GetAllViewportClients())
 	{
 		if (ViewportClient && ViewportClient->Viewport == InViewport) return ViewportClient;
 	}
@@ -90,7 +93,7 @@ bool FViewportMouseClickNotifier::IsCursorOverViewport(FSlateApplication& SlateA
 	);
 	if (!WidgetsUnderCursor.IsValid()) return false;
 
-	const SWidget* const ViewportWidgetPtr = ViewportWidget.Get();
+	const auto* const ViewportWidgetPtr = ViewportWidget.Get();
 	for (auto Index = 0; Index < WidgetsUnderCursor.Widgets.Num(); ++Index)
 	{
 		if (&WidgetsUnderCursor.Widgets[Index].Widget.Get() == ViewportWidgetPtr) return true;

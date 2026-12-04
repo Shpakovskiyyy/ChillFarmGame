@@ -40,12 +40,15 @@ namespace TileResourcePassPrivate
 	// A neighbour lower than the tile that cannot be walked down to: the tile is the top of a cliff.
 	bool IsCliffTop(const FTileGrid& InGrid, const FIntPoint& InTile)
 	{
-		const FTileData& Tile = InGrid.GetTile(InTile);
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		const auto& Tile = InGrid.GetTile(InTile);
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FTileData* Neighbor = InGrid.FindTile(InTile + Offset);
+			const auto* Neighbor = InGrid.FindTile(InTile + Offset);
 			if (!Neighbor || !Neighbor->IsGenerated()) continue;
-			if (TileData::GetTopLevel(*Neighbor) < Tile.Height && !TileReachability::CanStep(Tile, *Neighbor, Offset)) return true;
+			if (TileData::GetTopLevel(*Neighbor) < Tile.Height && !TileReachability::CanStep(Tile, *Neighbor, Offset))
+			{
+				return true;
+			}
 		}
 		return false;
 	}
@@ -62,18 +65,21 @@ namespace TileResourcePassPrivate
 	template <typename IsBlockedType>
 	void Flood(const FTileGrid& InGrid, TArray<int32>& InOutQueue, TArray<bool>& InOutReached, IsBlockedType&& InIsBlocked)
 	{
-		const FTileGridLayout& Layout = InGrid.GetLayout();
+		const auto& Layout = InGrid.GetLayout();
 		for (int32 Head = 0; Head < InOutQueue.Num(); ++Head)
 		{
 			const int32 Index = InOutQueue[Head];
-			const FIntPoint Tile = Layout.ToTile(Index);
-			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+			const auto Tile = Layout.ToTile(Index);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 			{
-				const FIntPoint Next = Tile + Offset;
+				const auto Next = Tile + Offset;
 				if (!Layout.Contains(Next)) continue;
 				const int32 NextIndex = Layout.ToIndex(Next);
 				if (InOutReached[NextIndex] || InIsBlocked(NextIndex)) continue;
-				if (!TileReachability::CanStep(InGrid.GetTiles()[Index], InGrid.GetTiles()[NextIndex], Offset)) continue;
+				if (!TileReachability::CanStep(InGrid.GetTiles()[Index], InGrid.GetTiles()[NextIndex], Offset))
+				{
+					continue;
+				}
 				InOutReached[NextIndex] = true;
 				InOutQueue.Add(NextIndex);
 			}
@@ -86,7 +92,7 @@ namespace TileResourcePassPrivate
 	template <typename IsBlockedType, typename IsGoalType>
 	TArray<int32> FindFewestBlockers(const FTileGrid& InGrid, int32 InStart, IsBlockedType&& InIsBlocked, IsGoalType&& InIsGoal)
 	{
-		const FTileGridLayout& Layout = InGrid.GetLayout();
+		const auto& Layout = InGrid.GetLayout();
 		TArray<int32> Cost;
 		Cost.Init(MAX_int32, Layout.NumTiles());
 		TArray<int32> Parent;
@@ -112,13 +118,16 @@ namespace TileResourcePassPrivate
 					return Blockers;
 				}
 
-				const FIntPoint Tile = Layout.ToTile(Index);
-				for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+				const auto Tile = Layout.ToTile(Index);
+				for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 				{
-					const FIntPoint NextTile = Tile + Offset;
+					const auto NextTile = Tile + Offset;
 					if (!Layout.Contains(NextTile)) continue;
 					const int32 NextIndex = Layout.ToIndex(NextTile);
-					if (!TileReachability::CanStep(InGrid.GetTiles()[Index], InGrid.GetTiles()[NextIndex], Offset)) continue;
+					if (!TileReachability::CanStep(InGrid.GetTiles()[Index], InGrid.GetTiles()[NextIndex], Offset))
+					{
+						continue;
+					}
 
 					const int32 NextCost = Layer + (InIsBlocked(NextIndex) ? 1 : 0);
 					if (NextCost >= Cost[NextIndex]) continue;
@@ -141,8 +150,8 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 
 	Context.Resources.Reset();
 
-	const FTileGrid& Grid = Context.Grid;
-	const FTileGridLayout& Layout = Context.GetLayout();
+	const auto& Grid = Context.Grid;
+	const auto& Layout = Context.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (!ResourceSet || NumTiles == 0) return;
 
@@ -153,24 +162,24 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 
 	// The plots kept clear: good sites (or all), and the chosen one.
 	TArray<FTileFarmSite> KeptSites;
-	for (const FTileFarmSite& Site : Context.FarmSites)
+	for (const auto& Site : Context.FarmSites)
 	{
 		if (bKeepAllSitesClear || Site.IsGood(Context.FarmSiteSettings)) KeptSites.Add(Site);
 	}
 	if (Context.ChosenFarmSite != FIntPoint::NoneValue && Layout.Contains(Context.ChosenFarmSite)
 		&& !KeptSites.ContainsByPredicate([&Context](const FTileFarmSite& Site) { return Site.Min == Context.ChosenFarmSite; }))
 	{
-		FTileFarmSite& Chosen = KeptSites.AddDefaulted_GetRef();
+		auto& Chosen = KeptSites.AddDefaulted_GetRef();
 		Chosen.Min = Context.ChosenFarmSite;
 		Chosen.Size = FMath::Max(2, Context.FarmSiteSettings.PlotSize);
 	}
 
 	TArray<bool> Reserved;
 	Reserved.Init(false, NumTiles);
-	for (const FTileFarmSite& Site : KeptSites)
+	for (const auto& Site : KeptSites)
 	{
-		const FIntPoint Min = Site.Min - FIntPoint(SiteMargin, SiteMargin);
-		const FIntPoint Max = Site.GetMax() + FIntPoint(SiteMargin, SiteMargin);
+		const auto Min = Site.Min - FIntPoint(SiteMargin, SiteMargin);
+		const auto Max = Site.GetMax() + FIntPoint(SiteMargin, SiteMargin);
 		for (int32 Y = FMath::Max(0, Min.Y); Y <= FMath::Min(Layout.Size.Y - 1, Max.Y); ++Y)
 		{
 			for (int32 X = FMath::Max(0, Min.X); X <= FMath::Min(Layout.Size.X - 1, Max.X); ++X)
@@ -192,14 +201,14 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 	{
 		if (!Type) continue;
 
-		const FString IdText = Type->GetResourceId().ToString();
+		const auto IdText = Type->GetResourceId().ToString();
 		const uint32 TypeSalt = FCrc::StrCrc32(*IdText);
-		const FVector2D ClumpOffset(ToUnit(HashTile(PassSeed, TypeSalt, -1)) * 1000.f, ToUnit(HashTile(PassSeed, TypeSalt, -2)) * 1000.f);
+		const auto ClumpOffset = FVector2D(ToUnit(HashTile(PassSeed, TypeSalt, -1)) * 1000.f, ToUnit(HashTile(PassSeed, TypeSalt, -2)) * 1000.f);
 
 		Candidates.Reset();
 		for (int32 Index = 0; Index < NumTiles; ++Index)
 		{
-			const FTileData& Tile = Grid.GetTiles()[Index];
+			const auto& Tile = Grid.GetTiles()[Index];
 			if (ResourceAt[Index] != INDEX_NONE || Reserved[Index] || !CanHoldResource(Tile)) continue;
 			if (!Type->AllowedTiles.Contains(Tile.Type)) continue;
 			if (Tile.Fertility < Type->MinFertility || Tile.Fertility > Type->MaxFertility) continue;
@@ -207,13 +216,13 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 			if (!IsDistanceInRange(WaterDistance[Index], Type->MinWaterDistance, Type->MaxWaterDistance)) continue;
 			if (!IsDistanceInRange(RoadDistance[Index], Type->MinRoadDistance, 0)) continue;
 
-			float Chance = Type->GetDensity(Tile.Biome);
+			auto Chance = Type->GetDensity(Tile.Biome);
 			if (Chance <= 0.f) continue;
 
 			const FIntPoint TileCoords = Layout.ToTile(Index);
 			if (Type->Clumping > 0.f)
 			{
-				const float Noise = ClumpNoise(FVector2D(TileCoords.X * Type->ClumpScale + ClumpOffset.X, TileCoords.Y * Type->ClumpScale + ClumpOffset.Y));
+				const auto Noise = ClumpNoise(FVector2D(TileCoords.X * Type->ClumpScale + ClumpOffset.X, TileCoords.Y * Type->ClumpScale + ClumpOffset.Y));
 				Chance *= FMath::Lerp(1.f, FMath::SmoothStep(0.45f, 0.55f, Noise) * 2.f, Type->Clumping);
 			}
 			if (ToUnit(HashTile(PassSeed, TypeSalt, Index)) >= Chance) continue;
@@ -231,16 +240,16 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 		const int32 Spacing = FMath::Max(1, Type->MinSpacing);
 		const int32 SpacingSquared = Spacing * Spacing;
 		OwnType.Init(false, NumTiles);
-		for (const TPair<uint32, int32>& Candidate : Candidates)
+		for (const auto& Candidate : Candidates)
 		{
-			const FIntPoint Tile = Layout.ToTile(Candidate.Value);
-			bool bTooClose = false;
+			const auto Tile = Layout.ToTile(Candidate.Value);
+			auto bTooClose = false;
 			for (int32 DY = -(Spacing - 1); DY < Spacing && !bTooClose; ++DY)
 			{
 				for (int32 DX = -(Spacing - 1); DX < Spacing && !bTooClose; ++DX)
 				{
 					if (DX * DX + DY * DY >= SpacingSquared) continue;
-					const FIntPoint Other = Tile + FIntPoint(DX, DY);
+					const auto Other = Tile + FIntPoint(DX, DY);
 					bTooClose = Layout.Contains(Other) && OwnType[Layout.ToIndex(Other)];
 				}
 			}
@@ -249,7 +258,7 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 			OwnType[Candidate.Value] = true;
 			ResourceAt[Candidate.Value] = Placed.Num();
 
-			FTileResource& Resource = Placed.AddDefaulted_GetRef();
+			auto& Resource = Placed.AddDefaulted_GetRef();
 			Resource.Tile = Tile;
 			Resource.Type = Type;
 			Resource.Variant = Type->Meshes.IsEmpty() ? 0 : static_cast<uint8>(HashTile(PassSeed, TypeSalt ^ 0x51ED270Bu, Candidate.Value) % FMath::Min(Type->Meshes.Num(), 256));
@@ -283,18 +292,18 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 				ReachedAfter[Index] = true;
 			}
 
-			TArray<int32> Queue = Roads;
+			auto Queue = Roads;
 			Flood(Grid, Queue, ReachedBefore, [](int32) { return false; });
 			Queue = Roads;
 			Flood(Grid, Queue, ReachedAfter, IsBlocked);
 
-			for (const FTileFarmSite& Site : KeptSites)
+			for (const auto& Site : KeptSites)
 			{
 				if (!Layout.Contains(Site.Min)) continue;
 				const int32 Start = Layout.ToIndex(Site.Min);
 				if (!ReachedBefore[Start] || ReachedAfter[Start]) continue;
 
-				const TArray<int32> Blockers = FindFewestBlockers(Grid, Start, IsBlocked, [&ReachedAfter](int32 Index) { return ReachedAfter[Index]; });
+				const auto Blockers = FindFewestBlockers(Grid, Start, IsBlocked, [&ReachedAfter](int32 Index) { return ReachedAfter[Index]; });
 				for (const int32 Index : Blockers)
 				{
 					Placed[ResourceAt[Index]].Type = nullptr;
@@ -318,13 +327,13 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 	TMap<FName, int32> Counts;
 	for (const FTileResource& Resource : Placed)
 	{
-		const FName Id = Resource.Type->GetResourceId();
+		const auto Id = Resource.Type->GetResourceId();
 		Context.Mutate(Resource.Tile, FTileMutation().SetFlag(ETileFlags::Occupied, true), Id);
 		++Counts.FindOrAdd(Id);
 	}
 
 	FString Summary;
-	for (const TPair<FName, int32>& Count : Counts)
+	for (const auto& Count : Counts)
 	{
 		Summary += FString::Printf(TEXT("%s%s %d"), Summary.IsEmpty() ? TEXT("") : TEXT(", "), *Count.Key.ToString(), Count.Value);
 	}

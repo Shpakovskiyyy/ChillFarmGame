@@ -21,7 +21,7 @@ UMaterialParameterCollection* MaterialSetup::LoadOrCreateCollection(const TCHAR*
 	if (auto* Existing = LoadObject<UMaterialParameterCollection>(nullptr, InPath, nullptr, LOAD_NoWarn | LOAD_Quiet)) return Existing;
 
 	const FSoftObjectPath Path(InPath);
-	UPackage* Package = CreatePackage(*Path.GetLongPackageName());
+	auto* Package = CreatePackage(*Path.GetLongPackageName());
 	auto* Collection = NewObject<UMaterialParameterCollection>(Package, FName(*Path.GetAssetName()), RF_Public | RF_Standalone | RF_Transactional);
 	FAssetRegistryModule::AssetCreated(Collection);
 	OutPackages.AddUnique(Package);
@@ -31,13 +31,13 @@ UMaterialParameterCollection* MaterialSetup::LoadOrCreateCollection(const TCHAR*
 
 bool MaterialSetup::AddVectors(UMaterialParameterCollection& InCollection, TConstArrayView<FName> InNames)
 {
-	bool bChanged = false;
-	for (const FName Name : InNames)
+	auto bChanged = false;
+	for (const auto Name : InNames)
 	{
 		if (InCollection.VectorParameters.ContainsByPredicate([Name](const FCollectionVectorParameter& InParameter) { return InParameter.ParameterName == Name; })) continue;
 
 		if (!bChanged) InCollection.PreEditChange(nullptr);
-		FCollectionVectorParameter& Parameter = InCollection.VectorParameters.AddDefaulted_GetRef();
+		auto& Parameter = InCollection.VectorParameters.AddDefaulted_GetRef();
 		Parameter.ParameterName = Name;
 		Parameter.DefaultValue = FLinearColor::Transparent;
 		bChanged = true;
@@ -61,7 +61,7 @@ bool MaterialSetup::RemoveVectors(UMaterialParameterCollection& InCollection, TC
 
 bool MaterialSetup::KeepReservedLast(UMaterialParameterCollection& InCollection)
 {
-	TArray<FCollectionVectorParameter>& Vectors = InCollection.VectorParameters;
+	auto& Vectors = InCollection.VectorParameters;
 	if (!Vectors.IsEmpty() && Vectors.Last().ParameterName == CollectionReserved) return false;
 
 	InCollection.PreEditChange(nullptr);
@@ -69,13 +69,13 @@ bool MaterialSetup::KeepReservedLast(UMaterialParameterCollection& InCollection)
 	if (Index != INDEX_NONE)
 	{
 		// Moved, not remade: its id stays, so nothing that names it changes.
-		const FCollectionVectorParameter Reserved = Vectors[Index];
+		const auto Reserved = Vectors[Index];
 		Vectors.RemoveAt(Index);
 		Vectors.Add(Reserved);
 	}
 	else
 	{
-		FCollectionVectorParameter& Reserved = Vectors.AddDefaulted_GetRef();
+		auto& Reserved = Vectors.AddDefaulted_GetRef();
 		Reserved.ParameterName = CollectionReserved;
 		Reserved.DefaultValue = FLinearColor::Transparent;
 	}
@@ -96,7 +96,7 @@ UMaterialExpressionCollectionParameter* MaterialSetup::AddCollectionParameter(UM
 
 void MaterialSetup::AddCustomInput(UMaterialExpressionCustom& InCustom, FName InName, UMaterialExpression& InFrom, int32 InOutputIndex)
 {
-	FCustomInput& Input = InCustom.Inputs.AddDefaulted_GetRef();
+	auto& Input = InCustom.Inputs.AddDefaulted_GetRef();
 	Input.InputName = InName;
 	Input.Input.Connect(InOutputIndex, &InFrom);
 }
@@ -106,7 +106,7 @@ UMaterialExpression* MaterialSetup::AddWorldPosition(UMaterial& InMaterial, int3
 	auto* World = CastChecked<UMaterialExpressionWorldPosition>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionWorldPosition::StaticClass(), InX - 300, InY));
 	World->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
 	// The map is about 1 km across, well inside float precision.
-	UMaterialExpression* Truncate = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTruncateLWC::StaticClass(), InX, InY);
+	auto* Truncate = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTruncateLWC::StaticClass(), InX, InY);
 	UMaterialEditingLibrary::ConnectMaterialExpressions(World, TEXT(""), Truncate, TEXT(""));
 	return Truncate;
 }
@@ -124,14 +124,14 @@ UMaterialExpressionCustom* MaterialSetup::FindCustom(UMaterial& InMaterial, cons
 bool MaterialSetup::CheckCompiles(UMaterial& InMaterial)
 {
 	InMaterial.ForceRecompileForRendering();
-	FMaterialResource* Resource = InMaterial.GetMaterialResource(GMaxRHIShaderPlatform);
+	auto* Resource = InMaterial.GetMaterialResource(GMaxRHIShaderPlatform);
 	if (!Resource)
 	{
 		UE_LOG(LogCFGMaterialSetup, Warning, TEXT("%s: no material resource to check on this platform"), *InMaterial.GetName());
 		return true;
 	}
 	Resource->FinishCompilation();
-	for (const FString& Error : Resource->GetCompileErrors())
+	for (const auto& Error : Resource->GetCompileErrors())
 	{
 		UE_LOG(LogCFGMaterialSetup, Error, TEXT("%s: %s"), *InMaterial.GetName(), *Error);
 	}
@@ -141,7 +141,7 @@ bool MaterialSetup::CheckCompiles(UMaterial& InMaterial)
 
 bool MaterialSetup::SavePackages(TArray<UPackage*>& InPackages)
 {
-	for (UPackage* Package : InPackages) Package->MarkPackageDirty();
+	for (auto* Package : InPackages) Package->MarkPackageDirty();
 	if (!InPackages.IsEmpty() && !UEditorLoadingAndSavingUtils::SavePackages(InPackages, false))
 	{
 		UE_LOG(LogCFGMaterialSetup, Error, TEXT("Saving failed. Is the editor open?"));

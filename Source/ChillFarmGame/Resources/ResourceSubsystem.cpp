@@ -10,7 +10,7 @@
 void UResourceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	if (UTileWorldSubsystem* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>()) BindToTileWorld(*Tiles);
+	if (auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>()) BindToTileWorld(*Tiles);
 }
 
 void UResourceSubsystem::Deinitialize()
@@ -34,7 +34,7 @@ void UResourceSubsystem::BindToTileWorld(UTileWorldSubsystem& InTileWorld)
 
 void UResourceSubsystem::UnbindFromTileWorld()
 {
-	if (UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (auto* Tiles = TileWorld.Get())
 	{
 		Tiles->OnTileChanged.RemoveAll(this);
 		Tiles->OnWorldCleared.RemoveAll(this);
@@ -47,10 +47,7 @@ void UResourceSubsystem::SetGeneratedResources(TConstArrayView<FTileResource> In
 {
 	Resources.Reset();
 	Resources.Reserve(InResources.Num());
-	for (const FTileResource& Resource : InResources)
-	{
-		if (Resource.Type) Resources.Add(Resource.Tile, Resource);
-	}
+	for (const auto& Resource : InResources) if (Resource.Type) Resources.Add(Resource.Tile, Resource);
 	Generated = Resources;
 
 	OnResourcesReset.Broadcast();
@@ -60,7 +57,7 @@ bool UResourceSubsystem::RemoveResource(const FIntPoint& InTile, const FTileChan
 {
 	if (!Resources.Remove(InTile)) return false;
 
-	if (UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (auto* Tiles = TileWorld.Get())
 	{
 		TGuardValue<bool> Guard(bChangingTiles, true);
 		Tiles->MutateTile(InTile, FTileMutation().SetFlag(ETileFlags::Occupied, false), InContext);
@@ -73,10 +70,10 @@ bool UResourceSubsystem::RemoveResource(const FIntPoint& InTile, const FTileChan
 
 bool UResourceSubsystem::CanAddResource(const FTileResource& InResource) const
 {
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !InResource.Type || Resources.Contains(InResource.Tile)) return false;
 
-	const FTileData* Tile = Tiles->GetGrid().FindTile(InResource.Tile);
+	const auto* Tile = Tiles->GetGrid().FindTile(InResource.Tile);
 	return Tile && ResourceRules::CanStandOn(*Tile) && !Tile->HasFlag(ETileFlags::Occupied);
 }
 

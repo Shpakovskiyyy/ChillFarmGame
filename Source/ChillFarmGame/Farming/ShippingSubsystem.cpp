@@ -18,7 +18,7 @@ bool UShippingSubsystem::Ship(EItemKind InKind, const UCropType* InCrop, int32 I
 int32 UShippingSubsystem::GetBinValue() const
 {
 	int32 Value = 0;
-	for (const FItemStack& Stack : Bin.GetStacks()) Value += GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count;
+	for (const auto& Stack : Bin.GetStacks()) Value += GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count;
 	return Value;
 }
 

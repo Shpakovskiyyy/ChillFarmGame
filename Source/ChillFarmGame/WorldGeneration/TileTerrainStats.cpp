@@ -8,13 +8,13 @@
 FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlotSize)
 {
 	FTileTerrainStats Stats;
-	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (NumTiles == 0) return Stats;
 
 	// The base ground: the lowest level any land is on.
 	int32 BaseLevel = MAX_int32;
-	for (const FTileData& Tile : InGrid.GetTiles())
+	for (const auto& Tile : InGrid.GetTiles())
 	{
 		if (TileReachability::IsWalkable(Tile)) BaseLevel = FMath::Min<int32>(BaseLevel, Tile.Height);
 	}
@@ -22,18 +22,21 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 	// Counts and cliffs. Each pair of neighbours is looked at once, from the left or upper tile.
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
-		const FIntPoint Tile = Layout.ToTile(Index);
-		const FTileData& Data = InGrid.GetTile(Tile);
+		const auto Tile = Layout.ToTile(Index);
+		const auto& Data = InGrid.GetTile(Tile);
 		if (!TileReachability::IsWalkable(Data)) continue;
 
 		++Stats.LandTiles;
 		if (!Data.IsSlope()) ++Stats.FlatTiles;
 		if (Data.Height > BaseLevel) ++Stats.RaisedTiles;
 
-		for (const FIntPoint& Offset : { FIntPoint(1, 0), FIntPoint(0, 1) })
+		for (const auto& Offset : { FIntPoint(1, 0), FIntPoint(0, 1) })
 		{
-			const FTileData* Next = InGrid.FindTile(Tile + Offset);
-			if (Next && TileReachability::IsWalkable(*Next) && !TileReachability::CanStep(Data, *Next, Offset)) ++Stats.CliffEdges;
+			const auto* Next = InGrid.FindTile(Tile + Offset);
+			if (Next && TileReachability::IsWalkable(*Next) && !TileReachability::CanStep(Data, *Next, Offset))
+			{
+				++Stats.CliffEdges;
+			}
 		}
 	}
 
@@ -66,7 +69,7 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 			{
 				if (Squares[Layout.ToIndex(FIntPoint(X, Y))] < InPlotSize) continue;
 
-				bool bFree = true;
+				auto bFree = true;
 				for (int32 PY = Y - InPlotSize + 1; PY <= Y && bFree; ++PY)
 				{
 					for (int32 PX = X - InPlotSize + 1; PX <= X && bFree; ++PX)
@@ -95,25 +98,24 @@ FTileTerrainStats TileTerrainStats::Compute(const FTileGrid& InGrid, int32 InPlo
 	for (int32 Index = 0; Index < NumTiles; ++Index)
 	{
 		if (Areas[Index] == INDEX_NONE) continue;
-		const FIntPoint Tile = Layout.ToTile(Index);
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		const auto Tile = Layout.ToTile(Index);
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FIntPoint Next = Tile + Offset;
-			if (!Layout.Contains(Next) || Areas[Layout.ToIndex(Next)] != Areas[Index])
-			{
-				Distances[Index] = 1;
-				Queue.Add(Index);
-				break;
-			}
+			const auto Next = Tile + Offset;
+			if (Layout.Contains(Next) && Areas[Layout.ToIndex(Next)] == Areas[Index]) continue;
+
+			Distances[Index] = 1;
+			Queue.Add(Index);
+			break;
 		}
 	}
 	for (int32 Head = 0; Head < Queue.Num(); ++Head)
 	{
-		const FIntPoint Tile = Layout.ToTile(Queue[Head]);
+		const auto Tile = Layout.ToTile(Queue[Head]);
 		const int32 Distance = Distances[Queue[Head]];
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FIntPoint Next = Tile + Offset;
+			const auto Next = Tile + Offset;
 			if (!Layout.Contains(Next)) continue;
 			const int32 NextIndex = Layout.ToIndex(Next);
 			if (Areas[NextIndex] == INDEX_NONE || Distances[NextIndex] != 0) continue;

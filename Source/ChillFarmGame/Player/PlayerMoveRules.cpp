@@ -38,7 +38,7 @@ namespace PlayerMoveRules
 	FMoveCommand FMoveMachine::OnClickReleased(float InHeldSeconds)
 	{
 		FMoveCommand Command;
-		const bool bSwallowed = bClickSwallowed;
+		const auto bSwallowed = bClickSwallowed;
 		bClickSwallowed = false;
 		if (bSwallowed || Mode == EMoveMode::Direct) return Command;
 
@@ -69,9 +69,9 @@ namespace PlayerMoveRules
 
 	FVector KeysToWorld(const FVector2D& InKeys, float InCameraYawDegrees)
 	{
-		const FVector2D Keys = InKeys.SizeSquared() > 1.0 ? InKeys.GetSafeNormal() : InKeys;
-		double Sin = 0.0;
-		double Cos = 1.0;
+		const auto Keys = InKeys.SizeSquared() > 1.0 ? InKeys.GetSafeNormal() : InKeys;
+		auto Sin = 0.0;
+		auto Cos = 1.0;
 		FMath::SinCos(&Sin, &Cos, FMath::DegreesToRadians(static_cast<double>(InCameraYawDegrees)));
 		// The camera's forward on the ground is (Cos, Sin); its right is forward turned 90 degrees.
 		const FVector Forward(Cos, Sin, 0.0);

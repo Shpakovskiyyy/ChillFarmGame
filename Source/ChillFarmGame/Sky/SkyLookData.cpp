@@ -20,9 +20,9 @@ namespace SkyLookDataPrivate
 	void SetKeys(FRichCurve& OutCurve, std::initializer_list<FFloatKey> InKeys)
 	{
 		OutCurve.Reset();
-		for (const FFloatKey& Key : InKeys)
+		for (const auto& Key : InKeys)
 		{
-			const FKeyHandle Handle = OutCurve.AddKey(Key.Hour, Key.Value);
+			const auto Handle = OutCurve.AddKey(Key.Hour, Key.Value);
 			OutCurve.SetKeyInterpMode(Handle, RCIM_Cubic, false);
 			OutCurve.SetKeyTangentMode(Handle, RCTM_SmartAuto, false);
 		}
@@ -39,13 +39,13 @@ namespace SkyLookDataPrivate
 	{
 		for (int32 Channel = 0; Channel < 4; ++Channel)
 		{
-			FRichCurve& Curve = OutCurve.ColorCurves[Channel];
+			auto& Curve = OutCurve.ColorCurves[Channel];
 			Curve.Reset();
-			for (const FColorKey& Key : InKeys)
+			for (const auto& Key : InKeys)
 			{
-				const FLinearColor Linear = FLinearColor::FromSRGBColor(Key.Srgb);
-				const float Value = Channel == 0 ? Linear.R : Channel == 1 ? Linear.G : Channel == 2 ? Linear.B : 1.f;
-				const FKeyHandle Handle = Curve.AddKey(Key.Hour, Value);
+				const auto Linear = FLinearColor::FromSRGBColor(Key.Srgb);
+				const auto Value = Channel == 0 ? Linear.R : Channel == 1 ? Linear.G : Channel == 2 ? Linear.B : 1.f;
+				const auto Handle = Curve.AddKey(Key.Hour, Value);
 				Curve.SetKeyInterpMode(Handle, RCIM_Cubic, false);
 				Curve.SetKeyTangentMode(Handle, RCTM_SmartAuto, false);
 			}
@@ -67,7 +67,7 @@ namespace SkyLookDataPrivate
 
 	void AddWeather(TMap<EWeatherType, FWeatherLook>& OutLooks, EWeatherType InType, const FWeatherLookKeys& InKeys)
 	{
-		FWeatherLook& Weather = OutLooks.Add(InType);
+		auto& Weather = OutLooks.Add(InType);
 		Weather.CloudCover = InKeys.CloudCover;
 		Weather.WindSpeed = InKeys.WindSpeed;
 		Weather.LightScale = InKeys.LightScale;
@@ -80,7 +80,7 @@ namespace SkyLookDataPrivate
 
 	FLinearColor Grey(const FLinearColor& InColor, float InAmount)
 	{
-		const float Luminance = InColor.GetLuminance();
+		const auto Luminance = InColor.GetLuminance();
 		return FMath::Lerp(InColor, FLinearColor(Luminance, Luminance, Luminance, InColor.A), FMath::Clamp(InAmount, 0.f, 1.f));
 	}
 
@@ -159,15 +159,15 @@ USkyLookData::USkyLookData()
 
 FWeatherLook USkyLookData::GetWeatherLook(EWeatherType InType) const
 {
-	const FWeatherLook* Found = WeatherLooks.Find(InType);
+	const auto* Found = WeatherLooks.Find(InType);
 	return Found ? *Found : FWeatherLook();
 }
 
 FWeatherLook USkyLookData::GetWeatherLook(const FWeatherNow& InWeather) const
 {
-	const FWeatherLook From = GetWeatherLook(InWeather.From);
-	const FWeatherLook To = GetWeatherLook(InWeather.To);
-	const float Blend = FMath::Clamp(InWeather.Blend, 0.f, 1.f);
+	const auto From = GetWeatherLook(InWeather.From);
+	const auto To = GetWeatherLook(InWeather.To);
+	const auto Blend = FMath::Clamp(InWeather.Blend, 0.f, 1.f);
 
 	FWeatherLook Look;
 	Look.CloudCover = FMath::Lerp(From.CloudCover, To.CloudCover, Blend);
@@ -185,13 +185,13 @@ void USkyLookData::ApplyWeather(FSkyLookSample& InOutLook, const FWeatherLook& I
 {
 	using namespace SkyLookDataPrivate;
 
-	const float Overcast = 1.f - FMath::Clamp(InWeather.LightScale, 0.f, 1.f);
+	const auto Overcast = 1.f - FMath::Clamp(InWeather.LightScale, 0.f, 1.f);
 	InOutLook.SunIntensity *= InWeather.LightScale;
 	InOutLook.MoonIntensity *= InWeather.LightScale;
 	// The sky still glows under cloud: ambient light drops much less than the sun.
 	InOutLook.SkyLightIntensity *= FMath::Lerp(1.f, InWeather.LightScale, 0.4f);
 
-	const float Desaturation = InWeather.Desaturation;
+	const auto Desaturation = InWeather.Desaturation;
 	InOutLook.SunColor = Grey(InOutLook.SunColor, Desaturation);
 	InOutLook.SkyLightColor = Grey(InOutLook.SkyLightColor, Desaturation);
 	InOutLook.ZenithColor = Grey(InOutLook.ZenithColor, Desaturation);
@@ -210,17 +210,17 @@ void USkyLookData::ApplyWeather(FSkyLookSample& InOutLook, const FWeatherLook& I
 
 FSkyLookSample USkyLookData::Sample(const FSkyTime& InTime) const
 {
-	FSkyLookSample Look = SampleCurves(InTime.SolarHour);
+	auto Look = SampleCurves(InTime.SolarHour);
 
 	// The moon rises and sets on its own timetable (it trails the sun by its phase), so the curve only
 	// says how strong night light may be; the moon must also be up to give it.
-	const float MoonUp = FMath::SmoothStep(-2.f, 6.f, InTime.MoonElevation);
-	const float Phase = FMath::Lerp(NewMoonLight, 1.f, InTime.MoonIllumination);
+	const auto MoonUp = FMath::SmoothStep(-2.f, 6.f, InTime.MoonElevation);
+	const auto Phase = FMath::Lerp(NewMoonLight, 1.f, InTime.MoonIllumination);
 	Look.MoonIntensity *= Phase * MoonUp;
 
-	const float Night = SkyMath::GetNightAmount(InTime);
-	const float Moonlit = InTime.MoonIllumination * MoonUp;
-	const float NightDimming = FMath::Lerp(1.f, FMath::Lerp(NewMoonAmbient, 1.f, Moonlit), Night);
+	const auto Night = SkyMath::GetNightAmount(InTime);
+	const auto Moonlit = InTime.MoonIllumination * MoonUp;
+	const auto NightDimming = FMath::Lerp(1.f, FMath::Lerp(NewMoonAmbient, 1.f, Moonlit), Night);
 	Look.SkyLightIntensity *= NightDimming;
 	Look.LitTint *= NightDimming;
 	Look.ShadowTint *= NightDimming;
@@ -233,7 +233,7 @@ FSkyLookSample USkyLookData::SampleCurves(float InSolarHour) const
 {
 	using namespace SkyLookDataPrivate;
 
-	const float Hour = FMath::Clamp(InSolarHour, 0.f, 24.f);
+	const auto Hour = FMath::Clamp(InSolarHour, 0.f, 24.f);
 	FSkyLookSample Look;
 	Look.SunColor = Read(SunColor, Hour);
 	Look.SunIntensity = FMath::Max(0.f, Read(SunIntensity, Hour));

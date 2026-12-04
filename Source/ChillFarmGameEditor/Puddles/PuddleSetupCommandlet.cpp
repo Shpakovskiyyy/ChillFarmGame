@@ -96,7 +96,7 @@ return lerp(Result, WaterColor, Water);
 	// Builds (or updates) the puddle node between M_TileColor's colour and its base colour.
 	bool SetUpPuddles(UMaterial& InMaterial, UMaterialParameterCollection& InSky, UMaterialParameterCollection& InWorld)
 	{
-		if (UMaterialExpressionCustom* Existing = FindCustom(InMaterial, PuddleNodeDescription))
+		if (auto* Existing = FindCustom(InMaterial, PuddleNodeDescription))
 		{
 			if (Existing->Code == PuddleCode)
 			{
@@ -111,7 +111,7 @@ return lerp(Result, WaterColor, Water);
 			return true;
 		}
 
-		FColorMaterialInput& BaseColor = InMaterial.GetEditorOnlyData()->BaseColor;
+		auto& BaseColor = InMaterial.GetEditorOnlyData()->BaseColor;
 		if (!BaseColor.Expression)
 		{
 			UE_LOG(LogCFGPuddleSetup, Error, TEXT("M_TileColor: nothing feeds the base colour"));
@@ -127,7 +127,7 @@ return lerp(Result, WaterColor, Water);
 		Custom->OutputType = CMOT_Float3;
 		Custom->Inputs.Reset();
 
-		FCustomInput& Base = Custom->Inputs.AddDefaulted_GetRef();
+		auto& Base = Custom->Inputs.AddDefaulted_GetRef();
 		Base.InputName = TEXT("Base");
 		Base.Input.Connect(BaseColor.OutputIndex, BaseColor.Expression);
 		AddCustomInput(*Custom, TEXT("P"), *AddWorldPosition(InMaterial, X, Y + 150));
@@ -138,7 +138,7 @@ return lerp(Result, WaterColor, Water);
 		AddCustomInput(*Custom, TEXT("Sky"), *AddCollectionParameter(InMaterial, InSky, SkyParameters::HorizonColor, X, Y + 550));
 
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_BaseColor);
-		bool bNeedsRecompile = false;
+		auto bNeedsRecompile = false;
 		UMaterialEditingLibrary::SetMaterialUsage(&InMaterial, MATUSAGE_InstancedStaticMeshes, bNeedsRecompile);
 
 		Custom->PostEditChange();
@@ -161,18 +161,18 @@ int32 UPuddleSetupCommandlet::Main(const FString& Params)
 {
 	using namespace PuddleSetupPrivate;
 
-	UMaterialParameterCollection* Sky = Load<UMaterialParameterCollection>(SkyCollectionPath);
-	UMaterial* TileMaterial = Load<UMaterial>(TileMaterialPath);
+	auto* Sky = Load<UMaterialParameterCollection>(SkyCollectionPath);
+	auto* TileMaterial = Load<UMaterial>(TileMaterialPath);
 	if (!Sky || !TileMaterial) return 1;
 
 	TArray<UPackage*> Packages;
-	UMaterialParameterCollection* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
-	bool bWorldChanged = AddVectors(*World, { WorldParameters::TileGrid, WorldParameters::Puddles });
+	auto* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
+	auto bWorldChanged = AddVectors(*World, { WorldParameters::TileGrid, WorldParameters::Puddles });
 	bWorldChanged |= KeepReservedLast(*World);
 	if (bWorldChanged) Packages.AddUnique(World->GetPackage());
 
 	if (SetUpPuddles(*TileMaterial, *Sky, *World) || bWorldChanged) Packages.AddUnique(TileMaterial->GetPackage());
-	const bool bOk = CheckCompiles(*TileMaterial);
+	const auto bOk = CheckCompiles(*TileMaterial);
 
 	if (!SavePackages(Packages)) return 1;
 	UE_LOG(LogCFGPuddleSetup, Display, TEXT("Puddle setup %s, %d package(s) saved"), bOk ? TEXT("done") : TEXT("finished with problems"), Packages.Num());

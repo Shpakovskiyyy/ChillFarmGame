@@ -11,7 +11,7 @@ namespace FarmTools
 	{
 		using TileFarming::EFarmAction;
 
-		EFarmAction Action = EFarmAction::None;
+		auto Action = EFarmAction::None;
 		switch (InTool)
 		{
 			case EFarmTool::Hand:        Action = EFarmAction::Harvest; break;

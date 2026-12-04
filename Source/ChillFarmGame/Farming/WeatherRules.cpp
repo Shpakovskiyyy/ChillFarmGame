@@ -43,21 +43,18 @@ EWeatherType WeatherRules::Pick(const FWeatherWeights& InWeights, float InRoll01
 		FMath::Max(0.f, InWeights.Rain), FMath::Max(0.f, InWeights.Storm)};
 	const EWeatherType Types[] = {EWeatherType::Clear, EWeatherType::Cloudy, EWeatherType::Rain, EWeatherType::Storm};
 
-	float Total = 0.f;
+	auto Total = 0.f;
 	for (const float Weight : Weights) Total += Weight;
 	if (Total <= 0.f) return EWeatherType::Clear;
 
-	float Threshold = FMath::Clamp(InRoll01, 0.f, 1.f) * Total;
+	auto Threshold = FMath::Clamp(InRoll01, 0.f, 1.f) * Total;
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Types); ++Index)
 	{
 		if (Threshold < Weights[Index]) return Types[Index];
 		Threshold -= Weights[Index];
 	}
 	// A roll of exactly 1 lands past the end: the last weather with any weight.
-	for (int32 Index = UE_ARRAY_COUNT(Types) - 1; Index >= 0; --Index)
-	{
-		if (Weights[Index] > 0.f) return Types[Index];
-	}
+	for (int32 Index = UE_ARRAY_COUNT(Types) - 1; Index >= 0; --Index) if (Weights[Index] > 0.f) return Types[Index];
 	return EWeatherType::Clear;
 }
 
@@ -71,7 +68,7 @@ FDayWeather WeatherRules::GetWeatherForDay(int32 InSeed, int32 InDay, const FWea
 	Weather.WindStrength = FMath::Lerp(MinDayWindStrength, MaxDayWindStrength, FMath::Square(Roll01(InSeed, InDay, WindStrengthSalt)));
 	if (IsWet(Weather.Type))
 	{
-		const bool bAtDawn = Roll01(InSeed, InDay, RainAtDawnSalt) < RainAtDawnChance;
+		const auto bAtDawn = Roll01(InSeed, InDay, RainAtDawnSalt) < RainAtDawnChance;
 		Weather.RainStart01 = bAtDawn ? 0.f : FMath::Lerp(EarliestRainStart01, LatestRainStart01, Roll01(InSeed, InDay, RainStartSalt));
 	}
 	return Weather;
@@ -98,8 +95,8 @@ FWeatherNow WeatherRules::GetWeatherAt(const FDayWeather& InDay, float InTimeOfD
 float WeatherRules::GetWetness(const FDayWeather& InYesterday, const FDayWeather& InToday, float InTimeOfDay01)
 {
 	// Yesterday's rain lasted until the night, so the morning after starts soaked and dries out.
-	const float Drying = IsWet(InYesterday.Type) ? FMath::Clamp(1.f - InTimeOfDay01 / DryDays, 0.f, 1.f) : 0.f;
-	const float Soaking = IsWet(InToday.Type) ? FMath::Clamp((InTimeOfDay01 - InToday.RainStart01) / WetRampDays, 0.f, 1.f) : 0.f;
+	const auto Drying = IsWet(InYesterday.Type) ? FMath::Clamp(1.f - InTimeOfDay01 / DryDays, 0.f, 1.f) : 0.f;
+	const auto Soaking = IsWet(InToday.Type) ? FMath::Clamp((InTimeOfDay01 - InToday.RainStart01) / WetRampDays, 0.f, 1.f) : 0.f;
 	return FMath::Max(Drying, Soaking);
 }
 
@@ -115,7 +112,7 @@ float WeatherRules::GetPuddleLevel(const FDayWeather& InYesterday, const FDayWea
 	};
 
 	// Yesterday's rain lasted until the night, so the morning starts as full as it left them and dries.
-	const float LeftOver = Peak(InYesterday) * FillShare(InYesterday, 1.f);
+	const auto LeftOver = Peak(InYesterday) * FillShare(InYesterday, 1.f);
 	const auto Drying = [LeftOver](float InTime01) { return LeftOver * FMath::Clamp(1.f - InTime01 / PuddleDryDays, 0.f, 1.f); };
 
 	// Once today's rain begins they go from wherever they were towards today's level.
@@ -147,7 +144,7 @@ FText WeatherRules::DescribeDay(const FDayWeather& InDay)
 
 	// Rounded to the minute, so 14:29.9999 from float maths reads 14:30.
 	const int32 Minutes = FMath::RoundToInt32(FarmCalendar::WrapHour(FarmCalendar::ToClockHour(InDay.RainStart01)) * 60.f) % (24 * 60);
-	const FText Time = FText::FromString(FString::Printf(TEXT("%02d:%02d"), Minutes / 60, Minutes % 60));
+	const auto Time = FText::FromString(FString::Printf(TEXT("%02d:%02d"), Minutes / 60, Minutes % 60));
 	return FText::Format(LOCTEXT("WetFrom", "{0} from {1}"), GetName(InDay.Type), Time);
 }
 

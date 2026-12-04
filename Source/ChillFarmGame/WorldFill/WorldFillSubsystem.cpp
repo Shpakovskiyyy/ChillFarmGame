@@ -45,8 +45,8 @@ namespace WorldFillSubsystemPrivate
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld)
 		{
 			auto* Resources = InWorld ? InWorld->GetSubsystem<UResourceSubsystem>() : nullptr;
-			const UTileWorldSubsystem* Tiles = Resources ? Resources->GetTileWorld() : nullptr;
-			const APlayerController* Player = InWorld ? InWorld->GetFirstPlayerController() : nullptr;
+			const auto* Tiles = Resources ? Resources->GetTileWorld() : nullptr;
+			const auto* Player = InWorld ? InWorld->GetFirstPlayerController() : nullptr;
 			const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 			if (!Tiles || !Tiles->HasTiles() || !Pawn) return;
 
@@ -70,10 +70,10 @@ namespace WorldFillSubsystemPrivate
 	// level is not changed on disk (a saved one is used as it is).
 	void EnsurePCGWorldActor(UWorld& InWorld, bool bInPreviewInEditor)
 	{
-		UPCGSubsystem* PCG = UPCGSubsystem::GetInstance(&InWorld);
+		auto* PCG = UPCGSubsystem::GetInstance(&InWorld);
 		if (!PCG) return;
 
-		APCGWorldActor* WorldActor = PCG->FindPCGWorldActor();
+		auto* WorldActor = PCG->FindPCGWorldActor();
 		if (!WorldActor)
 		{
 			FActorSpawnParameters Params;
@@ -95,32 +95,32 @@ void UWorldFillSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	if (UTileWorldSubsystem* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>())
+	if (auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>())
 	{
 		TileWorld = Tiles;
 		Tiles->OnWorldRebuilt.AddUObject(this, &UWorldFillSubsystem::HandleWorldRebuilt);
 		Tiles->OnWorldCleared.AddUObject(this, &UWorldFillSubsystem::HandleWorldCleared);
 		Tiles->OnTilesChanged.AddUObject(this, &UWorldFillSubsystem::HandleTilesChanged);
 	}
-	if (UResourceSubsystem* ResourceWorld = Collection.InitializeDependency<UResourceSubsystem>())
-	{
-		Resources = ResourceWorld;
-		ResourceWorld->OnResourcesChanged.AddUObject(this, &UWorldFillSubsystem::HandleResourcesChanged);
-		ResourceWorld->OnResourcesReset.AddUObject(this, &UWorldFillSubsystem::HandleResourcesReset);
-	}
+	auto* ResourceWorld = Collection.InitializeDependency<UResourceSubsystem>();
+	if (!ResourceWorld) return;
+
+	Resources = ResourceWorld;
+	ResourceWorld->OnResourcesChanged.AddUObject(this, &UWorldFillSubsystem::HandleResourcesChanged);
+	ResourceWorld->OnResourcesReset.AddUObject(this, &UWorldFillSubsystem::HandleResourcesReset);
 
 }
 
 
 void UWorldFillSubsystem::Deinitialize()
 {
-	if (UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (auto* Tiles = TileWorld.Get())
 	{
 		Tiles->OnWorldRebuilt.RemoveAll(this);
 		Tiles->OnWorldCleared.RemoveAll(this);
 		Tiles->OnTilesChanged.RemoveAll(this);
 	}
-	if (UResourceSubsystem* ResourceWorld = Resources.Get())
+	if (auto* ResourceWorld = Resources.Get())
 	{
 		ResourceWorld->OnResourcesChanged.RemoveAll(this);
 		ResourceWorld->OnResourcesReset.RemoveAll(this);
@@ -148,17 +148,17 @@ bool UWorldFillSubsystem::CanDraw() const
 {
 	// Not in preview or inactive worlds, and never in tests (they have no world of their own).
 	// Not GetWorld(): specs create the subsystem outside any world, where that would assert.
-	const UWorld* World = Cast<UWorld>(GetOuter());
+	const auto* World = Cast<UWorld>(GetOuter());
 	return World && (World->WorldType == EWorldType::Game || World->WorldType == EWorldType::PIE || World->WorldType == EWorldType::Editor);
 }
 
 void UWorldFillSubsystem::EnsureDrawer()
 {
-	UWorld* World = Cast<UWorld>(GetOuter());
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	auto* World = Cast<UWorld>(GetOuter());
+	const auto* Tiles = TileWorld.Get();
 	if (!CanDraw() || !Tiles || !Tiles->HasTiles() || FillActor) return;
 
-	const UWorldFillSettings* Settings = GetDefault<UWorldFillSettings>();
+	const auto* Settings = GetDefault<UWorldFillSettings>();
 	WorldFillSubsystemPrivate::EnsurePCGWorldActor(*World, Settings->bPreviewInEditor);
 
 	FActorSpawnParameters Params;
@@ -170,10 +170,10 @@ void UWorldFillSubsystem::EnsureDrawer()
 void UWorldFillSubsystem::RebuildDecorationKeys()
 {
 	DecorationKeys.Reset();
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !Tiles->HasTiles()) return;
 
-	const TConstArrayView<FTileData> All = Tiles->GetGrid().GetTiles();
+	const auto All = Tiles->GetGrid().GetTiles();
 	DecorationKeys.SetNumUninitialized(All.Num());
 	for (int32 Index = 0; Index < All.Num(); ++Index) DecorationKeys[Index] = DecorationKey(All[Index]);
 }
@@ -192,12 +192,12 @@ void UWorldFillSubsystem::HandleWorldCleared()
 
 void UWorldFillSubsystem::HandleTilesChanged(TConstArrayView<FIntPoint> InTiles)
 {
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!FillActor || !Tiles || DecorationKeys.Num() != Tiles->GetLayout().NumTiles()) return;
 
-	const FTileGridLayout& Layout = Tiles->GetLayout();
+	const auto& Layout = Tiles->GetLayout();
 	TArray<FIntPoint> Changed;
-	for (const FIntPoint& Tile : InTiles)
+	for (const auto& Tile : InTiles)
 	{
 		if (!Layout.Contains(Tile)) continue;
 		const uint32 Key = DecorationKey(Tiles->GetGrid().GetTile(Tile));
@@ -222,7 +222,7 @@ void UWorldFillSubsystem::HandleResourcesReset()
 
 FString UWorldFillSubsystem::MakeReport() const
 {
-	const UWorld* World = Cast<UWorld>(GetOuter());
+	const auto* World = Cast<UWorld>(GetOuter());
 	if (!World) return FString();
 	if (!FillActor)
 	{
@@ -235,7 +235,7 @@ FString UWorldFillSubsystem::MakeReport() const
 	TMap<FString, int64> PerMesh;
 	for (TActorIterator<APCGPartitionActor> It(World); It; ++It)
 	{
-		bool bHasInstances = false;
+		auto bHasInstances = false;
 		It->ForEachComponent<UInstancedStaticMeshComponent>(false, [&](const UInstancedStaticMeshComponent* Component)
 		{
 			const int32 Count = Component->GetInstanceCount();
@@ -248,10 +248,10 @@ FString UWorldFillSubsystem::MakeReport() const
 		Cells += bHasInstances ? 1 : 0;
 	}
 
-	FString Report = FString::Printf(TEXT("World fill: %d partition actors with instances, %d instanced components, %lld instances. Frame %.2f ms (%.1f fps) on average.\n"),
+	auto Report = FString::Printf(TEXT("World fill: %d partition actors with instances, %d instanced components, %lld instances. Frame %.2f ms (%.1f fps) on average.\n"),
 		Cells, Components, Instances, GAverageMS, GAverageFPS);
 	PerMesh.ValueSort([](int64 A, int64 B) { return A > B; });
-	for (const TPair<FString, int64>& Pair : PerMesh)
+	for (const auto& Pair : PerMesh)
 	{
 		Report += FString::Printf(TEXT("  %-28s %lld\n"), *Pair.Key, Pair.Value);
 	}
@@ -262,5 +262,5 @@ void UWorldFillSubsystem::LogReport() const
 {
 	TArray<FString> Lines;
 	MakeReport().ParseIntoArrayLines(Lines);
-	for (const FString& Line : Lines) UE_LOG(LogWorldFillSubsystem, Display, TEXT("%s"), *Line);
+	for (const auto& Line : Lines) UE_LOG(LogWorldFillSubsystem, Display, TEXT("%s"), *Line);
 }

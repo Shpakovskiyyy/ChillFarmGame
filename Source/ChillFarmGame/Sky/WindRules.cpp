@@ -18,7 +18,7 @@ namespace WindRulesPrivate
 
 	float SmoothStep(float InEdge0, float InEdge1, float InValue)
 	{
-		const float T = FMath::Clamp((InValue - InEdge0) / (InEdge1 - InEdge0), 0.f, 1.f);
+		const auto T = FMath::Clamp((InValue - InEdge0) / (InEdge1 - InEdge0), 0.f, 1.f);
 		return T * T * (3.f - 2.f * T);
 	}
 
@@ -78,16 +78,16 @@ FWindTarget WindRules::MakeTarget(float InDayYaw, float InDayStrength, const FWe
 float WindRules::GetLull(double InSeconds, const FWindTuning& InTuning)
 {
 	using namespace WindRulesPrivate;
-	const double Turns = InSeconds / FMath::Max(InTuning.LullSeconds, 1.f);
-	const double Wave = 0.6 * FMath::Sin(UE_DOUBLE_TWO_PI * Turns) + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * LullSecondRatio * Turns + LullSecondPhase);
+	const auto Turns = InSeconds / FMath::Max(InTuning.LullSeconds, 1.f);
+	const auto Wave = 0.6 * FMath::Sin(UE_DOUBLE_TWO_PI * Turns) + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * LullSecondRatio * Turns + LullSecondPhase);
 	return 1.f - InTuning.LullDepth * static_cast<float>(0.5 + 0.5 * Wave);
 }
 
 float WindRules::GetWander(double InSeconds, const FWindTuning& InTuning)
 {
 	using namespace WindRulesPrivate;
-	const double Turns = InSeconds / FMath::Max(InTuning.WanderSeconds, 1.f);
-	const double Wave = 0.6 * FMath::Sin(UE_DOUBLE_TWO_PI * Turns) + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * WanderSecondRatio * Turns + WanderSecondPhase);
+	const auto Turns = InSeconds / FMath::Max(InTuning.WanderSeconds, 1.f);
+	const auto Wave = 0.6 * FMath::Sin(UE_DOUBLE_TWO_PI * Turns) + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * WanderSecondRatio * Turns + WanderSecondPhase);
 	return InTuning.WanderDegrees * static_cast<float>(Wave);
 }
 
@@ -95,10 +95,10 @@ void WindRules::Advance(FWindState& InOutState, const FWindTarget& InTarget, con
 {
 	using namespace WindRulesPrivate;
 
-	const float Delta = FMath::Max(InDeltaSeconds, 0.f);
+	const auto Delta = FMath::Max(InDeltaSeconds, 0.f);
 	InOutState.Seconds += Delta;
-	const float Wanted = InTarget.Yaw + GetWander(InOutState.Seconds, InTuning);
-	const float WantedSpeed = FMath::Max(InTarget.Speed, 0.f) * GetLull(InOutState.Seconds, InTuning);
+	const auto Wanted = InTarget.Yaw + GetWander(InOutState.Seconds, InTuning);
+	const auto WantedSpeed = FMath::Max(InTarget.Speed, 0.f) * GetLull(InOutState.Seconds, InTuning);
 
 	if (!InOutState.bStarted)
 	{
@@ -109,25 +109,25 @@ void WindRules::Advance(FWindState& InOutState, const FWindTarget& InTarget, con
 	else
 	{
 		// Frame-rate independent easing; the shortest way round for the direction.
-		const float Alpha = 1.f - FMath::Exp(-Delta / FMath::Max(InTuning.EaseSeconds, 0.1f));
+		const auto Alpha = 1.f - FMath::Exp(-Delta / FMath::Max(InTuning.EaseSeconds, 0.1f));
 		InOutState.Yaw = FRotator::ClampAxis(InOutState.Yaw + FMath::FindDeltaAngleDegrees(InOutState.Yaw, Wanted) * Alpha);
 		InOutState.Speed = FMath::Lerp(InOutState.Speed, WantedSpeed, Alpha);
 	}
 
 	InOutState.Lean = LeanFor(InOutState.Speed, InTuning);
 
-	const FVector2D Direction = InOutState.GetDirection();
+	const auto Direction = InOutState.GetDirection();
 	InOutState.CloudOffset += Direction * (InOutState.Speed * Delta);
 
-	const double Period = GetGustPeriod(InTuning);
-	const FVector2D Gust = InOutState.GustOffset + Direction * (InTuning.GustSpeedPerWind * InOutState.Speed * Delta);
+	const auto Period = GetGustPeriod(InTuning);
+	const auto Gust = InOutState.GustOffset + Direction * (InTuning.GustSpeedPerWind * InOutState.Speed * Delta);
 	InOutState.GustOffset = FVector2D(Wrap(Gust.X, Period), Wrap(Gust.Y, Period));
 
-	const float SwayHz = InTuning.SwayFrequency * (0.75f + 0.25f * InOutState.Speed);
+	const auto SwayHz = InTuning.SwayFrequency * (0.75f + 0.25f * InOutState.Speed);
 	InOutState.SwayPhase = static_cast<float>(Wrap(InOutState.SwayPhase + UE_TWO_PI * SwayHz * Delta, UE_DOUBLE_TWO_PI));
 	InOutState.FlutterPhase = static_cast<float>(Wrap(InOutState.FlutterPhase + UE_TWO_PI * InTuning.FlutterFrequency * Delta, UE_DOUBLE_TWO_PI));
 
-	for (FWindPuff& Puff : InOutState.Puffs) Puff.Age += Delta;
+	for (auto& Puff : InOutState.Puffs) Puff.Age += Delta;
 	InOutState.Puffs.RemoveAll([](const FWindPuff& InPuff) { return InPuff.Lifetime > 0.f && InPuff.Age >= InPuff.Lifetime; });
 }
 
@@ -141,8 +141,8 @@ void WindRules::AddPuff(FWindState& InOutState, const FWindPuff& InPuff)
 float WindRules::GetPuffFade(const FWindPuff& InPuff)
 {
 	if (InPuff.Lifetime <= 0.f) return 1.f;
-	const float T = FMath::Clamp(InPuff.Age / InPuff.Lifetime, 0.f, 1.f);
-	const float Rise = FMath::Min(1.f, T / WindRulesPrivate::PuffRiseShare);
+	const auto T = FMath::Clamp(InPuff.Age / InPuff.Lifetime, 0.f, 1.f);
+	const auto Rise = FMath::Min(1.f, T / WindRulesPrivate::PuffRiseShare);
 	return Rise * FMath::Square(1.f - T);
 }
 
@@ -151,7 +151,7 @@ TArray<FWindPuff, TInlineAllocator<WindRules::MaxPuffs>> WindRules::GetActivePuf
 	TArray<FWindPuff, TInlineAllocator<MaxPuffs>> Active;
 	const auto AddFaded = [&Active](const FWindPuff& InPuff)
 	{
-		FWindPuff Faded = InPuff;
+		auto Faded = InPuff;
 		Faded.Lean *= GetPuffFade(InPuff);
 		Faded.Age = 0.f;
 		Faded.Lifetime = 0.f;
@@ -186,7 +186,7 @@ FWindPuff WindRules::MakeStepPuff(const FVector2D& InPosition, const FVector2D& 
 	Puff.Center = InPosition;
 	Puff.Radius = InTuning.StepPuffRadius;
 
-	const double Speed = InVelocity.Size();
+	const auto Speed = InVelocity.Size();
 	if (Speed < StepPuffMinSpeed) return Puff;
 
 	Puff.Lean = InTuning.StepPuffLean * FMath::Min(1.f, static_cast<float>(Speed) / InTuning.StepPuffFullSpeed);
@@ -198,11 +198,11 @@ FWindPuff WindRules::MakeStepPuff(const FVector2D& InPosition, const FVector2D& 
 FVector2D WindRules::SamplePuff(const FWindPuff& InPuff, const FVector2D& InPoint)
 {
 	// As in M_ToonProp: (1 - x^2)^2 falls smoothly to 0 at the rim, with no edge to see.
-	const FVector2D Offset = InPoint - InPuff.Center;
-	const double Distance = Offset.Size();
-	const double X = FMath::Clamp(Distance / FMath::Max(InPuff.Radius, 1.f), 0.0, 1.0);
-	const double Falloff = FMath::Square(1.0 - X * X);
-	const FVector2D Away = Offset / FMath::Max(Distance, 1.0);
+	const auto Offset = InPoint - InPuff.Center;
+	const auto Distance = Offset.Size();
+	const auto X = FMath::Clamp(Distance / FMath::Max(InPuff.Radius, 1.f), 0.0, 1.0);
+	const auto Falloff = FMath::Square(1.0 - X * X);
+	const auto Away = Offset / FMath::Max(Distance, 1.0);
 	const FVector2D Round(-Away.Y, Away.X);
 	return (Away * InPuff.Outward + Round * InPuff.Swirl + InPuff.Direction) * (InPuff.Lean * GetPuffFade(InPuff) * Falloff);
 }
@@ -211,12 +211,12 @@ float WindRules::Hash(const FVector2D& InLatticePoint)
 {
 	// Dave Hoskins' hash12, in floats only, so the shader gives the same numbers.
 	using WindRulesPrivate::Frac;
-	const float PX = static_cast<float>(InLatticePoint.X);
-	const float PY = static_cast<float>(InLatticePoint.Y);
-	float X = Frac(PX * 0.1031f);
-	float Y = Frac(PY * 0.1031f);
-	float Z = Frac(PX * 0.1031f);
-	const float Dot = X * (Y + 33.33f) + Y * (Z + 33.33f) + Z * (X + 33.33f);
+	const auto PX = static_cast<float>(InLatticePoint.X);
+	const auto PY = static_cast<float>(InLatticePoint.Y);
+	auto X = Frac(PX * 0.1031f);
+	auto Y = Frac(PY * 0.1031f);
+	auto Z = Frac(PX * 0.1031f);
+	const auto Dot = X * (Y + 33.33f) + Y * (Z + 33.33f) + Z * (X + 33.33f);
 	X += Dot;
 	Y += Dot;
 	Z += Dot;
@@ -225,41 +225,41 @@ float WindRules::Hash(const FVector2D& InLatticePoint)
 
 float WindRules::ValueNoise(const FVector2D& InCell, float InPeriodCells)
 {
-	const float CX = static_cast<float>(InCell.X);
-	const float CY = static_cast<float>(InCell.Y);
-	const float IX = FMath::FloorToFloat(CX);
-	const float IY = FMath::FloorToFloat(CY);
-	const float FX = CX - IX;
-	const float FY = CY - IY;
-	const float UX = FX * FX * (3.f - 2.f * FX);
-	const float UY = FY * FY * (3.f - 2.f * FY);
+	const auto CX = static_cast<float>(InCell.X);
+	const auto CY = static_cast<float>(InCell.Y);
+	const auto IX = FMath::FloorToFloat(CX);
+	const auto IY = FMath::FloorToFloat(CY);
+	const auto FX = CX - IX;
+	const auto FY = CY - IY;
+	const auto UX = FX * FX * (3.f - 2.f * FX);
+	const auto UY = FY * FY * (3.f - 2.f * FY);
 
 	const auto Corner = [InPeriodCells](float InX, float InY)
 	{
-		const float WX = InX - InPeriodCells * FMath::FloorToFloat(InX / InPeriodCells);
-		const float WY = InY - InPeriodCells * FMath::FloorToFloat(InY / InPeriodCells);
+		const auto WX = InX - InPeriodCells * FMath::FloorToFloat(InX / InPeriodCells);
+		const auto WY = InY - InPeriodCells * FMath::FloorToFloat(InY / InPeriodCells);
 		return Hash(FVector2D(WX, WY));
 	};
-	const float A = Corner(IX, IY);
-	const float B = Corner(IX + 1.f, IY);
-	const float C = Corner(IX, IY + 1.f);
-	const float D = Corner(IX + 1.f, IY + 1.f);
+	const auto A = Corner(IX, IY);
+	const auto B = Corner(IX + 1.f, IY);
+	const auto C = Corner(IX, IY + 1.f);
+	const auto D = Corner(IX + 1.f, IY + 1.f);
 	return FMath::Lerp(FMath::Lerp(A, B, UX), FMath::Lerp(C, D, UX), UY);
 }
 
 float WindRules::GetGust(const FWindState& InState, const FWindTuning& InTuning, const FVector2D& InPoint)
 {
 	using namespace WindRulesPrivate;
-	const FVector2D Cell = (InPoint - InState.GustOffset) / FMath::Max(InTuning.GustSize, 1.f);
-	const float Period = static_cast<float>(GustPeriodCells);
-	const float Noise = GustOctaveWeight * ValueNoise(Cell, Period)
+	const auto Cell = (InPoint - InState.GustOffset) / FMath::Max(InTuning.GustSize, 1.f);
+	const auto Period = static_cast<float>(GustPeriodCells);
+	const auto Noise = GustOctaveWeight * ValueNoise(Cell, Period)
 		+ (1.f - GustOctaveWeight) * ValueNoise(Cell * 2.0 + FVector2D(GustSecondOctaveOffset), 2.f * Period);
 	return SmoothStep(GustCalmBelow, GustFullAbove, Noise);
 }
 
 FVector2D WindRules::Sample(const FWindState& InState, const FWindTuning& InTuning, const FVector2D& InPoint)
 {
-	FVector2D Lean = InState.GetDirection() * (InState.Lean * (1.f + InTuning.GustLean * GetGust(InState, InTuning, InPoint)));
-	for (const FWindPuff& Puff : GetActivePuffs(InState)) Lean += SamplePuff(Puff, InPoint);
+	auto Lean = InState.GetDirection() * (InState.Lean * (1.f + InTuning.GustLean * GetGust(InState, InTuning, InPoint)));
+	for (const auto& Puff : GetActivePuffs(InState)) Lean += SamplePuff(Puff, InPoint);
 	return Lean;
 }

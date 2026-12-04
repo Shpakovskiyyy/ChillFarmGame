@@ -12,14 +12,14 @@ FName UResourceTypeData::GetResourceId() const
 
 float UResourceTypeData::GetDensity(EBiomeType InBiome) const
 {
-	const float* Value = Density.Find(InBiome);
+	const auto* Value = Density.Find(InBiome);
 	return Value ? FMath::Clamp(*Value, 0.f, 1.f) : 0.f;
 }
 
 #if WITH_EDITOR
 EDataValidationResult UResourceTypeData::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
 	if (MinFertility > MaxFertility || MinMoisture > MaxMoisture)
 	{
@@ -51,7 +51,7 @@ EDataValidationResult UResourceTypeData::IsDataValid(FDataValidationContext& Con
 
 EDataValidationResult UResourceSet::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
 	TSet<FName> Ids;
 	for (int32 Index = 0; Index < Types.Num(); ++Index)
@@ -64,13 +64,12 @@ EDataValidationResult UResourceSet::IsDataValid(FDataValidationContext& Context)
 			continue;
 		}
 
-		bool bDuplicate = false;
+		auto bDuplicate = false;
 		Ids.Add(Type->GetResourceId(), &bDuplicate);
-		if (bDuplicate)
-		{
-			Context.AddError(FText::Format(LOCTEXT("DuplicateId", "Two types have the id '{0}': saves could not tell them apart."), FText::FromName(Type->GetResourceId())));
-			Result = EDataValidationResult::Invalid;
-		}
+		if (!bDuplicate) continue;
+
+		Context.AddError(FText::Format(LOCTEXT("DuplicateId", "Two types have the id '{0}': saves could not tell them apart."), FText::FromName(Type->GetResourceId())));
+		Result = EDataValidationResult::Invalid;
 	}
 	return Result;
 }

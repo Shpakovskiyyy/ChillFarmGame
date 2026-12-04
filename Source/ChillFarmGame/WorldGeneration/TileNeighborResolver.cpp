@@ -5,7 +5,7 @@
 
 uint8 FTileNeighborResolver::ComputeSameTypeMask(const FTileGrid& InGrid, const FIntPoint& InTile)
 {
-	const FTileData* Center = InGrid.FindTile(InTile);
+	const auto* Center = InGrid.FindTile(InTile);
 	if (!Center) return 0;
 
 	// Y grows towards the south, matching the order the grid is stored in.
@@ -23,9 +23,12 @@ uint8 FTileNeighborResolver::ComputeSameTypeMask(const FTileGrid& InGrid, const 
 	uint8 Mask = 0;
 	for (const auto& [Offset, Side] : Neighbors)
 	{
-		const FTileData* Neighbor = InGrid.FindTile(InTile + Offset);
+		const auto* Neighbor = InGrid.FindTile(InTile + Offset);
 		// A tile of the same type on another level is cut off by a cliff, so it does not continue the surface.
-		if (Neighbor && Neighbor->Type == Center->Type && Neighbor->Height == Center->Height) Mask |= static_cast<uint8>(Side);
+		if (Neighbor && Neighbor->Type == Center->Type && Neighbor->Height == Center->Height)
+		{
+			Mask |= static_cast<uint8>(Side);
+		}
 	}
 	return Mask;
 }
@@ -38,10 +41,10 @@ FTileVisualKey FTileNeighborResolver::Resolve(ETileType TileType, uint8 Neighbor
 		return (NeighborMask & static_cast<uint8>(Side)) != 0;
 	};
 
-	const bool N = Has(ETileNeighborSide::N);
-	const bool E = Has(ETileNeighborSide::E);
-	const bool S = Has(ETileNeighborSide::S);
-	const bool W = Has(ETileNeighborSide::W);
+	const auto N = Has(ETileNeighborSide::N);
+	const auto E = Has(ETileNeighborSide::E);
+	const auto S = Has(ETileNeighborSide::S);
+	const auto W = Has(ETileNeighborSide::W);
 
 	// The shape is decided by how many of the four sides touch a tile of the same kind.
 	// Checking the count first keeps every case reachable: the previous version tested single
@@ -53,10 +56,10 @@ FTileVisualKey FTileNeighborResolver::Resolve(ETileType TileType, uint8 Neighbor
 		case 4:
 		{
 			// Fully surrounded. If exactly one diagonal differs this is the inside of a corner.
-			const bool NE = Has(ETileNeighborSide::NE);
-			const bool SE = Has(ETileNeighborSide::SE);
-			const bool SW = Has(ETileNeighborSide::SW);
-			const bool NW = Has(ETileNeighborSide::NW);
+			const auto NE = Has(ETileNeighborSide::NE);
+			const auto SE = Has(ETileNeighborSide::SE);
+			const auto SW = Has(ETileNeighborSide::SW);
+			const auto NW = Has(ETileNeighborSide::NW);
 
 			const int32 SameDiagonals = (NE ? 1 : 0) + (SE ? 1 : 0) + (SW ? 1 : 0) + (NW ? 1 : 0);
 			if (SameDiagonals == 3)

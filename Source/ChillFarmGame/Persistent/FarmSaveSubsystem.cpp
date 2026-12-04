@@ -89,21 +89,21 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	UTileWorldSubsystem* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
-	UCropSubsystem* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
-	UDayCycleSubsystem* DayCycle = Collection.InitializeDependency<UDayCycleSubsystem>();
+	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
+	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
+	auto* DayCycle = Collection.InitializeDependency<UDayCycleSubsystem>();
 	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle);
 }
 
 void UFarmSaveSubsystem::Deinitialize()
 {
-	if (UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (auto* Tiles = TileWorld.Get())
 	{
 		Tiles->OnTileChanged.RemoveAll(this);
 		Tiles->OnWorldRebuilt.RemoveAll(this);
 		Tiles->OnWorldCleared.RemoveAll(this);
 	}
-	if (UDayCycleSubsystem* DayCycle = Days.Get()) DayCycle->OnDayStarted.RemoveAll(this);
+	if (auto* DayCycle = Days.Get()) DayCycle->OnDayStarted.RemoveAll(this);
 
 	GeneratedTiles.Reset();
 	Super::Deinitialize();
@@ -133,14 +133,11 @@ uint32 UFarmSaveSubsystem::HashTiles(TConstArrayView<FTileData> InTiles)
 
 int32 UFarmSaveSubsystem::NumChangedTiles() const
 {
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
 
 	int32 Count = 0;
-	for (const TPair<FIntPoint, FTileData>& Pair : GeneratedTiles)
-	{
-		if (Tiles->GetGrid().GetTile(Pair.Key) != Pair.Value) ++Count;
-	}
+	for (const auto& Pair : GeneratedTiles) if (Tiles->GetGrid().GetTile(Pair.Key) != Pair.Value) ++Count;
 	return Count;
 }
 
@@ -151,28 +148,28 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	OutSave.Tiles.Reset();
 	OutSave.Crops.Reset();
 
-	if (const UTileWorldSubsystem* Tiles = TileWorld.Get())
+	if (const auto* Tiles = TileWorld.Get())
 	{
-		const FTileGrid& Grid = Tiles->GetGrid();
+		const auto& Grid = Tiles->GetGrid();
 		OutSave.MapSize = Grid.GetSize();
-		for (const TPair<FIntPoint, FTileData>& Pair : GeneratedTiles)
+		for (const auto& Pair : GeneratedTiles)
 		{
-			const FTileData& Current = Grid.GetTile(Pair.Key);
+			const auto& Current = Grid.GetTile(Pair.Key);
 			if (Current == Pair.Value) continue;
 
-			FSavedTile& Saved = OutSave.Tiles.AddDefaulted_GetRef();
+			auto& Saved = OutSave.Tiles.AddDefaulted_GetRef();
 			Saved.Coordinates = Pair.Key;
 			Saved.Tile = Current;
 		}
 	}
 
-	if (const UCropSubsystem* CropWorld = Crops.Get())
+	if (const auto* CropWorld = Crops.Get())
 	{
-		for (const TPair<FIntPoint, FPlantedCrop>& Pair : CropWorld->GetCrops())
+		for (const auto& Pair : CropWorld->GetCrops())
 		{
 			if (!Pair.Value.Type) continue;
 
-			FSavedCrop& Saved = OutSave.Crops.AddDefaulted_GetRef();
+			auto& Saved = OutSave.Crops.AddDefaulted_GetRef();
 			Saved.Coordinates = Pair.Key;
 			Saved.Type = FSoftObjectPath(Pair.Value.Type.Get());
 			Saved.State = Pair.Value.State;
@@ -187,16 +184,16 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	OutSave.Tiles.Sort(ByCoordinates);
 	OutSave.Crops.Sort(ByCoordinates);
 
-	if (const UShippingSubsystem* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
+	if (const auto* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
 	{
 		FarmSave::SaveItems(Shipping->GetBin(), OutSave.ShippingBin);
 	}
 
-	if (const UDayCycleSubsystem* DayCycle = Days.Get())
-	{
-		OutSave.Day = DayCycle->GetDay();
-		OutSave.SecondsIntoDay = DayCycle->GetSecondsIntoDay();
-	}
+	const auto* DayCycle = Days.Get();
+	if (!DayCycle) return;
+
+	OutSave.Day = DayCycle->GetDay();
+	OutSave.SecondsIntoDay = DayCycle->GetSecondsIntoDay();
 }
 
 bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
@@ -207,15 +204,15 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 		return false;
 	};
 
-	UTileWorldSubsystem* Tiles = TileWorld.Get();
-	UCropSubsystem* CropWorld = Crops.Get();
+	auto* Tiles = TileWorld.Get();
+	auto* CropWorld = Crops.Get();
 	if (!Tiles || !CropWorld || !Tiles->HasTiles()) return Fail(TEXT("There is no map to load onto"));
 	if (InSave.Version > UFarmSaveGame::CurrentVersion)
 	{
 		return Fail(FString::Printf(TEXT("The save is version %d, this game reads up to %d"), InSave.Version, UFarmSaveGame::CurrentVersion));
 	}
 
-	const FTileGrid& Grid = Tiles->GetGrid();
+	const auto& Grid = Tiles->GetGrid();
 	if (InSave.MapSize != Grid.GetSize() || InSave.MapHash != GeneratedMapHash)
 	{
 		return Fail(FString::Printf(TEXT("The save was made on another map (seed %d, %d x %d): the seed, the size or the generation settings changed"),
@@ -228,18 +225,15 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	// Every tile ends up either as the save has it or as generation made it. One batch, so the visuals
 	// redraw each chunk once.
 	TMap<FIntPoint, FTileData> Targets;
-	for (const TPair<FIntPoint, FTileData>& Pair : GeneratedTiles) Targets.Add(Pair.Key, Pair.Value);
-	for (const FSavedTile& Saved : InSave.Tiles)
+	for (const auto& Pair : GeneratedTiles) Targets.Add(Pair.Key, Pair.Value);
+	for (const auto& Saved : InSave.Tiles)
 	{
 		if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
 	}
 
 	TArray<TPair<FIntPoint, FTileMutation>> Edits;
 	Edits.Reserve(Targets.Num());
-	for (const TPair<FIntPoint, FTileData>& Target : Targets)
-	{
-		Edits.Emplace(Target.Key, FTileMutation().SetAll(Target.Value));
-	}
+	for (const auto& Target : Targets) Edits.Emplace(Target.Key, FTileMutation().SetAll(Target.Value));
 
 	FTileChangeContext Context;
 	Context.Source = ETileMutationSource::SaveGame;
@@ -248,9 +242,9 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	Tiles->MutateTiles(Edits, Context);
 
 	int32 MissingTypes = 0;
-	for (const FSavedCrop& Saved : InSave.Crops)
+	for (const auto& Saved : InSave.Crops)
 	{
-		UObject* Object = Saved.Type.ResolveObject();
+		auto* Object = Saved.Type.ResolveObject();
 		if (!Object) Object = Saved.Type.TryLoad();
 		const auto* Type = Cast<UCropType>(Object);
 		if (!Type)
@@ -262,9 +256,9 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	}
 	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
 
-	if (UDayCycleSubsystem* DayCycle = Days.Get()) DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);
+	if (auto* DayCycle = Days.Get()) DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);
 
-	if (UShippingSubsystem* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
+	if (auto* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
 	{
 		FFarmInventory Bin;
 		FarmSave::LoadItems(InSave.ShippingBin, Bin);
@@ -275,7 +269,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 
 bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 {
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !Tiles->HasTiles())
 	{
 		UE_LOG(LogFarmSave, Warning, TEXT("Nothing to save: there is no map"));
@@ -286,13 +280,13 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 	Capture(*Save);
 	Save->WorldSeed = FindWorldSeed();
 
-	const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const auto* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	if (const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr)
 	{
 		Save->bHasPlayer = true;
 		Save->PlayerTransform = Pawn->GetActorTransform();
 	}
-	if (const UFarmerComponent* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr)
+	if (const auto* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr)
 	{
 		Save->bHasFarmer = true;
 		Farmer->CaptureTo(Save->Farmer);
@@ -310,7 +304,7 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 
 bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 {
-	const UFarmSaveGame* Save = ReadSlot(InSlot);
+	const auto* Save = ReadSlot(InSlot);
 	if (!Save) return false;
 
 	FString Error;
@@ -320,7 +314,7 @@ bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 		return false;
 	}
 
-	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	auto* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
 	if (Pawn && Save->bHasPlayer)
 	{
@@ -341,7 +335,7 @@ bool UFarmSaveSubsystem::DeleteSlot(const FString& InSlot)
 		return false;
 	}
 
-	const bool bDeleted = UGameplayStatics::DeleteGameInSlot(InSlot, 0);
+	const auto bDeleted = UGameplayStatics::DeleteGameInSlot(InSlot, 0);
 	UE_LOG(LogFarmSave, Log, TEXT("%s save slot '%s'"), bDeleted ? TEXT("Deleted") : TEXT("Could not delete"), *InSlot);
 	return bDeleted;
 }
@@ -350,7 +344,7 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 {
 	if (!FarmSavePrivate::CVarLoadOnStart.GetValueOnGameThread() || !UGameplayStatics::DoesSaveGameExist(DefaultSlot, 0)) return false;
 
-	const UFarmSaveGame* Save = ReadSlot(DefaultSlot);
+	const auto* Save = ReadSlot(DefaultSlot);
 	if (!Save) return false;
 
 	FString Error;
@@ -371,7 +365,7 @@ void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave) const
 	// A save from before the inventory existed leaves the farmer with what they have.
 	if (!InSave.bHasFarmer) return;
 
-	const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const auto* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	auto* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr;
 	if (!Farmer) return;
 
@@ -394,7 +388,7 @@ UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const
 
 int32 UFarmSaveSubsystem::FindWorldSeed() const
 {
-	UWorld* World = GetWorld();
+	auto* World = GetWorld();
 	if (!World) return 0;
 
 	TActorIterator<ATileWorldGenerator> It(World);
@@ -413,7 +407,7 @@ void UFarmSaveSubsystem::HandleTileChanged(const FTileChange& InChange)
 void UFarmSaveSubsystem::HandleWorldRebuilt()
 {
 	GeneratedTiles.Reset();
-	const UTileWorldSubsystem* Tiles = TileWorld.Get();
+	const auto* Tiles = TileWorld.Get();
 	GeneratedMapHash = Tiles ? HashTiles(Tiles->GetGrid().GetTiles()) : 0;
 }
 
@@ -426,6 +420,6 @@ void UFarmSaveSubsystem::HandleWorldCleared()
 void UFarmSaveSubsystem::HandleDayStarted(int32 InDay)
 {
 	// Like going to bed in a farming game: the morning is saved. Only in a played world, never in tests.
-	const UWorld* World = GetWorld();
+	const auto* World = GetWorld();
 	if (World && World->IsGameWorld() && FarmSavePrivate::CVarAutosave.GetValueOnGameThread()) SaveToSlot(DefaultSlot);
 }

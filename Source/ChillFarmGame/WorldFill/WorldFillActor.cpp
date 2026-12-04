@@ -26,7 +26,7 @@ namespace WorldFillActorPrivate
 	template <typename T>
 	void SetProperty(UStruct* InStruct, void* InContainer, FName InName, const T& InValue)
 	{
-		const FProperty* Property = InStruct->FindPropertyByName(InName);
+		const auto* Property = InStruct->FindPropertyByName(InName);
 		if (!ensureMsgf(Property, TEXT("PCG property %s not found on %s"), *InName.ToString(), *InStruct->GetName())) return;
 
 		if constexpr (std::is_same_v<T, bool>)
@@ -55,7 +55,7 @@ namespace WorldFillActorPrivate
 	UPCGNode* AddSpawner(UPCGGraph& InGraph, FName InCollisionProfile, float InCullDistance, float InSwayDistance, FName InMaterialAttribute)
 	{
 		UPCGSettings* DefaultSettings = nullptr;
-		UPCGNode* Node = InGraph.AddNodeOfType(UPCGStaticMeshSpawnerSettings::StaticClass(), DefaultSettings);
+		auto* Node = InGraph.AddNodeOfType(UPCGStaticMeshSpawnerSettings::StaticClass(), DefaultSettings);
 		auto* Spawner = CastChecked<UPCGStaticMeshSpawnerSettings>(DefaultSettings);
 		Spawner->SetMeshSelectorType(UPCGMeshSelectorByAttribute::StaticClass());
 
@@ -71,7 +71,7 @@ namespace WorldFillActorPrivate
 		auto* Packer = CastChecked<UPCGInstanceDataPackerByAttribute>(Spawner->InstanceDataPackerParameters);
 		Packer->AttributeSelectors.AddDefaulted_GetRef().SetAttributeName(WorldFillAttributes::Wind);
 
-		FPCGSoftISMComponentDescriptor& Descriptor = Selector->TemplateDescriptor;
+		auto& Descriptor = Selector->TemplateDescriptor;
 		Descriptor.bUseDefaultCollision = false;
 		Descriptor.BodyInstance.SetCollisionProfileName(InCollisionProfile);
 		Descriptor.bCanEverAffectNavigation = false;
@@ -125,7 +125,7 @@ UPCGComponent* AWorldFillActor::MakeComponent(FName InName, UPCGGraph* InGraph, 
 
 	// The cells' generation radius; the unbounded one covers the partitioned component itself.
 	Component->bOverrideGenerationRadii = true;
-	UScriptStruct* RadiiStruct = FPCGRuntimeGenerationRadii::StaticStruct();
+	auto* RadiiStruct = FPCGRuntimeGenerationRadii::StaticStruct();
 	FPerQualityLevelFloat Radius;
 	Radius.Default = InRadius;
 	SetProperty(RadiiStruct, &Component->GenerationRadii, TEXT("Radius3200"), Radius);
@@ -142,13 +142,13 @@ UPCGGraph* AWorldFillActor::BuildResourcesGraph(UObject& InOuter, float InCullDi
 {
 	using namespace WorldFillActorPrivate;
 
-	UPCGGraph* Graph = NewGraph(InOuter, TEXT("PCG_WorldFill_Resources"));
+	auto* Graph = NewGraph(InOuter, TEXT("PCG_WorldFill_Resources"));
 	UPCGSettings* Settings = nullptr;
-	UPCGNode* Points = Graph->AddNodeOfType(UPCGResourcePointsSettings::StaticClass(), Settings);
+	auto* Points = Graph->AddNodeOfType(UPCGResourcePointsSettings::StaticClass(), Settings);
 
 	// Blocking resources stop the character; neither changes the navigation mesh yet (see D33).
-	UPCGNode* Blocking = AddSpawner(*Graph, UCollisionProfile::BlockAll_ProfileName, InCullDistance, InSwayDistance, WorldFillAttributes::Material);
-	UPCGNode* Passable = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, WorldFillAttributes::Material);
+	auto* Blocking = AddSpawner(*Graph, UCollisionProfile::BlockAll_ProfileName, InCullDistance, InSwayDistance, WorldFillAttributes::Material);
+	auto* Passable = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, WorldFillAttributes::Material);
 	Graph->AddEdge(Points, UPCGResourcePointsSettings::BlockingLabel, Blocking, PCGPinConstants::DefaultInputLabel);
 	Graph->AddEdge(Points, UPCGResourcePointsSettings::PassableLabel, Passable, PCGPinConstants::DefaultInputLabel);
 	return Graph;
@@ -158,11 +158,11 @@ UPCGGraph* AWorldFillActor::BuildDecorationGraph(UObject& InOuter, float InCullD
 {
 	using namespace WorldFillActorPrivate;
 
-	UPCGGraph* Graph = NewGraph(InOuter, TEXT("PCG_WorldFill_Decoration"));
+	auto* Graph = NewGraph(InOuter, TEXT("PCG_WorldFill_Decoration"));
 	UPCGSettings* Settings = nullptr;
-	UPCGNode* Tiles = Graph->AddNodeOfType(UPCGTilePointsSettings::StaticClass(), Settings);
-	UPCGNode* Decoration = Graph->AddNodeOfType(UPCGDecorationPointsSettings::StaticClass(), Settings);
-	UPCGNode* Spawner = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, NAME_None);
+	auto* Tiles = Graph->AddNodeOfType(UPCGTilePointsSettings::StaticClass(), Settings);
+	auto* Decoration = Graph->AddNodeOfType(UPCGDecorationPointsSettings::StaticClass(), Settings);
+	auto* Spawner = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, NAME_None);
 	Graph->AddEdge(Tiles, PCGPinConstants::DefaultOutputLabel, Decoration, PCGPinConstants::DefaultInputLabel);
 	Graph->AddEdge(Decoration, PCGPinConstants::DefaultOutputLabel, Spawner, PCGPinConstants::DefaultInputLabel);
 	return Graph;
@@ -174,60 +174,57 @@ void AWorldFillActor::FitToMap(const FTileGridLayout& InLayout)
 	TileSize = InLayout.TileSize;
 
 	// Every level a tile can have, so nothing standing on the map is outside the area.
-	const FBox Box = InLayout.GetWorldBounds(MAX_uint8).ExpandBy(FVector(0.0, 0.0, InLayout.LevelHeight));
+	const auto Box = InLayout.GetWorldBounds(MAX_uint8).ExpandBy(FVector(0.0, 0.0, InLayout.LevelHeight));
 	SetActorLocation(Box.GetCenter());
 	Area->SetBoxExtent(Box.GetExtent(), /*bUpdateOverlaps=*/false);
 
 	// The partition depends on the area, so the cells are laid out again, not only regenerated.
-	if (UPCGSubsystem* PCG = UPCGSubsystem::GetInstance(GetWorld()))
+	auto* PCG = UPCGSubsystem::GetInstance(GetWorld());
+	if (!PCG) return;
+
+	for (auto* Component : { ResourcesComponent.Get(), DecorationComponent.Get() })
 	{
-		for (UPCGComponent* Component : { ResourcesComponent.Get(), DecorationComponent.Get() })
-		{
-			if (Component) PCG->RefreshRuntimeGenExecutionSource(Component, EPCGChangeType::GenerationGrid);
-		}
+		if (Component) PCG->RefreshRuntimeGenExecutionSource(Component, EPCGChangeType::GenerationGrid);
 	}
 }
 
 void AWorldFillActor::RefreshAll()
 {
-	if (UPCGSubsystem* PCG = UPCGSubsystem::GetInstance(GetWorld()))
+	auto* PCG = UPCGSubsystem::GetInstance(GetWorld());
+	if (!PCG) return;
+
+	for (auto* Component : { ResourcesComponent.Get(), DecorationComponent.Get() })
 	{
-		for (UPCGComponent* Component : { ResourcesComponent.Get(), DecorationComponent.Get() })
-		{
-			if (Component) PCG->RefreshRuntimeGenExecutionSource(Component);
-		}
+		if (Component) PCG->RefreshRuntimeGenExecutionSource(Component);
 	}
 }
 
 void AWorldFillActor::RefreshTiles(EWorldFillLayer InLayer, TConstArrayView<FIntPoint> InTiles)
 {
-	UPCGComponent* Original = GetComponent(InLayer);
-	UPCGSubsystem* PCG = UPCGSubsystem::GetInstance(GetWorld());
+	auto* Original = GetComponent(InLayer);
+	auto* PCG = UPCGSubsystem::GetInstance(GetWorld());
 	if (!Original || !PCG || InTiles.IsEmpty()) return;
 
 	// One probe per cell: tiles are grouped by the cell their centre falls in.
 	TSet<FIntPoint> Cells;
 	TArray<FIntPoint> CellTiles;
-	for (const FIntPoint& Tile : InTiles)
+	for (const auto& Tile : InTiles)
 	{
 		const FVector Center(TileOrigin.X + (Tile.X + 0.5) * TileSize, TileOrigin.Y + (Tile.Y + 0.5) * TileSize, 0.0);
 		const FIntPoint Cell(FMath::FloorToInt32(Center.X / CellSize), FMath::FloorToInt32(Center.Y / CellSize));
-		bool bKnown = false;
+		auto bKnown = false;
 		Cells.Add(Cell, &bKnown);
 		if (!bKnown) CellTiles.Add(Tile);
 	}
 
 	// Cells that are not generated now have nothing to refresh: they read the new data when they come into range.
 	TSet<UPCGComponent*> Locals;
-	for (const FIntPoint& Tile : CellTiles)
+	for (const auto& Tile : CellTiles)
 	{
 		PCG->ForAllRegisteredIntersectingLocalComponents(Original, WorldFillActorPrivate::TileProbe(TileOrigin, TileSize, Tile),
 			[&Locals](UPCGComponent* Local) { Locals.Add(Local); });
 	}
-	for (UPCGComponent* Local : Locals)
-	{
-		PCG->RefreshRuntimeGenExecutionSource(Local);
-	}
+	for (auto* Local : Locals) PCG->RefreshRuntimeGenExecutionSource(Local);
 	UE_LOG(LogWorldFill, Verbose, TEXT("%d tiles changed: %d %s cells regenerated"), InTiles.Num(), Locals.Num(),
 		InLayer == EWorldFillLayer::Resources ? TEXT("resource") : TEXT("decoration"));
 }

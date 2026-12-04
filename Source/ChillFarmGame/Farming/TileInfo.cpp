@@ -33,7 +33,7 @@ namespace TileInfo
 
 		if (InCrop && InCrop->Type)
 		{
-			const UCropType& Type = *InCrop->Type;
+			const auto& Type = *InCrop->Type;
 			if (CropGrowth::IsRipe(InCrop->State, Type))
 			{
 				Description.Lines.Add(FText::Format(LOCTEXT("CropRipe", "{0}: ripe, ready to harvest"), Type.DisplayName));
@@ -62,8 +62,8 @@ namespace TileInfo
 
 		if (InResource && InResource->Type)
 		{
-			const UResourceTypeData& Type = *InResource->Type;
-			const FText Name = Type.DisplayName.IsEmpty() ? FText::FromName(Type.GetResourceId()) : Type.DisplayName;
+			const auto& Type = *InResource->Type;
+			const auto Name = Type.DisplayName.IsEmpty() ? FText::FromName(Type.GetResourceId()) : Type.DisplayName;
 			Description.Lines.Add(Type.bBlocksMovement
 				? FText::Format(LOCTEXT("ResourceBlocks", "{0} stands here"), Name)
 				: FText::Format(LOCTEXT("ResourceGrows", "{0} grows here"), Name));

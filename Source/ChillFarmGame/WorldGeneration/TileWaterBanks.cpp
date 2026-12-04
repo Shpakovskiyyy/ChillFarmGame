@@ -10,7 +10,7 @@ bool FTileWaterBankField::IsBankCorner(const FTileGrid& InGrid, const FIntPoint&
 	{
 		for (int32 DX = -1; DX <= 0; ++DX)
 		{
-			const FIntPoint Tile(InCorner.X + DX, InCorner.Y + DY);
+			const auto Tile = FIntPoint(InCorner.X + DX, InCorner.Y + DY);
 			if (InGrid.Contains(Tile) && !InGrid.GetTile(Tile).IsWater()) return true;
 		}
 	}
@@ -25,7 +25,7 @@ FTileWaterBankField FTileWaterBankField::Compute(const FTileGrid& InGrid, const 
 	// Any bank within MaxDistance of the area's corners lies within this many corners of it, and so
 	// does every path to it that is no longer than MaxDistance: the window gives exact capped distances.
 	const int32 Margin = FMath::CeilToInt32(Field.MaxDistance) + 1;
-	const FIntPoint MapCorners = InGrid.GetSize();
+	const auto MapCorners = InGrid.GetSize();
 	Field.WindowMin = FIntPoint(FMath::Clamp(InFirst.X - Margin, 0, MapCorners.X), FMath::Clamp(InFirst.Y - Margin, 0, MapCorners.Y));
 	Field.WindowMax = FIntPoint(FMath::Clamp(InEnd.X + Margin, 0, MapCorners.X), FMath::Clamp(InEnd.Y + Margin, 0, MapCorners.Y));
 
@@ -33,13 +33,13 @@ FTileWaterBankField FTileWaterBankField::Compute(const FTileGrid& InGrid, const 
 	const int32 Height = Field.WindowMax.Y - Field.WindowMin.Y + 1;
 	if (Width <= 0 || Height <= 0) return Field;
 
-	TArray<float>& D = Field.Distances;
+	auto& D = Field.Distances;
 	D.SetNumUninitialized(Width * Height);
 	for (int32 Y = 0; Y < Height; ++Y)
 	{
 		for (int32 X = 0; X < Width; ++X)
 		{
-			const bool bBank = IsBankCorner(InGrid, Field.WindowMin + FIntPoint(X, Y));
+			const auto bBank = IsBankCorner(InGrid, Field.WindowMin + FIntPoint(X, Y));
 			D[Y * Width + X] = bBank ? 0.f : Field.MaxDistance;
 		}
 	}
@@ -51,7 +51,7 @@ FTileWaterBankField FTileWaterBankField::Compute(const FTileGrid& InGrid, const 
 		const int32 NX = X + DX;
 		const int32 NY = Y + DY;
 		if (NX < 0 || NY < 0 || NX >= Width || NY >= Height) return;
-		float& Here = D[Y * Width + X];
+		auto& Here = D[Y * Width + X];
 		Here = FMath::Min(Here, D[NY * Width + NX] + Step);
 	};
 
@@ -80,7 +80,10 @@ FTileWaterBankField FTileWaterBankField::Compute(const FTileGrid& InGrid, const 
 
 float FTileWaterBankField::GetCornerDistance(const FIntPoint& InCorner) const
 {
-	if (InCorner.X < WindowMin.X || InCorner.Y < WindowMin.Y || InCorner.X > WindowMax.X || InCorner.Y > WindowMax.Y) return MaxDistance;
+	if (InCorner.X < WindowMin.X || InCorner.Y < WindowMin.Y || InCorner.X > WindowMax.X || InCorner.Y > WindowMax.Y)
+	{
+		return MaxDistance;
+	}
 
 	const int32 Width = WindowMax.X - WindowMin.X + 1;
 	return Distances[(InCorner.Y - WindowMin.Y) * Width + (InCorner.X - WindowMin.X)];
@@ -95,7 +98,7 @@ uint8 FTileWaterBankField::GetLandNeighborMask(const FTileGrid& InGrid, const FI
 		for (int32 DX = -1; DX <= 1; ++DX)
 		{
 			if (DX == 0 && DY == 0) continue;
-			const FIntPoint Neighbor(InTile.X + DX, InTile.Y + DY);
+			const auto Neighbor = FIntPoint(InTile.X + DX, InTile.Y + DY);
 			if (InGrid.Contains(Neighbor) && !InGrid.GetTile(Neighbor).IsWater()) Mask |= static_cast<uint8>(1 << Bit);
 			++Bit;
 		}
@@ -105,7 +108,7 @@ uint8 FTileWaterBankField::GetLandNeighborMask(const FTileGrid& InGrid, const FI
 
 void FTileWaterBankField::MakeCustomData(const FTileGrid& InGrid, const FIntPoint& InTile, float (&OutData)[NumCustomDataFloats]) const
 {
-	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const auto& Layout = InGrid.GetLayout();
 	OutData[0] = GetCornerDistance(InTile);
 	OutData[1] = GetCornerDistance(InTile + FIntPoint(1, 0));
 	OutData[2] = GetCornerDistance(InTile + FIntPoint(0, 1));

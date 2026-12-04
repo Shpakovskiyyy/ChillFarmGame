@@ -34,7 +34,7 @@ bool UAnimEditorScriptLibrary::MoveBlueprintLogicToParent(UBlueprint* InBlueprin
 
 	// Renamed while the Blueprint still has the variables: that updates every read, property bindings included.
 	TSet<FName> Drop(InVariablesToDrop);
-	for (const TPair<FName, FName>& Rename : InVariableRenames)
+	for (const auto& Rename : InVariableRenames)
 	{
 		if (Rename.Key != Rename.Value) FBlueprintEditorUtils::RenameMemberVariable(InBlueprint, Rename.Key, Rename.Value);
 		Drop.Add(Rename.Value);
@@ -69,22 +69,22 @@ bool UAnimEditorScriptLibrary::SetMeshSocket(USkeletalMesh* InMesh, FName InSock
 {
 	if (!InMesh) return false;
 
-	const FReferenceSkeleton& Bones = InMesh->GetRefSkeleton();
+	const auto& Bones = InMesh->GetRefSkeleton();
 	const int32 Bone = Bones.FindBoneIndex(InBoneName);
 	if (Bone == INDEX_NONE) return false;
 
-	FTransform BoneToComponent = FTransform::Identity;
+	auto BoneToComponent = FTransform::Identity;
 	for (int32 Index = Bone; Index != INDEX_NONE; Index = Bones.GetParentIndex(Index))
 	{
 		BoneToComponent *= Bones.GetRefBonePose()[Index];
 	}
-	const FTransform Local = InComponentTransform.GetRelativeTransform(BoneToComponent);
+	const auto Local = InComponentTransform.GetRelativeTransform(BoneToComponent);
 
 	InMesh->Modify();
-	TArray<TObjectPtr<USkeletalMeshSocket>>& Sockets = InMesh->GetMeshOnlySocketList();
-	const TObjectPtr<USkeletalMeshSocket>* Found = Sockets.FindByPredicate(
+	auto& Sockets = InMesh->GetMeshOnlySocketList();
+	const auto* Found = Sockets.FindByPredicate(
 		[InSocketName](const USkeletalMeshSocket* Socket) { return Socket && Socket->SocketName == InSocketName; });
-	USkeletalMeshSocket* Socket = Found ? Found->Get() : nullptr;
+	auto* Socket = Found ? Found->Get() : nullptr;
 	if (!Socket)
 	{
 		Socket = NewObject<USkeletalMeshSocket>(InMesh);

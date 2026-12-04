@@ -20,7 +20,7 @@ void FCameraRigSpec::Define()
 		It("steps by the same factor near and far, inwards for positive notches", [this]()
 		{
 			const FCameraRigTuning Tuning;
-			const float Start = 2000.f;
+			const auto Start = 2000.f;
 			const float In = StepZoom(Start, 1.f, Tuning);
 			TestTrue(TEXT("a positive notch zooms in"), In < Start);
 			TestEqual(TEXT("by the step"), Start / In, Tuning.ZoomStep, 1e-3f);
@@ -50,9 +50,9 @@ void FCameraRigSpec::Define()
 	{
 		It("closes the same share of the gap at 30 and at 144 frames per second", [this]()
 		{
-			float Slow = 1000.f;
+			auto Slow = 1000.f;
 			for (int32 Frame = 0; Frame < 30; ++Frame) Slow = EaseTowards(Slow, 3000.f, 8.f, 1.f / 30.f);
-			float Fast = 1000.f;
+			auto Fast = 1000.f;
 			for (int32 Frame = 0; Frame < 144; ++Frame) Fast = EaseTowards(Fast, 3000.f, 8.f, 1.f / 144.f);
 			TestEqual(TEXT("one second either way"), Slow, Fast, 0.5f);
 			TestTrue(TEXT("nearly there after a second"), FMath::Abs(Slow - 3000.f) < 2.f);

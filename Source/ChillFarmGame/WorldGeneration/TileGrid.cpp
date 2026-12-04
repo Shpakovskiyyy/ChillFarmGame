@@ -22,7 +22,7 @@ ETileField FTileGrid::ApplyMutation(const FIntPoint& InTile, const FTileMutation
 {
 	if (!Contains(InTile) || InMutation.IsEmpty()) return ETileField::None;
 
-	FTileData& Tile = Tiles[Layout.ToIndex(InTile)];
+	auto& Tile = Tiles[Layout.ToIndex(InTile)];
 	if (OutBefore) *OutBefore = Tile;
 
 	return InMutation.ApplyTo(Tile);
@@ -32,7 +32,7 @@ bool FTileGrid::HasNeighborOfType(const FIntPoint& InTile, ETileType InType) con
 {
 	for (const FIntPoint& Offset : GetCardinalOffsets())
 	{
-		const FTileData* Neighbor = FindTile(InTile + Offset);
+		const auto* Neighbor = FindTile(InTile + Offset);
 		if (Neighbor && Neighbor->Type == InType) return true;
 	}
 	return false;

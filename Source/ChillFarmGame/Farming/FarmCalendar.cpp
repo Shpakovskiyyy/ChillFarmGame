@@ -10,7 +10,7 @@ float FarmCalendar::ToClockHour(float InTimeOfDay01, float InStartHour, float In
 
 float FarmCalendar::WrapHour(float InHour)
 {
-	const float Wrapped = FMath::Fmod(InHour, 24.f);
+	const auto Wrapped = FMath::Fmod(InHour, 24.f);
 	return Wrapped < 0.f ? Wrapped + 24.f : Wrapped;
 }
 
@@ -32,13 +32,13 @@ int32 FarmCalendar::GetYear(int32 InDay)
 
 float FarmCalendar::GetYearFraction(int32 InDay, float InTimeOfDay01)
 {
-	const float Days = static_cast<float>((FMath::Max(1, InDay) - 1) % DaysPerYear) + FMath::Clamp(InTimeOfDay01, 0.f, 1.f);
+	const auto Days = static_cast<float>((FMath::Max(1, InDay) - 1) % DaysPerYear) + FMath::Clamp(InTimeOfDay01, 0.f, 1.f);
 	return FMath::Frac(Days / DaysPerYear);
 }
 
 float FarmCalendar::GetMoonPhase01(int32 InDay, float InTimeOfDay01)
 {
-	const float Days = static_cast<float>(FMath::Max(1, InDay) - 1) + FMath::Clamp(InTimeOfDay01, 0.f, 1.f);
+	const auto Days = static_cast<float>(FMath::Max(1, InDay) - 1) + FMath::Clamp(InTimeOfDay01, 0.f, 1.f);
 	return FMath::Frac(Days / LunarCycleDays + FirstMorningMoonPhase);
 }
 

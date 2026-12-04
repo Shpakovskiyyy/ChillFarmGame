@@ -160,7 +160,7 @@ static FAutoConsoleCommandWithWorldAndArgs s_FarmerAnimStyleCommand(
 	TEXT("Switches the player farmer's animation set: stylized or classic. No argument: prints the current one."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
-		const APlayerController* PlayerController = World ? World->GetFirstPlayerController() : nullptr;
+		const auto* PlayerController = World ? World->GetFirstPlayerController() : nullptr;
 		auto* Farmer = PlayerController ? Cast<AChillFarmGameCharacter>( PlayerController->GetPawn() ) : nullptr;
 		if ( !Farmer )
 		{
@@ -168,7 +168,7 @@ static FAutoConsoleCommandWithWorldAndArgs s_FarmerAnimStyleCommand(
 			return;
 		}
 
-		const UEnum* StyleEnum = StaticEnum<EFarmerAnimStyle>();
+		const auto* StyleEnum = StaticEnum<EFarmerAnimStyle>();
 		if ( Args.IsEmpty() )
 		{
 			UE_LOG(LogCFGCharacter, Display, TEXT("CFG.Farmer.AnimStyle: %s"), *StyleEnum->GetNameStringByValue( int64(Farmer->GetAnimStyle()) ));

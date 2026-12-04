@@ -38,16 +38,15 @@ namespace SkySpecPrivate
 	int32 FindDayWithPhase(float InPhase, int32 InFrom = 1)
 	{
 		int32 Best = InFrom;
-		float BestDistance = 1.f;
+		auto BestDistance = 1.f;
 		for (int32 Day = InFrom; Day < InFrom + 30; ++Day)
 		{
 			const float Phase = FarmCalendar::GetMoonPhase01(Day, AtClockHour(24.f));
 			const float Distance = FMath::Min(FMath::Abs(Phase - InPhase), 1.f - FMath::Abs(Phase - InPhase));
-			if (Distance < BestDistance)
-			{
-				BestDistance = Distance;
-				Best = Day;
-			}
+			if (!(Distance < BestDistance)) continue;
+
+			BestDistance = Distance;
+			Best = Day;
 		}
 		return Best;
 	}
@@ -114,8 +113,8 @@ void FSkySpec::Define()
 
 		It("stretches the clock so sunrise is 6, noon 12 and sunset 18", [this]()
 		{
-			const float Sunrise = 8.5f;
-			const float Sunset = 17.5f;
+			const auto Sunrise = 8.5f;
+			const auto Sunset = 17.5f;
 			TestNearlyEqual(TEXT("sunrise"), SkyMath::ToSolarHour(Sunrise, Sunrise, Sunset), 6.f, 0.001f);
 			TestNearlyEqual(TEXT("noon"), SkyMath::ToSolarHour(13.f, Sunrise, Sunset), 12.f, 0.001f);
 			TestNearlyEqual(TEXT("sunset"), SkyMath::ToSolarHour(Sunset, Sunrise, Sunset), 18.f, 0.001f);
@@ -126,17 +125,17 @@ void FSkySpec::Define()
 
 		It("puts the sun on the horizon at sunrise and sunset, highest at noon, below at night", [this, Path]()
 		{
-			const FSkyTime Dawn = SkyMath::Evaluate(Path, MidSpring, AtClockHour(SkyMath::GetSunriseHour(Path, FarmCalendar::GetYearFraction(MidSpring, 0.f))));
-			const FSkyTime Noon = SkyMath::Evaluate(Path, MidSpring, AtClockHour(Path.SolarNoonHour));
-			const FSkyTime Night = SkyMath::Evaluate(Path, MidSpring, AtClockHour(25.f));
+			const auto Dawn = SkyMath::Evaluate(Path, MidSpring, AtClockHour(SkyMath::GetSunriseHour(Path, FarmCalendar::GetYearFraction(MidSpring, 0.f))));
+			const auto Noon = SkyMath::Evaluate(Path, MidSpring, AtClockHour(Path.SolarNoonHour));
+			const auto Night = SkyMath::Evaluate(Path, MidSpring, AtClockHour(25.f));
 
 			TestNearlyEqual(TEXT("dawn elevation"), Dawn.SunElevation, 0.f, 1.f);
 			TestTrue(TEXT("noon is the top"), Noon.SunElevation > 30.f);
 			TestTrue(TEXT("night is below"), Night.SunElevation < -20.f);
 			TestNearlyEqual(TEXT("noon yaw"), static_cast<float>(Noon.SunDirection.Rotation().Yaw), Path.NoonYaw, 2.f);
 
-			const FVector Flat = FVector(Dawn.SunDirection.X, Dawn.SunDirection.Y, 0.f).GetSafeNormal();
-			const FVector NoonFlat = FVector(Noon.SunDirection.X, Noon.SunDirection.Y, 0.f).GetSafeNormal();
+			const auto Flat = FVector(Dawn.SunDirection.X, Dawn.SunDirection.Y, 0.f).GetSafeNormal();
+			const auto NoonFlat = FVector(Noon.SunDirection.X, Noon.SunDirection.Y, 0.f).GetSafeNormal();
 			TestNearlyEqual(TEXT("rises to the side of noon"), static_cast<float>(FVector::DotProduct(Flat, NoonFlat)), 0.f, 0.05f);
 		});
 
@@ -155,12 +154,12 @@ void FSkySpec::Define()
 
 		It("blends the key light from the moon to the sun and keeps it above the horizon", [this, Path]()
 		{
-			const FSkyTime Noon = SkyMath::Evaluate(Path, MidSpring, AtClockHour(Path.SolarNoonHour));
+			const auto Noon = SkyMath::Evaluate(Path, MidSpring, AtClockHour(Path.SolarNoonHour));
 			TestTrue(TEXT("noon key is the sun"), FVector::DotProduct(SkyMath::GetKeyLightDirection(Noon), Noon.SunDirection) > 0.999);
 
-			for (float Hour = 6.f; Hour <= 26.f; Hour += 0.25f)
+			for (auto Hour = 6.f; Hour <= 26.f; Hour += 0.25f)
 			{
-				const FSkyTime Time = SkyMath::Evaluate(Path, MidWinter, AtClockHour(Hour));
+				const auto Time = SkyMath::Evaluate(Path, MidWinter, AtClockHour(Hour));
 				const FVector Key = SkyMath::GetKeyLightDirection(Time);
 				if (!TestTrue(FString::Printf(TEXT("key light above the horizon at %.2f"), Hour), Key.Z >= 0.29 && Key.IsNormalized())) break;
 			}
@@ -174,10 +173,10 @@ void FSkySpec::Define()
 	{
 		It("lights the day, darkens the night and tints the shadows by the hour", [this]()
 		{
-			const USkyLookData& Look = *GetDefault<USkyLookData>();
-			const FSkyLookSample Noon = Look.SampleCurves(12.f);
-			const FSkyLookSample Dusk = Look.SampleCurves(18.f);
-			const FSkyLookSample Night = Look.SampleCurves(0.f);
+			const auto& Look = *GetDefault<USkyLookData>();
+			const auto Noon = Look.SampleCurves(12.f);
+			const auto Dusk = Look.SampleCurves(18.f);
+			const auto Night = Look.SampleCurves(0.f);
 
 			TestTrue(TEXT("sun at noon"), Noon.SunIntensity > 6.f);
 			TestNearlyEqual(TEXT("no sun at midnight"), Night.SunIntensity, 0.f, 0.001f);
@@ -190,20 +189,20 @@ void FSkySpec::Define()
 			TestTrue(TEXT("deep blue shadows at night"), BlueShare(Night.ShadowTint) > BlueShare(Noon.ShadowTint));
 			TestTrue(TEXT("night wraps around"), FMath::IsNearlyEqual(Look.SampleCurves(0.f).SkyLightIntensity, Look.SampleCurves(24.f).SkyLightIntensity, 0.001f));
 
-			for (float Hour = 0.f; Hour <= 24.f; Hour += 0.1f)
+			for (auto Hour = 0.f; Hour <= 24.f; Hour += 0.1f)
 			{
-				const FSkyLookSample Sample = Look.SampleCurves(Hour);
+				const auto Sample = Look.SampleCurves(Hour);
 				if (!TestTrue(FString::Printf(TEXT("no negative light at %.1f"), Hour), Sample.SunIntensity >= 0.f && Sample.MoonIntensity >= 0.f)) break;
 			}
 		});
 
 		It("gives a full moon night more light than a new moon night", [this]()
 		{
-			const USkyLookData& Look = *GetDefault<USkyLookData>();
+			const auto& Look = *GetDefault<USkyLookData>();
 			const int32 FullDay = FindDayWithPhase(0.5f);
 			const int32 NewDay = FindDayWithPhase(0.f);
-			const FSkyLookSample Full = Look.Sample(SkyMath::Evaluate(Look.SunPath, FullDay, AtClockHour(24.f)));
-			const FSkyLookSample New = Look.Sample(SkyMath::Evaluate(Look.SunPath, NewDay, AtClockHour(24.f)));
+			const auto Full = Look.Sample(SkyMath::Evaluate(Look.SunPath, FullDay, AtClockHour(24.f)));
+			const auto New = Look.Sample(SkyMath::Evaluate(Look.SunPath, NewDay, AtClockHour(24.f)));
 
 			TestTrue(TEXT("full moon lights the farm"), Full.MoonIntensity > 0.3f);
 			TestTrue(TEXT("new moon barely does"), New.MoonIntensity < 0.1f * Full.MoonIntensity + 0.001f);

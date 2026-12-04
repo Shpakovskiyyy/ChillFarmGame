@@ -24,7 +24,7 @@ namespace CropsSpecPrivate
 		Type->Stages.Reset();
 		for (const int32 Days : InStageDays)
 		{
-			FCropStage& Stage = Type->Stages.AddDefaulted_GetRef();
+			auto& Stage = Type->Stages.AddDefaulted_GetRef();
 			Stage.Days = Days;
 		}
 		Type->RegrowStage = InRegrowStage;
@@ -61,7 +61,7 @@ namespace CropsSpecPrivate
 
 		int32 StageAt(const FIntPoint& InTile) const
 		{
-			const FPlantedCrop* Crop = Crops->FindCrop(InTile);
+			const auto* Crop = Crops->FindCrop(InTile);
 			return Crop ? Crop->State.Stage : INDEX_NONE;
 		}
 	};
@@ -80,7 +80,7 @@ void FCropsSpec::Define()
 	{
 		It("grows one watered night at a time through the stage days", [this]()
 		{
-			const UCropType* Type = MakeCropType({ 1, 2, 1 });
+			const auto* Type = MakeCropType({ 1, 2, 1 });
 			FCropState State;
 			TestEq(*this, TEXT("Days to ripe"), Type->GetDaysToRipe(), 3);
 
@@ -99,10 +99,10 @@ void FCropsSpec::Define()
 
 		It("waits on dry nights without losing progress", [this]()
 		{
-			const UCropType* Type = MakeCropType({ 2, 1 });
+			const auto* Type = MakeCropType({ 2, 1 });
 			FCropState State;
 			CropGrowth::GrowOvernight(State, *Type, true);
-			const FCropState Before = State;
+			const auto Before = State;
 
 			TestFalse(TEXT("Dry night"), CropGrowth::GrowOvernight(State, *Type, false));
 			TestTrue(TEXT("Unchanged"), State == Before);
@@ -133,8 +133,8 @@ void FCropsSpec::Define()
 	{
 		It("plants once on farmland only", [this]()
 		{
-			const FFarm Farm({ TEXT("FGW") });
-			const UCropType* Type = MakeCropType({ 1, 1 });
+			const auto Farm = FFarm({ TEXT("FGW") });
+			const auto* Type = MakeCropType({ 1, 1 });
 
 			TestTrue(TEXT("Farmland"), Farm.Crops->Plant(FIntPoint(0, 0), *Type));
 			TestFalse(TEXT("Already planted"), Farm.Crops->Plant(FIntPoint(0, 0), *Type));
@@ -147,8 +147,8 @@ void FCropsSpec::Define()
 
 		It("harvests a ripe crop only, and the crop is gone", [this]()
 		{
-			const FFarm Farm({ TEXT("F") });
-			const FIntPoint Tile(0, 0);
+			const auto Farm = FFarm({ TEXT("F") });
+			const auto Tile = FIntPoint(0, 0);
 			Farm.Crops->Plant(Tile, *MakeCropType({ 1, 1 }, INDEX_NONE, 3));
 
 			int32 Harvested = 0;
@@ -167,8 +167,8 @@ void FCropsSpec::Define()
 
 		It("keeps a regrowing crop after the harvest", [this]()
 		{
-			const FFarm Farm({ TEXT("F") });
-			const FIntPoint Tile(0, 0);
+			const auto Farm = FFarm({ TEXT("F") });
+			const auto Tile = FIntPoint(0, 0);
 			Farm.Crops->Plant(Tile, *MakeCropType({ 1, 1, 1 }, 1));
 			for (int32 Night = 0; Night < 2; ++Night)
 			{
@@ -182,8 +182,8 @@ void FCropsSpec::Define()
 
 		It("drops a crop whose tile stops being farmland, and all crops with the map", [this]()
 		{
-			const FFarm Farm({ TEXT("FF") });
-			const UCropType* Type = MakeCropType({ 1, 1 });
+			const auto Farm = FFarm({ TEXT("FF") });
+			const auto* Type = MakeCropType({ 1, 1 });
 			Farm.Crops->Plant(FIntPoint(0, 0), *Type);
 			Farm.Crops->Plant(FIntPoint(1, 0), *Type);
 
@@ -206,8 +206,8 @@ void FCropsSpec::Define()
 	{
 		It("grows watered crops, then dries the land, then starts the next day", [this]()
 		{
-			const FFarm Farm({ TEXT("FFF") });
-			const UCropType* Type = MakeCropType({ 1, 1, 1 });
+			const auto Farm = FFarm({ TEXT("FFF") });
+			const auto* Type = MakeCropType({ 1, 1, 1 });
 			Farm.Crops->Plant(FIntPoint(0, 0), *Type);
 			Farm.Crops->Plant(FIntPoint(1, 0), *Type);
 			Farm.Water(FIntPoint(0, 0));
@@ -241,8 +241,8 @@ void FCropsSpec::Define()
 
 		It("ripens a crop in its days to ripe when watered every day", [this]()
 		{
-			const FFarm Farm({ TEXT("F") });
-			const FIntPoint Tile(0, 0);
+			const auto Farm = FFarm({ TEXT("F") });
+			const auto Tile = FIntPoint(0, 0);
 			const auto* Type = GetDefault<UCropType>();
 			Farm.Crops->Plant(Tile, *Type);
 

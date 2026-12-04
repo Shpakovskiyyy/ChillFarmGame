@@ -20,7 +20,7 @@ namespace TileAlgorithmsSpecPrivate
 	// "level of any tile + MaxStep * Manhattan distance to it". Slow but obviously right.
 	TArray<uint8> ClampLevelStepsBruteForce(const TArray<uint8>& InLevels, const FIntPoint& InSize, int32 InMaxStep)
 	{
-		TArray<uint8> Result = InLevels;
+		auto Result = InLevels;
 		for (int32 Y = 0; Y < InSize.Y; ++Y)
 		{
 			for (int32 X = 0; X < InSize.X; ++X)
@@ -42,7 +42,7 @@ namespace TileAlgorithmsSpecPrivate
 
 	FTileVisualKey PieceAt(const FTileGrid& InGrid, int32 InX, int32 InY)
 	{
-		const FIntPoint Tile(InX, InY);
+		const auto Tile = FIntPoint(InX, InY);
 		return FTileNeighborResolver::Resolve(InGrid.GetTile(Tile).Type, FTileNeighborResolver::ComputeSameTypeMask(InGrid, Tile));
 	}
 
@@ -68,7 +68,7 @@ void FTileAlgorithmsSpec::Define()
 		It("leaves a valid field untouched", [this]()
 		{
 			TArray<uint8> Levels = { 0, 1, 2, 1, 2, 3, 2, 3, 3 };
-			const TArray<uint8> Original = Levels;
+			const auto Original = Levels;
 			TestEq(*this, TEXT("Changed tiles"), TileAlgorithms::ClampLevelSteps(Levels, FIntPoint(3, 3), 1), 0);
 			TestTrue(TEXT("Same levels"), Levels == Original);
 		});
@@ -95,16 +95,16 @@ void FTileAlgorithmsSpec::Define()
 
 		It("matches the brute force answer on random fields", [this]()
 		{
-			FRandomStream Stream(20261121);
+			auto Stream = FRandomStream(20261121);
 			for (int32 Run = 0; Run < 200; ++Run)
 			{
-				const FIntPoint Size(Stream.RandRange(1, 8), Stream.RandRange(1, 8));
+				const auto Size = FIntPoint(Stream.RandRange(1, 8), Stream.RandRange(1, 8));
 				const int32 MaxStep = Stream.RandRange(1, 3);
 
 				TArray<uint8> Levels;
 				for (int32 Index = 0; Index < Size.X * Size.Y; ++Index) Levels.Add(static_cast<uint8>(Stream.RandRange(0, 12)));
 
-				const TArray<uint8> Expected = ClampLevelStepsBruteForce(Levels, Size, MaxStep);
+				const auto Expected = ClampLevelStepsBruteForce(Levels, Size, MaxStep);
 				int32 ExpectedChanges = 0;
 				for (int32 Index = 0; Index < Levels.Num(); ++Index) if (Expected[Index] != Levels[Index]) ++ExpectedChanges;
 
@@ -116,18 +116,18 @@ void FTileAlgorithmsSpec::Define()
 
 		It("never raises a tile and leaves no step above MaxStep", [this]()
 		{
-			FRandomStream Stream(7);
-			const FIntPoint Size(16, 16);
+			auto Stream = FRandomStream(7);
+			const auto Size = FIntPoint(16, 16);
 			for (int32 MaxStep = 1; MaxStep <= 3; ++MaxStep)
 			{
 				TArray<uint8> Original;
 				for (int32 Index = 0; Index < Size.X * Size.Y; ++Index) Original.Add(static_cast<uint8>(Stream.RandRange(0, 15)));
 
-				TArray<uint8> Levels = Original;
+				auto Levels = Original;
 				TileAlgorithms::ClampLevelSteps(Levels, Size, static_cast<uint8>(MaxStep));
 
-				bool bNeverRaised = true;
-				bool bStepsOk = true;
+				auto bNeverRaised = true;
+				auto bStepsOk = true;
 				for (int32 Y = 0; Y < Size.Y; ++Y)
 				{
 					for (int32 X = 0; X < Size.X; ++X)
@@ -161,11 +161,11 @@ void FTileAlgorithmsSpec::Define()
 	{
 		It("equals ClampLevelSteps without water", [this]()
 		{
-			FRandomStream Stream(17);
-			const FIntPoint Size(9, 7);
+			auto Stream = FRandomStream(17);
+			const auto Size = FIntPoint(9, 7);
 			TArray<uint8> Levels;
 			for (int32 Index = 0; Index < Size.X * Size.Y; ++Index) Levels.Add(static_cast<uint8>(Stream.RandRange(0, 8)));
-			TArray<uint8> Plain = Levels;
+			auto Plain = Levels;
 			TileAlgorithms::ClampLevelSteps(Plain, Size, 1);
 			TileAlgorithms::ClampLevelsWithWater(Levels, Size, 1, TileAlgorithms::FWaterLevelRules());
 			TestTrue(TEXT("Same result"), Levels == Plain);
@@ -240,7 +240,7 @@ void FTileAlgorithmsSpec::Define()
 
 		It("uses Center when surrounded and Isolated when alone", [this]()
 		{
-			const FTileVisualKey Surrounded = FTileNeighborResolver::Resolve(ETileType::Grass, AllSides);
+			const auto Surrounded = FTileNeighborResolver::Resolve(ETileType::Grass, AllSides);
 			TestEq(*this, TEXT("Surrounded"), Surrounded.VisualPositionType, EPos::Center);
 			TestEq(*this, TEXT("Surrounded rotation"), Surrounded.Rotation, 0);
 			TestEq(*this, TEXT("Alone"), FTileNeighborResolver::Resolve(ETileType::Grass, 0).VisualPositionType, EPos::Isolated);
@@ -251,7 +251,7 @@ void FTileAlgorithmsSpec::Define()
 			const TPair<ESide, int32> Cases[] = { { ESide::N, 0 }, { ESide::E, 90 }, { ESide::S, 180 }, { ESide::W, 270 } };
 			for (const auto& [OpenSide, Rotation] : Cases)
 			{
-				const FTileVisualKey Key = FTileNeighborResolver::Resolve(ETileType::Grass, Without(AllSides, Bit(OpenSide)));
+				const auto Key = FTileNeighborResolver::Resolve(ETileType::Grass, Without(AllSides, Bit(OpenSide)));
 				TestEq(*this, FString::Printf(TEXT("Piece for rotation %d"), Rotation), Key.VisualPositionType, EPos::Edge);
 				TestEq(*this, TEXT("Rotation"), Key.Rotation, Rotation);
 			}
@@ -261,9 +261,9 @@ void FTileAlgorithmsSpec::Define()
 		{
 			struct FCase { ESide A; ESide B; int32 Rotation; };
 			const FCase Cases[] = { { ESide::N, ESide::E, 0 }, { ESide::E, ESide::S, 90 }, { ESide::S, ESide::W, 180 }, { ESide::W, ESide::N, 270 } };
-			for (const FCase& Case : Cases)
+			for (const auto& Case : Cases)
 			{
-				const FTileVisualKey Key = FTileNeighborResolver::Resolve(ETileType::Grass, Without(AllSides, With(Bit(Case.A), Bit(Case.B))));
+				const auto Key = FTileNeighborResolver::Resolve(ETileType::Grass, Without(AllSides, With(Bit(Case.A), Bit(Case.B))));
 				TestEq(*this, FString::Printf(TEXT("Piece for rotation %d"), Case.Rotation), Key.VisualPositionType, EPos::Corner);
 				TestEq(*this, TEXT("Rotation"), Key.Rotation, Case.Rotation);
 			}
@@ -274,7 +274,7 @@ void FTileAlgorithmsSpec::Define()
 			const TPair<ESide, int32> Cases[] = { { ESide::NE, 0 }, { ESide::SE, 90 }, { ESide::SW, 180 }, { ESide::NW, 270 } };
 			for (const auto& [OpenDiagonal, Rotation] : Cases)
 			{
-				const FTileVisualKey Key = FTileNeighborResolver::Resolve(ETileType::Grass, Without(AllSides, Bit(OpenDiagonal)));
+				const auto Key = FTileNeighborResolver::Resolve(ETileType::Grass, Without(AllSides, Bit(OpenDiagonal)));
 				TestEq(*this, FString::Printf(TEXT("Piece for rotation %d"), Rotation), Key.VisualPositionType, EPos::InnerCorner);
 				TestEq(*this, TEXT("Rotation"), Key.Rotation, Rotation);
 			}
@@ -299,7 +299,7 @@ void FTileAlgorithmsSpec::Define()
 
 		It("gives a grass island in water a centre, edges and corners", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({
+			const auto Grid = MakeGrid({
 				TEXT("WWWWW"),
 				TEXT("WGGGW"),
 				TEXT("WGGGW"),
@@ -324,7 +324,7 @@ void FTileAlgorithmsSpec::Define()
 
 		It("finds inner corners", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({
+			const auto Grid = MakeGrid({
 				TEXT("GGW"),
 				TEXT("GGG"),
 				TEXT("GGG"),
@@ -335,7 +335,7 @@ void FTileAlgorithmsSpec::Define()
 
 		It("treats the map edge as a different neighbour", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
+			const auto Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
 			const uint8 Expected = With(With(Bit(ETileNeighborSide::E), Bit(ETileNeighborSide::SE)), Bit(ETileNeighborSide::S));
 			TestEq(*this, TEXT("Top-left mask"), FTileNeighborResolver::ComputeSameTypeMask(Grid, FIntPoint(0, 0)), Expected);
 			TestEq(*this, TEXT("Top-left piece"), PieceAt(Grid, 0, 0).VisualPositionType, EPos::Corner);
@@ -343,7 +343,7 @@ void FTileAlgorithmsSpec::Define()
 
 		It("treats the same type on another level as a different neighbour", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
+			auto Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
 			SetHeights(Grid, { TEXT("01"), TEXT("00") });
 			const uint8 Expected = Bit(ETileNeighborSide::S);
 			TestEq(*this, TEXT("Top-left mask"), FTileNeighborResolver::ComputeSameTypeMask(Grid, FIntPoint(0, 0)), static_cast<uint8>(Expected | Bit(ETileNeighborSide::SE)));
@@ -352,7 +352,7 @@ void FTileAlgorithmsSpec::Define()
 
 		It("returns an empty mask outside the grid", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
+			const auto Grid = MakeGrid({ TEXT("GG"), TEXT("GG") });
 			TestEq(*this, TEXT("Outside"), FTileNeighborResolver::ComputeSameTypeMask(Grid, FIntPoint(5, 5)), static_cast<uint8>(0));
 		});
 	});
@@ -375,8 +375,8 @@ void FTileAlgorithmsSpec::Define()
 
 		It("keeps watered and dry tiles of the same piece in separate groups", [this]()
 		{
-			FTileVisualKey Dry = FTileNeighborResolver::Resolve(ETileType::Farmland, 0);
-			FTileVisualKey Wet = Dry;
+			auto Dry = FTileNeighborResolver::Resolve(ETileType::Farmland, 0);
+			auto Wet = Dry;
 			Wet.bWatered = true;
 			TestFalse(TEXT("Equal"), Dry == Wet);
 
@@ -387,7 +387,7 @@ void FTileAlgorithmsSpec::Define()
 
 	Describe("MergeSmallAreas", [this]()
 	{
-		const FIntPoint Size3(3, 3);
+		const auto Size3 = FIntPoint(3, 3);
 		const TArray<bool> AllLand = { true, true, true, true, true, true, true, true, true };
 
 		It("flattens a one-tile bump into its surroundings", [this, Size3, AllLand]()

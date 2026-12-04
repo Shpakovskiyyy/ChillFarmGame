@@ -19,7 +19,7 @@ ACropVisuals::ACropVisuals()
 
 void ACropVisuals::Bind(UCropSubsystem& InCrops)
 {
-	if (UCropSubsystem* Old = Crops.Get()) Old->OnCropsChanged.RemoveAll(this);
+	if (auto* Old = Crops.Get()) Old->OnCropsChanged.RemoveAll(this);
 
 	Crops = &InCrops;
 	InCrops.OnCropsChanged.AddUObject(this, &ACropVisuals::HandleCropsChanged);
@@ -28,7 +28,7 @@ void ACropVisuals::Bind(UCropSubsystem& InCrops)
 
 void ACropVisuals::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (UCropSubsystem* Old = Crops.Get()) Old->OnCropsChanged.RemoveAll(this);
+	if (auto* Old = Crops.Get()) Old->OnCropsChanged.RemoveAll(this);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -39,8 +39,8 @@ void ACropVisuals::HandleCropsChanged(TConstArrayView<FIntPoint> InTiles)
 
 UHierarchicalInstancedStaticMeshComponent* ACropVisuals::GetComponent(UStaticMesh* InMesh, UMaterialInterface* InMaterial)
 {
-	const FString Key = InMesh->GetPathName() + TEXT("|") + GetPathNameSafe(InMaterial);
-	if (TObjectPtr<UHierarchicalInstancedStaticMeshComponent>* Found = Components.Find(Key)) return *Found;
+	const auto Key = InMesh->GetPathName() + TEXT("|") + GetPathNameSafe(InMaterial);
+	if (auto* Found = Components.Find(Key)) return *Found;
 
 	auto* Component = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
 	Component->SetStaticMesh(InMesh);
@@ -61,13 +61,10 @@ UHierarchicalInstancedStaticMeshComponent* ACropVisuals::GetComponent(UStaticMes
 
 void ACropVisuals::RebuildAll()
 {
-	for (const TPair<FString, TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& Pair : Components)
-	{
-		if (Pair.Value) Pair.Value->ClearInstances();
-	}
+	for (const auto& Pair : Components) if (Pair.Value) Pair.Value->ClearInstances();
 
-	const UCropSubsystem* CropWorld = Crops.Get();
-	const UTileWorldSubsystem* TileWorld = CropWorld ? CropWorld->GetTileWorld() : nullptr;
+	const auto* CropWorld = Crops.Get();
+	const auto* TileWorld = CropWorld ? CropWorld->GetTileWorld() : nullptr;
 	if (!TileWorld || !TileWorld->HasTiles()) return;
 
 	struct FCropInstances
@@ -76,34 +73,34 @@ void ACropVisuals::RebuildAll()
 		TArray<float> Wind;
 	};
 
-	const FTileGridLayout& Layout = TileWorld->GetLayout();
+	const auto& Layout = TileWorld->GetLayout();
 	TMap<UHierarchicalInstancedStaticMeshComponent*, FCropInstances> Instances;
 
-	for (const TPair<FIntPoint, FPlantedCrop>& Pair : CropWorld->GetCrops())
+	for (const auto& Pair : CropWorld->GetCrops())
 	{
 		const UCropType* Type = Pair.Value.Type;
 		if (!Type || !Type->Stages.IsValidIndex(Pair.Value.State.Stage)) continue;
 
-		const FCropStage& Stage = Type->Stages[Pair.Value.State.Stage];
-		const FTileData* Tile = TileWorld->GetGrid().FindTile(Pair.Key);
+		const auto& Stage = Type->Stages[Pair.Value.State.Stage];
+		const auto* Tile = TileWorld->GetGrid().FindTile(Pair.Key);
 		// Loads the stage's art the first time it is drawn, unless something loaded it ahead
 		// (AFarmStation does for the seeds it sells).
-		UStaticMesh* Mesh = Stage.Mesh.LoadSynchronous();
+		auto* Mesh = Stage.Mesh.LoadSynchronous();
 		if (!Mesh || !Tile) continue;
 
 		// Stand the mesh on the surface, centred on the tile, whatever its pivot.
-		const FBox Bounds = Mesh->GetBoundingBox();
+		const auto Bounds = Mesh->GetBoundingBox();
 		const FVector Offset(-Bounds.GetCenter().X * Stage.Scale.X, -Bounds.GetCenter().Y * Stage.Scale.Y, -Bounds.Min.Z * Stage.Scale.Z);
-		const FVector Location = Layout.TileCenter(Pair.Key, Tile->Height) + Offset;
+		const auto Location = Layout.TileCenter(Pair.Key, Tile->Height) + Offset;
 
-		FCropInstances& Group = Instances.FindOrAdd(GetComponent(Mesh, Stage.Material.LoadSynchronous()));
+		auto& Group = Instances.FindOrAdd(GetComponent(Mesh, Stage.Material.LoadSynchronous()));
 		Group.Transforms.Add(FTransform(FQuat::Identity, Location, Stage.Scale));
 		Group.Wind.Add(Type->WindResponse);
 	}
 
-	for (TPair<UHierarchicalInstancedStaticMeshComponent*, FCropInstances>& Pair : Instances)
+	for (auto& Pair : Instances)
 	{
-		const TArray<int32> Added = Pair.Key->AddInstances(Pair.Value.Transforms, true, true);
+		const auto Added = Pair.Key->AddInstances(Pair.Value.Transforms, true, true);
 		for (int32 Index = 0; Index < Added.Num(); ++Index)
 		{
 			Pair.Key->SetCustomDataValue(Added[Index], 0, Pair.Value.Wind[Index], false);

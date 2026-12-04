@@ -52,7 +52,7 @@ void FChillFarmGameEditorModule::RegisterMenus()
 	
 	auto Menu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Window");
 
-	FToolMenuSection& Section = Menu->AddSection(
+	auto& Section = Menu->AddSection(
 		STileInspectorWindow::TabName,
 		FText::FromString("Tile Tools")
 	);

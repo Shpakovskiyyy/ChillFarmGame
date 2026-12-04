@@ -13,8 +13,8 @@ void FTileDebugSceneProxy::GetDynamicMeshElements(const TArray<const FSceneView*
 	{
 		if (!(VisibilityMap & (1 << ViewIndex))) continue;
 
-		FPrimitiveDrawInterface* PDI = Collector.GetPDI(ViewIndex);
-		for (const FTileDebugDrawTile& Tile : Tiles)
+		auto* PDI = Collector.GetPDI(ViewIndex);
+		for (const auto& Tile : Tiles)
 		{
 			DrawWireBox(PDI, FBox(Tile.Center - Tile.Extent, Tile.Center + Tile.Extent), Tile.Color, SDPG_Foreground, 2.f);
 		}

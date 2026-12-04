@@ -7,7 +7,7 @@
 int32 FTileFarmSiteMap::CountGood(const FFarmSiteSettings& InSettings) const
 {
 	int32 Count = 0;
-	for (const FTileFarmSite& Site : Sites) Count += Site.IsGood(InSettings) ? 1 : 0;
+	for (const auto& Site : Sites) Count += Site.IsGood(InSettings) ? 1 : 0;
 	return Count;
 }
 
@@ -19,7 +19,7 @@ const FTileFarmSite* FTileFarmSiteMap::FindSiteAt(const FIntPoint& InTile) const
 
 void TileFarmSites::ComputeDistanceField(const FTileGrid& InGrid, TFunctionRef<bool(const FTileData&)> InIsSource, TArray<int32>& OutDistances)
 {
-	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	OutDistances.Init(INDEX_NONE, NumTiles);
 
@@ -34,11 +34,11 @@ void TileFarmSites::ComputeDistanceField(const FTileGrid& InGrid, TFunctionRef<b
 	// Every source starts at once, so the first time a tile is reached is from its nearest source.
 	for (int32 Head = 0; Head < Queue.Num(); ++Head)
 	{
-		const FIntPoint Tile = Layout.ToTile(Queue[Head]);
+		const auto Tile = Layout.ToTile(Queue[Head]);
 		const int32 Next = OutDistances[Queue[Head]] + 1;
-		for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
-			const FIntPoint Neighbor = Tile + Offset;
+			const auto Neighbor = Tile + Offset;
 			if (!Layout.Contains(Neighbor)) continue;
 			const int32 NeighborIndex = Layout.ToIndex(Neighbor);
 			if (OutDistances[NeighborIndex] != INDEX_NONE) continue;
@@ -55,7 +55,7 @@ bool TileFarmSites::IsFlatLand(const FTileData& InTile)
 
 int32 TileFarmSites::ComputeFlatAreas(const FTileGrid& InGrid, TArray<int32>& OutAreas, TArray<int32>* OutAreaSizes)
 {
-	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	OutAreas.Init(INDEX_NONE, NumTiles);
 	if (OutAreaSizes) OutAreaSizes->Reset();
@@ -73,13 +73,13 @@ int32 TileFarmSites::ComputeFlatAreas(const FTileGrid& InGrid, TArray<int32>& Ou
 		Queue.Add(Start);
 		for (int32 Head = 0; Head < Queue.Num(); ++Head)
 		{
-			const FIntPoint Tile = Layout.ToTile(Queue[Head]);
-			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+			const auto Tile = Layout.ToTile(Queue[Head]);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 			{
-				const FIntPoint Next = Tile + Offset;
+				const auto Next = Tile + Offset;
 				if (!Layout.Contains(Next)) continue;
 				const int32 NextIndex = Layout.ToIndex(Next);
-				const FTileData& NextData = InGrid.GetTiles()[NextIndex];
+				const auto& NextData = InGrid.GetTiles()[NextIndex];
 				if (OutAreas[NextIndex] != INDEX_NONE || !IsFlatLand(NextData) || NextData.Height != Level) continue;
 				OutAreas[NextIndex] = Area;
 				Queue.Add(NextIndex);
@@ -129,7 +129,7 @@ float TileFarmSites::DistanceScore(int32 InDistance, int32 InNear, int32 InFar)
 FTileFarmSiteMap TileFarmSites::FindSites(const FTileGrid& InGrid, const FFarmSiteSettings& InSettings)
 {
 	FTileFarmSiteMap Result;
-	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (NumTiles == 0) return Result;
 
@@ -158,8 +158,8 @@ FTileFarmSiteMap TileFarmSites::FindSites(const FTileGrid& InGrid, const FFarmSi
 		}
 	}
 
-	const float WeightSum = InSettings.FertilityWeight + InSettings.WaterWeight + InSettings.RoadWeight + InSettings.RoomWeight;
-	const float RoomTiles = FMath::Max(1.f, InSettings.RoomPlots * PlotSize * PlotSize);
+	const auto WeightSum = InSettings.FertilityWeight + InSettings.WaterWeight + InSettings.RoadWeight + InSettings.RoomWeight;
+	const auto RoomTiles = FMath::Max(1.f, InSettings.RoomPlots * PlotSize * PlotSize);
 
 	// Distance from the plot's edge: the nearest tile of a square to anything outside it is on its border.
 	const auto BorderDistance = [&Layout, PlotSize](const TArray<int32>& Field, const FIntPoint& Min)
@@ -195,7 +195,7 @@ FTileFarmSiteMap TileFarmSites::FindSites(const FTileGrid& InGrid, const FFarmSi
 	{
 		for (int32 MinX = 0; MinX + PlotSize <= Layout.Size.X; MinX += Step)
 		{
-			const FIntPoint Max(MinX + PlotSize - 1, MinY + PlotSize - 1);
+			const auto Max = FIntPoint(MinX + PlotSize - 1, MinY + PlotSize - 1);
 			const int32 MaxIndex = Layout.ToIndex(Max);
 			if (Squares[MaxIndex] < PlotSize) continue;
 
@@ -216,7 +216,7 @@ FTileFarmSiteMap TileFarmSites::FindSites(const FTileGrid& InGrid, const FFarmSi
 			Site.RoadScore = DistanceScore(Site.RoadDistance, InSettings.RoadNear, InSettings.RoadFar);
 			Site.RoomScore = FMath::Clamp(Site.AreaTiles / RoomTiles, 0.f, 1.f);
 
-			const float Score = WeightSum <= 0.f ? 0.f
+			const auto Score = WeightSum <= 0.f ? 0.f
 				: (InSettings.FertilityWeight * Site.FertilityScore + InSettings.WaterWeight * Site.WaterScore
 					+ InSettings.RoadWeight * Site.RoadScore + InSettings.RoomWeight * Site.RoomScore) / WeightSum;
 			Site.Score = FMath::Clamp(FMath::RoundToInt32(Score * 100.f), 0, 100);
@@ -235,26 +235,25 @@ FTileFarmSiteMap TileFarmSites::FindSites(const FTileGrid& InGrid, const FFarmSi
 	// sites in the neighbouring cells of a grid that coarse need to be compared.
 	const int32 Reach = PlotSize + FMath::Max(0, InSettings.MinSpacing);
 	TMap<FIntPoint, TArray<int32>> Cells;
-	for (const FCandidate& Candidate : Candidates)
+	for (const auto& Candidate : Candidates)
 	{
-		const FIntPoint Min = Candidate.Site.Min;
-		const FIntPoint Cell(Min.X / Reach, Min.Y / Reach);
+		const auto Min = Candidate.Site.Min;
+		const auto Cell = FIntPoint(Min.X / Reach, Min.Y / Reach);
 
-		bool bTooClose = false;
+		auto bTooClose = false;
 		for (int32 DY = -1; DY <= 1 && !bTooClose; ++DY)
 		{
 			for (int32 DX = -1; DX <= 1 && !bTooClose; ++DX)
 			{
-				const TArray<int32>* Taken = Cells.Find(Cell + FIntPoint(DX, DY));
+				const auto* Taken = Cells.Find(Cell + FIntPoint(DX, DY));
 				if (!Taken) continue;
 				for (const int32 SiteIndex : *Taken)
 				{
-					const FIntPoint Other = Result.Sites[SiteIndex].Min;
-					if (FMath::Abs(Other.X - Min.X) < Reach && FMath::Abs(Other.Y - Min.Y) < Reach)
-					{
-						bTooClose = true;
-						break;
-					}
+					const auto Other = Result.Sites[SiteIndex].Min;
+					if (FMath::Abs(Other.X - Min.X) >= Reach || FMath::Abs(Other.Y - Min.Y) >= Reach) continue;
+
+					bTooClose = true;
+					break;
 				}
 			}
 		}

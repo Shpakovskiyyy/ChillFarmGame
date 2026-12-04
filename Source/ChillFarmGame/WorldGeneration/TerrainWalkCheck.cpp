@@ -22,9 +22,9 @@ namespace TerrainWalkCheckPrivate
 {
 	void CheckRamps(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
-		const UTileWorldSubsystem* TileWorld = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		const auto* TileWorld = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 		auto* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(InWorld);
-		const APlayerController* Player = InWorld ? InWorld->GetFirstPlayerController() : nullptr;
+		const auto* Player = InWorld ? InWorld->GetFirstPlayerController() : nullptr;
 		const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 		if (!TileWorld || !TileWorld->HasTiles() || !NavSys || !Pawn)
 		{
@@ -33,19 +33,23 @@ namespace TerrainWalkCheckPrivate
 		}
 
 		const int32 Radius = InArgs.Num() > 0 ? FMath::Max(1, FCString::Atoi(*InArgs[0])) : 48;
-		const FTileGrid& Grid = TileWorld->GetGrid();
-		const FTileGridLayout& Layout = Grid.GetLayout();
-		const FTileTerrainShape& Shape = GetDefault<UTerrainSettings>()->Shape;
-		const bool bSmooth = UTerrainSettings::UseSmoothTerrain();
+		const auto& Grid = TileWorld->GetGrid();
+		const auto& Layout = Grid.GetLayout();
+		const auto& Shape = GetDefault<UTerrainSettings>()->Shape;
+		const auto bSmooth = UTerrainSettings::UseSmoothTerrain();
 		const FIntPoint Centre = Layout.WorldToTile(Pawn->GetActorLocation());
 
 		// A point on the navmesh at a tile's middle, on the ground as it is drawn.
 		const auto GroundPoint = [&](const FIntPoint& InTile, FVector& OutPoint)
 		{
-			FVector Point = Layout.TileCenter(InTile, Grid.GetTile(InTile).Height);
+			auto Point = Layout.TileCenter(InTile, Grid.GetTile(InTile).Height);
 			if (bSmooth) Point.Z = TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(Point));
 			FNavLocation Projected;
-			if (!NavSys->ProjectPointToNavigation(Point, Projected, FVector(0.45 * Layout.TileSize, 0.45 * Layout.TileSize, Layout.LevelHeight))) return false;
+			if (!NavSys->ProjectPointToNavigation(Point, Projected,
+				FVector(0.45 * Layout.TileSize, 0.45 * Layout.TileSize, Layout.LevelHeight)))
+			{
+				return false;
+			}
 			OutPoint = Projected.Location;
 			return true;
 		};
@@ -55,15 +59,19 @@ namespace TerrainWalkCheckPrivate
 		{
 			for (int32 X = Centre.X - Radius; X <= Centre.X + Radius; ++X)
 			{
-				const FIntPoint Tile(X, Y);
-				const FTileData* Ramp = Grid.FindTile(Tile);
+				const auto Tile = FIntPoint(X, Y);
+				const auto* Ramp = Grid.FindTile(Tile);
 				if (!Ramp || Ramp->IsWater() || TileData::GetSlopeShape(Ramp->Slope) != ETileSlopeShape::Edge) continue;
 
 				// Only ramps joining flat ground below to flat ground above, like the Ramps pass makes.
-				const FIntPoint Uphill = TileData::GetSlopeFacing(Ramp->Slope);
-				const FTileData* Low = Grid.FindTile(Tile - Uphill);
-				const FTileData* High = Grid.FindTile(Tile + Uphill);
-				if (!Low || !High || Low->IsSlope() || High->IsSlope() || !TileReachability::IsWalkable(*Low) || !TileReachability::IsWalkable(*High)) continue;
+				const auto Uphill = TileData::GetSlopeFacing(Ramp->Slope);
+				const auto* Low = Grid.FindTile(Tile - Uphill);
+				const auto* High = Grid.FindTile(Tile + Uphill);
+				if (!Low || !High || Low->IsSlope() || High->IsSlope()
+					|| !TileReachability::IsWalkable(*Low) || !TileReachability::IsWalkable(*High))
+				{
+					continue;
+				}
 				if (Low->Height != Ramp->Height || High->Height != Ramp->Height + 1) continue;
 				++NumRamps;
 
@@ -76,12 +84,18 @@ namespace TerrainWalkCheckPrivate
 					continue;
 				}
 
-				const UNavigationPath* Path = NavSys->FindPathToLocationSynchronously(InWorld, Start, End);
+				const auto* Path = NavSys->FindPathToLocationSynchronously(InWorld, Start, End);
 				// A walk up a ramp is short; a long detour means the ramp itself is not used.
-				const bool bDirect = Path && Path->IsValid() && !Path->IsPartial() && Path->GetPathLength() < 4.0 * Layout.TileSize;
-				if (bDirect) ++NumWalkable;
-				else UE_LOG(LogTerrainWalkCheck, Display, TEXT("Ramp (%d, %d): no path up it (%s, %.0f long)"), X, Y,
-					!Path || !Path->IsValid() ? TEXT("none") : Path->IsPartial() ? TEXT("partial") : TEXT("detour"), Path ? Path->GetPathLength() : 0.0);
+				const auto bDirect = Path && Path->IsValid() && !Path->IsPartial() && Path->GetPathLength() < 4.0 * Layout.TileSize;
+				if (bDirect)
+				{
+					++NumWalkable;
+				}
+				else
+				{
+					UE_LOG(LogTerrainWalkCheck, Display, TEXT("Ramp (%d, %d): no path up it (%s, %.0f long)"), X, Y,
+						!Path || !Path->IsValid() ? TEXT("none") : Path->IsPartial() ? TEXT("partial") : TEXT("detour"), Path ? Path->GetPathLength() : 0.0);
+				}
 			}
 		}
 

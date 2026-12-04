@@ -142,27 +142,27 @@ void STileFarmSitesPanel::Construct(const FArguments& InArgs)
 STileFarmSitesPanel::~STileFarmSitesPanel()
 {
 	// The overlay belongs to the panel: closing the inspector removes it.
-	if (UWorld* World = CachedWorld.Get())
+	auto* World = CachedWorld.Get();
+	if (!World) return;
+
+	if (auto* Highlight = World->GetSubsystem<UTileDebugHighlightSubsystem>())
 	{
-		if (auto* Highlight = World->GetSubsystem<UTileDebugHighlightSubsystem>())
-		{
-			Highlight->SetOverlay(FTileOverlayData());
-		}
+		Highlight->SetOverlay(FTileOverlayData());
 	}
 }
 
 EActiveTimerReturnType STileFarmSitesPanel::Poll(double InCurrentTime, float InDeltaTime)
 {
-	UWorld* World = GetEditorWorld();
+	auto* World = GetEditorWorld();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	const uint32 MapVersion = TileWorld ? TileWorld->GetMapVersion() : 0;
-	const ATileWorldGenerator* Generator = FindGenerator(World);
-	const FIntPoint Chosen = Generator ? Generator->GetChosenFarmSite() : FIntPoint::NoneValue;
+	const auto* Generator = FindGenerator(World);
+	const auto Chosen = Generator ? Generator->GetChosenFarmSite() : FIntPoint::NoneValue;
 
 	if (CachedWorld.Get() != World || CachedMapVersion != MapVersion)
 	{
 		// The overlay of a world that is going away stays behind otherwise.
-		if (UWorld* OldWorld = CachedWorld.Get(); OldWorld && OldWorld != World)
+		if (auto* OldWorld = CachedWorld.Get(); OldWorld && OldWorld != World)
 		{
 			if (auto* Highlight = OldWorld->GetSubsystem<UTileDebugHighlightSubsystem>()) Highlight->SetOverlay(FTileOverlayData());
 		}
@@ -185,9 +185,9 @@ EActiveTimerReturnType STileFarmSitesPanel::Poll(double InCurrentTime, float InD
 
 void STileFarmSitesPanel::RecomputeSites()
 {
-	UWorld* World = CachedWorld.Get();
+	auto* World = CachedWorld.Get();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
-	const ATileWorldGenerator* Generator = FindGenerator(World);
+	const auto* Generator = FindGenerator(World);
 
 	Settings = Generator ? Generator->GetFarmSiteSettings() : FFarmSiteSettings();
 	SiteMap = FTileFarmSiteMap();
@@ -195,7 +195,7 @@ void STileFarmSitesPanel::RecomputeSites()
 
 	if (TileWorld && TileWorld->HasTiles())
 	{
-		const double Start = FPlatformTime::Seconds();
+		const auto Start = FPlatformTime::Seconds();
 		SiteMap = TileFarmSites::FindSites(TileWorld->GetGrid(), Settings);
 		LastComputeSeconds = FPlatformTime::Seconds() - Start;
 
@@ -213,7 +213,7 @@ void STileFarmSitesPanel::RecomputeSites()
 
 void STileFarmSitesPanel::RefreshOverlay()
 {
-	UWorld* World = CachedWorld.Get();
+	auto* World = CachedWorld.Get();
 	auto* Highlight = World ? World->GetSubsystem<UTileDebugHighlightSubsystem>() : nullptr;
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!Highlight) return;
@@ -222,7 +222,7 @@ void STileFarmSitesPanel::RefreshOverlay()
 	if (TileWorld && TileWorld->HasTiles())
 	{
 		// Fields follow the selection; without one they show around the best site.
-		FIntPoint Center = CachedSelection;
+		auto Center = CachedSelection;
 		if (!TileWorld->GetGrid().Contains(Center)) Center = SiteMap.Sites.IsEmpty() ? TileWorld->GetGrid().GetSize() / 2 : SiteMap.Sites[0].GetCenter();
 		BuildOverlay(TileWorld->GetGrid(), SiteMap, Settings, OverlayMode, Center, TileFarmSitesPanel::FieldRadius, CachedChosenSite, Overlay);
 	}
@@ -235,7 +235,7 @@ void STileFarmSitesPanel::BuildOverlay(const FTileGrid& InGrid, const FTileFarmS
 	using namespace TileFarmSitesPanel;
 	if (InMode == ETileFarmOverlay::Off) return;
 
-	const FTileGridLayout& Layout = InGrid.GetLayout();
+	const auto& Layout = InGrid.GetLayout();
 	const auto CornerPosition = [&Layout](int32 InX, int32 InY, int32 InLevel)
 	{
 		return FVector(Layout.Origin.X + InX * Layout.TileSize, Layout.Origin.Y + InY * Layout.TileSize, Layout.LevelToZ(static_cast<uint8>(InLevel)) + SurfaceOffset);
@@ -253,10 +253,10 @@ void STileFarmSitesPanel::BuildOverlay(const FTileGrid& InGrid, const FTileFarmS
 			for (int32 X = Min.X; X <= Max.X; ++X)
 			{
 				const int32 Index = Layout.ToIndex(FIntPoint(X, Y));
-				const FTileData& Tile = InGrid.GetTiles()[Index];
+				const auto& Tile = InGrid.GetTiles()[Index];
 				if (!Tile.IsGenerated()) continue;
 
-				FColor Color = NoneColor;
+				auto Color = NoneColor;
 				switch (InMode)
 				{
 					case ETileFarmOverlay::WaterDistance:
@@ -280,7 +280,7 @@ void STileFarmSitesPanel::BuildOverlay(const FTileGrid& InGrid, const FTileFarmS
 						break;
 				}
 
-				FTileOverlayQuad& Quad = OutOverlay.Quads.AddDefaulted_GetRef();
+				auto& Quad = OutOverlay.Quads.AddDefaulted_GetRef();
 				Quad.Color = Color;
 				Quad.Corners[0] = CornerPosition(X, Y, TileData::GetCornerLevel(Tile, ETileCorner::NorthWest));
 				Quad.Corners[1] = CornerPosition(X + 1, Y, TileData::GetCornerLevel(Tile, ETileCorner::NorthEast));
@@ -298,7 +298,7 @@ void STileFarmSitesPanel::BuildOverlay(const FTileGrid& InGrid, const FTileFarmS
 			CornerPosition(InMin.X + InSize, InMin.Y + InSize, InLevel), CornerPosition(InMin.X, InMin.Y + InSize, InLevel) };
 		for (int32 Corner = 0; Corner < 4; ++Corner)
 		{
-			FTileOverlayLine& Line = OutOverlay.Lines.AddDefaulted_GetRef();
+			auto& Line = OutOverlay.Lines.AddDefaulted_GetRef();
 			Line.Start = Corners[Corner] + FVector(0.0, 0.0, InLift);
 			Line.End = Corners[(Corner + 1) % 4] + FVector(0.0, 0.0, InLift);
 			Line.Color = InColor;
@@ -306,28 +306,27 @@ void STileFarmSitesPanel::BuildOverlay(const FTileGrid& InGrid, const FTileFarmS
 		}
 	};
 
-	for (const FTileFarmSite& Site : InSites.Sites)
+	for (const auto& Site : InSites.Sites)
 	{
-		const bool bGood = Site.IsGood(InSettings);
+		const auto bGood = Site.IsGood(InSettings);
 		AddRectangle(Site.Min, Site.Size, Site.Level, Ramp(Site.Score / 100.f), bGood ? 6.f : 2.f, 2.0);
 	}
 
-	if (InChosenSite != FIntPoint::NoneValue)
-	{
-		if (const FTileData* Tile = InGrid.FindTile(InChosenSite))
-		{
-			const int32 Size = FMath::Max(2, InSettings.PlotSize);
-			AddRectangle(InChosenSite, Size, Tile->Height, ChosenColor, 12.f, 6.0);
-		}
-	}
+	if (InChosenSite == FIntPoint::NoneValue) return;
+
+	const auto* Tile = InGrid.FindTile(InChosenSite);
+	if (!Tile) return;
+
+	const int32 Size = FMath::Max(2, InSettings.PlotSize);
+	AddRectangle(InChosenSite, Size, Tile->Height, ChosenColor, 12.f, 6.0);
 }
 
 TSharedRef<ITableRow> STileFarmSitesPanel::GenerateSiteRow(TSharedPtr<FTileFarmSiteRow> InRow, const TSharedRef<STableViewBase>& OwnerTable)
 {
 	using namespace TileFarmSitesPanel;
-	const FTileFarmSite& Site = InRow->Site;
+	const auto& Site = InRow->Site;
 
-	const FText Text = FText::Format(LOCTEXT("SiteRow", "#{0}   score {1}   at ({2}, {3})   fertility {4}%   water {5}   road {6}"),
+	const auto Text = FText::Format(LOCTEXT("SiteRow", "#{0}   score {1}   at ({2}, {3})   fertility {4}%   water {5}   road {6}"),
 		FText::AsNumber(InRow->Rank), FText::AsNumber(Site.Score), FText::AsNumber(Site.Min.X), FText::AsNumber(Site.Min.Y),
 		FText::AsNumber(FMath::RoundToInt32(Site.Fertility)),
 		Site.WaterDistance == INDEX_NONE ? LOCTEXT("RowNone", "-") : FText::AsNumber(Site.WaterDistance),
@@ -345,20 +344,20 @@ TSharedRef<ITableRow> STileFarmSitesPanel::GenerateSiteRow(TSharedPtr<FTileFarmS
 
 void STileFarmSitesPanel::OnSiteRowClicked(TSharedPtr<FTileFarmSiteRow> InRow)
 {
-	UWorld* World = CachedWorld.Get();
+	auto* World = CachedWorld.Get();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!InRow.IsValid() || !TileWorld || !GEditor) return;
 
-	const FTileFarmSite& Site = InRow->Site;
+	const auto& Site = InRow->Site;
 	if (auto* Selection = GEditor->GetEditorSubsystem<UTileDebugSelectionEditorSubsystem>())
 	{
 		Selection->SelectTile(World, Site.GetCenter());
 	}
 
 	// Frame the site with a margin of its own size around it.
-	const FTileGridLayout& Layout = TileWorld->GetLayout();
-	const FVector Min = Layout.TileCenter(Site.Min - FIntPoint(Site.Size, Site.Size), Site.Level);
-	const FVector Max = Layout.TileCenter(Site.GetMax() + FIntPoint(Site.Size, Site.Size), Site.Level + 2);
+	const auto& Layout = TileWorld->GetLayout();
+	const auto Min = Layout.TileCenter(Site.Min - FIntPoint(Site.Size, Site.Size), Site.Level);
+	const auto Max = Layout.TileCenter(Site.GetMax() + FIntPoint(Site.Size, Site.Size), Site.Level + 2);
 	GEditor->MoveViewportCamerasToBox(FBox(Min, Max), /*bActiveViewportOnly*/ true);
 }
 
@@ -382,7 +381,7 @@ FText STileFarmSitesPanel::GetSelectedTileText() const
 {
 	using namespace TileFarmSitesPanel;
 
-	UWorld* World = CachedWorld.Get();
+	auto* World = CachedWorld.Get();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld || !TileWorld->GetGrid().Contains(CachedSelection) || SiteMap.WaterDistance.IsEmpty())
 	{
@@ -390,10 +389,10 @@ FText STileFarmSitesPanel::GetSelectedTileText() const
 	}
 
 	const int32 Index = TileWorld->GetLayout().ToIndex(CachedSelection);
-	const FText Distances = FText::Format(LOCTEXT("TileDistances", "Selected tile: water {0}, road {1}."),
+	const auto Distances = FText::Format(LOCTEXT("TileDistances", "Selected tile: water {0}, road {1}."),
 		FormatDistance(SiteMap.WaterDistance[Index]), FormatDistance(SiteMap.RoadDistance[Index]));
 
-	const FTileFarmSite* Site = GetSiteAtSelection();
+	const auto* Site = GetSiteAtSelection();
 	if (!Site) return FText::Format(LOCTEXT("NotOnSite", "{0}\nNot on a farm site."), Distances);
 
 	const int32 Rank = SiteMap.Sites.IndexOfByPredicate([Site](const FTileFarmSite& Other) { return &Other == Site; }) + 1;
@@ -415,7 +414,7 @@ FText STileFarmSitesPanel::GetChosenSiteText() const
 {
 	if (CachedChosenSite == FIntPoint::NoneValue) return LOCTEXT("NoChoice", "No farm chosen: the game starts at the PlayerStart.");
 
-	const FTileFarmSite* Site = SiteMap.Sites.FindByPredicate([this](const FTileFarmSite& Other) { return Other.Min == CachedChosenSite; });
+	const auto* Site = SiteMap.Sites.FindByPredicate([this](const FTileFarmSite& Other) { return Other.Min == CachedChosenSite; });
 	return Site
 		? FText::Format(LOCTEXT("Chosen", "Farm: the site at ({0}, {1}), score {2}. Play starts there."), FText::AsNumber(CachedChosenSite.X), FText::AsNumber(CachedChosenSite.Y), FText::AsNumber(Site->Score))
 		: FText::Format(LOCTEXT("ChosenElsewhere", "Farm: the plot at ({0}, {1}), which is not one of the sites on this map any more."), FText::AsNumber(CachedChosenSite.X), FText::AsNumber(CachedChosenSite.Y));
@@ -428,8 +427,8 @@ const FTileFarmSite* STileFarmSitesPanel::GetSiteAtSelection() const
 
 FReply STileFarmSitesPanel::OnChooseClicked()
 {
-	const FTileFarmSite* Site = GetSiteAtSelection();
-	ATileWorldGenerator* Generator = FindGenerator(CachedWorld.Get());
+	const auto* Site = GetSiteAtSelection();
+	auto* Generator = FindGenerator(CachedWorld.Get());
 	if (Site && Generator)
 	{
 		const FScopedTransaction Transaction(LOCTEXT("ChooseTransaction", "Choose Farm Site"));
@@ -440,7 +439,7 @@ FReply STileFarmSitesPanel::OnChooseClicked()
 
 FReply STileFarmSitesPanel::OnClearClicked()
 {
-	if (ATileWorldGenerator* Generator = FindGenerator(CachedWorld.Get()))
+	if (auto* Generator = FindGenerator(CachedWorld.Get()))
 	{
 		const FScopedTransaction Transaction(LOCTEXT("ClearTransaction", "Clear Farm Site"));
 		Generator->SetChosenFarmSite(FIntPoint::NoneValue);

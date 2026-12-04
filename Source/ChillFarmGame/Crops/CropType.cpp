@@ -18,7 +18,7 @@ UCropType::UCropType()
 
 	auto AddStage = [this](int32 InDays, const TSoftObjectPtr<UStaticMesh>& InMesh, const FVector& InScale)
 	{
-		FCropStage& Stage = Stages.AddDefaulted_GetRef();
+		auto& Stage = Stages.AddDefaulted_GetRef();
 		Stage.Days = InDays;
 		Stage.Mesh = InMesh;
 		Stage.Scale = InScale;
@@ -31,7 +31,7 @@ UCropType::UCropType()
 
 void UCropType::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
 {
-	for (const FCropStage& Stage : Stages)
+	for (const auto& Stage : Stages)
 	{
 		if (!Stage.Mesh.IsNull()) OutPaths.AddUnique(Stage.Mesh.ToSoftObjectPath());
 		if (!Stage.Material.IsNull()) OutPaths.AddUnique(Stage.Material.ToSoftObjectPath());
@@ -48,7 +48,7 @@ int32 UCropType::GetDaysToRipe() const
 #if WITH_EDITOR
 EDataValidationResult UCropType::IsDataValid(FDataValidationContext& Context) const
 {
-	EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
+	auto Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
 	if (Stages.Num() < 2)
 	{

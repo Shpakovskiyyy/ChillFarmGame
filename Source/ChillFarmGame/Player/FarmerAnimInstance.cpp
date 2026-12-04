@@ -14,8 +14,8 @@ namespace
 	// Thigh plus shin in a reference pose: the lengths of the knee's and the ankle's offsets from their parents.
 	float LegLength(const FReferenceSkeleton& InBones)
 	{
-		float Length = 0.f;
-		for (const FName Bone : { FName(TEXT("calf_l")), FName(TEXT("foot_l")) })
+		auto Length = 0.f;
+		for (const auto Bone :{ FName(TEXT("calf_l")), FName(TEXT("foot_l")) })
 		{
 			const int32 Index = InBones.FindBoneIndex(Bone);
 			if (Index == INDEX_NONE) return 0.f;
@@ -28,10 +28,10 @@ namespace
 
 bool UFarmerAnimInstance::PlayFarmAction(TileFarming::EFarmAction InAction)
 {
-	UAnimSequenceBase* Anim = GetActionAnim(InAction);
+	auto* Anim = GetActionAnim(InAction);
 	if (!Anim) return false;
 
-	UAnimMontage* Montage = PlaySlotAnimationAsDynamicMontage(Anim, ActionSlot, ActionBlendTime, ActionBlendTime);
+	auto* Montage = PlaySlotAnimationAsDynamicMontage(Anim, ActionSlot, ActionBlendTime, ActionBlendTime);
 	ActionMontage = Montage;
 	return Montage != nullptr;
 }
@@ -48,7 +48,7 @@ void UFarmerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
 
-	const UCharacterMovementComponent* MovementComp = Movement.Get();
+	const auto* MovementComp = Movement.Get();
 	if (!MovementComp)
 	{
 		// Editor previews and pawns without a character movement stand still.
@@ -63,29 +63,29 @@ void UFarmerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	GroundSpeed = Velocity.Size2D();
 	// Click-to-move steers through path following, which leaves the input acceleration at zero: its requested
 	// velocity counts as pushing on too.
-	const bool bPushing = !MovementComp->GetCurrentAcceleration().IsNearlyZero() || !MovementComp->GetLastUpdateRequestedVelocity().IsNearlyZero();
+	const auto bPushing = !MovementComp->GetCurrentAcceleration().IsNearlyZero() || !MovementComp->GetLastUpdateRequestedVelocity().IsNearlyZero();
 	bShouldMove = GroundSpeed > MoveSpeedThreshold && bPushing;
 	bIsFalling = MovementComp->IsFalling();
 
 	// The mesh can be swapped under a running instance, and a new instance inherits the rate the last one left on
 	// the component: follow the mesh and always write. Only the walk and run depend on the legs; idle, jumps and
 	// farm actions play as authored.
-	USkeletalMeshComponent* Component = GetSkelMeshComponent();
+	auto* Component = GetSkelMeshComponent();
 	if (StrideMesh.Get() != Component->GetSkeletalMeshAsset()) UpdateStrideRate();
 	Component->GlobalAnimRateScale = bShouldMove && !bIsFalling ? StrideRate : 1.f;
 
 	// Walking off cuts the action short rather than sliding the farmer along in it.
-	UAnimMontage* Montage = ActionMontage.Get();
+	auto* Montage = ActionMontage.Get();
 	if (bShouldMove && Montage && Montage_IsPlaying(Montage)) Montage_Stop(ActionBlendTime, Montage);
 }
 
 void UFarmerAnimInstance::UpdateStrideRate()
 {
-	const USkeletalMesh* Mesh = GetSkelMeshComponent()->GetSkeletalMeshAsset();
+	const auto* Mesh = GetSkelMeshComponent()->GetSkeletalMeshAsset();
 	StrideMesh = Mesh;
 
-	const float MeshLeg = Mesh ? LegLength(Mesh->GetRefSkeleton()) : 0.f;
-	const float SkeletonLeg = CurrentSkeleton ? LegLength(CurrentSkeleton->GetReferenceSkeleton()) : 0.f;
+	const auto MeshLeg = Mesh ? LegLength(Mesh->GetRefSkeleton()) : 0.f;
+	const auto SkeletonLeg = CurrentSkeleton ? LegLength(CurrentSkeleton->GetReferenceSkeleton()) : 0.f;
 	StrideRate = MeshLeg > 0.f && SkeletonLeg > 0.f ? SkeletonLeg / MeshLeg : 1.f;
 }
 

@@ -28,14 +28,14 @@ namespace FarmStationPrivate
 	TArray<FStationOption> ShippingBinOptions(const FStationContext& InContext)
 	{
 		TArray<FStationOption> Options;
-		const UFarmerComponent* Farmer = InContext.Farmer;
+		const auto* Farmer = InContext.Farmer;
 		if (!Farmer) return Options;
 
 		// "Ship all" first, so a tap empties the pockets into the bin.
-		FStationOption& All = Options.AddDefaulted_GetRef();
+		auto& All = Options.AddDefaulted_GetRef();
 		All.Verb = EStationVerb::ShipAll;
 		All.Label = LOCTEXT("ShipAll", "Ship all");
-		for (const FItemStack& Stack : Farmer->GetInventory().GetStacks())
+		for (const auto& Stack : Farmer->GetInventory().GetStacks())
 		{
 			if (Stack.Kind != EItemKind::Produce || !Stack.Crop) continue;
 
@@ -43,7 +43,7 @@ namespace FarmStationPrivate
 			All.Count += Stack.Count;
 			All.Money += Value;
 
-			FStationOption& One = Options.AddDefaulted_GetRef();
+			auto& One = Options.AddDefaulted_GetRef();
 			One.Verb = EStationVerb::Ship;
 			One.Crop = Stack.Crop;
 			One.Count = Stack.Count;
@@ -53,7 +53,7 @@ namespace FarmStationPrivate
 			One.Description = FText::Format(LOCTEXT("ShipDesc", "Ship every {0}: paid overnight"), Stack.Crop->DisplayName);
 		}
 		// The reference may have moved while stacks were added.
-		FStationOption& First = Options[0];
+		auto& First = Options[0];
 		First.bEnabled = First.Count > 0;
 		First.Detail = First.bEnabled ? Money(First.Money) : FText::GetEmpty();
 		First.Description = First.bEnabled ? LOCTEXT("ShipAllDesc", "Ship all your produce: paid overnight") : LOCTEXT("NothingToShip", "Nothing to ship: harvest something first");
@@ -63,15 +63,15 @@ namespace FarmStationPrivate
 	TArray<FStationOption> SeedStallOptions(TConstArrayView<const UCropType*> InSeeds, const FStationContext& InContext)
 	{
 		TArray<FStationOption> Options;
-		const UFarmerComponent* Farmer = InContext.Farmer;
+		const auto* Farmer = InContext.Farmer;
 		if (!Farmer) return Options;
 
-		for (const UCropType* Crop : InSeeds)
+		for (const auto* Crop : InSeeds)
 		{
 			if (!Crop) continue;
 			for (const int32 Count : { 1, 5 })
 			{
-				FStationOption& Option = Options.AddDefaulted_GetRef();
+				auto& Option = Options.AddDefaulted_GetRef();
 				Option.Verb = EStationVerb::Buy;
 				Option.Crop = Crop;
 				Option.Count = Count;
@@ -131,7 +131,7 @@ namespace FarmStations
 
 		FTileDescription Description;
 		Description.Title = GetName(InKind);
-		const UFarmerComponent* Farmer = InContext.Farmer;
+		const auto* Farmer = InContext.Farmer;
 		switch (InKind)
 		{
 			case EFarmStationKind::ShippingBin:
@@ -164,7 +164,7 @@ namespace FarmStations
 
 	bool Do(const FStationOption& InOption, const FStationContext& InContext)
 	{
-		UFarmerComponent* Farmer = InContext.Farmer;
+		auto* Farmer = InContext.Farmer;
 		if (!Farmer || !InOption.bEnabled) return false;
 
 		switch (InOption.Verb)
@@ -172,10 +172,10 @@ namespace FarmStations
 			case EStationVerb::ShipAll:
 			{
 				if (!InContext.Shipping) return false;
-				bool bShipped = false;
+				auto bShipped = false;
 				// A copy: shipping removes the stacks being walked.
-				const TArray<FItemStack> Stacks = Farmer->GetInventory().GetStacks();
-				for (const FItemStack& Stack : Stacks)
+				const auto Stacks = Farmer->GetInventory().GetStacks();
+				for (const auto& Stack : Stacks)
 				{
 					if (Stack.Kind != EItemKind::Produce) continue;
 					if (Farmer->RemoveItem(Stack.Kind, Stack.Crop, Stack.Count)) bShipped |= InContext.Shipping->Ship(Stack.Kind, Stack.Crop, Stack.Count);
@@ -243,17 +243,14 @@ void AFarmStation::BeginPlay()
 	if (Kind != EFarmStationKind::SeedStall) return;
 
 	TArray<FSoftObjectPath> Paths;
-	for (const UCropType* Crop : GetStallSeeds()) Crop->GetAssetPaths(Paths);
+	for (const auto* Crop : GetStallSeeds()) Crop->GetAssetPaths(Paths);
 	if (!Paths.IsEmpty()) SeedArtHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 }
 
 TArray<const UCropType*> AFarmStation::GetStallSeeds() const
 {
 	TArray<const UCropType*> Seeds;
-	for (const UCropType* Crop : StallSeeds)
-	{
-		if (Crop) Seeds.Add(Crop);
-	}
+	for (const UCropType* Crop : StallSeeds) if (Crop) Seeds.Add(Crop);
 	if (Seeds.IsEmpty()) Seeds.Add(GetDefault<UCropType>());
 	return Seeds;
 }
@@ -271,9 +268,9 @@ FStationContext AFarmStation::MakeContext(UFarmerComponent* InFarmer) const
 void AFarmStation::BuildLook()
 {
 	// Placeholder shapes: the actor stands on the top of its tile, one tile (100 units) wide.
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
-	UMaterialInterface* ShapeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	auto* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	auto* ShapeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
 	auto Shape = [this, ShapeMaterial](UStaticMeshComponent* InMesh, UStaticMesh* InShape, const FVector& InLocation, const FVector& InScale, const FLinearColor& InColor)
 	{
@@ -281,7 +278,7 @@ void AFarmStation::BuildLook()
 		InMesh->SetRelativeLocation(InLocation);
 		InMesh->SetRelativeScale3D(InScale);
 		if (!ShapeMaterial) return;
-		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
+		auto* Material = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
 		Material->SetVectorParameterValue(TEXT("Color"), InColor);
 		InMesh->SetMaterial(0, Material);
 	};

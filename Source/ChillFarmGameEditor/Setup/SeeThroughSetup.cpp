@@ -29,7 +29,7 @@ namespace SeeThroughSetupPrivate
 
 bool SeeThroughSetup::AddParameters(UMaterialParameterCollection& InWorld)
 {
-	bool bChanged = MaterialSetup::AddVectors(InWorld, SeeThroughSetupPrivate::GetNames());
+	auto bChanged = MaterialSetup::AddVectors(InWorld, SeeThroughSetupPrivate::GetNames());
 	bChanged |= MaterialSetup::KeepReservedLast(InWorld);
 	return bChanged;
 }
@@ -39,12 +39,12 @@ bool SeeThroughSetup::SetUpMaterial(UMaterial& InMaterial, UMaterialParameterCol
 	using namespace SeeThroughSetupPrivate;
 	using namespace MaterialSetup;
 
-	const FString Code = MakeCode(InMinRise);
+	const auto Code = MakeCode(InMinRise);
 	InMaterial.PreEditChange(nullptr);
 
-	if (UMaterialExpressionCustom* Existing = FindCustom(InMaterial, NodeDescription))
+	if (auto* Existing = FindCustom(InMaterial, NodeDescription))
 	{
-		const bool bChanged = Existing->Code != Code || InMaterial.BlendMode != BLEND_Masked;
+		const auto bChanged = Existing->Code != Code || InMaterial.BlendMode != BLEND_Masked;
 		if (bChanged)
 		{
 			Existing->Code = Code;
@@ -71,8 +71,8 @@ bool SeeThroughSetup::SetUpMaterial(UMaterial& InMaterial, UMaterialParameterCol
 	AddCustomInput(*Custom, TEXT("Shape"), *AddCollectionParameter(InMaterial, InWorld, OcclusionRules::ShapeParameter, X - 350, Y + 340));
 
 	// Whatever cut the material out before (leaf cards) still does, in the main pass and in shadows.
-	UMaterialEditorOnlyData* Data = InMaterial.GetEditorOnlyData();
-	UMaterialExpression* OldMask = Data->OpacityMask.Expression;
+	auto* Data = InMaterial.GetEditorOnlyData();
+	auto* OldMask = Data->OpacityMask.Expression;
 	const int32 OldOutput = Data->OpacityMask.OutputIndex;
 
 	auto* Switch = CastChecked<UMaterialExpressionShadowReplace>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionShadowReplace::StaticClass(), X + 450, Y));

@@ -61,7 +61,7 @@ return Color;
 		if (auto* Existing = LoadObject<UMaterial>(nullptr, InPath, nullptr, LOAD_NoWarn | LOAD_Quiet)) return Existing;
 
 		const FSoftObjectPath Path(InPath);
-		UPackage* Package = CreatePackage(*Path.GetLongPackageName());
+		auto* Package = CreatePackage(*Path.GetLongPackageName());
 		auto* Material = NewObject<UMaterial>(Package, FName(*Path.GetAssetName()), RF_Public | RF_Standalone | RF_Transactional);
 		FAssetRegistryModule::AssetCreated(Material);
 		OutPackages.AddUnique(Package);
@@ -96,7 +96,7 @@ return Color;
 		Custom->Inputs.Reset();
 
 		// The first output of the vertex colour node is its RGB.
-		UMaterialExpression* Color = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionVertexColor::StaticClass(), X - 400, Y);
+		auto* Color = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionVertexColor::StaticClass(), X - 400, Y);
 		AddCustomInput(*Custom, TEXT("Base"), *Color);
 		AddCustomInput(*Custom, TEXT("P"), *AddWorldPosition(InMaterial, X - 400, Y + 150));
 
@@ -158,27 +158,27 @@ int32 UTerrainSetupCommandlet::Main(const FString& Params)
 {
 	using namespace TerrainSetupPrivate;
 
-	UMaterialParameterCollection* Sky = Load<UMaterialParameterCollection>(SkyCollectionPath);
+	auto* Sky = Load<UMaterialParameterCollection>(SkyCollectionPath);
 	if (!Sky) return 1;
 
 	TArray<UPackage*> Packages;
-	UMaterialParameterCollection* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
-	bool bWorldChanged = AddVectors(*World, { WorldParameters::TileGrid, WorldParameters::Puddles });
+	auto* World = LoadOrCreateCollection(WorldParameters::CollectionPath, Packages);
+	auto bWorldChanged = AddVectors(*World, { WorldParameters::TileGrid, WorldParameters::Puddles });
 	bWorldChanged |= SeeThroughSetup::AddParameters(*World);
 	bWorldChanged |= KeepReservedLast(*World);
 	if (bWorldChanged) Packages.AddUnique(World->GetPackage());
 
-	UMaterial* Terrain = LoadOrCreateMaterial(TerrainMaterialPath, Packages);
+	auto* Terrain = LoadOrCreateMaterial(TerrainMaterialPath, Packages);
 	BuildGraph(*Terrain, *Sky, *World);
 	// The rebuild dropped the see-through mask (D39); put it back.
 	SeeThroughSetup::SetUpMaterial(*Terrain, *World, SeeThroughSetup::TerrainMinRise);
 	Packages.AddUnique(Terrain->GetPackage());
 
-	UMaterial* Water = LoadOrCreateMaterial(WaterMaterialPath, Packages);
+	auto* Water = LoadOrCreateMaterial(WaterMaterialPath, Packages);
 	BuildWaterGraph(*Water);
 	Packages.AddUnique(Water->GetPackage());
 
-	bool bOk = CheckCompiles(*Terrain);
+	auto bOk = CheckCompiles(*Terrain);
 	bOk &= CheckCompiles(*Water);
 
 	if (!SavePackages(Packages)) return 1;

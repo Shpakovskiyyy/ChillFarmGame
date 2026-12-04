@@ -16,12 +16,12 @@ FBox PCGWorldFill::GetBounds(const FPCGContext& InContext)
 
 UPCGBasePointData* PCGWorldFill::NewPoints(FPCGContext& InContext, int32 InNum)
 {
-	UPCGBasePointData* Data = FPCGContext::NewPointData_AnyThread(&InContext);
+	auto* Data = FPCGContext::NewPointData_AnyThread(&InContext);
 	Data->SetNumPoints(InNum);
 	Data->AllocateProperties(EPCGPointNativeProperties::Transform | EPCGPointNativeProperties::Seed | EPCGPointNativeProperties::MetadataEntry);
 
-	TPCGValueRange<int64> Entries = Data->GetMetadataEntryValueRange();
-	UPCGMetadata* Metadata = Data->MutableMetadata();
+	auto Entries = Data->GetMetadataEntryValueRange();
+	auto* Metadata = Data->MutableMetadata();
 	for (int32 Index = 0; Index < InNum; ++Index)
 	{
 		Entries[Index] = PCGInvalidEntryKey;

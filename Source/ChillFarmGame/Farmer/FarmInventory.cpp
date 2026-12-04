@@ -5,7 +5,7 @@
 
 int32 FFarmInventory::Count(EItemKind InKind, const UCropType* InCrop) const
 {
-	const FItemStack* Stack = Stacks.FindByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
+	const auto* Stack = Stacks.FindByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
 	return Stack ? Stack->Count : 0;
 }
 
@@ -13,7 +13,7 @@ int32 FFarmInventory::Add(EItemKind InKind, const UCropType* InCrop, int32 InCou
 {
 	if (!InCrop || InCount < 1) return Count(InKind, InCrop);
 
-	FItemStack* Stack = Stacks.FindByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
+	auto* Stack = Stacks.FindByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
 	if (!Stack)
 	{
 		Stack = &Stacks.AddDefaulted_GetRef();
@@ -39,7 +39,7 @@ bool FFarmInventory::Remove(EItemKind InKind, const UCropType* InCrop, int32 InC
 TArray<const UCropType*> FFarmInventory::GetSeedCrops() const
 {
 	TArray<const UCropType*> Crops;
-	for (const FItemStack& Stack : Stacks)
+	for (const auto& Stack : Stacks)
 	{
 		if (Stack.Kind == EItemKind::Seed && Stack.Crop && Stack.Count > 0) Crops.Add(Stack.Crop);
 	}

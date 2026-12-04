@@ -231,7 +231,7 @@ void FTileGenerationSpec::Define()
 			bool bWaterIsComplete = true;
 			for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
 			{
-				const FTileData& Tile = Grid.GetTile(Grid.GetLayout().ToTile(Index));
+				const auto& Tile = Grid.GetTile(Grid.GetLayout().ToTile(Index));
 				const bool bShouldBeWater = Context.HeightField[Index] <= Terrain->WaterLevel;
 				if (Tile.IsWater() != bShouldBeWater) ++Mismatches;
 				if (!Tile.IsWater()) continue;
@@ -333,7 +333,7 @@ void FTileGenerationSpec::Define()
 			uint8 HighestLevel = 0;
 			for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
 			{
-				const FTileData& Tile = Grid.GetTile(Grid.GetLayout().ToTile(Index));
+				const auto& Tile = Grid.GetTile(Grid.GetLayout().ToTile(Index));
 				if (Tile.IsWater()) continue;
 
 				const int32 Expected = FMath::Clamp(FMath::FloorToInt32((Context.HeightField[Index] - Terrain->WaterLevel) / Elevation->LevelStep), 0, 3);
@@ -517,7 +517,7 @@ void FTileGenerationSpec::Define()
 			auto [Grid, Heights] = MakeBasin(0.4f, 5);
 			RunLakes(Grid, Heights, 4);
 
-			const FTileData& Centre = Grid.GetTile(FIntPoint(4, 4));
+			const auto& Centre = Grid.GetTile(FIntPoint(4, 4));
 			TestTrue(TEXT("Centre is water"), Centre.IsWater());
 			TestEq(*this, TEXT("Lake level"), Centre.Height, static_cast<uint8>(2));
 			TestEq(*this, TEXT("Lake biome"), Centre.Biome, EBiomeType::Water);
@@ -530,7 +530,7 @@ void FTileGenerationSpec::Define()
 			auto [Grid, Heights] = MakeBasin(0.4f, 5);
 			RunLakes(Grid, Heights, 4, 1.f);
 
-			const FTileData& Centre = Grid.GetTile(FIntPoint(4, 4));
+			const auto& Centre = Grid.GetTile(FIntPoint(4, 4));
 			TestTrue(TEXT("Centre is water"), Centre.IsWater());
 			TestEq(*this, TEXT("Lake level"), Centre.Height, static_cast<uint8>(3));
 			TestFalse(TEXT("The rim stays land"), Grid.GetTile(FIntPoint(1, 4)).IsWater());
@@ -644,7 +644,7 @@ void FTileGenerationSpec::Define()
 			{
 				const FString Banks = FlushShoreChance > 0.f ? TEXT("Flush: ") : TEXT("One level: ");
 				const FTileGrid Grid = RunRiver(1000, FlushShoreChance);
-				const FTileGridLayout& Layout = Grid.GetLayout();
+				const auto& Layout = Grid.GetLayout();
 
 				int32 WaterTiles = 0;
 				int32 AboveBank = 0;
@@ -657,7 +657,7 @@ void FTileGenerationSpec::Define()
 					for (int32 Y = 0; Y < Layout.Size.Y; ++Y)
 					{
 						const FIntPoint Tile(X, Y);
-						const FTileData& Data = Grid.GetTile(Tile);
+						const auto& Data = Grid.GetTile(Tile);
 						if (!Data.IsWater()) continue;
 						++WaterTiles;
 						ColumnLevel = FMath::Min<int32>(ColumnLevel, Data.Height);
@@ -984,7 +984,7 @@ void FTileGenerationSpec::Define()
 		{
 			// A checkerboard: every tile is isolated. Deciding in place would let early changes
 			// affect later decisions; deciding first swaps every tile.
-			FTileGrid Grid = MakeGrid({ TEXT("GRG"), TEXT("RGR"), TEXT("GRG") });
+			auto Grid = MakeGrid({ TEXT("GRG"), TEXT("RGR"), TEXT("GRG") });
 			FTileGenerationContext Context(Grid, 1);
 			Context.Biomes = MakeBiomeSet({ MakeBiome(EBiomeType::Plains, FVector2D(0.0, 1.0), FVector2D(0.0, 1.0)) });
 
@@ -1019,7 +1019,7 @@ void FTileGenerationSpec::Define()
 			int32 OuterCorners = 0;
 			for (const FTileData& Tile : Grid.GetTiles())
 			{
-				const ETileSlopeShape Shape = TileData::GetSlopeShape(Tile.Slope);
+				const auto Shape = TileData::GetSlopeShape(Tile.Slope);
 				Edges += Shape == ETileSlopeShape::Edge ? 1 : 0;
 				OuterCorners += Shape == ETileSlopeShape::OuterCorner ? 1 : 0;
 			}
@@ -1042,7 +1042,7 @@ void FTileGenerationSpec::Define()
 		It("fills the inside of a corner with an inner corner", [this, RunSlopes]()
 		{
 			// An L-shaped terrace: the low tile (1, 1) has higher ground north, west and north-west.
-			FTileGrid Grid = MakeGrid({ TEXT("GGGG"), TEXT("GGGG"), TEXT("GGGG"), TEXT("GGGG") });
+			auto Grid = MakeGrid({ TEXT("GGGG"), TEXT("GGGG"), TEXT("GGGG"), TEXT("GGGG") });
 			SetHeights(Grid, { TEXT("1111"), TEXT("1000"), TEXT("1000"), TEXT("1000") });
 			RunSlopes(Grid, 1.f);
 
@@ -1070,7 +1070,7 @@ void FTileGenerationSpec::Define()
 
 		It("never slopes water or a tile something stands on", [this, RunSlopes]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GGG"), TEXT("WGG") });
+			auto Grid = MakeGrid({ TEXT("GGG"), TEXT("WGG") });
 			SetHeights(Grid, { TEXT("111"), TEXT("000") });
 			Grid.ApplyMutation(FIntPoint(2, 1), FTileMutation().SetFlag(ETileFlags::Occupied, true));
 			RunSlopes(Grid, 1.f);
@@ -1114,17 +1114,17 @@ void FTileGenerationSpec::Define()
 			int32 Ramps = 0;
 			for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
 			{
-				const FIntPoint Tile = Grid.GetLayout().ToTile(Index);
-				const FTileData& Data = Grid.GetTile(Tile);
+				const auto Tile = Grid.GetLayout().ToTile(Index);
+				const auto& Data = Grid.GetTile(Tile);
 				if (!Data.IsSlope()) continue;
 				++Ramps;
 
 				// On the low ring, rising into the terrace, with flat ground behind it.
 				TestEq(*this, TEXT("Shape"), TileData::GetSlopeShape(Data.Slope), ETileSlopeShape::Edge);
-				const FIntPoint Offset = TileData::GetSlopeFacing(Data.Slope);
+				const auto Offset = TileData::GetSlopeFacing(Data.Slope);
 				TestEq(*this, TEXT("Ramp level"), Data.Height, static_cast<uint8>(0));
 				TestEq(*this, TEXT("Top level"), Grid.GetTile(Tile + Offset).Height, static_cast<uint8>(1));
-				const FTileData* Back = Grid.FindTile(Tile - Offset);
+				const auto* Back = Grid.FindTile(Tile - Offset);
 				TestTrue(TEXT("Flat ground behind"), Back && Back->Height == 0);
 			}
 			TestEq(*this, TEXT("Ramps"), Ramps, 1);
@@ -1186,7 +1186,7 @@ void FTileGenerationSpec::Define()
 
 		It("leaves land that only water separates apart", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GGWGG") });
+			auto Grid = MakeGrid({ TEXT("GGWGG") });
 			FTileGenerationContext Context(Grid, 1);
 			NewObject<URampPass>()->Execute(Context);
 
@@ -1197,7 +1197,7 @@ void FTileGenerationSpec::Define()
 		It("needs flat ground behind a ramp", [this]()
 		{
 			// The only low tile next to the terrace has the map edge behind it, so no ramp fits.
-			FTileGrid Grid = MakeGrid({ TEXT("GG") });
+			auto Grid = MakeGrid({ TEXT("GG") });
 			SetHeights(Grid, { TEXT("01") });
 			FTileGenerationContext Context(Grid, 1);
 			NewObject<URampPass>()->Execute(Context);
@@ -1235,7 +1235,7 @@ void FTileGenerationSpec::Define()
 
 		It("rates each tile by biome, soil and moisture", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GSRW") });
+			auto Grid = MakeGrid({ TEXT("GSRW") });
 			Grid.ApplyMutation(FIntPoint(0, 0), FTileMutation().SetMoisture(50));
 			Grid.ApplyMutation(FIntPoint(1, 0), FTileMutation().SetMoisture(100));
 			Grid.ApplyMutation(FIntPoint(2, 0), FTileMutation().SetMoisture(50));
@@ -1255,9 +1255,9 @@ void FTileGenerationSpec::Define()
 
 		It("uses the soil table of the biome set and treats missing types as barren", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GD") });
+			auto Grid = MakeGrid({ TEXT("GD") });
 			FTileGenerationContext Context(Grid, 1);
-			UBiomeTypeDataSet* Set = MakeBiomeSet({ MakeBiome(EBiomeType::Plains, FVector2D(0.0, 1.0), FVector2D(0.0, 1.0), nullptr, 60) });
+			auto* Set = MakeBiomeSet({ MakeBiome(EBiomeType::Plains, FVector2D(0.0, 1.0), FVector2D(0.0, 1.0), nullptr, 60) });
 			Set->SoilFertility = { { ETileType::Grass, 0.5f } };
 			Context.Biomes = Set;
 
@@ -1269,7 +1269,7 @@ void FTileGenerationSpec::Define()
 
 		It("keeps fertility at 100 or below", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("G") });
+			auto Grid = MakeGrid({ TEXT("G") });
 			Grid.ApplyMutation(FIntPoint(0, 0), FTileMutation().SetMoisture(100));
 			FTileGenerationContext Context(Grid, 1);
 			Context.Biomes = MakeBiomeSet({ MakeBiome(EBiomeType::Plains, FVector2D(0.0, 1.0), FVector2D(0.0, 1.0), nullptr, 200) });
@@ -1284,9 +1284,9 @@ void FTileGenerationSpec::Define()
 	{
 		It("produces the same world for the same seed", [this]()
 		{
-			const FTileGrid First = GenerateWorld(42, FIntPoint(48, 48), 4);
-			const FTileGrid Second = GenerateWorld(42, FIntPoint(48, 48), 4);
-			const FTileGrid Other = GenerateWorld(43, FIntPoint(48, 48), 4);
+			const auto First = GenerateWorld(42, FIntPoint(48, 48), 4);
+			const auto Second = GenerateWorld(42, FIntPoint(48, 48), 4);
+			const auto Other = GenerateWorld(43, FIntPoint(48, 48), 4);
 
 			TestTrue(TEXT("Same seed"), TArray<FTileData>(First.GetTiles()) == TArray<FTileData>(Second.GetTiles()));
 			TestFalse(TEXT("Other seed"), TArray<FTileData>(First.GetTiles()) == TArray<FTileData>(Other.GetTiles()));
@@ -1296,13 +1296,13 @@ void FTileGenerationSpec::Define()
 		{
 			for (int32 Seed = 1; Seed <= 8; ++Seed)
 			{
-				const FTileGrid Grid = GenerateWorld(Seed, FIntPoint(128, 128), 4);
+				const auto Grid = GenerateWorld(Seed, FIntPoint(128, 128), 4);
 				int32 Above = 0;
 				for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
 				{
-					const FTileData& Water = Grid.GetTiles()[Index];
+					const auto& Water = Grid.GetTiles()[Index];
 					if (!Water.IsWater()) continue;
-					const FIntPoint Tile = Grid.GetLayout().ToTile(Index);
+					const auto Tile = Grid.GetLayout().ToTile(Index);
 					for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
 					{
 						const FTileData* Land = Grid.FindTile(Tile + Offset);
@@ -1315,8 +1315,8 @@ void FTileGenerationSpec::Define()
 
 		It("leaves a complete, consistent world", [this]()
 		{
-			const FTileGrid Grid = GenerateWorld(7, FIntPoint(96, 96), 4);
-			const FTileGridLayout& Layout = Grid.GetLayout();
+			const auto Grid = GenerateWorld(7, FIntPoint(96, 96), 4);
+			const auto& Layout = Grid.GetLayout();
 
 			int32 NotGenerated = 0, LandWithoutBiome = 0, WaterAboveLand = 0, SteepSteps = 0, BareShores = 0, BadFertility = 0;
 			int32 WaterTiles = 0, FertileBarrenTiles = 0;
@@ -1324,7 +1324,7 @@ void FTileGenerationSpec::Define()
 			for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 			{
 				const FIntPoint Tile = Layout.ToTile(Index);
-				const FTileData& Data = Grid.GetTile(Tile);
+				const auto& Data = Grid.GetTile(Tile);
 
 				if (!Data.IsGenerated()) ++NotGenerated;
 				if (Data.Fertility > 100 || Data.Moisture > 100) ++BadFertility;
@@ -1388,8 +1388,8 @@ void FTileGenerationSpec::Define()
 		{
 			for (const int32 Seed : { 3, 7, 11, 19, 42 })
 			{
-				const FTileGrid Grid = GenerateWorld(Seed, FIntPoint(96, 96), 4);
-				const FTileGridLayout& Layout = Grid.GetLayout();
+				const auto Grid = GenerateWorld(Seed, FIntPoint(96, 96), 4);
+				const auto& Layout = Grid.GetLayout();
 
 				TArray<int32> Regions;
 				TileReachability::ComputeWalkRegions(Grid, Regions);
@@ -1402,14 +1402,14 @@ void FTileGenerationSpec::Define()
 				for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 				{
 					const FIntPoint Tile = Layout.ToTile(Index);
-					const FTileData& Data = Grid.GetTile(Tile);
+					const auto& Data = Grid.GetTile(Tile);
 					Slopes += Data.IsSlope() ? 1 : 0;
 					InvalidSlopes += TileData::GetSlopeShape(Data.Slope) == ETileSlopeShape::Invalid ? 1 : 0;
 					if (Regions[Index] == INDEX_NONE) continue;
 
 					for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
 					{
-						const FIntPoint Next = Tile + Offset;
+						const auto Next = Tile + Offset;
 						if (!Layout.Contains(Next)) continue;
 						const int32 NextRegion = Regions[Layout.ToIndex(Next)];
 						if (NextRegion != INDEX_NONE && NextRegion != Regions[Index]) ++CutOffSteps;
@@ -1441,8 +1441,8 @@ void FTileGenerationSpec::Define()
 			for (const int32 Seed : { 3, 7, 11 })
 			{
 				TArray<FTileFarmSite> Sites;
-				const FTileGrid Grid = GenerateWorld(Seed, FIntPoint(96, 96), 4, nullptr, &Sites);
-				const FTileGridLayout& Layout = Grid.GetLayout();
+				const auto Grid = GenerateWorld(Seed, FIntPoint(96, 96), 4, nullptr, &Sites);
+				const auto& Layout = Grid.GetLayout();
 				const FString Prefix = FString::Printf(TEXT("Seed %d: "), Seed);
 				if (!TestTrue(Prefix + TEXT("has farm sites"), Sites.Num() > 0)) continue;
 
@@ -1451,7 +1451,7 @@ void FTileGenerationSpec::Define()
 				for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 				{
 					const FIntPoint Tile = Layout.ToTile(Index);
-					const FTileData& Data = Grid.GetTile(Tile);
+					const auto& Data = Grid.GetTile(Tile);
 					if (Data.Type != ETileType::Road) continue;
 					++RoadTiles;
 					TestEq(*this, Prefix + TEXT("road fertility"), Data.Fertility, static_cast<uint8>(0));
@@ -1461,7 +1461,7 @@ void FTileGenerationSpec::Define()
 					int32 Links = bOnEdge ? 1 : 0;
 					for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
 					{
-						const FTileData* Next = Grid.FindTile(Tile + Offset);
+						const auto* Next = Grid.FindTile(Tile + Offset);
 						if (!Next || !TileReachability::CanStep(Data, *Next, Offset)) continue;
 						const bool bPlot = Sites.ContainsByPredicate([&](const FTileFarmSite& Site) { return Site.Contains(Tile + Offset); });
 						Links += (Next->Type == ETileType::Road || bPlot) ? 1 : 0;
@@ -1483,7 +1483,7 @@ void FTileGenerationSpec::Define()
 		It("records a history that rebuilds the final world exactly", [this]()
 		{
 			TArray<FTileChange> Changes;
-			const FTileGrid Generated = GenerateWorld(11, FIntPoint(40, 40), 3, &Changes);
+			const auto Generated = GenerateWorld(11, FIntPoint(40, 40), 3, &Changes);
 
 			// Replay every recorded change on an empty grid. If the history is complete and in order,
 			// each change starts from the state the replay is in and the end result is the same world.
@@ -1508,8 +1508,8 @@ void FTileGenerationSpec::Define()
 		It("generates the same world whether or not history is recorded", [this]()
 		{
 			TArray<FTileChange> Changes;
-			const FTileGrid WithHistory = GenerateWorld(21, FIntPoint(32, 32), 2, &Changes);
-			const FTileGrid WithoutHistory = GenerateWorld(21, FIntPoint(32, 32), 2);
+			const auto WithHistory = GenerateWorld(21, FIntPoint(32, 32), 2, &Changes);
+			const auto WithoutHistory = GenerateWorld(21, FIntPoint(32, 32), 2);
 			TestTrue(TEXT("Same world"), TArray<FTileData>(WithHistory.GetTiles()) == TArray<FTileData>(WithoutHistory.GetTiles()));
 		});
 	});

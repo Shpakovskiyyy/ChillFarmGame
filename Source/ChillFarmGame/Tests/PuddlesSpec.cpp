@@ -44,7 +44,7 @@ void FPuddlesSpec::Define()
 	{
 		It("holds no water on grass, sand, rock or water", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GSRW") });
+			const auto Grid = MakeGrid({ TEXT("GSRW") });
 			for (int32 X = 0; X < 4; ++X)
 			{
 				TestEqual(*FString::Printf(TEXT("Capacity of %c"), TEXT("GSRW")[X]), TilePuddles::GetCapacity(Grid, FIntPoint(X, 0)), 0.f);
@@ -60,10 +60,10 @@ void FPuddlesSpec::Define()
 
 		It("varies a tile's capacity a little around its type's", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("DDDDDDDD"), TEXT("DDDDDDDD"), TEXT("DDDDDDDD") });
+			const auto Grid = MakeGrid({ TEXT("DDDDDDDD"), TEXT("DDDDDDDD"), TEXT("DDDDDDDD") });
 			const float Type = TilePuddles::GetTypeCapacity(ETileType::Dirt);
-			float Lowest = 1.f;
-			float Highest = 0.f;
+			auto Lowest = 1.f;
+			auto Highest = 0.f;
 			for (int32 X = 0; X < 8; ++X)
 			{
 				const float Capacity = TilePuddles::GetCapacity(Grid, FIntPoint(X, 1));
@@ -77,22 +77,22 @@ void FPuddlesSpec::Define()
 
 		It("holds more in a low spot", [this]()
 		{
-			const FTileGrid Flat = MakeGrid({ TEXT("GGG"), TEXT("GDG"), TEXT("GGG") });
-			FTileGrid Dip = MakeGrid({ TEXT("GGG"), TEXT("GDG"), TEXT("GGG") });
+			const auto Flat = MakeGrid({ TEXT("GGG"), TEXT("GDG"), TEXT("GGG") });
+			auto Dip = MakeGrid({ TEXT("GGG"), TEXT("GDG"), TEXT("GGG") });
 			SetHeights(Dip, { TEXT("111"), TEXT("101"), TEXT("111") });
 			TestTrue(TEXT("The dip holds more"), TilePuddles::GetCapacity(Dip, FIntPoint(1, 1)) > TilePuddles::GetCapacity(Flat, FIntPoint(1, 1)) + 0.1f);
 		});
 
 		It("never holds more than 1", [this]()
 		{
-			FTileGrid Pit = MakeGrid({ TEXT("PPP"), TEXT("PPP"), TEXT("PPP") });
+			auto Pit = MakeGrid({ TEXT("PPP"), TEXT("PPP"), TEXT("PPP") });
 			SetHeights(Pit, { TEXT("222"), TEXT("202"), TEXT("222") });
 			TestTrue(TEXT("At most 1"), TilePuddles::GetCapacity(Pit, FIntPoint(1, 1)) <= 1.f);
 		});
 
 		It("holds none on a slope or off the map", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("DD") });
+			auto Grid = MakeGrid({ TEXT("DD") });
 			Grid.ApplyMutation(FIntPoint(0, 0), FTileMutation().SetSlope(Corners(ETileCorner::NorthEast | ETileCorner::SouthEast)));
 			TestEqual(TEXT("Slope"), TilePuddles::GetCapacity(Grid, FIntPoint(0, 0)), 0.f);
 			TestTrue(TEXT("The flat tile next to it holds some"), TilePuddles::GetCapacity(Grid, FIntPoint(1, 0)) > 0.f);
@@ -101,7 +101,7 @@ void FPuddlesSpec::Define()
 
 		It("marks the sides next to dry tiles, other levels and the map edge", [this]()
 		{
-			FTileGrid Grid = MakeGrid({ TEXT("GDD"), TEXT("DDD"), TEXT("DDD") });
+			auto Grid = MakeGrid({ TEXT("GDD"), TEXT("DDD"), TEXT("DDD") });
 			SetHeights(Grid, { TEXT("000"), TEXT("001"), TEXT("000") });
 
 			TestEqual(TEXT("Top middle"), DescribeEdges(TilePuddles::GetDryEdges(Grid, FIntPoint(1, 0))), FString(TEXT("NW")));
@@ -112,7 +112,7 @@ void FPuddlesSpec::Define()
 
 		It("puts the capacity and the dry sides in the custom data", [this]()
 		{
-			const FTileGrid Grid = MakeGrid({ TEXT("GD") });
+			const auto Grid = MakeGrid({ TEXT("GD") });
 			float Data[TilePuddles::NumCustomDataFloats];
 			TilePuddles::MakeCustomData(Grid, FIntPoint(1, 0), Data);
 			TestEqual(TEXT("Capacity"), Data[0], TilePuddles::GetCapacity(Grid, FIntPoint(1, 0)));
@@ -124,7 +124,7 @@ void FPuddlesSpec::Define()
 	{
 		It("stays empty through a dry day after a dry day", [this]()
 		{
-			for (const float Time : { 0.f, 0.3f, 0.7f, 1.f })
+			for (const auto Time : { 0.f, 0.3f, 0.7f, 1.f })
 			{
 				TestEqual(*FString::Printf(TEXT("At %.1f"), Time), WeatherRules::GetPuddleLevel(MakeDay(EWeatherType::Clear), MakeDay(EWeatherType::Cloudy), Time), 0.f);
 			}
@@ -132,8 +132,8 @@ void FPuddlesSpec::Define()
 
 		It("fills while it rains, more slowly than the ground soaks", [this]()
 		{
-			const FDayWeather Dry = MakeDay(EWeatherType::Clear);
-			const FDayWeather Rain = MakeDay(EWeatherType::Rain, 0.2f);
+			const auto Dry = MakeDay(EWeatherType::Clear);
+			const auto Rain = MakeDay(EWeatherType::Rain, 0.2f);
 			TestEqual(TEXT("Before the rain"), WeatherRules::GetPuddleLevel(Dry, Rain, 0.19f), 0.f);
 
 			const float Soaked = 0.2f + WeatherRules::WetRampDays;
@@ -147,7 +147,7 @@ void FPuddlesSpec::Define()
 
 		It("fills fuller in a storm", [this]()
 		{
-			const FDayWeather Dry = MakeDay(EWeatherType::Clear);
+			const auto Dry = MakeDay(EWeatherType::Clear);
 			const float Rain = WeatherRules::GetPuddleLevel(Dry, MakeDay(EWeatherType::Rain), 0.5f);
 			const float Storm = WeatherRules::GetPuddleLevel(Dry, MakeDay(EWeatherType::Storm), 0.5f);
 			TestTrue(TEXT("Storm fuller than rain"), Storm > Rain);
@@ -156,8 +156,8 @@ void FPuddlesSpec::Define()
 
 		It("starts the morning after as full as the rain left them and dries after the ground", [this]()
 		{
-			const FDayWeather Yesterday = MakeDay(EWeatherType::Rain, 0.1f);
-			const FDayWeather Today = MakeDay(EWeatherType::Clear);
+			const auto Yesterday = MakeDay(EWeatherType::Rain, 0.1f);
+			const auto Today = MakeDay(EWeatherType::Clear);
 			TestEqual(TEXT("At dawn"), WeatherRules::GetPuddleLevel(Yesterday, Today, 0.f), WeatherRules::RainPuddleLevel);
 
 			const float GroundDry = WeatherRules::DryDays;
@@ -169,17 +169,17 @@ void FPuddlesSpec::Define()
 
 		It("goes on from the morning's level when it rains again, never dipping", [this]()
 		{
-			const FDayWeather Rain = MakeDay(EWeatherType::Rain, 0.f);
-			for (const float Time : { 0.f, 0.05f, 0.1f, 0.2f, 0.5f })
+			const auto Rain = MakeDay(EWeatherType::Rain, 0.f);
+			for (const auto Time : { 0.f, 0.05f, 0.1f, 0.2f, 0.5f })
 			{
 				TestEqual(*FString::Printf(TEXT("At %.2f"), Time), WeatherRules::GetPuddleLevel(Rain, Rain, Time), WeatherRules::RainPuddleLevel);
 			}
 
 			// Rain after a dry morning: from what the night left towards full, rising all the way.
-			const FDayWeather LateRain = MakeDay(EWeatherType::Rain, 0.25f);
+			const auto LateRain = MakeDay(EWeatherType::Rain, 0.25f);
 			float Previous = WeatherRules::GetPuddleLevel(Rain, LateRain, 0.25f);
 			TestTrue(TEXT("Some left when the rain begins"), Previous > 0.f);
-			for (const float Time : { 0.27f, 0.3f, 0.33f, 0.36f })
+			for (const auto Time : { 0.27f, 0.3f, 0.33f, 0.36f })
 			{
 				const float Level = WeatherRules::GetPuddleLevel(Rain, LateRain, Time);
 				TestTrue(*FString::Printf(TEXT("Rising at %.2f"), Time), Level > Previous);

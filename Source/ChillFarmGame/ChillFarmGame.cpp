@@ -46,13 +46,13 @@ namespace ChillFarmGamePrivate
 				Tickers.Add(FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Command](float)
 				{
 					UWorld* GameWorld = nullptr;
-					for (const FWorldContext& Context : GEngine->GetWorldContexts())
+					for (const auto& Context : GEngine->GetWorldContexts())
 					{
 						if (Context.World() && Context.World()->IsGameWorld()) GameWorld = Context.World();
 					}
 					UE_LOG(LogChillFarmGame, Display, TEXT("-CFGExecAfter: %s"), *Command);
 					// Through the player, like the console, so cheats (EnableCheats, BugItGo) work too.
-					if (APlayerController* Player = GameWorld ? GameWorld->GetFirstPlayerController() : nullptr)
+					if (auto* Player = GameWorld ? GameWorld->GetFirstPlayerController() : nullptr)
 					{
 						Player->ConsoleCommand(Command);
 					}

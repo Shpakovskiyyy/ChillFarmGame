@@ -15,10 +15,7 @@ namespace DumpBlueprintPrivate
 	void DumpGraph(const UEdGraph& InGraph, const FString& InFilePrefix, int32 InIndex)
 	{
 		TSet<UObject*> Nodes;
-		for (UEdGraphNode* Node : InGraph.Nodes)
-		{
-			if (Node) Nodes.Add(Node);
-		}
+		for (UEdGraphNode* Node : InGraph.Nodes) if (Node) Nodes.Add(Node);
 
 		FString Text;
 		FEdGraphUtilities::ExportNodesToText(Nodes, Text);
@@ -31,7 +28,7 @@ namespace DumpBlueprintPrivate
 	void DumpVariables(const UBlueprint& InBlueprint, const FString& InFilePrefix)
 	{
 		FString Text;
-		for (const FBPVariableDescription& Variable : InBlueprint.NewVariables)
+		for (const auto& Variable : InBlueprint.NewVariables)
 		{
 			const auto TypeText = UEdGraphSchema_K2::TypeToText(Variable.VarType).ToString();
 			Text += FString::Printf(TEXT("%s : %s = %s\n"), *Variable.VarName.ToString(), *TypeText, *Variable.DefaultValue);
@@ -64,7 +61,7 @@ int32 UDumpBlueprintCommandlet::Main(const FString& Params)
 	AssetList.ParseIntoArray(AssetPaths, TEXT(","));
 
 	int32 Failures = 0;
-	for (const FString& AssetPath : AssetPaths)
+	for (const auto& AssetPath : AssetPaths)
 	{
 		const auto* Blueprint = LoadObject<UBlueprint>(nullptr, *AssetPath);
 		if (!Blueprint)

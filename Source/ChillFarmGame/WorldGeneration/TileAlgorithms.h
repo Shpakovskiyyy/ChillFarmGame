@@ -69,7 +69,11 @@ namespace TileAlgorithms
 	inline int32 MergeSmallAreas(TArrayView<uint8> InOutLevels, TConstArrayView<bool> InIsArea, const FIntPoint& InSize, int32 InMinSize)
 	{
 		const int32 NumTiles = InSize.X * InSize.Y;
-		if (InSize.X <= 0 || InSize.Y <= 0 || InOutLevels.Num() != NumTiles || InIsArea.Num() != NumTiles || InMinSize <= 1) return 0;
+		if (InSize.X <= 0 || InSize.Y <= 0 || InOutLevels.Num() != NumTiles || InIsArea.Num() != NumTiles
+			|| InMinSize <= 1)
+		{
+			return 0;
+		}
 
 		const FIntPoint Offsets[] = { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) };
 		const auto Neighbor = [&InSize](int32 Index, const FIntPoint& Offset)
@@ -96,7 +100,11 @@ namespace TileAlgorithms
 				for (const FIntPoint& Offset : Offsets)
 				{
 					const int32 Next = Neighbor(Tiles[Head], Offset);
-					if (Next == INDEX_NONE || !InIsArea[Next] || Labels[Next] != INDEX_NONE || InOutLevels[Next] != InOutLevels[Start]) continue;
+					if (Next == INDEX_NONE || !InIsArea[Next] || Labels[Next] != INDEX_NONE
+						|| InOutLevels[Next] != InOutLevels[Start])
+					{
+						continue;
+					}
 					Labels[Next] = Label;
 					Tiles.Add(Next);
 				}
@@ -117,7 +125,10 @@ namespace TileAlgorithms
 				for (const FIntPoint& Offset : Offsets)
 				{
 					const int32 Next = Neighbor(Tile, Offset);
-					if (Next != INDEX_NONE && InIsArea[Next] && Labels[Next] != Label) ++Around.FindOrAdd(InOutLevels[Next]);
+					if (Next != INDEX_NONE && InIsArea[Next] && Labels[Next] != Label)
+					{
+						++Around.FindOrAdd(InOutLevels[Next]);
+					}
 				}
 			}
 			if (Around.IsEmpty()) continue;
@@ -190,7 +201,10 @@ namespace TileAlgorithms
 			TArray<int32> Fill(First.GetData(), NumTiles);
 			for (const TPair<int32, int32>& Pair : InRules.NeverAbove)
 			{
-				if (Pair.Key >= 0 && Pair.Key < NumTiles && Pair.Value >= 0 && Pair.Value < NumTiles) Targets[Fill[Pair.Key]++] = Pair.Value;
+				if (Pair.Key >= 0 && Pair.Key < NumTiles && Pair.Value >= 0 && Pair.Value < NumTiles)
+				{
+					Targets[Fill[Pair.Key]++] = Pair.Value;
+				}
 			}
 		}
 

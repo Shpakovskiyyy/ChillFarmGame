@@ -89,7 +89,7 @@ namespace TerrainReportPrivate
 		const UBiomeTypeDataSet* InBiomes, UTilesGenerationRuleSet* InDefaultRules, FTileGrid& OutGrid, FReportRow& OutRow)
 	{
 		OutGrid = FTileGrid(InLayout);
-		FTileGenerationContext Context(OutGrid, InSeed);
+		auto Context = FTileGenerationContext(OutGrid, InSeed);
 		Context.Biomes = InBiomes;
 		Context.DefaultRuleSet = InDefaultRules;
 		Context.FarmSiteSettings = GetDefault<ATileWorldGenerator>()->GetFarmSiteSettings();
@@ -106,7 +106,7 @@ namespace TerrainReportPrivate
 		if (!TileGeneration::RunPasses(InPasses, Context)) return false;
 
 		OutRow.Sites = Context.FarmSites.Num();
-		for (const FTileFarmSite& Site : Context.FarmSites) OutRow.GoodSites += Site.IsGood(Context.FarmSiteSettings) ? 1 : 0;
+		for (const auto& Site : Context.FarmSites) OutRow.GoodSites += Site.IsGood(Context.FarmSiteSettings) ? 1 : 0;
 		OutRow.BestScore = Context.FarmSites.IsEmpty() ? 0 : Context.FarmSites[0].Score;
 		OutRow.Resources = Context.Resources.Num();
 		OutRow.PlacedResources = MoveTemp(Context.Resources);
@@ -118,15 +118,15 @@ namespace TerrainReportPrivate
 	// Saved/Reports/FarmSites_Seed<N>.png, one pixel per tile.
 	void WriteSiteMapImage(const FTileGrid& InGrid, int32 InSeed, TConstArrayView<FTileResource> InResources)
 	{
-		const FTileGridLayout& Layout = InGrid.GetLayout();
-		const FFarmSiteSettings& Settings = GetDefault<ATileWorldGenerator>()->GetFarmSiteSettings();
-		const FTileFarmSiteMap Sites = TileFarmSites::FindSites(InGrid, Settings);
+		const auto& Layout = InGrid.GetLayout();
+		const auto& Settings = GetDefault<ATileWorldGenerator>()->GetFarmSiteSettings();
+		const auto Sites = TileFarmSites::FindSites(InGrid, Settings);
 
 		TArray<FColor> Pixels;
 		Pixels.SetNumUninitialized(Layout.NumTiles());
 		for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 		{
-			const FTileData& Tile = InGrid.GetTiles()[Index];
+			const auto& Tile = InGrid.GetTiles()[Index];
 			FColor Base;
 			switch (Tile.Type)
 			{
@@ -144,26 +144,26 @@ namespace TerrainReportPrivate
 		}
 
 		// Darkened, so a tree reads against grass of a similar green.
-		for (const FTileResource& Resource : InResources)
+		for (const auto& Resource : InResources)
 		{
 			if (Resource.Type) Pixels[Layout.ToIndex(Resource.Tile)] = (Resource.Type->PlaceholderColor * 0.6f).ToFColor(true);
 		}
 
-		for (const FTileFarmSite& Site : Sites.Sites)
+		for (const auto& Site : Sites.Sites)
 		{
-			const FColor Color = FLinearColor::LerpUsingHSV(FLinearColor(0.9f, 0.1f, 0.05f), FLinearColor(0.1f, 0.85f, 0.2f), Site.Score / 100.f).ToFColor(true);
+			const auto Color = FLinearColor::LerpUsingHSV(FLinearColor(0.9f, 0.1f, 0.05f), FLinearColor(0.1f, 0.85f, 0.2f), Site.Score / 100.f).ToFColor(true);
 			const int32 Thickness = Site.IsGood(Settings) ? 2 : 1;
 			for (int32 Y = Site.Min.Y; Y <= Site.GetMax().Y; ++Y)
 			{
 				for (int32 X = Site.Min.X; X <= Site.GetMax().X; ++X)
 				{
-					const bool bBorder = X - Site.Min.X < Thickness || Site.GetMax().X - X < Thickness || Y - Site.Min.Y < Thickness || Site.GetMax().Y - Y < Thickness;
+					const auto bBorder = X - Site.Min.X < Thickness || Site.GetMax().X - X < Thickness || Y - Site.Min.Y < Thickness || Site.GetMax().Y - Y < Thickness;
 					if (bBorder) Pixels[Layout.ToIndex(FIntPoint(X, Y))] = Color;
 				}
 			}
 		}
 
-		const FString Path = FPaths::ProjectSavedDir() / TEXT("Reports") / FString::Printf(TEXT("FarmSites_Seed%d.png"), InSeed);
+		const auto Path = FPaths::ProjectSavedDir() / TEXT("Reports") / FString::Printf(TEXT("FarmSites_Seed%d.png"), InSeed);
 		FImageUtils::SaveImageByExtension(*Path, FImageView(Pixels.GetData(), Layout.Size.X, Layout.Size.Y));
 	}
 
@@ -171,7 +171,7 @@ namespace TerrainReportPrivate
 	// The Resources pass gets the GenerationTest resource set when there is one.
 	TArray<const UTileGenerationPass*> CopyPipeline(TFunctionRef<void(UTileGenerationPass*)> InChange)
 	{
-		UResourceSet* Resources = LoadObject<UResourceSet>(nullptr, ResourceSetPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		auto* Resources = LoadObject<UResourceSet>(nullptr, ResourceSetPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		TArray<const UTileGenerationPass*> Copies;
 		for (const UTileGenerationPass* Pass : GetDefault<ATileWorldGenerator>()->GetPasses())
 		{
@@ -201,16 +201,16 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 	}
 
 	const auto* Generator = GetDefault<ATileWorldGenerator>();
-	const FTileGridLayout Layout = Generator->MakeLayout();
+	const auto Layout = Generator->MakeLayout();
 
-	FString Report = FString::Printf(TEXT("# Terrain report\n\n%d x %d tiles, seeds 1..%d, farm site = flat area holding a %d x %d plot. ")
+	auto Report = FString::Printf(TEXT("# Terrain report\n\n%d x %d tiles, seeds 1..%d, farm site = flat area holding a %d x %d plot. ")
 		TEXT("The game's default pipeline and the GenerationTest biome data, with the settings named in each table changed.\n"),
 		Layout.Size.X, Layout.Size.Y, ReportNumSeeds, ReportPlotSize, ReportPlotSize);
-	FString Summary = FString::Printf(TEXT("\n## Averages per variant\n\n%s\n"), ReportTableHeader);
+	auto Summary = FString::Printf(TEXT("\n## Averages per variant\n\n%s\n"), ReportTableHeader);
 
-	for (const FReportVariant& Variant : ReportVariants)
+	for (const auto& Variant : ReportVariants)
 	{
-		const TArray<const UTileGenerationPass*> PassList = CopyPipeline([&Variant](UTileGenerationPass* Copy)
+		const auto PassList = CopyPipeline([&Variant](UTileGenerationPass* Copy)
 		{
 			if (auto* Elevation = Cast<UElevationPass>(Copy); Elevation && Variant.LevelStep > 0.f) Elevation->LevelStep = Variant.LevelStep;
 			if (auto* Water = Cast<ULakesAndRiversPass>(Copy); Water && Variant.MinLakeDepth > 0.f) Water->MinLakeDepth = Variant.MinLakeDepth;
@@ -221,7 +221,7 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 		for (int32 Seed = 1; Seed <= ReportNumSeeds; ++Seed)
 		{
 			FTileGrid Grid;
-			FReportRow& Row = Rows.AddDefaulted_GetRef();
+			auto& Row = Rows.AddDefaulted_GetRef();
 			if (!GenerateForReport(Layout, Seed, PassList, Biomes, DefaultRules, Grid, Row))
 			{
 				AddError(FString::Printf(TEXT("Generation failed for seed %d"), Seed));
@@ -235,7 +235,7 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 		FReportRow Counts;
 		int32 FewestSites = MAX_int32;
 		int32 FewestPlots = MAX_int32;
-		for (const FReportRow& Row : Rows)
+		for (const auto& Row : Rows)
 		{
 			Report += FormatRow(FString::Printf(TEXT("Seed %d"), Row.Seed), Row.Stats, Row) + TEXT("\n");
 			Sum.LandTiles += Row.Stats.LandTiles;
@@ -260,7 +260,7 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 		}
 
 		// Averages: the shares come from the summed tiles, the rest is a plain mean over the seeds.
-		FTileTerrainStats Mean = Sum;
+		auto Mean = Sum;
 		Mean.CliffEdges = FMath::RoundToInt32(static_cast<float>(Sum.CliffEdges) / ReportNumSeeds);
 		Mean.FlatAreas = FMath::RoundToInt32(static_cast<float>(Sum.FlatAreas) / ReportNumSeeds);
 		Mean.FarmSites = FMath::RoundToInt32(static_cast<float>(Sum.FarmSites) / ReportNumSeeds);
@@ -272,12 +272,12 @@ bool FTerrainReport::RunTest(const FString& Parameters)
 
 	Report += Summary;
 
-	const FString Path = FPaths::ProjectSavedDir() / TEXT("Reports") / TEXT("TerrainStats.md");
+	const auto Path = FPaths::ProjectSavedDir() / TEXT("Reports") / TEXT("TerrainStats.md");
 	FFileHelper::SaveStringToFile(Report, *Path);
 
 	TArray<FString> Lines;
 	Report.ParseIntoArrayLines(Lines);
-	for (const FString& Line : Lines) AddInfo(Line);
+	for (const auto& Line : Lines) AddInfo(Line);
 	AddInfo(FString::Printf(TEXT("Written to %s"), *FPaths::ConvertRelativePathToFull(Path)));
 	return true;
 }
@@ -296,11 +296,11 @@ bool FFarmSiteCheck::RunTest(const FString& Parameters)
 	}
 
 	const auto* Generator = GetDefault<ATileWorldGenerator>();
-	const FTileGridLayout Layout = Generator->MakeLayout();
-	const TArray<const UTileGenerationPass*> PassList = CopyPipeline([](UTileGenerationPass*) {});
+	const auto Layout = Generator->MakeLayout();
+	const auto PassList = CopyPipeline([](UTileGenerationPass*) {});
 
 	int32 MinGoodSites = 0;
-	for (const UTileGenerationPass* Pass : PassList)
+	for (const auto* Pass : PassList)
 	{
 		if (const auto* Sites = Cast<UFarmSitePass>(Pass)) MinGoodSites = Sites->MinGoodSites;
 	}
@@ -310,7 +310,7 @@ bool FFarmSiteCheck::RunTest(const FString& Parameters)
 	{
 		FTileGrid Grid;
 		FReportRow Row;
-		const double Start = FPlatformTime::Seconds();
+		const auto Start = FPlatformTime::Seconds();
 		if (!GenerateForReport(Layout, Seed, PassList, Biomes, DefaultRules, Grid, Row))
 		{
 			AddError(FString::Printf(TEXT("Generation failed for seed %d"), Seed));
@@ -340,14 +340,14 @@ bool FWaterBelowBanksCheck::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	const FTileGridLayout Layout = GetDefault<ATileWorldGenerator>()->MakeLayout();
-	const TArray<const UTileGenerationPass*> PassList = CopyPipeline([](UTileGenerationPass*) {});
+	const auto Layout = GetDefault<ATileWorldGenerator>()->MakeLayout();
+	const auto PassList = CopyPipeline([](UTileGenerationPass*) {});
 
 	// Water is never above the land beside it: no tile of land next to water has a lower level than the water.
 	for (int32 Seed = 1; Seed <= ReportNumSeeds; ++Seed)
 	{
-		FTileGrid Grid(Layout);
-		FTileGenerationContext Context(Grid, Seed);
+		auto Grid = FTileGrid(Layout);
+		auto Context = FTileGenerationContext(Grid, Seed);
 		Context.Biomes = Biomes;
 		Context.DefaultRuleSet = DefaultRules;
 		Context.FarmSiteSettings = GetDefault<ATileWorldGenerator>()->GetFarmSiteSettings();
@@ -370,26 +370,25 @@ bool FWaterBelowBanksCheck::RunTest(const FString& Parameters)
 		FString Examples;
 		for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 		{
-			const FTileData& Water = Grid.GetTiles()[Index];
+			const auto& Water = Grid.GetTiles()[Index];
 			if (!Water.IsWater()) continue;
-			const FIntPoint Tile = Layout.ToTile(Index);
-			for (const FIntPoint& Offset : FTileGrid::GetCardinalOffsets())
+			const auto Tile = Layout.ToTile(Index);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 			{
-				const FTileData* Land = Grid.FindTile(Tile + Offset);
+				const auto* Land = Grid.FindTile(Tile + Offset);
 				if (!Land || Land->IsWater() || !Land->IsGenerated() || Land->Height >= Water.Height) continue;
 				++Broken;
 				++ByStep.FindOrAdd(HeightStep[Layout.ToIndex(Tile + Offset)]);
-				if (Broken <= 3)
-				{
-					Examples += FString::Printf(TEXT(" water (%d, %d) level %d beside land (%d, %d) level %d (set by %s, water by %s);"),
-						Tile.X, Tile.Y, Water.Height, Tile.X + Offset.X, Tile.Y + Offset.Y, Land->Height,
-						*HeightStep[Layout.ToIndex(Tile + Offset)].ToString(), *HeightStep[Index].ToString());
-				}
+				if (!(Broken <= 3)) continue;
+
+				Examples += FString::Printf(TEXT(" water (%d, %d) level %d beside land (%d, %d) level %d (set by %s, water by %s);"),
+					Tile.X, Tile.Y, Water.Height, Tile.X + Offset.X, Tile.Y + Offset.Y, Land->Height,
+					*HeightStep[Layout.ToIndex(Tile + Offset)].ToString(), *HeightStep[Index].ToString());
 			}
 		}
 
 		FString Steps;
-		for (const TPair<FName, int32>& Pair : ByStep) Steps += FString::Printf(TEXT(" %s %d"), *Pair.Key.ToString(), Pair.Value);
+		for (const auto& Pair : ByStep) Steps += FString::Printf(TEXT(" %s %d"), *Pair.Key.ToString(), Pair.Value);
 		AddInfo(FString::Printf(TEXT("Seed %d: %d water edges above their land (land last set by:%s)%s"), Seed, Broken, *Steps, *Examples));
 		TestEqual(FString::Printf(TEXT("Seed %d: water edges above their land"), Seed), Broken, 0);
 	}

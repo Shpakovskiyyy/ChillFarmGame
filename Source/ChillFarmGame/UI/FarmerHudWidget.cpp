@@ -46,7 +46,7 @@ void UFarmerHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 
 const UFarmerComponent* UFarmerHudWidget::GetFarmer() const
 {
-	const APlayerController* Controller = GetOwningPlayer();
+	const auto* Controller = GetOwningPlayer();
 	return Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr;
 }
 
@@ -55,11 +55,11 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 {
 	int32 Layer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
 
-	const UFarmerComponent* Farmer = GetFarmer();
+	const auto* Farmer = GetFarmer();
 	if (!Farmer) return Layer;
 
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+	const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 	auto Text = [&](const FText& InText, const FSlateFontInfo& InFont, const FVector2f& InAt, const FLinearColor& InColor, int32 InLayer)
 	{
 		const FVector2f Size = Measure->Measure(InText, InFont);
@@ -72,16 +72,16 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	};
 
 	// What is in hand, with the count for seeds.
-	const FFarmToolSlot& HeldSlot = Farmer->GetSelectedSlot();
-	FText ToolText = FarmTools::GetToolName(HeldSlot);
+	const auto& HeldSlot = Farmer->GetSelectedSlot();
+	auto ToolText = FarmTools::GetToolName(HeldSlot);
 	if (HeldSlot.Tool == EFarmTool::Seeds)
 	{
 		ToolText = FText::Format(LOCTEXT("ToolWithCount", "{0}  x{1}"), ToolText, FText::AsNumber(Farmer->GetInventory().Count(EItemKind::Seed, HeldSlot.Seed)));
 	}
 
-	const UDayCycleSubsystem* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-	const UWeatherSubsystem* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
-	FText DayText = DayCycle
+	const auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	auto DayText = DayCycle
 		? FText::Format(LOCTEXT("DayAndMoney", "Day {0}   {1}g"), FText::AsNumber(DayCycle->GetDay()), FText::AsNumber(Farmer->GetMoney()))
 		: FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(Farmer->GetMoney()));
 	if (DayCycle && Weather && Weather->HasSeed())
@@ -89,31 +89,31 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		DayText = FText::Format(LOCTEXT("DayWeatherMoney", "Day {0}   {1}   {2}g"),
 			FText::AsNumber(DayCycle->GetDay()), WeatherRules::DescribeNow(Weather->GetNow()), FText::AsNumber(Farmer->GetMoney()));
 	}
-	const FText EnergyText = FText::Format(LOCTEXT("Energy", "Energy {0} / {1}"),
+	const auto EnergyText = FText::Format(LOCTEXT("Energy", "Energy {0} / {1}"),
 		FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy())), FText::AsNumber(FMath::FloorToInt32(Farmer->GetMaxEnergy())));
 
 	// Bottom-left panel: tool, energy bar, day.
-	const float PanelPadding = 12.f;
-	const float LineGap = 6.f;
+	const auto PanelPadding = 12.f;
+	const auto LineGap = 6.f;
 	const FVector2f ToolSize = Measure->Measure(ToolText, ToolFont);
 	const FVector2f SmallSize = Measure->Measure(EnergyText, SmallFont);
 	const FVector2f DaySize = Measure->Measure(DayText, SmallFont);
-	const FVector2f Bar = FVector2f(EnergyBarSize);
+	const auto Bar = FVector2f(EnergyBarSize);
 	// Energy and day share the bottom line, so the panel is at least as wide as both side by side.
-	const float BottomLineGap = 18.f;
-	const float Width = FMath::Max3(ToolSize.X, Bar.X, SmallSize.X + BottomLineGap + DaySize.X) + PanelPadding * 2.f;
-	const float Height = PanelPadding * 2.f + ToolSize.Y + LineGap + Bar.Y + LineGap + SmallSize.Y;
-	const FVector2f Screen = FVector2f(AllottedGeometry.GetLocalSize());
+	const auto BottomLineGap = 18.f;
+	const auto Width = FMath::Max3(ToolSize.X, Bar.X, SmallSize.X + BottomLineGap + DaySize.X) + PanelPadding * 2.f;
+	const auto Height = PanelPadding * 2.f + ToolSize.Y + LineGap + Bar.Y + LineGap + SmallSize.Y;
+	const auto Screen = FVector2f(AllottedGeometry.GetLocalSize());
 	const FVector2f Origin(static_cast<float>(Margin.X), Screen.Y - static_cast<float>(Margin.Y) - Height);
 
 	Box(Origin, FVector2f(Width, Height), PanelColor, ++Layer);
 	++Layer;
 
-	FVector2f At = Origin + FVector2f(PanelPadding, PanelPadding);
+	auto At = Origin + FVector2f(PanelPadding, PanelPadding);
 	Text(ToolText, ToolFont, At, TextColor, Layer);
 	At.Y += ToolSize.Y + LineGap;
 
-	const float Fraction = Farmer->GetMaxEnergy() > 0.f ? FMath::Clamp(Farmer->GetEnergy() / Farmer->GetMaxEnergy(), 0.f, 1.f) : 0.f;
+	const auto Fraction = Farmer->GetMaxEnergy() > 0.f ? FMath::Clamp(Farmer->GetEnergy() / Farmer->GetMaxEnergy(), 0.f, 1.f) : 0.f;
 	Box(At, Bar, FLinearColor(0.f, 0.f, 0.f, 0.5f), Layer);
 	Box(At, FVector2f(Bar.X * Fraction, Bar.Y), Fraction < 0.2f ? LowEnergyColor : EnergyColor, Layer + 1);
 	At.Y += Bar.Y + LineGap;
@@ -124,17 +124,17 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	// A short message above the panel.
 	if (MessageSecondsLeft > 0.f && !Message.IsEmpty())
 	{
-		const float Alpha = FMath::Clamp(MessageSecondsLeft / 0.4f, 0.f, 1.f);
+		const auto Alpha = FMath::Clamp(MessageSecondsLeft / 0.4f, 0.f, 1.f);
 		const FVector2f MessageSize = Measure->Measure(Message, ToolFont);
 		Text(Message, ToolFont, FVector2f(Origin.X, Origin.Y - MessageSize.Y - 8.f), TextColor.CopyWithNewOpacity(Alpha), Layer);
 	}
 	// The morning summary, top centre, fading out at the end.
 	if (SummarySecondsLeft > 0.f && !SummaryTitle.IsEmpty())
 	{
-		const float Alpha = FMath::Clamp(SummarySecondsLeft / 0.6f, 0.f, 1.f);
+		const auto Alpha = FMath::Clamp(SummarySecondsLeft / 0.6f, 0.f, 1.f);
 		const FVector2f TitleSize = Measure->Measure(SummaryTitle, ToolFont);
 		FVector2f Size = TitleSize;
-		for (const FText& Line : SummaryLines)
+		for (const auto& Line : SummaryLines)
 		{
 			const FVector2f LineSize = Measure->Measure(Line, SmallFont);
 			Size.X = FMath::Max(Size.X, LineSize.X);
@@ -144,10 +144,10 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 
 		const FVector2f SummaryAt((Screen.X - Size.X) * 0.5f, static_cast<float>(Margin.Y));
 		Box(SummaryAt, Size, PanelColor.CopyWithNewOpacity(PanelColor.A * Alpha), Layer + 1);
-		FVector2f LineAt = SummaryAt + FVector2f(PanelPadding);
+		auto LineAt = SummaryAt + FVector2f(PanelPadding);
 		Text(SummaryTitle, ToolFont, FVector2f(SummaryAt.X + (Size.X - TitleSize.X) * 0.5f, LineAt.Y), EnergyColor.CopyWithNewOpacity(Alpha), Layer + 2);
 		LineAt.Y += TitleSize.Y;
-		for (const FText& Line : SummaryLines)
+		for (const auto& Line : SummaryLines)
 		{
 			const FVector2f LineSize = Measure->Measure(Line, SmallFont);
 			LineAt.Y += LineGap;
