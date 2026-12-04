@@ -1,8 +1,11 @@
 #include "AnimEditorScriptLibrary.h"
 
 #include "Animation/BlendSpace.h"
+#include "Animation/Skeleton.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/SkeletalMeshSocket.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 
@@ -45,4 +48,54 @@ bool UAnimEditorScriptLibrary::MoveBlueprintLogicToParent(UBlueprint* InBlueprin
 	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(InBlueprint);
 	FKismetEditorUtilities::CompileBlueprint(InBlueprint);
 	return InBlueprint->Status != BS_Error;
+}
+
+bool UAnimEditorScriptLibrary::UseMeshProportions(USkeleton* InSkeleton, FName InPelvisBone)
+{
+	if (!InSkeleton) return false;
+
+	const int32 Pelvis = InSkeleton->GetReferenceSkeleton().FindBoneIndex(InPelvisBone);
+	if (Pelvis == INDEX_NONE) return false;
+
+	InSkeleton->Modify();
+	InSkeleton->SetBoneTranslationRetargetingMode(0, EBoneTranslationRetargetingMode::Skeleton, /*bChildrenToo=*/true);
+	InSkeleton->SetBoneTranslationRetargetingMode(0, EBoneTranslationRetargetingMode::Animation);
+	InSkeleton->SetBoneTranslationRetargetingMode(Pelvis, EBoneTranslationRetargetingMode::AnimationScaled);
+	InSkeleton->MarkPackageDirty();
+	return true;
+}
+
+bool UAnimEditorScriptLibrary::SetMeshSocket(USkeletalMesh* InMesh, FName InSocketName, FName InBoneName, const FTransform& InComponentTransform)
+{
+	if (!InMesh) return false;
+
+	const FReferenceSkeleton& Bones = InMesh->GetRefSkeleton();
+	const int32 Bone = Bones.FindBoneIndex(InBoneName);
+	if (Bone == INDEX_NONE) return false;
+
+	FTransform BoneToComponent = FTransform::Identity;
+	for (int32 Index = Bone; Index != INDEX_NONE; Index = Bones.GetParentIndex(Index))
+	{
+		BoneToComponent *= Bones.GetRefBonePose()[Index];
+	}
+	const FTransform Local = InComponentTransform.GetRelativeTransform(BoneToComponent);
+
+	InMesh->Modify();
+	TArray<TObjectPtr<USkeletalMeshSocket>>& Sockets = InMesh->GetMeshOnlySocketList();
+	const TObjectPtr<USkeletalMeshSocket>* Found = Sockets.FindByPredicate(
+		[InSocketName](const USkeletalMeshSocket* Socket) { return Socket && Socket->SocketName == InSocketName; });
+	USkeletalMeshSocket* Socket = Found ? Found->Get() : nullptr;
+	if (!Socket)
+	{
+		Socket = NewObject<USkeletalMeshSocket>(InMesh);
+		Socket->SocketName = InSocketName;
+		Sockets.Add(Socket);
+	}
+	Socket->Modify();
+	Socket->BoneName = InBoneName;
+	Socket->RelativeLocation = Local.GetLocation();
+	Socket->RelativeRotation = Local.Rotator();
+	Socket->RelativeScale = FVector::OneVector;
+	InMesh->MarkPackageDirty();
+	return true;
 }

@@ -6,11 +6,15 @@
 
 class UBlendSpace;
 class UBlueprint;
+class USkeletalMesh;
+class USkeleton;
 
 
 // Editor-only animation calls that Python does not get from the engine, for asset scripts:
 //   unreal.AnimEditorScriptLibrary.rebuild_blend_space(blend_space)
 //   unreal.AnimEditorScriptLibrary.move_blueprint_logic_to_parent(blueprint, parent_class, renames, drops)
+//   unreal.AnimEditorScriptLibrary.use_mesh_proportions(skeleton, 'pelvis')
+//   unreal.AnimEditorScriptLibrary.set_mesh_socket(mesh, socket_name, bone_name, component_transform)
 UCLASS()
 class UAnimEditorScriptLibrary : public UBlueprintFunctionLibrary
 {
@@ -29,4 +33,15 @@ public:
 	// Then compiles it; false when that fails.
 	UFUNCTION(BlueprintCallable, Category = "Animation|Editor Scripting")
 	static bool MoveBlueprintLogicToParent(UBlueprint* InBlueprint, UClass* InNewParent, const TMap<FName, FName>& InVariableRenames, const TArray<FName>& InVariablesToDrop);
+
+	// Lets meshes with different proportions share one skeleton's animations: bone translations come from
+	// each mesh's own reference pose, the pelvis keeps the animated translation scaled to the mesh's height,
+	// and the root keeps it as authored.
+	UFUNCTION(BlueprintCallable, Category = "Animation|Editor Scripting")
+	static bool UseMeshProportions(USkeleton* InSkeleton, FName InPelvisBone);
+
+	// Adds, or moves, a socket on this mesh only (other meshes of the skeleton do not get it). The transform is
+	// given in the mesh's component space at the reference pose; it is stored relative to the bone.
+	UFUNCTION(BlueprintCallable, Category = "Animation|Editor Scripting")
+	static bool SetMeshSocket(USkeletalMesh* InMesh, FName InSocketName, FName InBoneName, const FTransform& InComponentTransform);
 };

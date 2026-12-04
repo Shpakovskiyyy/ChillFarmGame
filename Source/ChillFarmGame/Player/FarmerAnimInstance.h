@@ -10,6 +10,7 @@
 class UAnimMontage;
 class UAnimSequenceBase;
 class UCharacterMovementComponent;
+class USkeletalMesh;
 
 
 // Base class for the farmer's stylized Animation Blueprint (ABP_Farmer_Stylized).
@@ -17,6 +18,11 @@ class UCharacterMovementComponent;
 // Works out what the AnimGraph reads: GroundSpeed drives the walk/run blend space, bShouldMove switches
 // Idle and Walk / Run, bIsFalling and Velocity the jump states. Farm actions play once on the graph's
 // DefaultSlot, over the locomotion, and stop as soon as the farmer walks off.
+//
+// The clips and the blend space speeds fit the skeleton's own legs. A mesh of the same skeleton with shorter
+// or longer legs covers less or more ground per stride, so while it walks or runs the whole animation is
+// played faster or slower by the ratio, which keeps its planted foot still without touching shared assets.
+// The instance owns the component's GlobalAnimRateScale for this.
 UCLASS()
 class CHILLFARMGAME_API UFarmerAnimInstance : public UAnimInstance
 {
@@ -32,6 +38,7 @@ protected:
 
 private:
 	UAnimSequenceBase* GetActionAnim(TileFarming::EFarmAction InAction) const;
+	void UpdateStrideRate();
 
 protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Locomotion")
@@ -76,4 +83,9 @@ protected:
 private:
 	TWeakObjectPtr<UCharacterMovementComponent> Movement;
 	TWeakObjectPtr<UAnimMontage> ActionMontage;
+
+	// Skeleton leg length over this mesh's: 1 for the farmer the clips were made on.
+	float StrideRate = 1.f;
+	// The mesh StrideRate was worked out for.
+	TWeakObjectPtr<const USkeletalMesh> StrideMesh;
 };
