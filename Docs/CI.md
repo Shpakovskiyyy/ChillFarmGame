@@ -52,7 +52,7 @@ Jenkins runs as a Windows service on `127.0.0.1:8080` with the Pipeline, Git and
    - Script Path: `Jenkinsfile`.
 3. Save, then **Build Now** once. The first run reads the `triggers` and `parameters` from the Jenkinsfile; after that:
    - it polls git every ~10 minutes and runs the **CI** target on a new commit (GitHub can't reach a Jenkins on localhost, so no webhook);
-   - at ~03:30 (`H 3 * * *`; the hash picks the minute) it runs **Nightly** (CI + packaged build, kept as an artifact for the last 5 builds);
+   - at ~03:30 (`H 3 * * *`; the hash picks the minute) it runs **Nightly** (CI + packaged build, kept as a build artifact; see **Disk use**);
    - **Build with Parameters** > `PACKAGE` runs Nightly on demand.
 
 Things to know:
@@ -61,6 +61,16 @@ Things to know:
 - The engine allows one UnrealBuildTool per engine install at a time; CI compiles with `-WaitMutex`, so a Jenkins build queues behind your IDE build instead of failing.
 - An open editor with Live Coding blocks editor builds of *every* project on this engine (UBT recognises the session by the shared `UnrealEditor.exe` path). The CI editor compile passes `-NoHotReloadFromIDE` so it builds anyway; it writes its own checkout's binaries, so nothing clashes.
 - BuildGraph keeps its own bookkeeping in `<engine>\Engine\Saved\BuildGraph`. Don't run two graphs on the same engine at once (Jenkins runs one build at a time via `disableConcurrentBuilds`).
+
+## Disk use
+
+The Jenkins home is on the system drive (`C:\ProgramData\Jenkins\.jenkins`), so the `Jenkinsfile` keeps little:
+
+- the last **10 builds** (logs and test results), and artifacts for only the last **3** of them. Every build counts, pushes too, so a nightly package (~1 GB) is gone a few builds later. Jenkins also spares the last successful and last stable builds' artifacts. To hold on to one, open the build and press **Keep this build forever**.
+- after each build the workspace's copies of the package (`Saved/CI/Package`, `Saved/StagedBuilds`) are deleted.
+- `Intermediate` and `Binaries` stay in the workspace (~6 GB) so builds are incremental.
+
+A change to these numbers applies once a build has run with the new `Jenkinsfile`.
 
 ## Content rules (Data Validation)
 

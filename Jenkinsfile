@@ -11,7 +11,8 @@ pipeline {
 	options {
 		timestamps()
 		disableConcurrentBuilds()
-		buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '5'))
+		// Jenkins lives on the system drive and a nightly's archived package is ~1 GB, so keep little.
+		buildDiscarder(logRotator(numToKeepStr: '10', artifactNumToKeepStr: '3'))
 		timeout(time: 4, unit: 'HOURS')
 	}
 
@@ -55,16 +56,23 @@ pipeline {
 			junit allowEmptyResults: true, testResults: 'Saved/CI/Tests/junit.xml'
 			archiveArtifacts allowEmptyArchive: true, artifacts: 'Saved/CI/Logs/**, Saved/CI/Tests/**, Saved/CI/Perf/**'
 			script {
+				// Before the regression check: a slower build is still a good package.
+				if (env.CI_TARGET == 'Nightly' && currentBuild.currentResult == 'SUCCESS') {
+					archiveArtifacts artifacts: 'Saved/CI/Package/**', fingerprint: true
+				}
 				if (fileExists('Saved/CI/Perf/REGRESSION')) {
 					unstable("Perf regression (see Saved/CI/Perf/report.html):\n" + readFile('Saved/CI/Perf/REGRESSION'))
 				}
 			}
 		}
-		success {
-			script {
-				if (env.CI_TARGET == 'Nightly') {
-					archiveArtifacts artifacts: 'Saved/CI/Package/**', fingerprint: true
-				}
+		// Runs after everything above. The package is archived with the build by now, so drop the workspace's
+		// copies (~2 GB). Intermediate and Binaries stay: without them every build compiles from clean.
+		cleanup {
+			dir('Saved/CI/Package') {
+				deleteDir()
+			}
+			dir('Saved/StagedBuilds') {
+				deleteDir()
 			}
 		}
 	}
