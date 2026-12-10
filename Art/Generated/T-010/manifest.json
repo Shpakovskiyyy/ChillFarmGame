@@ -1,0 +1,748 @@
+{
+  "tools": [
+    {
+      "id": "fishing_rod",
+      "file": "fbx/SM_FishingRod.fbx",
+      "length_cm": 150,
+      "length_axis": "Z",
+      "triangles": 2998,
+      "ceiling": 3000,
+      "size_cm": [
+        18.122,
+        65.528,
+        149.992
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 4.49,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        40
+      ],
+      "back_carry": [
+        0,
+        0,
+        48
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 80
+          },
+          "preview_reel_hand_axial_clearance_cm": 9.28
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            48
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {}
+        }
+      ],
+      "source_rotation_deg": [
+        -0.6775,
+        -0.1498,
+        -89.9991
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 1.0,
+        "source_luma": 0.5261,
+        "adjusted_luma": 0.5261,
+        "concept_luma": 0.4842,
+        "file": "textures/fishing_rod_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        10.912,
+        26.326,
+        -53.0
+      ],
+      "concept_grip_px": [
+        29,
+        318
+      ],
+      "grip_radius_adjust": {
+        "original_cm": 18.52,
+        "radial_factor": 0.24357,
+        "reel_uniform_factor": 0.43,
+        "tip_z_extension_cm": 2.2331
+      },
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.037,
+          0.853
+        ],
+        "concept": [
+          0.154,
+          0.82
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.9908,
+        "side": 0.9959
+      },
+      "rod_profile": {
+        "butt_knob_cm": 4.57,
+        "shaft_above_grip_cm": 3.03,
+        "shaft_above_reel_cm": 2.85,
+        "shaft_near_tip_cm": 1.55,
+        "guide_diameters_cm": [
+          3.23,
+          3.05,
+          2.49,
+          2.01,
+          1.91
+        ],
+        "reel_diameter_cm": 12.39,
+        "reel_span_with_crank_cm": 18.12
+      }
+    },
+    {
+      "id": "axe",
+      "file": "fbx/SM_Axe.fbx",
+      "length_cm": 65,
+      "length_axis": "Z",
+      "triangles": 2998,
+      "ceiling": 3000,
+      "size_cm": [
+        9.572,
+        31.867,
+        65.006
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 5.97,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        20
+      ],
+      "back_carry": [
+        0,
+        0,
+        24
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 118
+          }
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            24
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {}
+        }
+      ],
+      "source_rotation_deg": [
+        -0.0397,
+        -0.0511,
+        90.0
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 0.926894,
+        "source_luma": 0.4744,
+        "adjusted_luma": 0.5018,
+        "concept_luma": 0.5009,
+        "file": "textures/axe_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        0.017,
+        8.653,
+        -20.5
+      ],
+      "concept_grip_px": [
+        144,
+        317
+      ],
+      "grip_radius_adjust": {
+        "original_cm": 8.069,
+        "radial_factor": 0.74356
+      },
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.771,
+          0.815
+        ],
+        "concept": [
+          0.773,
+          0.819
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.998,
+        "side": 0.9971
+      }
+    },
+    {
+      "id": "hoe",
+      "file": "fbx/SM_Hoe.fbx",
+      "length_cm": 105,
+      "length_axis": "Z",
+      "triangles": 2998,
+      "ceiling": 3000,
+      "size_cm": [
+        39.949,
+        58.465,
+        104.973
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 6.01,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        33
+      ],
+      "back_carry": [
+        0,
+        0,
+        38
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 85
+          }
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            38
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {}
+        }
+      ],
+      "source_rotation_deg": [
+        -0.0101,
+        0.1427,
+        -0.0
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 0.938301,
+        "source_luma": 0.515,
+        "adjusted_luma": 0.5349,
+        "concept_luma": 0.5365,
+        "file": "textures/hoe_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        0.172,
+        21.007,
+        -32.5
+      ],
+      "concept_grip_px": [
+        173,
+        317
+      ],
+      "grip_radius_adjust": {
+        "original_cm": 15.185,
+        "radial_factor": 0.39512
+      },
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.862,
+          0.81
+        ],
+        "concept": [
+          0.852,
+          0.819
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.9966,
+        "side": 0.9979
+      }
+    },
+    {
+      "id": "pickaxe",
+      "file": "fbx/SM_Pickaxe.fbx",
+      "length_cm": 75,
+      "length_axis": "Z",
+      "triangles": 2998,
+      "ceiling": 3000,
+      "size_cm": [
+        10.616,
+        61.795,
+        74.969
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 6.0,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        24
+      ],
+      "back_carry": [
+        0,
+        0,
+        28
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 114
+          }
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            28
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {}
+        }
+      ],
+      "source_rotation_deg": [
+        -0.0016,
+        0.0488,
+        90.0
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 0.906933,
+        "source_luma": 0.4736,
+        "adjusted_luma": 0.508,
+        "concept_luma": 0.5077,
+        "file": "textures/pickaxe_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        -0.024,
+        0.068,
+        -23.5
+      ],
+      "concept_grip_px": [
+        162,
+        318
+      ],
+      "grip_radius_adjust": {
+        "original_cm": 9.943,
+        "radial_factor": 0.60343
+      },
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.501,
+          0.813
+        ],
+        "concept": [
+          0.488,
+          0.82
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.9976,
+        "side": 0.9971
+      }
+    },
+    {
+      "id": "watering_can",
+      "file": "fbx/SM_WateringCan.fbx",
+      "length_cm": 40,
+      "length_axis": "Z",
+      "triangles": 3998,
+      "ceiling": 4000,
+      "size_cm": [
+        22.604,
+        26.088,
+        39.991
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 3.38,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": null,
+      "back_carry": null,
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 149,
+            "Legs": 94
+          }
+        }
+      ],
+      "source_rotation_deg": [
+        0.0,
+        70.3791,
+        90.0
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 0.942025,
+        "source_luma": 0.468,
+        "adjusted_luma": 0.4878,
+        "concept_luma": 0.489,
+        "file": "textures/watering_can_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        -0.019,
+        11.344,
+        -13.097
+      ],
+      "concept_grip_px": [
+        366,
+        55
+      ],
+      "grip_radius_adjust": null,
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.88,
+          0.206
+        ],
+        "concept": [
+          0.913,
+          0.249
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.9976,
+        "side": 0.9979
+      }
+    },
+    {
+      "id": "harvest_basket",
+      "file": "fbx/SM_HarvestBasket.fbx",
+      "length_cm": 40,
+      "length_axis": "Y",
+      "triangles": 5998,
+      "ceiling": 6000,
+      "size_cm": [
+        47.036,
+        39.986,
+        48.904
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 5.71,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": null,
+      "back_carry": null,
+      "placements": [
+        {
+          "socket": "hand_l_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 45,
+            "Legs": 145,
+            "Feet": 130
+          }
+        }
+      ],
+      "source_rotation_deg": [
+        -90.0,
+        -90.0,
+        0.0
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 0.763652,
+        "source_luma": 0.526,
+        "adjusted_luma": 0.609,
+        "concept_luma": 0.608,
+        "file": "textures/harvest_basket_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        -0.014,
+        17.656,
+        0.0
+      ],
+      "concept_grip_px": [
+        148,
+        14
+      ],
+      "grip_radius_adjust": null,
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.5,
+          0.059
+        ],
+        "concept": [
+          0.495,
+          0.052
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.9948,
+        "side": 0.9978
+      }
+    },
+    {
+      "id": "seed_bag",
+      "file": "fbx/SM_SeedBag.fbx",
+      "length_cm": 22,
+      "length_axis": "Y",
+      "triangles": 2998,
+      "ceiling": 3000,
+      "size_cm": [
+        18.832,
+        21.991,
+        21.68
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 2.11,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": null,
+      "back_carry": null,
+      "placements": [
+        {
+          "socket": "hand_l_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            90,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {
+            "Grip hand": 174
+          }
+        },
+        {
+          "socket": "hip_l_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            180,
+            0,
+            0
+          ],
+          "preview_intersection_faces": {}
+        }
+      ],
+      "source_rotation_deg": [
+        -0.0,
+        -180.0,
+        -73.0
+      ],
+      "texture_adjust": {
+        "method": "RGB output = input ^ gamma, fit to median unlit sRGB luma",
+        "gamma": 0.824597,
+        "source_luma": 0.6597,
+        "adjusted_luma": 0.708,
+        "concept_luma": 0.7083,
+        "file": "textures/seed_bag_basecolor.png"
+      },
+      "source_triangles": 15000,
+      "speck_vertices_removed": 0,
+      "boundary_before": {
+        "edges": 0,
+        "components": 0
+      },
+      "boundary_after": {
+        "edges": 0,
+        "components": 0
+      },
+      "geometry_grip_cm_before_recenter": [
+        -8.024,
+        8.855,
+        -4.116
+      ],
+      "concept_grip_px": [
+        228,
+        75
+      ],
+      "grip_radius_adjust": null,
+      "grip_comparison_fraction_from_top_left": {
+        "mesh_front": [
+          0.958,
+          0.31
+        ],
+        "concept": [
+          0.934,
+          0.296
+        ]
+      },
+      "reduction_silhouette_iou": {
+        "front": 0.9955,
+        "side": 0.9976
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "space": "Blender tool space, cm, origin at the grip",
+  "tools": [
+    {
+      "id": "fishing_rod",
+      "asset": "SM_FishingRod",
+      "triangles": 2998,
+      "size_cm": [
+        18.122,
+        16.384,
+        149.987
+      ],
+      "second_grip": [
+        0,
+        0,
+        40
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            48
+          ],
+          "rotation_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

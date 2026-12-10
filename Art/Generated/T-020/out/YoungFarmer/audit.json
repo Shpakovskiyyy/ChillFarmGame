@@ -1,0 +1,300 @@
+{
+  "stages": {
+    "after_split": {
+      "Head": [
+        6799,
+        13519,
+        "f06f754b42e379a4",
+        "368c2153a35f24f6"
+      ],
+      "Torso": [
+        7252,
+        14106,
+        "bc756f9fbd999d00",
+        "dfc230d4ef57a63e"
+      ],
+      "Legs": [
+        4241,
+        7989,
+        "abb3f49b5476949a",
+        "a4091e3098f9e5a5"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "1d13f363c333d76b",
+        "dbd699a1eeda59ba"
+      ]
+    },
+    "before_rest_bake": {
+      "Head": [
+        7863,
+        14671,
+        "c10ffba8c8a72945",
+        "eb77a3720f59a78c"
+      ],
+      "Torso": [
+        7252,
+        14106,
+        "bc756f9fbd999d00",
+        "dfc230d4ef57a63e"
+      ],
+      "Legs": [
+        4241,
+        7989,
+        "abb3f49b5476949a",
+        "a4091e3098f9e5a5"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "1d13f363c333d76b",
+        "dbd699a1eeda59ba"
+      ]
+    },
+    "after_rest_bake": {
+      "Head": [
+        7863,
+        14671,
+        "6eb7d44bc1bdeb96",
+        "4d27ff67d026f661"
+      ],
+      "Torso": [
+        7252,
+        14106,
+        "7d85693fd820a363",
+        "777ee351c5a2ccb2"
+      ],
+      "Legs": [
+        4241,
+        7989,
+        "a409569a3e82bbd0",
+        "42e808ce858bf65f"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "228e1550f3804e08",
+        "fc55af2ee9dd2fdc"
+      ]
+    },
+    "before_bridge": {
+      "Head": [
+        7863,
+        14671,
+        "6eb7d44bc1bdeb96",
+        "4d27ff67d026f661"
+      ],
+      "Torso": [
+        7252,
+        14106,
+        "7d85693fd820a363",
+        "777ee351c5a2ccb2"
+      ],
+      "Legs": [
+        4241,
+        7989,
+        "a409569a3e82bbd0",
+        "42e808ce858bf65f"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "228e1550f3804e08",
+        "fc55af2ee9dd2fdc"
+      ],
+      "cuff_triangles": {
+        "l": 1474,
+        "r": 1452
+      }
+    },
+    "after_bridge": {
+      "Head": [
+        7863,
+        14671,
+        "6eb7d44bc1bdeb96",
+        "4d27ff67d026f661"
+      ],
+      "Torso": [
+        9518,
+        18677,
+        "ac6e9bdd8298e15a",
+        "975321467500ea70"
+      ],
+      "Legs": [
+        4307,
+        8071,
+        "380d98b657c6d4e7",
+        "73e11beabb99dd2b"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "228e1550f3804e08",
+        "fc55af2ee9dd2fdc"
+      ],
+      "cuff_triangles": {
+        "l": 2087,
+        "r": 2201
+      }
+    },
+    "after_smooth": {
+      "Head": [
+        7863,
+        14671,
+        "6eb7d44bc1bdeb96",
+        "4d27ff67d026f661"
+      ],
+      "Torso": [
+        9518,
+        18677,
+        "ac6e9bdd8298e15a",
+        "975321467500ea70"
+      ],
+      "Legs": [
+        4307,
+        8071,
+        "380d98b657c6d4e7",
+        "73e11beabb99dd2b"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "228e1550f3804e08",
+        "fc55af2ee9dd2fdc"
+      ]
+    },
+    "after_palms": {
+      "Torso": [
+        21440,
+        39291,
+        "b0e2e094b4dc8c7e",
+        "15c8467ba5a2c5b2"
+      ],
+      "cuff_triangles": {
+        "l": 9232,
+        "r": 9645
+      }
+    },
+    "after_hands": {
+      "Torso": [
+        23086,
+        42583,
+        "f4fdf2dab80c9188",
+        "4807c7846014a3bf"
+      ],
+      "cuff_triangles": {
+        "l": 9232,
+        "r": 9645
+      }
+    },
+    "final": {
+      "Torso": [
+        23086,
+        42583,
+        "f4fdf2dab80c9188",
+        "4807c7846014a3bf"
+      ],
+      "Head": [
+        7863,
+        14671,
+        "6eb7d44bc1bdeb96",
+        "4d27ff67d026f661"
+      ],
+      "Legs": [
+        4307,
+        8071,
+        "380d98b657c6d4e7",
+        "73e11beabb99dd2b"
+      ],
+      "Feet": [
+        2438,
+        4710,
+        "228e1550f3804e08",
+        "fc55af2ee9dd2fdc"
+      ]
+    }
+  },
+  "changes_cm": {
+    "bridge": {
+      "position": [
+        689,
+        4.418
+      ],
+      "weights": [
+        381,
+        7.748
+      ],
+      "uv": [
+        16,
+        1.354
+      ],
+      "any": [
+        828,
+        7.748
+      ],
+      "removed": [
+        667,
+        3.889
+      ],
+      "knot_change": [
+        0,
+        0
+      ],
+      "knot_removed": [
+        0,
+        0
+      ],
+      "tassel_change": [
+        0,
+        0
+      ],
+      "tassel_removed": [
+        0,
+        0
+      ]
+    },
+    "final": {
+      "position": [
+        766,
+        9.476
+      ],
+      "weights": [
+        381,
+        7.748
+      ],
+      "uv": [
+        16,
+        1.35
+      ],
+      "any": [
+        905,
+        9.476
+      ],
+      "removed": [
+        667,
+        3.889
+      ],
+      "knot_change": [
+        0,
+        0
+      ],
+      "knot_removed": [
+        0,
+        0
+      ],
+      "tassel_change": [
+        0,
+        0
+      ],
+      "tassel_removed": [
+        0,
+        0
+      ]
+    }
+  },
+  "sash_region": {
+    "tassel": 901,
+    "knot": 252
+  }
+}

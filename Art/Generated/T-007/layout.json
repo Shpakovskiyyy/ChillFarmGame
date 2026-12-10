@@ -1,0 +1,44 @@
+{
+  "heights": {
+    "girl_nohat": 760,
+    "bearded_nohat": 760
+  },
+  "bounding_boxes": {
+    "girl_nohat_front": [
+      294,
+      200,
+      730,
+      960
+    ],
+    "girl_nohat_side": [
+      380,
+      200,
+      644,
+      960
+    ],
+    "girl_nohat_back": [
+      291,
+      200,
+      732,
+      960
+    ],
+    "bearded_nohat_front": [
+      285,
+      200,
+      740,
+      960
+    ],
+    "bearded_nohat_side": [
+      385,
+      200,
+      639,
+      960
+    ],
+    "bearded_nohat_back": [
+      284,
+      200,
+      740,
+      960
+    ]
+  }
+}

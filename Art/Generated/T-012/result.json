@@ -1,0 +1,468 @@
+{
+  "farmers": {
+    "YoungFarmer": {
+      "outward": 0.5,
+      "down": 18,
+      "side": -9,
+      "tilt_deg": 46,
+      "location": [
+        -9,
+        14.948,
+        63.86
+      ],
+      "axes": {
+        "x": [
+          0,
+          -1,
+          0
+        ],
+        "y": [
+          0.6946583704589973,
+          0,
+          0.7193398003386512
+        ],
+        "z": [
+          -0.7193398003386512,
+          0,
+          0.6946583704589973
+        ]
+      }
+    },
+    "GirlFarmer": {
+      "outward": 1.0,
+      "down": 17,
+      "side": -3,
+      "tilt_deg": 75,
+      "location": [
+        -3,
+        15.905000000000001,
+        65.371
+      ],
+      "axes": {
+        "x": [
+          0,
+          -1,
+          0
+        ],
+        "y": [
+          0.25881904510252074,
+          0,
+          0.9659258262890683
+        ],
+        "z": [
+          -0.9659258262890683,
+          0,
+          0.25881904510252074
+        ]
+      }
+    },
+    "BeardedFarmer": {
+      "outward": 2.75,
+      "down": 17,
+      "side": -10,
+      "tilt_deg": 20,
+      "location": [
+        -10,
+        22.997999999999998,
+        83.704
+      ],
+      "axes": {
+        "x": [
+          0,
+          -1,
+          0
+        ],
+        "y": [
+          0.9396926207859084,
+          0,
+          0.3420201433256687
+        ],
+        "z": [
+          -0.3420201433256687,
+          0,
+          0.9396926207859084
+        ]
+      }
+    }
+  },
+  "tools": {
+    "fishing_rod": {
+      "offset_cm": [
+        0,
+        0,
+        48
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    "axe": {
+      "offset_cm": [
+        0,
+        0,
+        24
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    "hoe": {
+      "offset_cm": [
+        0,
+        0,
+        38
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    "pickaxe": {
+      "offset_cm": [
+        0,
+        0,
+        28
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "measurements": {
+    "YoungFarmer": {
+      "fishing_rod": {
+        "gap_cm": 1.980583906173706,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "axe": {
+        "gap_cm": 0.6658173203468323,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "hoe": {
+        "gap_cm": 0.9025094509124756,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "pickaxe": {
+        "gap_cm": 0.8809716105461121,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      }
+    },
+    "GirlFarmer": {
+      "fishing_rod": {
+        "gap_cm": 2.4498496055603027,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "axe": {
+        "gap_cm": 1.2069571018218994,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "hoe": {
+        "gap_cm": 1.5086652040481567,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "pickaxe": {
+        "gap_cm": 1.4216728210449219,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      }
+    },
+    "BeardedFarmer": {
+      "fishing_rod": {
+        "gap_cm": 1.5091533660888672,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "axe": {
+        "gap_cm": 0.2642185091972351,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "hoe": {
+        "gap_cm": 0.5274296998977661,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "pickaxe": {
+        "gap_cm": 0.48560386896133423,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      }
+    }
+  },
+  "girl_flipped": {
+    "socket": {
+      "outward": 0,
+      "down": 9,
+      "side": 0,
+      "tilt_deg": 55,
+      "location": [
+        0,
+        14.905000000000001,
+        73.371
+      ],
+      "axes": {
+        "x": [
+          0,
+          -1,
+          0
+        ],
+        "y": [
+          -0.573576436351046,
+          0,
+          0.8191520442889918
+        ],
+        "z": [
+          -0.8191520442889918,
+          0,
+          -0.573576436351046
+        ]
+      }
+    },
+    "tools": {
+      "fishing_rod": {
+        "offset_cm": [
+          0,
+          0,
+          -20
+        ],
+        "rotation_deg": [
+          180,
+          0,
+          0
+        ]
+      },
+      "axe": {
+        "offset_cm": [
+          0,
+          0,
+          -10
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          90
+        ]
+      },
+      "hoe": {
+        "offset_cm": [
+          0,
+          0,
+          -15
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          90
+        ]
+      },
+      "pickaxe": {
+        "offset_cm": [
+          0,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "measurements": {
+      "fishing_rod": {
+        "gap_cm": 0.6105583310127258,
+        "shaft_penetration_cm": 0.0,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 0,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "axe": {
+        "gap_cm": 1.9073486328125e-06,
+        "shaft_penetration_cm": 0.47266197204589844,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 53,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "hoe": {
+        "gap_cm": 9.830249609876773e-07,
+        "shaft_penetration_cm": 0.2795267105102539,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 29,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      },
+      "pickaxe": {
+        "gap_cm": 5.727010830014478e-06,
+        "shaft_penetration_cm": 0.12010765075683594,
+        "nonshaft_torso_faces": 0,
+        "intersecting_faces": {
+          "Head": 0,
+          "Arms": 0,
+          "Torso": 16,
+          "Legs": 0,
+          "Feet": 0,
+          "Hat": 0
+        },
+        "below_soles_cm": 0.0,
+        "forbidden_faces": 0
+      }
+    }
+  }
+}

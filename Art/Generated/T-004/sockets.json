@@ -1,0 +1,90 @@
+{
+  "convention": "Character faces -Y, Z up, right is -X. Tool origin and axes snap to socket. Hand +Z exits thumb toward working end, -Y points along knuckles away from forearm. Frames are right-handed. One back tool at a time.",
+  "sockets": [
+    {
+      "name": "hand_r_tool",
+      "parent_part": "right hand",
+      "parent_bone": "hand_r",
+      "position": "centre of right palm",
+      "grip_axis": "+Z grip axis exits thumb side toward working end",
+      "working_axis": "-Y knuckles away from forearm"
+    },
+    {
+      "name": "hand_l_tool",
+      "parent_part": "left hand",
+      "parent_bone": "hand_l",
+      "position": "centre of left palm",
+      "grip_axis": "+Z grip axis exits thumb side toward working end",
+      "working_axis": "-Y knuckles away from forearm"
+    },
+    {
+      "name": "back_tool",
+      "parent_part": "upper back",
+      "parent_bone": "spine_05",
+      "position": "between shoulder blades just off clothing",
+      "grip_axis": "+Z along shaft, working end over right shoulder, 30 degrees from vertical",
+      "working_axis": "-Y in back plane perpendicular to shaft, right and down"
+    },
+    {
+      "name": "hip_r_tool",
+      "parent_part": "right hip",
+      "parent_bone": "pelvis",
+      "position": "outer right hip at belt height",
+      "grip_axis": "+Z up",
+      "working_axis": "-Y forward, item hangs below origin"
+    },
+    {
+      "name": "hip_l_tool",
+      "parent_part": "left hip",
+      "parent_bone": "pelvis",
+      "position": "outer left hip at belt height",
+      "grip_axis": "+Z up",
+      "working_axis": "-Y forward, item hangs below origin"
+    },
+    {
+      "name": "head_hat",
+      "parent_part": "head",
+      "parent_bone": "head",
+      "position": "crown where headwear seats",
+      "grip_axis": "+Z up",
+      "working_axis": "-Y forward; hats are separate meshes"
+    }
+  ],
+  "assignments": {
+    "fishing_rod": {
+      "use": "hand_r_tool",
+      "second_hand": "hand_l_tool",
+      "carry": "back_tool"
+    },
+    "axe": {
+      "use": "hand_r_tool",
+      "second_hand": "hand_l_tool",
+      "carry": "back_tool"
+    },
+    "hoe": {
+      "use": "hand_r_tool",
+      "second_hand": "hand_l_tool",
+      "carry": "back_tool"
+    },
+    "pickaxe": {
+      "use": "hand_r_tool",
+      "second_hand": "hand_l_tool",
+      "carry": "back_tool"
+    },
+    "watering_can": {
+      "use": "hand_r_tool",
+      "second_hand": null,
+      "carry": null
+    },
+    "harvest_basket": {
+      "use": "hand_l_tool",
+      "second_hand": null,
+      "carry": null
+    },
+    "seed_bag": {
+      "use": "hand_l_tool",
+      "second_hand": null,
+      "carry": "hip_l_tool"
+    }
+  }
+}

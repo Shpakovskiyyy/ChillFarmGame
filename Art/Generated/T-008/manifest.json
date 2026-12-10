@@ -1,0 +1,312 @@
+{
+  "tools": [
+    {
+      "id": "fishing_rod",
+      "file": "fbx/SM_FishingRod.fbx",
+      "length_cm": 150,
+      "length_axis": "Z",
+      "triangles": 1264,
+      "ceiling": 1800,
+      "size_cm": [
+        6.45,
+        15.03,
+        150.15
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 4,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        40
+      ],
+      "back_carry": [
+        0,
+        0,
+        48
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            48
+          ],
+          "roll_deg": 0
+        }
+      ]
+    },
+    {
+      "id": "axe",
+      "file": "fbx/SM_Axe.fbx",
+      "length_cm": 65,
+      "length_axis": "Z",
+      "triangles": 288,
+      "ceiling": 1500,
+      "size_cm": [
+        4.6,
+        22.0,
+        65.0
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 4,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        20
+      ],
+      "back_carry": [
+        0,
+        0,
+        24
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            24
+          ],
+          "roll_deg": 0
+        }
+      ]
+    },
+    {
+      "id": "hoe",
+      "file": "fbx/SM_Hoe.fbx",
+      "length_cm": 105,
+      "length_axis": "Z",
+      "triangles": 416,
+      "ceiling": 1500,
+      "size_cm": [
+        7.0,
+        22.3,
+        106.26
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 4,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        33
+      ],
+      "back_carry": [
+        0,
+        0,
+        38
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            38
+          ],
+          "roll_deg": 0
+        }
+      ]
+    },
+    {
+      "id": "pickaxe",
+      "file": "fbx/SM_Pickaxe.fbx",
+      "length_cm": 75,
+      "length_axis": "Z",
+      "triangles": 308,
+      "ceiling": 1500,
+      "size_cm": [
+        6.0,
+        40.0,
+        74.0
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 4,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": [
+        0,
+        0,
+        24
+      ],
+      "back_carry": [
+        0,
+        0,
+        28
+      ],
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        },
+        {
+          "socket": "back_tool",
+          "offset_cm": [
+            0,
+            0,
+            28
+          ],
+          "roll_deg": 0
+        }
+      ]
+    },
+    {
+      "id": "watering_can",
+      "file": "fbx/SM_WateringCan.fbx",
+      "length_cm": 40,
+      "length_axis": "Y",
+      "triangles": 1188,
+      "ceiling": 2500,
+      "size_cm": [
+        22.8,
+        39.23,
+        31.16
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 2.8,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": null,
+      "back_carry": null,
+      "placements": [
+        {
+          "socket": "hand_r_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 90
+        }
+      ]
+    },
+    {
+      "id": "harvest_basket",
+      "file": "fbx/SM_HarvestBasket.fbx",
+      "length_cm": 40,
+      "length_axis": "Z",
+      "triangles": 2996,
+      "ceiling": 4000,
+      "size_cm": [
+        42.8,
+        42.8,
+        40.4
+      ],
+      "bar_axis": "Y",
+      "grip_diameter_cm": 2.8,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": null,
+      "back_carry": null,
+      "placements": [
+        {
+          "socket": "hand_l_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        }
+      ]
+    },
+    {
+      "id": "seed_bag",
+      "file": "fbx/SM_SeedBag.fbx",
+      "length_cm": 22,
+      "length_axis": "Z",
+      "triangles": 1044,
+      "ceiling": 1800,
+      "size_cm": [
+        16.8,
+        22.4,
+        22.25
+      ],
+      "bar_axis": "Z",
+      "grip_diameter_cm": 2.8,
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "second_grip": null,
+      "back_carry": null,
+      "placements": [
+        {
+          "socket": "hand_l_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        },
+        {
+          "socket": "hip_l_tool",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "roll_deg": 0
+        }
+      ]
+    }
+  ]
+}

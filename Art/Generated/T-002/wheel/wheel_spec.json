@@ -1,0 +1,32 @@
+{
+  "canvas": 1024,
+  "center": [
+    512,
+    512
+  ],
+  "inner_radius": 190,
+  "outer_radius": 460,
+  "hover_outer_radius": 488,
+  "gap_px": 10,
+  "px_per_slate_unit": 2,
+  "n_range": [
+    1,
+    12
+  ],
+  "states": [
+    "normal",
+    "hover",
+    "pressed",
+    "disabled"
+  ],
+  "strip_size": [
+    2048,
+    320
+  ],
+  "rivets": {
+    "radius": 420,
+    "side_inset_px": 18,
+    "min_arc_for_two": 90,
+    "min_arc_for_one": 38
+  }
+}

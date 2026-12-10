@@ -1,0 +1,2 @@
+The previous round-2 attempt was cut off by the usage limit partway through. The sandbox holds its unfinished changes (tools/farmer_bridges.py, tools/farmer_hand_pass.py, render_poses.py, make_sheets.py, audit_underarms.py, out/, renders/), and RESULT.md has not been written. Check that state before trusting it, then finish the corrections below. RESULT.md is required even if some corrections remain open; write an early version first and keep it current.
+

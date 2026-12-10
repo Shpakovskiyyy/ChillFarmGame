@@ -1,0 +1,126 @@
+{
+  "YoungFarmer": {
+    "baseline_offset_cm": [
+      0,
+      0,
+      48
+    ],
+    "offset_cm": [
+      0,
+      0,
+      63.25
+    ],
+    "rotation_deg": [
+      0,
+      0,
+      0
+    ],
+    "gap_cm": 1.8940509557724,
+    "shaft_penetration_cm": 0.0,
+    "nonshaft_torso_faces": 0,
+    "intersecting_faces": {
+      "Head": 0,
+      "Arms": 0,
+      "Torso": 0,
+      "Legs": 0,
+      "Feet": 0,
+      "Hat": 0
+    },
+    "below_soles_cm": 0.0,
+    "forbidden_faces": 0,
+    "fits": true
+  },
+  "GirlFarmer": {
+    "baseline_offset_cm": [
+      0,
+      0,
+      48
+    ],
+    "offset_cm": [
+      0,
+      0,
+      63.25
+    ],
+    "rotation_deg": [
+      0,
+      0,
+      0
+    ],
+    "gap_cm": 2.450826644897461,
+    "shaft_penetration_cm": 0.0,
+    "nonshaft_torso_faces": 0,
+    "intersecting_faces": {
+      "Head": 0,
+      "Arms": 0,
+      "Torso": 0,
+      "Legs": 0,
+      "Feet": 0,
+      "Hat": 0
+    },
+    "below_soles_cm": 0.0,
+    "forbidden_faces": 0,
+    "fits": true
+  },
+  "BeardedFarmer": {
+    "baseline_offset_cm": [
+      0,
+      0,
+      48
+    ],
+    "offset_cm": [
+      0,
+      0,
+      63.25
+    ],
+    "rotation_deg": [
+      0,
+      0,
+      0
+    ],
+    "gap_cm": 1.482177495956421,
+    "shaft_penetration_cm": 0.0,
+    "nonshaft_torso_faces": 0,
+    "intersecting_faces": {
+      "Head": 0,
+      "Arms": 0,
+      "Torso": 0,
+      "Legs": 0,
+      "Feet": 0,
+      "Hat": 0
+    },
+    "below_soles_cm": 0.0,
+    "forbidden_faces": 0,
+    "fits": true
+  },
+  "girl_flipped": {
+    "baseline_offset_cm": [
+      0,
+      0,
+      -20
+    ],
+    "offset_cm": [
+      0,
+      0,
+      -20.0
+    ],
+    "rotation_deg": [
+      180,
+      0,
+      0
+    ],
+    "gap_cm": 0.6021522879600525,
+    "shaft_penetration_cm": 0.0,
+    "nonshaft_torso_faces": 0,
+    "intersecting_faces": {
+      "Head": 0,
+      "Arms": 0,
+      "Torso": 0,
+      "Legs": 0,
+      "Feet": 0,
+      "Hat": 0
+    },
+    "below_soles_cm": 0.0,
+    "forbidden_faces": 0,
+    "fits": true
+  }
+}

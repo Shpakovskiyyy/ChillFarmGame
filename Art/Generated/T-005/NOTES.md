@@ -1,0 +1,3 @@
+﻿# T-005 draft notes
+
+The only model is an initial unrigged boy silhouette study, not a finished character. The render was inspected against the reference contact sheet. Major differences: flat disc brim and featureless crown instead of pitched woven straw; vest panels are inflated ellipsoids; trousers and shoes are visibly separate primitive forms; face has a dotted rather than curved smile, flat brows and no ear dishes; sleeves have no rolled edges; hair is incomplete; hands do not form usable grips. Colours are preliminary, with some median samples taken from lit cutout patches, not a validated palette. No look-and-fix rounds, rig, sockets, tools, animation proof, clearance checks, or exports have been completed. Do not treat the study as production-ready.

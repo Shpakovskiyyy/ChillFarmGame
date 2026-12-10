@@ -1,0 +1,212 @@
+{
+  "canvas": [
+    1536,
+    1024
+  ],
+  "elements": [
+    {
+      "id": "post_beam",
+      "sprite": "ui/menu/post_beam.png",
+      "rect": [
+        20,
+        0,
+        790,
+        1024
+      ]
+    },
+    {
+      "id": "title",
+      "sprite": "ui/menu/title_sign.png",
+      "rect": [
+        215,
+        170,
+        765,
+        330
+      ],
+      "pivot": [
+        490,
+        170
+      ]
+    },
+    {
+      "id": "continue",
+      "sprite": "ui/button_hover.png",
+      "rect": [
+        295,
+        368,
+        685,
+        482
+      ],
+      "pivot": [
+        490,
+        368
+      ],
+      "label": "Continue"
+    },
+    {
+      "id": "new_farm",
+      "sprite": "ui/button_normal.png",
+      "rect": [
+        295,
+        512,
+        685,
+        626
+      ],
+      "pivot": [
+        490,
+        512
+      ],
+      "label": "New Farm"
+    },
+    {
+      "id": "settings",
+      "sprite": "ui/button_normal.png",
+      "rect": [
+        295,
+        656,
+        685,
+        770
+      ],
+      "pivot": [
+        490,
+        656
+      ],
+      "label": "Settings"
+    },
+    {
+      "id": "quit",
+      "sprite": "ui/button_normal.png",
+      "rect": [
+        295,
+        800,
+        685,
+        914
+      ],
+      "pivot": [
+        490,
+        800
+      ],
+      "label": "Quit"
+    },
+    {
+      "id": "rope_0_0",
+      "sprite": "ui/menu/rope_hang.png",
+      "rect": [
+        314,
+        64,
+        366,
+        192
+      ],
+      "from": "post_beam",
+      "to": "title"
+    },
+    {
+      "id": "rope_0_1",
+      "sprite": "ui/menu/rope_hang.png",
+      "rect": [
+        614,
+        64,
+        666,
+        192
+      ],
+      "from": "post_beam",
+      "to": "title"
+    },
+    {
+      "id": "rope_1_0",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        321,
+        310,
+        359,
+        388
+      ],
+      "from": "title",
+      "to": "continue"
+    },
+    {
+      "id": "rope_1_1",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        621,
+        310,
+        659,
+        388
+      ],
+      "from": "title",
+      "to": "continue"
+    },
+    {
+      "id": "rope_2_0",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        321,
+        462,
+        359,
+        532
+      ],
+      "from": "continue",
+      "to": "new_farm"
+    },
+    {
+      "id": "rope_2_1",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        621,
+        462,
+        659,
+        532
+      ],
+      "from": "continue",
+      "to": "new_farm"
+    },
+    {
+      "id": "rope_3_0",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        321,
+        606,
+        359,
+        676
+      ],
+      "from": "new_farm",
+      "to": "settings"
+    },
+    {
+      "id": "rope_3_1",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        621,
+        606,
+        659,
+        676
+      ],
+      "from": "new_farm",
+      "to": "settings"
+    },
+    {
+      "id": "rope_4_0",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        321,
+        750,
+        359,
+        820
+      ],
+      "from": "settings",
+      "to": "quit"
+    },
+    {
+      "id": "rope_4_1",
+      "sprite": "ui/menu/rope_link.png",
+      "rect": [
+        621,
+        750,
+        659,
+        820
+      ],
+      "from": "settings",
+      "to": "quit"
+    }
+  ]
+}

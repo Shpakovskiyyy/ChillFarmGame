@@ -1,0 +1,63 @@
+{
+  "heights": {
+    "fisher_nohat": 760,
+    "beekeeper_nohat": 760,
+    "carpenter_nohat": 760
+  },
+  "bounding_boxes": {
+    "fisher_nohat_front": [
+      255,
+      200,
+      768,
+      960
+    ],
+    "fisher_nohat_side": [
+      388,
+      200,
+      635,
+      960
+    ],
+    "fisher_nohat_back": [
+      257,
+      200,
+      766,
+      960
+    ],
+    "beekeeper_nohat_front": [
+      270,
+      200,
+      754,
+      960
+    ],
+    "beekeeper_nohat_side": [
+      388,
+      200,
+      636,
+      960
+    ],
+    "beekeeper_nohat_back": [
+      269,
+      200,
+      754,
+      960
+    ],
+    "carpenter_nohat_front": [
+      264,
+      200,
+      759,
+      960
+    ],
+    "carpenter_nohat_side": [
+      394,
+      200,
+      630,
+      960
+    ],
+    "carpenter_nohat_back": [
+      265,
+      200,
+      758,
+      960
+    ]
+  }
+}

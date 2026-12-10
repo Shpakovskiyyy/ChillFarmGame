@@ -1,0 +1,133 @@
+{
+  "tools": [
+    {
+      "id": "fishing_rod",
+      "sprite": "cutouts/tool_fishing_rod.png",
+      "length_cm": 180,
+      "grip": [
+        29,
+        318
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": [
+        29,
+        208
+      ],
+      "back_carry": [
+        29,
+        188
+      ]
+    },
+    {
+      "id": "axe",
+      "sprite": "cutouts/tool_axe.png",
+      "length_cm": 70,
+      "grip": [
+        144,
+        317
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": [
+        144,
+        197
+      ],
+      "back_carry": [
+        144,
+        177
+      ]
+    },
+    {
+      "id": "hoe",
+      "sprite": "cutouts/tool_hoe.png",
+      "length_cm": 130,
+      "grip": [
+        173,
+        317
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": [
+        173,
+        197
+      ],
+      "back_carry": [
+        173,
+        177
+      ]
+    },
+    {
+      "id": "pickaxe",
+      "sprite": "cutouts/tool_pickaxe.png",
+      "length_cm": 85,
+      "grip": [
+        162,
+        318
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": [
+        162,
+        198
+      ],
+      "back_carry": [
+        162,
+        178
+      ]
+    },
+    {
+      "id": "watering_can",
+      "sprite": "cutouts/tool_watering_can.png",
+      "length_cm": 55,
+      "grip": [
+        366,
+        55
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": null,
+      "back_carry": null
+    },
+    {
+      "id": "harvest_basket",
+      "sprite": "cutouts/tool_harvest_basket.png",
+      "length_cm": 45,
+      "grip": [
+        148,
+        14
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": null,
+      "back_carry": null
+    },
+    {
+      "id": "seed_bag",
+      "sprite": "cutouts/tool_seed_bag.png",
+      "length_cm": 25,
+      "grip": [
+        228,
+        75
+      ],
+      "grip_axis": [
+        0,
+        -1
+      ],
+      "second_grip": null,
+      "back_carry": null
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+# T-017 imagegen prompts
+
+Six calls to built-in imagegen. All used opaque backgrounds and the `fisher.png`, `beekeeper.png` and `carpenter.png` style references from `Art/Generated/T-004/sheets/`.
+
+## Call 1 for set A
+
+Output `source/hand_a_attempt1.png`. Archived. Five digits in the outer views, with narrow gaps.
+
+Create a landscape orthographic 3D asset turnaround with THREE isolated projections in ONE horizontal row of the very same bare LEFT hand posed upright, fingers toward the top, on perfectly flat solid digital #FF00FF magenta. The three supplied fisher, beekeeper and carpenter sheets are style references only: match the small warm peach hands, smoothly rounded handcrafted matte figurine sculpt and soft even front lighting. Render the hand alone, with a short bare wrist stub about one third the hand length, sliced horizontally flat at its bottom. Plain smooth skin with subtle volume shading, no nail detail, linework, palm creases, sleeves, ground or cast shadows. Left panel: straight-on PALM view, thumb toward image RIGHT. From image left to right the tips are pinky, ring, middle, index, then the low diagonally raised thumb. Center panel: narrow true THUMB-SIDE profile, palm surface faces image LEFT, thumb lies in front of the palm as nearest digit; the other fingers naturally overlap in this orthographic projection and show only the tips the camera can see. Right panel: straight-on DORSAL view, thumb toward image LEFT, with the opposite silhouette of the palm view. The hand has exactly five digits total, four upward straight unbent smoothly rounded fingers and a thumb extending out about 45 degrees. Middle longest, ring and index slightly shorter, pinky distinctly shortest and thinnest. In palm and dorsal views, four deep OPEN magenta wedges separate the five digit tips, running all the way to each knuckle root with ample clearance, zero webbing. Match finger lengths, thickness, spread, wrist shape and overall height between views. All three are upright at one scale, aligned flat wrist bases, generous entirely magenta vertical gutters and exterior margins, no cropped parts. No text, borders, extra objects, gradients or lighting on the background. Crisp edge with zero purple bounce light.
+Variant A: rounded fingers roughly as long as the fleshy palm, a gently tapered palm and wrists.
+
+## Call 2 for set B
+
+Output `source/hand_b_attempt1.png`. Archived. Five digits in the outer views, with narrow gaps.
+
+Create a landscape orthographic 3D asset turnaround with THREE isolated projections in ONE horizontal row of the very same bare LEFT hand posed upright, fingers toward the top, on perfectly flat solid digital #FF00FF magenta. The three supplied fisher, beekeeper and carpenter sheets are style references only: match the small warm peach hands, smoothly rounded handcrafted matte figurine sculpt and soft even front lighting. Render the hand alone, with a short bare wrist stub about one third the hand length, sliced horizontally flat at its bottom. Plain smooth skin with subtle volume shading, no nail detail, linework, palm creases, sleeves, ground or cast shadows. Left panel: straight-on PALM view, thumb toward image RIGHT. From image left to right the tips are pinky, ring, middle, index, then the low diagonally raised thumb. Center panel: narrow true THUMB-SIDE profile, palm surface faces image LEFT, thumb lies in front of the palm as nearest digit; the other fingers naturally overlap in this orthographic projection and show only the tips the camera can see. Right panel: straight-on DORSAL view, thumb toward image LEFT, with the opposite silhouette of the palm view. The hand has exactly five digits total, four upward straight unbent smoothly rounded fingers and a thumb extending out about 45 degrees. Middle longest, ring and index slightly shorter, pinky distinctly shortest and thinnest. In palm and dorsal views, four deep OPEN magenta wedges separate the five digit tips, running all the way to each knuckle root with ample clearance, zero webbing. Match finger lengths, thickness, spread, wrist shape and overall height between views. All three are upright at one scale, aligned flat wrist bases, generous entirely magenta vertical gutters and exterior margins, no cropped parts. No text, borders, extra objects, gradients or lighting on the background. Crisp edge with zero purple bounce light.
+Variant B: slightly broader and meatier palm and thicker, modestly shorter fingers with generous clear gaps and a distinctly slender short pinky.
+
+## Call 3 for set A
+
+Output `source/hand_a_attempt2.png`. Archived. Wider finger gaps, with less thumb projection in profile.
+
+Fourth reference `source/hand_a_attempt1.png`.
+
+Revise image 4, the hand triptych. Images 1–3 are style references only. Use this same three-view layout and colors. Make one essential silhouette correction in both the PALM view at left and the BACK view at right: splay the four fingers visibly like a widely open high-five. The middle points straight up, the outer fingers fan away by about 15–25 degrees while remaining straight and mostly upright. Space out their separate roots across the shoulder of the palm. Each of the THREE spaces between the four upward fingers must read as a deep, broad open MAGENTA V, with the top of each V as wide as a finger, and clear open space down to the actual knuckle. Give the thumb its own wider fourth open V. The palm and back must be mutually mirrored silhouettes of this identical pose. The center view remains a much narrower true thumb-side profile with natural occlusion and thumb nearest, palm facing image left. Preserve the three equal-height upright views, same flat short wrist stubs, simple matte warm peach toy-sculpt shading, and perfectly solid digital #FF00FF field. No cast shadows, nails, lines, text, props or sleeves. Variant A: approximately palm-length fingers, slim rounded palm.
+
+## Call 4 for set B
+
+Output `source/hand_b_raw.png`. Selected. Wider finger gaps and a fuller profile suited to the chunkier variant.
+
+Fourth reference `source/hand_b_attempt1.png`.
+
+Revise image 4, the hand triptych. Images 1–3 are style references only. Use this same three-view layout and colors. Make one essential silhouette correction in both the PALM view at left and the BACK view at right: splay the four fingers visibly like a widely open high-five. The middle points straight up, the outer fingers fan away by about 15–25 degrees while remaining straight and mostly upright. Space out their separate roots across the shoulder of the palm. Each of the THREE spaces between the four upward fingers must read as a deep, broad open MAGENTA V, with the top of each V as wide as a finger, and clear open space down to the actual knuckle. Give the thumb its own wider fourth open V. The palm and back must be mutually mirrored silhouettes of this identical pose. The center view remains a much narrower true thumb-side profile with natural occlusion and thumb nearest, palm facing image left. Preserve the three equal-height upright views, same flat short wrist stubs, simple matte warm peach toy-sculpt shading, and perfectly solid digital #FF00FF field. No cast shadows, nails, lines, text, props or sleeves. Variant B: clearly shorter thicker digits and fuller rounded palm; the pinky remains noticeably shorter and narrower.
+
+## Call 5 for set A
+
+Output `source/hand_a_raw.png`. Selected. Wider finger gaps and clearer thumb projection in profile.
+
+Fourth reference `source/hand_a_attempt2.png`.
+
+Precisely revise the fourth image, a reference sheet for multi-view reconstruction of a sculpted left hand. Images 1–3 are style references only. Preserve the already correct LEFT (palm) and RIGHT (dorsal) renders, their wide knuckle-deep gaps, exact five digits and mirrored thumb sides, same placement, colors, matte shape and flat wrist bases. Correct only the CENTER hand so it is a faithful narrow orthographic side projection of the SAME pose. Camera at the thumb edge, palm toward image LEFT, thumb closest to viewer. Align the height of every homologous landmark with the outer projections. Middle tip at 6% of canvas height, index and ring about 11%, pinky about 26%, thumb about 41%, bottom of wrist 91%. The centered thumb should project slightly to image left of the straight fingers. The index, middle, ring and pinky stack in depth with naturally overlapping contours. Nearest upward finger is index; the backmost pinky may be completely hidden; never invent a tip at a new height. Keep the wide gutters and a perfectly flat RGB (255,0,255) #FF00FF field all around the three views, without gradient, shadow, texture, guides or text. Do not add any marks to the skin.
+
+## Call 6 for set B
+
+Output `source/hand_b_attempt3.png`. Archived. The profile wrist and palm became slimmer, and the fingertip alignment still drifted.
+
+Fourth reference `source/hand_b_raw.png`.
+
+Precisely revise the fourth image, a reference sheet for multi-view reconstruction of a sculpted left hand. Images 1–3 are style references only. Preserve the already correct LEFT (palm) and RIGHT (dorsal) renders, their wide knuckle-deep gaps, exact five digits and mirrored thumb sides, same placement, colors, matte shape and flat wrist bases. Correct only the CENTER hand so it is a faithful narrow orthographic side projection of the SAME pose. Camera at the thumb edge, palm toward image LEFT, thumb closest to viewer. Align the height of every homologous landmark with the outer projections. Middle tip at 8% of canvas height, index and ring about 15%, pinky about 30%, thumb about 39%, bottom of wrist 91%. The centered thumb should project slightly to image left of the straight fingers. The index, middle, ring and pinky stack in depth with naturally overlapping contours. Nearest upward finger is index; the backmost pinky may be completely hidden; never invent a tip at a new height. Keep the wide gutters and a perfectly flat RGB (255,0,255) #FF00FF field all around the three views, without gradient, shadow, texture, guides or text. Do not add any marks to the skin.
+

@@ -1,0 +1,221 @@
+{
+  "background": "#EEEAE0",
+  "sheets": {
+    "boy": {
+      "ground_y": 940,
+      "views": {
+        "front": [
+          64,
+          120,
+          533,
+          940
+        ],
+        "side": [
+          718,
+          120,
+          1074,
+          940
+        ],
+        "back": [
+          1258,
+          120,
+          1729,
+          940
+        ]
+      }
+    },
+    "girl": {
+      "ground_y": 940,
+      "views": {
+        "front": [
+          76,
+          120,
+          522,
+          940
+        ],
+        "side": [
+          694,
+          120,
+          1097,
+          940
+        ],
+        "back": [
+          1267,
+          120,
+          1720,
+          940
+        ]
+      }
+    },
+    "bearded": {
+      "ground_y": 940,
+      "views": {
+        "front": [
+          61,
+          120,
+          537,
+          940
+        ],
+        "side": [
+          720,
+          120,
+          1071,
+          940
+        ],
+        "back": [
+          1253,
+          120,
+          1733,
+          940
+        ]
+      }
+    },
+    "fisher": {
+      "ground_y": 940,
+      "views": {
+        "front": [
+          52,
+          120,
+          546,
+          940
+        ],
+        "side": [
+          745,
+          120,
+          1047,
+          940
+        ],
+        "back": [
+          1248,
+          120,
+          1739,
+          940
+        ]
+      }
+    },
+    "beekeeper": {
+      "ground_y": 940,
+      "views": {
+        "front": [
+          68,
+          120,
+          530,
+          940
+        ],
+        "side": [
+          722,
+          120,
+          1069,
+          940
+        ],
+        "back": [
+          1259,
+          120,
+          1727,
+          940
+        ]
+      }
+    },
+    "carpenter": {
+      "ground_y": 940,
+      "views": {
+        "front": [
+          74,
+          120,
+          523,
+          940
+        ],
+        "side": [
+          773,
+          120,
+          1019,
+          940
+        ],
+        "back": [
+          1267,
+          120,
+          1719,
+          940
+        ]
+      }
+    }
+  },
+  "lineup": {
+    "px_per_cm": 4.2,
+    "ground_y": 900,
+    "characters": [
+      {
+        "id": "boy",
+        "label": "Young Farmer",
+        "height_cm": 145,
+        "new": false,
+        "rect": [
+          161,
+          291,
+          509,
+          900
+        ]
+      },
+      {
+        "id": "girl",
+        "label": "Girl Farmer",
+        "height_cm": 148,
+        "new": false,
+        "rect": [
+          676,
+          278,
+          1014,
+          900
+        ]
+      },
+      {
+        "id": "bearded",
+        "label": "Bearded Farmer",
+        "height_cm": 182,
+        "new": false,
+        "rect": [
+          1134,
+          136,
+          1577,
+          900
+        ]
+      },
+      {
+        "id": "fisher",
+        "label": "Fisher",
+        "height_cm": 172,
+        "new": true,
+        "rect": [
+          1648,
+          178,
+          2083,
+          900
+        ]
+      },
+      {
+        "id": "beekeeper",
+        "label": "Beekeeper",
+        "height_cm": 156,
+        "new": true,
+        "rect": [
+          2190,
+          245,
+          2559,
+          900
+        ]
+      },
+      {
+        "id": "carpenter",
+        "label": "Carpenter",
+        "height_cm": 176,
+        "new": true,
+        "rect": [
+          2682,
+          161,
+          3087,
+          900
+        ]
+      }
+    ]
+  }
+}
