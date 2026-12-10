@@ -6,6 +6,7 @@
 
 #include "CropGrowth.h"
 #include "FarmInventory.h"
+#include "FarmlandRevert.h"
 #include "FarmTool.h"
 #include "TileData.h"
 
@@ -40,6 +41,24 @@ struct FSavedCrop
 
 	UPROPERTY()
 	FCropState State;
+};
+
+
+// A tracked tile's farmland-revert state (UFarmlandRevertSubsystem). The stage is stored like
+// every other enum: by name.
+USTRUCT()
+struct FSavedNeglect
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	EFarmlandRevertStage Stage = EFarmlandRevertStage::Farmland;
+
+	UPROPERTY()
+	int32 Nights = 0;
 };
 
 
@@ -129,6 +148,11 @@ public:
 	// Tiles that differ from the generated map: tilled, watered, later built on.
 	UPROPERTY()
 	TArray<FSavedTile> Tiles;
+
+	// Farmland neglect counts, one per tracked tile. Empty in saves made before this field existed;
+	// loading such a save starts every count at zero.
+	UPROPERTY()
+	TArray<FSavedNeglect> Neglect;
 
 	UPROPERTY()
 	TArray<FSavedCrop> Crops;

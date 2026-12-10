@@ -10,6 +10,7 @@
 class UCropSubsystem;
 class UDayCycleSubsystem;
 class UFarmSaveGame;
+class UFarmlandRevertSubsystem;
 class UTileWorldSubsystem;
 struct FTileChange;
 
@@ -43,8 +44,9 @@ public:
 	virtual void Deinitialize() override;
 
 	// Follows these systems. Done by Initialize in a real world; tests call it on their own.
-	// The day cycle is optional (only game worlds have one).
-	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays);
+	// The day cycle and the farmland revert tracker are optional (only game worlds have one).
+	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
+		UFarmlandRevertSubsystem* InRevert = nullptr);
 
 public:
 	// Hash of the tiles as generation left them. 0 when there is no map.
@@ -92,6 +94,7 @@ private:
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 	TWeakObjectPtr<UCropSubsystem> Crops;
 	TWeakObjectPtr<UDayCycleSubsystem> Days;
+	TWeakObjectPtr<UFarmlandRevertSubsystem> Revert;
 
 	// Generated value of every tile something other than generation has changed since the map was set.
 	TMap<FIntPoint, FTileData> GeneratedTiles;

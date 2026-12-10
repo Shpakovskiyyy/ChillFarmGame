@@ -5,6 +5,7 @@
 #include "DayCycleSubsystem.generated.h"
 
 class UCropSubsystem;
+class UFarmlandRevertSubsystem;
 class UTileWorldSubsystem;
 
 
@@ -20,9 +21,10 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
 //
 // A day lasts CFG.Farming.DayLengthSeconds of real time (0 stops the clock); "CFG.Farming.NextDay"
 // skips to the next morning. The night is one ordered step, because its parts depend on each other:
-// first watered crops grow (they read the Watered flag), then the land dries (the flag is cleared on
-// every tile, as a Simulation change), then OnNight (payout, sleep), then the day number goes up and
-// OnDayStarted runs (the autosave).
+// first watered crops grow (they read the Watered flag), then empty dry farmland collects its
+// neglected night and may revert (it reads the same flag, before the land dries), then the land
+// dries (the flag is cleared on every tile, as a Simulation change), then OnNight (payout, sleep),
+// then the day number goes up and OnDayStarted runs (the autosave).
 UCLASS()
 class CHILLFARMGAME_API UDayCycleSubsystem : public UTickableWorldSubsystem
 {
@@ -35,7 +37,7 @@ public:
 	virtual TStatId GetStatId() const override;
 
 	// Uses these systems for the night. Done by Initialize in a real world; tests call it on their own.
-	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops);
+	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert = nullptr);
 
 public:
 	int32 GetDay() const { return Day; }
@@ -61,4 +63,5 @@ private:
 
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 	TWeakObjectPtr<UCropSubsystem> Crops;
+	TWeakObjectPtr<UFarmlandRevertSubsystem> Revert;
 };

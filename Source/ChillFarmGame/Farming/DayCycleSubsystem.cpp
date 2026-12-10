@@ -1,6 +1,7 @@
 #include "DayCycleSubsystem.h"
 
 #include "CropSubsystem.h"
+#include "FarmlandRevert.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
 
@@ -47,13 +48,15 @@ void UDayCycleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
 	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld);
+	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem);
 }
 
-void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops)
+void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
+	Revert = InRevert;
 }
 
 TStatId UDayCycleSubsystem::GetStatId() const
@@ -90,6 +93,10 @@ void UDayCycleSubsystem::StartNextDay()
 	// Crops first: they grow from the water they got today, before the land dries.
 	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight() : 0;
 
+	// Untended farmland next: it must judge the night while the day's watering is still on the tiles,
+	// before the drying block clears the Watered flag.
+	const int32 Reverted = Revert.IsValid() ? Revert->ProcessOvernight() : 0;
+
 	int32 Dried = 0;
 	if (auto* Tiles = TileWorld.Get())
 	{
@@ -112,6 +119,6 @@ void UDayCycleSubsystem::StartNextDay()
 
 	++Day;
 	SecondsIntoDay = 0.f;
-	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d tiles dried"), Day, Grown, Dried);
+	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d tiles reverted, %d tiles dried"), Day, Grown, Reverted, Dried);
 	OnDayStarted.Broadcast(Day);
 }

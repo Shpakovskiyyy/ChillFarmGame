@@ -4,6 +4,7 @@
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
+#include "FarmlandRevert.h"
 #include "ShippingSubsystem.h"
 #include "FarmSaveGame.h"
 #include "TileWorldGenerator.h"
@@ -92,7 +93,8 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
 	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
 	auto* DayCycle = Collection.InitializeDependency<UDayCycleSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle);
+	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem);
 }
 
 void UFarmSaveSubsystem::Deinitialize()
@@ -109,11 +111,13 @@ void UFarmSaveSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays)
+void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
+	UFarmlandRevertSubsystem* InRevert)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
 	Days = InDays;
+	Revert = InRevert;
 
 	InTileWorld.OnTileChanged.AddUObject(this, &UFarmSaveSubsystem::HandleTileChanged);
 	InTileWorld.OnWorldRebuilt.AddUObject(this, &UFarmSaveSubsystem::HandleWorldRebuilt);
@@ -176,6 +180,19 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 		}
 	}
 
+	OutSave.Neglect.Reset();
+
+	if (const auto* RevertSystem = Revert.Get())
+	{
+		for (const auto& Pair : RevertSystem->GetTracked())
+		{
+			auto& Saved = OutSave.Neglect.AddDefaulted_GetRef();
+			Saved.Coordinates = Pair.Key;
+			Saved.Stage = Pair.Value.Stage;
+			Saved.Nights = Pair.Value.Nights;
+		}
+	}
+
 	// The same state always gives the same save, whatever order the changes happened in.
 	auto ByCoordinates = [](const auto& A, const auto& B)
 	{
@@ -183,6 +200,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	};
 	OutSave.Tiles.Sort(ByCoordinates);
 	OutSave.Crops.Sort(ByCoordinates);
+	OutSave.Neglect.Sort(ByCoordinates);
 
 	if (const auto* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
 	{
@@ -240,6 +258,15 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	Context.Step = FarmSavePrivate::LoadStep;
 	Context.Instigator = this;
 	Tiles->MutateTiles(Edits, Context);
+
+	// The save replaces the neglect counts; a save without them starts every count at zero. A
+	// refused save never gets here, so its counts are left as they are.
+	if (auto* RevertSystem = Revert.Get())
+	{
+		TMap<FIntPoint, FarmlandRevert::FNeglectedTile> Tracked;
+		for (const auto& Saved : InSave.Neglect) Tracked.Add(Saved.Coordinates, { Saved.Stage, Saved.Nights });
+		RevertSystem->SetTracked(Tracked);
+	}
 
 	int32 MissingTypes = 0;
 	for (const auto& Saved : InSave.Crops)
