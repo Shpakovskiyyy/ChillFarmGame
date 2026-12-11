@@ -32,9 +32,14 @@ enum class EFarmlandRevertStage : uint8
 // is never tracked and never changes.
 namespace FarmlandRevert
 {
-	// Tunable counts, backed by CVars (CFG.Farming.NeglectedNightsToDirt, ...NeglectedNightsToGrass).
+	// Tunable counts, backed by CVars (CFG.Farming.NeglectedNightsToDirt, ...NeglectedNightsToGrass,
+	// ...NeglectedNightsToWeeds).
 	CHILLFARMGAME_API int32 GetNightsToDirt();
 	CHILLFARMGAME_API int32 GetNightsToGrass();
+
+	// Neglected nights on farmland before it grows weeds. Weeds need nothing of their own: they are
+	// worked out from the tracked neglect counts (UFarmlandRevertSubsystem::HasWeeds).
+	CHILLFARMGAME_API int32 GetNightsToWeeds();
 
 	// Type-only changes, like TileFarming::MakeTill: fertility, moisture and height stay as they are.
 	CHILLFARMGAME_API FTileMutation MakeRevertToDirt();
@@ -88,6 +93,12 @@ public:
 	// longer the stage they say are dropped by ProcessOvernight on the next night; nothing is
 	// validated here.
 	void SetTracked(const TMap<FIntPoint, FarmlandRevert::FNeglectedTile>& InTracked) { Tracked = InTracked; }
+
+	// Whether the tile now has weeds, answered from the tracked neglect counts: a farmland entry
+	// once it has GetNightsToWeeds() neglected nights, a dirt entry always. False for an untracked
+	// tile, for an entry whose tile no longer matches the entry's stage (tilled, built on), and for
+	// a tile a crop stands on.
+	bool HasWeeds(const FIntPoint& InTile) const;
 
 private:
 	void DropStaleEntries(const FTileGrid& InGrid);

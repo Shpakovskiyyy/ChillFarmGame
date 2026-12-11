@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "FarmCalendar.h"
 #include "CropType.generated.h"
 
 
@@ -52,6 +53,9 @@ public:
 	// Watered nights from planting to ripe.
 	int32 GetDaysToRipe() const;
 
+	// Whether the crop grows in this season. An empty Seasons list means all year.
+	bool GrowsIn(EFarmSeason InSeason) const;
+
 	// Every stage's mesh and material, for loading them ahead of use.
 	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const;
 
@@ -88,4 +92,8 @@ public:
 	// gone after the harvest.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "-1"))
 	int32 RegrowStage = INDEX_NONE;
+
+	// The seasons the crop grows in. Empty means all year. Out of season a watered crop only waits.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	TArray<EFarmSeason> Seasons;
 };

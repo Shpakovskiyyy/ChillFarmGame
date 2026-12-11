@@ -90,8 +90,9 @@ void UDayCycleSubsystem::Tick(float DeltaTime)
 
 void UDayCycleSubsystem::StartNextDay()
 {
-	// Crops first: they grow from the water they got today, before the land dries.
-	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight() : 0;
+	// Crops first: they grow from the water they got today, before the land dries. The night belongs
+	// to the day that is ending, so that is the day the crops judge the season by.
+	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day) : 0;
 
 	// Untended farmland next: it must judge the night while the day's watering is still on the tiles,
 	// before the drying block clears the Watered flag.

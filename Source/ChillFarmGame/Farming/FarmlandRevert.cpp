@@ -18,6 +18,11 @@ namespace FarmlandRevertPrivate
 		TEXT("CFG.Farming.NeglectedNightsToGrass"),
 		5,
 		TEXT("Neglected nights before reverted dirt turns into grass."));
+
+	TAutoConsoleVariable<int32> CVarNightsToWeeds(
+		TEXT("CFG.Farming.NeglectedNightsToWeeds"),
+		2,
+		TEXT("Neglected nights on farmland before it grows weeds."));
 }
 
 
@@ -31,6 +36,11 @@ namespace FarmlandRevert
 	int32 GetNightsToGrass()
 	{
 		return FarmlandRevertPrivate::CVarNightsToGrass.GetValueOnGameThread();
+	}
+
+	int32 GetNightsToWeeds()
+	{
+		return FarmlandRevertPrivate::CVarNightsToWeeds.GetValueOnGameThread();
 	}
 
 	FTileMutation MakeRevertToDirt()
@@ -144,6 +154,31 @@ int32 UFarmlandRevertSubsystem::ProcessOvernight()
 	}
 
 	return Changed;
+}
+
+bool UFarmlandRevertSubsystem::HasWeeds(const FIntPoint& InTile) const
+{
+	const auto* Entry = Tracked.Find(InTile);
+	if (!Entry) return false;
+
+	const auto* Tiles = TileWorld.Get();
+	if (!Tiles) return false;
+
+	// The entry only speaks for the tile it was tracked against: tilled, built on or off-grid, it
+	// says nothing about that tile now.
+	const auto* Tile = Tiles->GetGrid().FindTile(InTile);
+	if (!Tile) return false;
+	const ETileType Expected = Entry->Stage == EFarmlandRevertStage::Dirt ? ETileType::Dirt : ETileType::Farmland;
+	if (Tile->Type != Expected) return false;
+
+	// Dirt is all weeds, as long as it is dirt.
+	if (Entry->Stage == EFarmlandRevertStage::Dirt) return true;
+
+	// A tile with a crop is cared for, even before the night drops its entry.
+	const auto* CropWorld = Crops.Get();
+	if (CropWorld && CropWorld->HasCrop(InTile)) return false;
+
+	return Entry->Nights >= FarmlandRevert::GetNightsToWeeds();
 }
 
 void UFarmlandRevertSubsystem::DropStaleEntries(const FTileGrid& InGrid)

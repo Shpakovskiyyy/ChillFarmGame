@@ -2,6 +2,7 @@
 
 #include "CropType.h"
 #include "CropVisuals.h"
+#include "FarmCalendar.h"
 #include "TileWorldSubsystem.h"
 #include "Engine/World.h"
 
@@ -95,15 +96,18 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 	return Yield;
 }
 
-int32 UCropSubsystem::GrowOvernight()
+int32 UCropSubsystem::GrowOvernight(int32 InDay)
 {
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
 
+	// The season of the day the night ends: an out-of-season crop only waits, it keeps its state.
+	const auto Season = FarmCalendar::GetSeason(InDay);
+
 	TArray<FIntPoint> Changed;
 	for (TPair<FIntPoint, FPlantedCrop>& Pair : Crops)
 	{
-		if (!Pair.Value.Type) continue;
+		if (!Pair.Value.Type || !Pair.Value.Type->GrowsIn(Season)) continue;
 		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
 		const auto bWatered = Tile && Tile->HasFlag(ETileFlags::Watered);
 		if (CropGrowth::GrowOvernight(Pair.Value.State, *Pair.Value.Type, bWatered)) Changed.Add(Pair.Key);

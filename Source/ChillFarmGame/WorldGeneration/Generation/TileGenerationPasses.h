@@ -42,6 +42,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Water", meta = (ClampMin = "0", ClampMax = "1"))
 	float WaterLevel = 0.3f;
 
+	// How much of a land tile's moisture comes from the distance to the nearest water. 0 keeps the
+	// noise only (land beside a lake can be dry).
+	UPROPERTY(EditAnywhere, Category = "Moisture", meta = (ClampMin = "0", ClampMax = "1"))
+	float WaterMoistureWeight = 0.f;
+
+	// Steps from water over which the wetting fades out: WaterMoistureRange steps or more counts as
+	// far away. Only used when WaterMoistureWeight is above 0.
+	UPROPERTY(EditAnywhere, Category = "Moisture", meta = (ClampMin = "0"))
+	int32 WaterMoistureRange = 10;
+
 };
 
 

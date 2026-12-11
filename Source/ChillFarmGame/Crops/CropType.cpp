@@ -38,6 +38,11 @@ void UCropType::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
 	}
 }
 
+bool UCropType::GrowsIn(EFarmSeason InSeason) const
+{
+	return Seasons.IsEmpty() || Seasons.Contains(InSeason);
+}
+
 int32 UCropType::GetDaysToRipe() const
 {
 	int32 Days = 0;

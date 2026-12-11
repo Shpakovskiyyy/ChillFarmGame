@@ -2,6 +2,7 @@
 
 #include "Generation/TileGenerationContext.h"
 #include "TileAlgorithms.h"
+#include "TileMoisture.h"
 #include "TileReachability.h"
 #include "TileNoiseContext.h"
 #include "BiomeTypeData.h"
@@ -82,6 +83,21 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 			Context.Mutate(Tile,
 				FTileMutation().SetType(ETileType::Water).SetBiome(EBiomeType::Water).SetMoisture(100).SetHeight(0),
 				TEXT("Below water level"));
+		}
+	}
+
+	// Wet land next to water, once every water tile is marked: the distances need the full map.
+	// Water tiles are skipped, so their field keeps the noise value.
+	if (WaterMoistureWeight > 0.f)
+	{
+		TArray<int32> WaterDistance;
+		TileMoisture::ComputeWaterDistance(Context.Grid, WaterDistance);
+
+		for (int32 Index = 0; Index < Context.MoistureField.Num(); ++Index)
+		{
+			if (Context.Grid.GetTiles()[Index].IsWater()) continue;
+			Context.MoistureField[Index] = TileMoisture::BlendWithWater(
+				Context.MoistureField[Index], WaterDistance[Index], WaterMoistureWeight, WaterMoistureRange);
 		}
 	}
 }

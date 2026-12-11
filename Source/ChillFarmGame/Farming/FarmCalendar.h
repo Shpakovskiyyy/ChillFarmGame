@@ -2,7 +2,10 @@
 
 #include "CoreMinimal.h"
 
+#include "FarmCalendar.generated.h"
 
+
+UENUM(BlueprintType)
 enum class EFarmSeason : uint8
 {
 	Spring,
