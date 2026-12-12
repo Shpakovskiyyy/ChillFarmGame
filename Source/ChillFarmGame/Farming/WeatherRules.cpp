@@ -40,8 +40,8 @@ EWeatherType WeatherRules::Pick(const FWeatherWeights& InWeights, float InRoll01
 {
 	const float Weights[] = {
 		FMath::Max(0.f, InWeights.Clear), FMath::Max(0.f, InWeights.Cloudy),
-		FMath::Max(0.f, InWeights.Rain), FMath::Max(0.f, InWeights.Storm)};
-	const EWeatherType Types[] = {EWeatherType::Clear, EWeatherType::Cloudy, EWeatherType::Rain, EWeatherType::Storm};
+		FMath::Max(0.f, InWeights.Rain), FMath::Max(0.f, InWeights.Storm), FMath::Max(0.f, InWeights.Snow)};
+	const EWeatherType Types[] = {EWeatherType::Clear, EWeatherType::Cloudy, EWeatherType::Rain, EWeatherType::Storm, EWeatherType::Snow};
 
 	auto Total = 0.f;
 	for (const float Weight : Weights) Total += Weight;
@@ -56,6 +56,19 @@ EWeatherType WeatherRules::Pick(const FWeatherWeights& InWeights, float InRoll01
 	// A roll of exactly 1 lands past the end: the last weather with any weight.
 	for (int32 Index = UE_ARRAY_COUNT(Types) - 1; Index >= 0; --Index) if (Weights[Index] > 0.f) return Types[Index];
 	return EWeatherType::Clear;
+}
+
+FWeatherWeights WeatherRules::GetSeasonWeights(EFarmSeason InSeason)
+{
+	FWeatherWeights Weights;
+	switch (InSeason)
+	{
+	case EFarmSeason::Spring: return {45.f, 25.f, 25.f, 5.f, 0.f};
+	case EFarmSeason::Summer: return {65.f, 15.f, 10.f, 10.f, 0.f};
+	case EFarmSeason::Autumn: return {30.f, 35.f, 30.f, 5.f, 0.f};
+	case EFarmSeason::Winter: return {40.f, 35.f, 5.f, 0.f, 20.f};
+	}
+	return Weights;
 }
 
 FDayWeather WeatherRules::GetWeatherForDay(int32 InSeed, int32 InDay, const FWeatherWeights& InWeights)
@@ -133,6 +146,7 @@ FText WeatherRules::GetName(EWeatherType InType)
 	case EWeatherType::Cloudy: return LOCTEXT("Cloudy", "Cloudy");
 	case EWeatherType::Rain: return LOCTEXT("Rain", "Rain");
 	case EWeatherType::Storm: return LOCTEXT("Storm", "Storm");
+	case EWeatherType::Snow: return LOCTEXT("Snow", "Snow");
 	}
 	return FText::GetEmpty();
 }

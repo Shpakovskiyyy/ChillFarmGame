@@ -1,9 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+
+#include "FarmCalendar.h"
+
 #include "WeatherRules.generated.h"
 
-
+// Snow comes after Storm so the values already saved by assets stay valid.
 UENUM(BlueprintType)
 enum class EWeatherType : uint8
 {
@@ -11,6 +14,7 @@ enum class EWeatherType : uint8
 	Cloudy,
 	Rain,
 	Storm,
+	Snow,
 };
 
 
@@ -32,6 +36,9 @@ struct FWeatherWeights
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
 	float Storm = 5.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
+	float Snow = 0.f;
 };
 
 
@@ -90,6 +97,9 @@ namespace WeatherRules
 
 	// The weather a roll (0..1) lands on, in proportion to the weights. All weights 0 gives Clear.
 	CHILLFARMGAME_API EWeatherType Pick(const FWeatherWeights& InWeights, float InRoll01);
+
+	// How often each weather comes in a season, as relative weights. Snow comes in winter only.
+	CHILLFARMGAME_API FWeatherWeights GetSeasonWeights(EFarmSeason InSeason);
 
 	CHILLFARMGAME_API FDayWeather GetWeatherForDay(int32 InSeed, int32 InDay, const FWeatherWeights& InWeights);
 

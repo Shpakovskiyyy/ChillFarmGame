@@ -22,6 +22,8 @@ class CHILLFARMGAME_API UBiomeTypeDataSet : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	// Chooses land biomes only: the Water biome is never Primary or Secondary, so only the water
+	// passes create water. FindBiome still finds the Water biome by type for tiles that are water.
 	SResolvedBiomeBlend ResolveBiomeBlend(float Height, float Moisture) const;
 
 	// The asset for a biome type, nullptr when the set has none. Tiles store the type, not the asset.
@@ -89,7 +91,7 @@ FORCEINLINE SResolvedBiomeBlend UBiomeTypeDataSet::ResolveBiomeBlend(float Heigh
 
 	for (const auto Biome : BiomeData)
 	{
-		if (!Biome) continue;
+		if (!Biome || Biome->BiomeType == EBiomeType::Water) continue;
 
 		const auto HeightDistance = DistanceToRange(Height, Biome->HeightRange);
 		const auto MoistureDistance = DistanceToRange(Moisture, Biome->MoistureRange);

@@ -155,6 +155,7 @@ USkyLookData::USkyLookData()
 	AddWeather(WeatherLooks, EWeatherType::Cloudy, {0.6f, 1.2f, 0.7f, 0.25f, 1.3f, 0.2f, 0.f, 0.f});
 	AddWeather(WeatherLooks, EWeatherType::Rain, {0.85f, 1.8f, 0.45f, 0.5f, 2.f, 0.45f, 0.6f, 0.f});
 	AddWeather(WeatherLooks, EWeatherType::Storm, {0.95f, 3.f, 0.3f, 0.6f, 2.4f, 0.5f, 1.f, 4.f});
+	AddWeather(WeatherLooks, EWeatherType::Snow, {0.85f, 1.f, 0.65f, 0.4f, 1.8f, 0.6f, 0.f, 0.f});
 }
 
 FWeatherLook USkyLookData::GetWeatherLook(EWeatherType InType) const

@@ -34,6 +34,47 @@ public:
 };
 
 
+// Runs the generation passes one at a time, so a caller can spread them over frames or a loading
+// screen and give exactly the map TileGeneration::RunPasses gives.
+//
+// The run keeps its own copy of the passes that will run: null and disabled passes are not steps.
+// Every pass is checked in the constructor, so a broken setup never leaves a half generated grid:
+// on a setup error the run is not valid, has no steps, changes nothing, and the errors are logged
+// (as in TileGeneration::RunPasses, which is built on this class).
+//
+// The run only borrows the passes and the context: the caller keeps them alive until IsDone. No
+// threads, no garbage collection: RunNext runs its pass on the calling thread and returns.
+class CHILLFARMGAME_API FTilePassRun
+{
+public:
+	FTilePassRun(TConstArrayView<const UTileGenerationPass*> InPasses, FTileGenerationContext& InOutContext);
+
+	// False when a pass could not run with the context; then there are no steps and nothing runs.
+	bool IsValid() const { return bValid; }
+
+	int32 GetNumSteps() const { return Steps.Num(); }
+	int32 GetNumDone() const { return StepIndex; }
+	bool IsDone() const { return StepIndex >= Steps.Num(); }
+
+	// The next step that has not run yet; none when the run is done.
+	FName GetNextStepName() const { return StepIndex < Steps.Num() ? Steps[StepIndex]->GetStepName() : NAME_None; }
+
+	// Runs the next pass and returns true, or returns false when nothing is left. The context's
+	// CurrentStep names the pass that ran and is none after the call.
+	bool RunNext();
+
+	// Time of every step that has run, in seconds, in run order. For the "Pass times" log line.
+	const TArray<TPair<FName, double>>& GetStepTimes() const { return StepTimes; }
+
+private:
+	TArray<const UTileGenerationPass*> Steps;
+	FTileGenerationContext* Context = nullptr;
+	int32 StepIndex = 0;
+	bool bValid = false;
+	TArray<TPair<FName, double>> StepTimes;
+};
+
+
 namespace TileGeneration
 {
 	// Runs the passes in order on the context's grid. Null and disabled passes are skipped.
