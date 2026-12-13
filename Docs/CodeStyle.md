@@ -54,6 +54,18 @@ void TryToMove(int32 X, int32 Y)
 }
 ```
 
+## 4. Const correctness
+
+- A member function that does not change the object is `const`.
+- A reference or pointer parameter that is only read is `const`: `const FVector& InLocation`, `const UCropType* InCrop`.
+- A parameter passed by value (`int32`, `float`, `bool`, enums and the like) is not `const`: `int32 InCount`.
+- A local pointer or reference that is only read through is `const`: `const auto* Tile = ...`, `const auto& Entry : Entries`.
+- `const` goes to the left of the type.
+
+## 5. Unreal conventions
+
+Epic's C++ coding standard applies where the rules above say nothing: type prefixes (`U`, `A`, `F`, `E`, `I`, `T`, `b` for bools), PascalCase names, braces on their own lines, tabs of 4, `.generated.h` as the last include.
+
 ## Restyling existing code
 
 A style change never changes behaviour. Leave a statement as it is when rewriting it could: code that must still run after the `if`, a `switch` case, a dangling `else`, preprocessor blocks, or a macro whose expansion is more than one statement.

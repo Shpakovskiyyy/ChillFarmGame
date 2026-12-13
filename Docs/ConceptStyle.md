@@ -6,6 +6,13 @@ Status: first version, 2026-11-28. Step 1 of the asset pipeline ([AssetPipeline.
 
 A sunny, dry Mediterranean coast. Warm limestone and sand, terracotta paths, olive and sage greens, straw-coloured dry grass, turquoise water. Shapes are chunky and simplified, painted in a few flat tones per part with soft light from above. Nothing is saturated except small accents; greens are muted towards olive and grey.
 
+## References
+
+Both games are references for the **art style only, not the setting**. The world is a mix of different locations; the palette and shapes below were drawn up for the dry limestone country and apply to that location, not to every one.
+
+- **Caravan SandWitch** (main): the shapes, the sunny warm palette and the chunky, simplified forms below.
+- **Herdling** (Okomotive, added 2026-12-06; second): hand-painted, brushy surfaces and soft ragged edges on foliage, grass and fur, soft haze, and quiet wind that is part of the scene. It is related but not the same: more painterly and realistic in proportion, earthier and moodier. Borrow its brushwork and wind, not its darker, muted light; the palette and shapes stay as below.
+
 ## Palette
 
 Pulled from the reference screenshots (sRGB). Concepts, placeholder colours and the flattened textures (`blender_prep.py prop`) use these.
@@ -32,6 +39,20 @@ No red or orange vegetation: grass, shrubs and leaves stay olive, sage and straw
 - **Scrub bush**: a low mound of overlapping spiky clumps, wider than tall, sitting flat on the ground. 0.6 to 1.2 m.
 - **Limestone rock**: chunky blocks in horizontal layers, flat but uneven tops, straight cut faces with chamfered corners, a crack or chip; never round pebbles except the small white stones along paths. Light top, warm front, cooler side, sage shadow under overhangs. 0.5 to 2 m.
 - **Grass tufts** (made in Blender, not generated): thin upright blades in straw colours on dry ground, sage-green and short on meadows. Reeds by water a little taller and greener.
+
+## Finish check (every generated asset, before it's accepted)
+
+AI slop is generator output that nobody finished. A first attempt is never accepted unchecked.
+
+- **Hands and faces:** correct finger count, fingers separate and not copy-pasted; eyes match.
+- **Merged parts:** clothes, hair, straps and tools read as separate shapes, not melted together.
+- **Direction:** hair, straw, planks and foliage flow in a deliberate way.
+- **Intersections:** nothing pokes through something else (a post through a bucket) or floats.
+- **Alignment:** rails, planks and modular edges meet without steps or gaps, including between neighbouring tiles.
+- **Text:** no generated lettering on signs, textures or UI; add text by hand or with a font.
+- **Light:** no painted shadows or highlights that disagree with the toon pass.
+- **Close-up:** check at the closest in-game zoom, not only from the game camera.
+- **Verdict:** keep, fix (Blender script or Codex correction) or redo. Background props get the same check, only later.
 
 ## Concept images (input for Hunyuan3D)
 

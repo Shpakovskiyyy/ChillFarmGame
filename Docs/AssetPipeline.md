@@ -28,7 +28,7 @@ So the pipeline keeps the generator step swappable. Same inputs (a concept image
    - a simple collision hull (`UCX_`), a box or convex for trees and rocks;
    - export FBX to `outputs\ue\props\<Category>\SM_<Name>.fbx`.
 4. **Unreal import** (editor Python, batch): into `Content/ChillFarmGame/World/<Category>/`, material instance of `M_ToonProp`, auto LODs (2 levels), collision from the hull, Nanite off for now (instanced, low poly, measure later), then added to its `UResourceTypeData` or decoration list.
-5. **Review.** A lineup level with every asset at the game camera height, toon post-process on, captured to one contact sheet (the `cap.py` helper). You approve or send back with notes; rejected ones go back to step 1 or 2.
+5. **Review.** A lineup level with every asset at the game camera height, toon post-process on, captured to one contact sheet (the `cap.py` helper). Every asset goes through the [finish check](ConceptStyle.md#finish-check-every-generated-asset-before-its-accepted), including a close-up. You approve or send back with notes; rejected ones go back to step 1 or 2.
 
 ## Batching
 
@@ -82,6 +82,20 @@ Gotchas found on the way: the pythonscript commandlet has no static mesh editor 
 
 In the game (GenerationTest, starter set): `DA_Resource_Pine` uses `SM_PineUmbrellaA` (scale 0.7 to 1, spacing 3), `DA_Resource_Bush` `SM_BushScrubA` (0.8 to 1.2, spacing 2), `DA_Resource_Rock` `SM_RockLimestoneA` (0.5 to 1, spacing 3); the oak is still a placeholder cone. The palette props sit well together; the ground tiles were retuned to the same palette afterwards (D15 in Architecture.md).
 
+## TRELLIS.2 trial (2026-12-05)
+
+The same three concepts through TRELLIS.2 on the RTX 2060 Super (32 GB RAM): IgorAherne's one-click package v24 in `W:\trellis2`, 1024 cascade, seed 12345, about 20,000 faces, then the prop mode unchanged. Headless script, inputs and outputs in `W:\trellis2\trial\`; comparison sheets in `Saved/Reports/Trellis/` (not in git).
+
+| Asset | Generate + export | Against Hunyuan3D 2.0 (about 2 minutes per asset) |
+|---|---|---|
+| Rock | 141 s + 25 s | Good, but lumpier; the layers follow the concept less closely and the cracks are gone |
+| Pine | 152 s + 59 s | Solid crown pads instead of frayed ones; crown no deeper |
+| Bush | 504 s + 115 s | Worse: flat slabs, not a mound |
+
+Loading adds about 95 s per run. The bush filled the 8 GB card and the process reached 32 GB of private memory. TRELLIS output comes out turned 90° from the prop mode's front, and its colours snapped darker; the prop mode was not tuned for it. One seed each, judged on Workbench previews, not in the game.
+
+Licence: this package bakes textures with nvdiffrast (non-commercial), and its own licence note says generated assets cannot be sold, so these outputs are for comparison only. Candidates for a shippable setup, neither tried: ComfyUI's native TRELLIS.2 nodes, or the andrakis fork with `TRELLIS_UV_RASTERIZER=torch` and `TRELLIS_NO_REMBG=1`.
+
 ## Steps to build the pipeline
 
 1. Style sheet and palette for concepts; 3 test concepts (tree, rock, bush). Done: [ConceptStyle.md](ConceptStyle.md), `Art/Concepts/` (pine, bush, rock, drawn by `draw_concepts.py`).
@@ -89,4 +103,4 @@ In the game (GenerationTest, starter set): `DA_Resource_Pine` uses `SM_PineUmbre
 3. `M_ToonProp` and the batch UE import script; the lineup level and contact sheet. Import done (`tools/ue_import_props.py`, below); the lineup level and contact sheet are still to do.
 4. Manifest runner over steps 2 to 4.
 5. First batch of 20, review, fix.
-6. Test TRELLIS on the same 3 concepts, compare quality and speed on 8 GB, and decide what final assets are made with.
+6. Test TRELLIS on the same 3 concepts, compare quality and speed on 8 GB, and decide what final assets are made with. Tested (above); on 2026-12-05 the user chose to stay on Hunyuan. The generator for shipping assets is still open.
