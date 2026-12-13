@@ -7,6 +7,7 @@
 #include "MaterialEditingLibrary.h"
 #include "MaterialShared.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpressionBounds.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionTruncateLWC.h"
@@ -109,6 +110,14 @@ UMaterialExpression* MaterialSetup::AddWorldPosition(UMaterial& InMaterial, int3
 	auto* Truncate = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTruncateLWC::StaticClass(), InX, InY);
 	UMaterialEditingLibrary::ConnectMaterialExpressions(World, TEXT(""), Truncate, TEXT(""));
 	return Truncate;
+}
+
+UMaterialExpressionBounds* MaterialSetup::AddInstanceBounds(UMaterial& InMaterial, int32 InX, int32 InY)
+{
+	auto* Bounds = CastChecked<UMaterialExpressionBounds>(UMaterialEditingLibrary::CreateMaterialExpression(
+		&InMaterial, UMaterialExpressionBounds::StaticClass(), InX, InY));
+	Bounds->Type = MEILB_InstanceLocal;
+	return Bounds;
 }
 
 UMaterialExpressionCustom* MaterialSetup::FindCustom(UMaterial& InMaterial, const TCHAR* InDescription)

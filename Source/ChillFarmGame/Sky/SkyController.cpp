@@ -1,9 +1,13 @@
 #include "SkyController.h"
 
 #include "DayCycleSubsystem.h"
+#include "FarmCalendar.h"
 #include "SkyLookData.h"
+#include "SnowRules.h"
+#include "SnowTrailComponent.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WindGustComponent.h"
 #include "WindSettings.h"
 #include "WindSubsystem.h"
 
@@ -15,6 +19,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -35,6 +40,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogCFGSky, Log, All);
 
 namespace SkyControllerPrivate
 {
+	TAutoConsoleVariable<float> CVarSnowForce(
+		TEXT("CFG.Snow.Force"),
+		-1.f,
+		TEXT("Debug: override snow cover. -1 follows the weather, 0..1 sets the amount."));
+
 	FAutoConsoleCommandWithWorld ReportCommand(
 		TEXT("CFG.Sky.Report"),
 		TEXT("Logs every MPC_Sky and MPC_World value as the materials see it now, flagging any that are not finite, and the sky dome's state."),
@@ -172,6 +182,9 @@ ASkyController::ASkyController()
 	// default sky material and ~16 MB of textures the dome never shows (D41).
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> DomeMesh(TEXT("/Game/ChillFarmGame/Rendering/SM_SkyDome.SM_SkyDome"));
 	if (DomeMesh.Succeeded()) Dome->SetStaticMesh(DomeMesh.Object);
+
+	Gusts = CreateDefaultSubobject<UWindGustComponent>(TEXT("Gusts"));
+	SnowTrail = CreateDefaultSubobject<USnowTrailComponent>(TEXT("SnowTrail"));
 
 	Exposure = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Exposure"));
 	Exposure->SetupAttachment(Root);
@@ -329,7 +342,7 @@ void ASkyController::FindLevelActors()
 	}
 }
 
-ASkyController::FSkyWeather ASkyController::GetSkyWeather() const
+ASkyController::FSkyWeather ASkyController::GetSkyWeather(float InClockHour) const
 {
 	FSkyWeather Weather;
 	Weather.Now.From = Weather.Now.To = PreviewWeather;
@@ -338,11 +351,18 @@ ASkyController::FSkyWeather ASkyController::GetSkyWeather() const
 
 	const auto* World = GetWorld();
 	const auto* WeatherSystem = World ? World->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	const auto HoursSinceDawn = InClockHour - FarmCalendar::DayStartHour;
 	if (WeatherSystem && WeatherSystem->HasSeed())
 	{
 		Weather.Now = WeatherSystem->GetNow();
 		Weather.Wetness = WeatherSystem->GetWetness();
 		Weather.Puddles = WeatherSystem->GetPuddleLevel();
+		Weather.SnowCover = SnowRules::GetCover(WeatherSystem->GetYesterday().Type, WeatherSystem->GetToday().Type,
+			HoursSinceDawn);
+	}
+	else
+	{
+		Weather.SnowCover = SnowRules::GetCover(EWeatherType::Clear, PreviewWeather, HoursSinceDawn);
 	}
 	return Weather;
 }
@@ -353,7 +373,7 @@ void ASkyController::Apply(float InDeltaSeconds)
 	if (!World || !World->GetSubsystem<UWindSubsystem>()) AdvancePreviewWind(InDeltaSeconds);
 
 	const auto Time = GetSkyTime();
-	const auto Weather = GetSkyWeather();
+	const auto Weather = GetSkyWeather(Time.ClockHour);
 	const auto WeatherLook = GetLook().GetWeatherLook(Weather.Now);
 
 	auto Sample = GetLook().Sample(Time);
@@ -366,6 +386,7 @@ void ASkyController::Apply(float InDeltaSeconds)
 
 	ApplyLights(Time, Sample);
 	ApplyParameters(Time, Sample, Weather, WeatherLook);
+	ApplyGroundParameters(Weather, InDeltaSeconds);
 }
 
 void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMinute)
@@ -471,10 +492,9 @@ void ASkyController::ApplyParameters(const FSkyTime& InTime, const FSkyLookSampl
 	Instance->SetScalarParameterValue(SkyParameters::Wetness, InWeather.Wetness);
 	Instance->SetVectorParameterValue(SkyParameters::Rain, FLinearColor(InWeatherLook.RainAmount, GetRainSlant(GetWind()), 0.f, Flash));
 	ApplyWindParameters();
-	ApplyGroundParameters(InWeather);
 }
 
-void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather) const
+void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather, float InDeltaSeconds) const
 {
 	auto* Instance = GetWorldInstance();
 	if (!Instance) return;
@@ -491,6 +511,15 @@ void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather) const
 	Instance->SetVectorParameterValue(WorldParameters::Ground, Ground);
 	Instance->SetVectorParameterValue(WorldParameters::TileGrid, Grid);
 	Instance->SetVectorParameterValue(WorldParameters::Puddles, FLinearColor(InWeather.Puddles, 0.f, 0.f, 0.f));
+
+	const auto ForcedSnow = SkyControllerPrivate::CVarSnowForce.GetValueOnGameThread();
+	const auto SnowCover = ForcedSnow >= 0.f ? FMath::Min(ForcedSnow, 1.f) : InWeather.SnowCover;
+	Instance->SetVectorParameterValue(WorldParameters::Snow, FLinearColor(SnowCover, 0.f, 0.f, 0.f));
+
+	const auto Window = GetWorld()->IsGameWorld()
+		? SnowTrail->UpdateTrail(InDeltaSeconds, SnowCover, InWeather.Now.To == EWeatherType::Snow)
+		: FLinearColor::Transparent;
+	Instance->SetVectorParameterValue(WorldParameters::SnowTrailWindow, Window);
 }
 
 void ASkyController::ApplyWindParameters() const

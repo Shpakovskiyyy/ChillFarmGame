@@ -1,5 +1,5 @@
-// Specs for the wind (WindRules): gentle leans, gusts that travel and wrap without seams, easing
-// without jumps, and puffs that push only inside their radius. Pure functions, no world.
+// Specs for the wind (WindRules): gentle leans, tree crown weights and offsets, travelling gusts,
+// easing and local puffs. Pure functions, no world.
 
 #include "Misc/AutomationTest.h"
 
@@ -80,6 +80,128 @@ void FWindSpec::Define()
 			TestTrue(TEXT("a storm leans further"), Storm > Clear);
 			// The worst it gets: a storm in the heart of a gust.
 			TestTrue(TEXT("a storm gust stays under a fifth of the height"), Storm * (1.f + Tuning.GustLean) < 0.2f);
+		});
+	});
+
+	Describe("Tree crowns", [this]()
+	{
+		It("keeps low plants on the original bend and blends into crown motion by height", [this]()
+		{
+			TestTrue(TEXT("low plant"), WindRules::GetTreeBlend(175.f) == 0.f);
+			TestTrue(TEXT("blend starts at 180 cm"), WindRules::GetTreeBlend(180.f) == 0.f);
+			TestTrue(TEXT("half at 220 cm"), WindRules::GetTreeBlend(220.f) == 0.5f);
+			TestTrue(TEXT("blend ends at 260 cm"), WindRules::GetTreeBlend(260.f) == 1.f);
+			TestTrue(TEXT("tree"), WindRules::GetTreeBlend(450.f) == 1.f);
+		});
+
+		It("pins the base and the trunk below the crown", [this]()
+		{
+			const FVector3f BoundsMin(-100.f, -80.f, 0.f);
+			const FVector3f BoundsMax(200.f, 120.f, 400.f);
+			TestTrue(TEXT("base"), WindRules::GetCrownWeight(FVector3f::ZeroVector, BoundsMin, BoundsMax) == 0.f);
+			TestTrue(TEXT("lower third even away from the trunk"),
+				WindRules::GetCrownWeight(FVector3f(150.f, 0.f, 130.f), BoundsMin, BoundsMax) == 0.f);
+			TestTrue(TEXT("trunk on axis below the crown"),
+				WindRules::GetCrownWeight(FVector3f(0.f, 0.f, 300.f), BoundsMin, BoundsMax) == 0.f);
+			TestTrue(TEXT("trunk a little off axis"),
+				WindRules::GetCrownWeight(FVector3f(50.f, 0.f, 280.f), BoundsMin, BoundsMax) == 0.f);
+		});
+
+		It("gives outer branches and upper vertices room to wobble", [this]()
+		{
+			const FVector3f BoundsMin(-100.f, -80.f, 0.f);
+			const FVector3f BoundsMax(200.f, 120.f, 400.f);
+			TestTrue(TEXT("outer crown"),
+				WindRules::GetCrownWeight(FVector3f(150.f, 0.f, 270.f), BoundsMin, BoundsMax) > 0.95f);
+			TestTrue(TEXT("top on axis"),
+				WindRules::GetCrownWeight(FVector3f(0.f, 0.f, 380.f), BoundsMin, BoundsMax) > 0.9f);
+		});
+
+		It("never loses weight moving outward", [this]()
+		{
+			const FVector3f BoundsMin(-100.f, -80.f, 0.f);
+			const FVector3f BoundsMax(200.f, 120.f, 400.f);
+			auto Previous = 0.f;
+			for (auto X = 0.f; X <= BoundsMax.X; X += 10.f)
+			{
+				const auto Weight = WindRules::GetCrownWeight(FVector3f(X, 0.f, 270.f), BoundsMin, BoundsMax);
+				if (!TestTrue(FString::Printf(TEXT("monotonic at %.0f cm"), X), Weight >= Previous)) break;
+				Previous = Weight;
+			}
+		});
+
+		It("keeps the wobble and flutter downwind through a full cycle", [this]()
+		{
+			const auto Tuning = StillTuning();
+			auto State = MakeWind(90.f, 0.8f, Tuning);
+			for (int32 Step = 0; Step < 64; ++Step)
+			{
+				State.SwayPhase = UE_TWO_PI * Step / 64.f;
+				State.FlutterPhase = 5.f * State.SwayPhase;
+				const auto Offset = WindRules::GetCrownOffset(State, Tuning, FVector3f::ZeroVector, 0.f, 450.f, 0.25f, 1.f);
+				if (!TestTrue(TEXT("always downwind"), Offset.Y > 0.f && FMath::Abs(Offset.X) < 1e-4f)) break;
+			}
+		});
+
+		It("pushes farther in a gust and caps strong pushes", [this]()
+		{
+			const auto Tuning = StillTuning();
+			const auto Clear = MakeWind(0.f, 0.8f, Tuning);
+			auto Storm = MakeWind(0.f, 3.f, Tuning);
+			const auto At = [&Tuning](const FWindState& InState, float InGust, float InResponse)
+			{
+				return WindRules::GetCrownOffset(InState, Tuning, FVector3f::ZeroVector, InGust, 450.f, InResponse, 1.f).X;
+			};
+			const auto ClearPush = At(Clear, 0.f, 0.25f);
+			const auto GustPush = At(Storm, 1.f, 0.25f);
+			TestTrue(TEXT("clear oak pushes 5 to 8 cm"), ClearPush >= 5.f && ClearPush <= 8.f);
+			TestTrue(TEXT("storm gust pushes 55 to 70 cm"), GustPush >= 55.f && GustPush <= 70.f);
+			TestTrue(TEXT("the gust adds to the storm wind"), GustPush > At(Storm, 0.f, 0.25f));
+			TestTrue(TEXT("pine pushes proportionally less"), FMath::IsNearlyEqual(At(Storm, 1.f, 0.18f), GustPush * 0.72f, 1e-3f));
+			Storm.Lean = 1.f;
+			TestTrue(TEXT("70 cm cap in a storm"), FMath::IsNearlyEqual(At(Storm, 1.f, 1.f), 70.f, 1e-3f));
+		});
+
+		It("keeps pinned vertices still and follows a local puff's direction", [this]()
+		{
+			const auto Tuning = StillTuning();
+			auto State = MakeWind(0.f, 0.f, Tuning);
+			FWindPuff Puff;
+			Puff.Lean = 0.2f;
+			Puff.Outward = 0.f;
+			Puff.Direction = FVector2D(0.0, -1.0);
+			WindRules::AddPuff(State, Puff);
+
+			const auto At = [&State, &Tuning](float InResponse, float InWeight)
+			{
+				return WindRules::GetCrownOffset(State, Tuning, FVector3f::ZeroVector, 1.f, 450.f, InResponse, InWeight);
+			};
+			const auto Offset = At(0.25f, 1.f);
+			TestTrue(TEXT("follows the puff even in still air"), Offset.X == 0.f && Offset.Y < 0.f);
+			State.Lean = WindRules::LeanFor(3.f, Tuning);
+			TestTrue(TEXT("zero crown weight pins the vertex"), At(0.25f, 0.f) == FVector2f::ZeroVector);
+			TestTrue(TEXT("zero response pins the vertex"), At(0.f, 1.f) == FVector2f::ZeroVector);
+		});
+
+		It("moves the crown ripple crest downwind as the sway phase advances", [this]()
+		{
+			auto Tuning = StillTuning();
+			Tuning.FlutterAmount = 0.f;
+			auto State = MakeWind(0.f, 0.8f, Tuning);
+			const auto At = [&State, &Tuning](float InX)
+			{
+				return WindRules::GetCrownOffset(State, Tuning, FVector3f(InX, 0.f, 0.f), 0.f, 450.f, 0.25f, 1.f).X;
+			};
+			const auto QuarterWave = Tuning.SwayWavelength * 0.25f;
+			State.SwayPhase = UE_TWO_PI * 0.25f;
+			const auto Crest = At(0.f);
+			TestTrue(TEXT("the crest starts at the origin"), Crest > At(QuarterWave) && Crest > At(-QuarterWave));
+
+			State.SwayPhase += UE_TWO_PI * 0.25f;
+			const auto Downwind = At(QuarterWave);
+			TestTrue(TEXT("the crest moves about a quarter wavelength downwind"), FMath::IsNearlyEqual(Downwind, Crest, 0.1f));
+			TestTrue(TEXT("the downwind sample overtakes the origin and the upwind sample"),
+				Downwind > At(0.f) && Downwind > At(-QuarterWave));
 		});
 	});
 

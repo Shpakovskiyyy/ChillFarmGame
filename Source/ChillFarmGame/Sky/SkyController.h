@@ -19,6 +19,8 @@ struct FStreamableHandle;
 struct FWeatherLook;
 class UStaticMeshComponent;
 class USkyLookData;
+class UWindGustComponent;
+class USnowTrailComponent;
 struct FSkyLookSample;
 
 
@@ -74,7 +76,7 @@ namespace SkyParameters
 }
 
 // Names in MPC_World: what the plants and the ground read (M_ToonProp's sway, M_PP_Toon's splashes,
-// M_TileColor's puddles).
+// puddles and snow cover).
 namespace WorldParameters
 {
 	// WindSway: x rocking phase, y rocking share of the lean, z flutter share of height, w flutter
@@ -100,6 +102,12 @@ namespace WorldParameters
 	// x how full the puddles are, 0..1 (WeatherRules::GetPuddleLevel). Each tile shows its own capacity
 	// times this (TilePuddles).
 	inline const FName Puddles(TEXT("Puddles"));
+
+	// x how much snow has built up, 0..1 (SnowRules::GetCover).
+	inline const FName Snow(TEXT("Snow"));
+
+	// SnowTrailWindow: xy the centre in cm, z the inverse size, w whether the trail is active.
+	inline const FName SnowTrailWindow(TEXT("SnowTrailWindow"));
 
 	inline const TCHAR* CollectionPath = TEXT("/Game/ChillFarmGame/Rendering/MPC_World.MPC_World");
 }
@@ -165,6 +173,13 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
 	TObjectPtr<UStaticMeshComponent> Dome;
 
+	// The painted wind lines around the farmer, in play.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
+	TObjectPtr<UWindGustComponent> Gusts;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
+	TObjectPtr<USnowTrailComponent> SnowTrail;
+
 	// Must stay beyond everything drawn, the haze end included (M_PP_Toon HazeEnd, 16,000).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "20000"))
 	float DomeRadius = 400000.f;
@@ -227,16 +242,17 @@ private:
 		FWeatherNow Now;
 		float Wetness = 0.f;
 		float Puddles = 0.f;
+		float SnowCover = 0.f;
 	};
 
 	const USkyLookData& GetLook() const;
-	FSkyWeather GetSkyWeather() const;
+	FSkyWeather GetSkyWeather(float InClockHour) const;
 	void FindLevelActors();
 	void Apply(float InDeltaSeconds);
 	void ApplyLights(const FSkyTime& InTime, const FSkyLookSample& InLook);
 	void ApplyParameters(const FSkyTime& InTime, const FSkyLookSample& InLook, const FSkyWeather& InWeather, const FWeatherLook& InWeatherLook) const;
 	void ApplyWindParameters() const;
-	void ApplyGroundParameters(const FSkyWeather& InWeather) const;
+	void ApplyGroundParameters(const FSkyWeather& InWeather, float InDeltaSeconds) const;
 	void UpdateLightning(float InDeltaSeconds, float InStrikesPerMinute);
 	float GetRainSlant(const FWindState& InWind) const;
 

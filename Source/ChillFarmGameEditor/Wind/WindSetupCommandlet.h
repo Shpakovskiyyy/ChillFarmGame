@@ -14,8 +14,8 @@
 //   the unused vector Reserved (CollectionReserved), kept last whatever is added.
 // - M_SkyDome and M_PP_Toon drift their clouds by WindDrift (integrated on the CPU) instead of
 //   Wind x Time, which jumped whenever the wind's speed changed.
-// - M_ToonProp gets a world position offset: the sway of WindRules, scaled by per-instance custom
-//   data 0 (the mesh's WindResponse).
+// - M_ToonProp gets a world position offset scaled by per-instance custom data 0 (WindResponse).
+//   Low plants bend above the base. Crowns and branch ends wobble around a downwind push.
 // - The GenerationTest resource types and decoration layers get their wind responses.
 //
 // Safe to run again: what is there already is updated, not added twice. Run it with the editor closed.

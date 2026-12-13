@@ -9,8 +9,8 @@ struct FWeatherLook;
 // How the wind looks and how strong it gets (Project Settings > Game > Wind, UWindSettings).
 //
 // Leans are shares of a plant's height: 0.05 bends the tip of a 1 m tuft 5 cm sideways. A mesh's own
-// response (WindResponse on its resource type, decoration layer or crop, 0..1) scales all of it, so a
-// tree with 0.25 moves a quarter as much as grass with 1.
+// response (WindResponse on its resource type, decoration layer or crop, 0..1) scales its motion.
+// Tall trees use the lean to push the crown and branch ends downwind with a small wobble.
 USTRUCT(BlueprintType)
 struct CHILLFARMGAME_API FWindTuning
 {
@@ -171,17 +171,28 @@ struct FWindState
 
 
 // The wind's rules, apart from any world, so the CPU and the materials (M_ToonProp's sway, the sky's
-// clouds) follow one definition. The material code repeats GetGust, Sample and the puff falloff; keep
-// them in step (WindSetupCommandlet writes it).
+// clouds) follow one definition. WindSetupCommandlet repeats the gust, puff and crown rules in HLSL.
 namespace WindRules
 {
-	// MPC_Sky has room for this many puffs at once; the step puff takes one of them.
+	// MPC_World has room for this many puffs at once; the step puff takes one of them.
 	inline constexpr int32 MaxPuffs = 4;
 
 	// The gust noise repeats every this many gust sizes, so its offset can wrap without a seam.
 	inline constexpr int32 GustPeriodCells = 64;
 
 	CHILLFARMGAME_API float LeanFor(float InSpeed, const FWindTuning& InTuning);
+
+	// Share of crown motion to use, from the instance's height along its scaled local up axis in cm.
+	CHILLFARMGAME_API float GetTreeBlend(float InHeightWorld);
+
+	// Crown and branch weight from the vertex and bounds in instance space, with the pivot at the trunk foot.
+	CHILLFARMGAME_API float GetCrownWeight(const FVector3f& InLocalPos, const FVector3f& InBoundsMin,
+		const FVector3f& InBoundsMax);
+
+	// Crown's horizontal offset in cm before the tree blend. InGust is the sampled gust (0..1),
+	// InPoint is the vertex in world space, and InWeight is the crown mask at that vertex.
+	CHILLFARMGAME_API FVector2f GetCrownOffset(const FWindState& InState, const FWindTuning& InTuning,
+		const FVector3f& InPoint, float InGust, float InHeightWorld, float InResponse, float InWeight);
 
 	CHILLFARMGAME_API double GetGustPeriod(const FWindTuning& InTuning);
 
@@ -202,7 +213,7 @@ namespace WindRules
 	// Adds a puff; when all slots are taken the oldest short-lived one makes room.
 	CHILLFARMGAME_API void AddPuff(FWindState& InOutState, const FWindPuff& InPuff);
 
-	// The puffs as MPC_Sky gets them, at most MaxPuffs: the step puff when the farmer moves, then the
+	// The puffs as MPC_World gets them, at most MaxPuffs: the step puff when the farmer moves, then the
 	// newest short-lived ones. Lean already faded by age.
 	CHILLFARMGAME_API TArray<FWindPuff, TInlineAllocator<MaxPuffs>> GetActivePuffs(const FWindState& InState);
 

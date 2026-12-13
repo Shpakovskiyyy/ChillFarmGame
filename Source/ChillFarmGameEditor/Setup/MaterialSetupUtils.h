@@ -4,6 +4,7 @@
 
 class UMaterial;
 class UMaterialExpression;
+class UMaterialExpressionBounds;
 class UMaterialExpressionCollectionParameter;
 class UMaterialExpressionCustom;
 class UMaterialParameterCollection;
@@ -45,6 +46,9 @@ namespace MaterialSetup
 
 	// The world position as plain floats (Custom nodes take no LWC), without shader offsets.
 	UMaterialExpression* AddWorldPosition(UMaterial& InMaterial, int32 InX, int32 InY);
+
+	// The mesh's local bounds, including for an individual instance of an ISM or HISM.
+	UMaterialExpressionBounds* AddInstanceBounds(UMaterial& InMaterial, int32 InX, int32 InY);
 
 	// The Custom node with this description, or null.
 	UMaterialExpressionCustom* FindCustom(UMaterial& InMaterial, const TCHAR* InDescription);

@@ -62,6 +62,29 @@ float WindRules::LeanFor(float InSpeed, const FWindTuning& InTuning)
 	return InTuning.MaxLean * (1.f - FMath::Exp(-FMath::Max(InSpeed, 0.f) * InTuning.LeanPerSpeed));
 }
 
+float WindRules::GetTreeBlend(float InHeightWorld)
+{
+	// Keep in step with SwayCode in WindSetupCommandlet.
+	return WindRulesPrivate::SmoothStep(180.f, 260.f, InHeightWorld);
+}
+
+float WindRules::GetCrownWeight(const FVector3f& InLocalPos, const FVector3f& InBoundsMin, const FVector3f& InBoundsMax)
+{
+	using namespace WindRulesPrivate;
+
+	// Keep in step with SwayCode in WindSetupCommandlet.
+	const auto Height = FMath::Max(InBoundsMax.Z - InBoundsMin.Z, 1.f);
+	const auto HeightShare = FMath::Clamp((InLocalPos.Z - InBoundsMin.Z) / Height, 0.f, 1.f);
+	const auto ExtentX = FMath::Max(FMath::Abs(InBoundsMin.X), FMath::Abs(InBoundsMax.X));
+	const auto ExtentY = FMath::Max(FMath::Abs(InBoundsMin.Y), FMath::Abs(InBoundsMax.Y));
+	const auto Radius = FMath::Max(FMath::Max(ExtentX, ExtentY), 1.f);
+	const auto RadiusShare = FVector2f(InLocalPos.X, InLocalPos.Y).Size() / Radius;
+	const auto AboveBase = SmoothStep(0.35f, 0.65f, HeightShare);
+	const auto Outer = SmoothStep(0.30f, 0.75f, RadiusShare);
+	const auto Upper = SmoothStep(0.75f, 0.97f, HeightShare);
+	return AboveBase * FMath::Lerp(Outer, 1.f, Upper);
+}
+
 double WindRules::GetGustPeriod(const FWindTuning& InTuning)
 {
 	return static_cast<double>(GustPeriodCells) * FMath::Max(InTuning.GustSize, 1.f);
@@ -262,4 +285,32 @@ FVector2D WindRules::Sample(const FWindState& InState, const FWindTuning& InTuni
 	auto Lean = InState.GetDirection() * (InState.Lean * (1.f + InTuning.GustLean * GetGust(InState, InTuning, InPoint)));
 	for (const auto& Puff : GetActivePuffs(InState)) Lean += SamplePuff(Puff, InPoint);
 	return Lean;
+}
+
+FVector2f WindRules::GetCrownOffset(const FWindState& InState, const FWindTuning& InTuning, const FVector3f& InPoint,
+	float InGust, float InHeightWorld, float InResponse, float InWeight)
+{
+	// Keep in step with the crown path in WindSetupCommandlet's SwayCode.
+	const auto R = FMath::Clamp(InResponse, 0.f, 1.f);
+	if (R <= 0.f || InWeight <= 0.f) return FVector2f::ZeroVector;
+
+	const FVector2f Dir(InState.GetDirection());
+	const FVector2f Point(InPoint.X, InPoint.Y);
+	const auto GustLean = InState.Lean * (1.f + InTuning.GustLean * InGust);
+	auto CrownBend = Dir * GustLean;
+	for (const auto& Puff : GetActivePuffs(InState)) CrownBend += FVector2f(SamplePuff(Puff, FVector2D(Point)));
+
+	const auto Clump = FMath::Sin(FVector3f::DotProduct(InPoint, FVector3f(0.020f, 0.022f, 0.018f)));
+	const auto WaveNumber = UE_TWO_PI / FMath::Max(InTuning.SwayWavelength, 1.f);
+	const auto CrownWave = FMath::Sin(InState.SwayPhase - (FVector2f::DotProduct(Point, Dir) + 25.f * Clump) * WaveNumber);
+	// Strong wind throws crowns harder: farther, with a deeper wobble. Nothing changes on a clear day.
+	const auto Storm = WindRulesPrivate::SmoothStep(0.042f, 0.072f, InState.Lean);
+	const auto Wobble = FMath::Min(FMath::Clamp(InTuning.SwayShare, 0.f, 1.f), 0.30f) * (1.f + Storm) * CrownWave;
+	const auto Fine = FMath::Min(FMath::Max(InTuning.FlutterAmount, 0.f) * 3.f, 0.04f) * (1.f + Storm)
+		* FMath::Sin(InState.FlutterPhase + 2.f * Clump);
+	CrownBend += Dir * (GustLean * (Wobble + Fine));
+
+	const auto CrownOffset = CrownBend * (1.6f * (1.f + 1.5f * Storm) * InHeightWorld * R);
+	const auto Cap = 35.f * (1.f + Storm);
+	return CrownOffset * (InWeight * FMath::Min(1.f, Cap / FMath::Max(CrownOffset.Size(), 0.0001f)));
 }

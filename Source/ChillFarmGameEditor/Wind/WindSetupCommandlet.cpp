@@ -37,8 +37,7 @@ namespace WindSetupPrivate
 	// Marks the sway node in M_ToonProp, so a second run updates it instead of adding another.
 	const TCHAR* SwayNodeDescription = TEXT("CFG Wind Sway");
 
-	// WPO is clamped to this many cm and the bounds grow by it. A 10 m tree in a storm gust bends its
-	// top about 35 cm; grass far less.
+	// The material's WPO limit in cm, also used to grow the render bounds.
 	constexpr float MaxSwayDisplacement = 80.f;
 
 	// Marks M_PP_Toon's splashes as kept to the ground (SetUpSplashGround).
@@ -70,10 +69,8 @@ namespace WindSetupPrivate
 		{ TEXT("Mushrooms"), 0.f },
 	};
 
-	// The sway, in the shader. It repeats WindRules::GetGust (hash, value noise, two octaves, cut into
-	// calm and gust) and WindRules::SamplePuff, then bends the mesh by its height above its lowest
-	// point: the base stays put, the top moves most (h^2), and the tip comes down a little so the
-	// plant keeps its length. No helper functions: a Custom node cannot declare them.
+	// The shader repeats the gust, puff and crown rules in WindRules. Low plants bend above the base
+	// and lower their tips to keep their length. Crowns and branch ends wobble around a downwind push.
 	const TCHAR* SwayCode = TEXT(R"HLSL(
 float3 Offset = float3(0.0, 0.0, 0.0);
 float R = saturate(Response);
@@ -82,6 +79,21 @@ if (R > 0.0)
     float Height = max(BoundsMax.z - BoundsMin.z, 1.0);
     float h = saturate((LocalPos.z - BoundsMin.z) / Height);
     float HeightWorld = Height * length(UpWorld);
+    float TreeBlend = smoothstep(180.0, 260.0, HeightWorld);
+    float CrownWeight = 0.0;
+    if (TreeBlend > 0.0)
+    {
+        // The pivot marks the foot of the trunk. Use the same axis at every height.
+        float2 Extent = max(abs(BoundsMin.xy), abs(BoundsMax.xy));
+        float Radius = max(max(Extent.x, Extent.y), 1.0);
+        float RadiusShare = length(LocalPos.xy) / Radius;
+        float AboveBase = smoothstep(0.35, 0.65, h);
+        float Outer = smoothstep(0.30, 0.75, RadiusShare);
+        float Upper = smoothstep(0.75, 0.97, h);
+        CrownWeight = AboveBase * lerp(Outer, 1.0, Upper);
+        if (TreeBlend >= 1.0 && CrownWeight <= 0.0) return Offset;
+    }
+
     float2 Dir = Wind.xy;
     float Lean = Wind.w;
 
@@ -111,10 +123,16 @@ if (R > 0.0)
     }
     float Gust = smoothstep(0.45, 0.8, Noise);
 
-    // The steady lean raised by the gust, then a rocking wave travelling downwind.
-    float2 Bend = Dir * (Lean * (1.0 + WindGust.x * Gust));
-    float Wave = WindSway.x - dot(P.xy, Dir) * (6.2831853 / max(WindGust.z, 1.0));
-    Bend += Dir * (Lean * WindSway.y * (0.5 + Gust) * sin(Wave));
+    // Both paths use the steady lean raised by the gust. Low plants also rock about that lean.
+    float GustLean = Lean * (1.0 + WindGust.x * Gust);
+    float2 Bend = Dir * GustLean;
+    float2 Rock = 0.0;
+    if (TreeBlend < 1.0)
+    {
+        float Wave = WindSway.x - dot(P.xy, Dir) * (6.2831853 / max(WindGust.z, 1.0));
+        Rock = Dir * (Lean * WindSway.y * (0.5 + Gust) * sin(Wave));
+        Bend += Rock;
+    }
 
     // Puffs: WindRules::SamplePuff.
     float4 PuffA[4] = { WindPuff0, WindPuff1, WindPuff2, WindPuff3 };
@@ -130,16 +148,36 @@ if (R > 0.0)
         Bend += (Away * PuffB[Slot].z + float2(-Away.y, Away.x) * PuffB[Slot].w + PuffB[Slot].xy) * (PuffA[Slot].w * Fall);
     }
 
-    // However the pushes stack, never more than a third of the height.
-    Bend *= min(1.0, 0.33 / max(length(Bend), 0.0001));
-    Offset.xy = Bend * (HeightWorld * h * h * R);
+    float FlutterWave = sin(WindSway.w + dot(P, float3(0.031, 0.027, 0.043)));
+    float3 FlutterDir = float3(-Dir.y, Dir.x, 0.6);
+    if (TreeBlend < 1.0)
+    {
+        // Keep the low-plant bend, flutter and tip drop in their original order.
+        float2 PlantBend = Bend * min(1.0, 0.33 / max(length(Bend), 0.0001));
+        Offset.xy = PlantBend * (HeightWorld * h * h * R);
+        float Flutter = WindSway.z * HeightWorld * h * R * FlutterWave;
+        Offset += FlutterDir * Flutter;
 
-    // Flutter: a small fast tremble, out of step from vertex to vertex.
-    float Flutter = WindSway.z * HeightWorld * h * R * sin(WindSway.w + dot(P, float3(0.031, 0.027, 0.043)));
-    Offset += float3(-Dir.y, Dir.x, 0.6) * Flutter;
-
-    float Side = length(Offset.xy);
-    Offset.z -= 0.5 * Side * Side / max(HeightWorld * h, 1.0);
+        float Side = length(Offset.xy);
+        Offset.z -= 0.5 * Side * Side / max(HeightWorld * h, 1.0);
+    }
+    if (TreeBlend > 0.0)
+    {
+        // A fixed spatial phase offsets neighbouring clumps. Its horizontal slope is smaller than
+        // the travelling term's, so the ripple keeps moving downwind even through the clumps.
+        float Clump = sin(dot(P, float3(0.020, 0.022, 0.018)));
+        float WaveNumber = 6.2831853 / max(WindGust.z, 1.0);
+        float CrownWave = sin(WindSway.x - (dot(P.xy, Dir) + 25.0 * Clump) * WaveNumber);
+        // Strong wind throws crowns harder. Lean is the steady one, without gusts.
+        float Storm = smoothstep(0.042, 0.072, Lean);
+        float Wobble = min(saturate(WindSway.y), 0.30) * (1.0 + Storm) * CrownWave;
+        float Fine = min(max(WindSway.z, 0.0) * 3.0, 0.04) * (1.0 + Storm) * sin(WindSway.w + 2.0 * Clump);
+        // Keep the puff vector and rock only the ambient push along the wind.
+        float2 CrownBend = Bend - Rock + Dir * (GustLean * (Wobble + Fine));
+        float2 CrownOffset = CrownBend * (1.6 * (1.0 + 1.5 * Storm) * HeightWorld * R);
+        CrownOffset *= CrownWeight * min(1.0, 35.0 * (1.0 + Storm) / max(length(CrownOffset), 0.0001));
+        Offset = lerp(Offset, float3(CrownOffset, 0.0), TreeBlend);
+    }
 }
 return Offset;
 )HLSL");
@@ -211,17 +249,6 @@ return Offset;
 		return false;
 	}
 
-	// One mesh's own bounds. For instanced meshes (all the world fill) Object Local would be the whole
-	// component's bounds: every tuft would count as metres tall and bend by the clamp.
-	UMaterialExpressionBounds* AddInstanceBounds(UMaterial& InMaterial, int32 InX, int32 InY)
-	{
-		auto* Bounds = CastChecked<UMaterialExpressionBounds>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionBounds::StaticClass(), InX, InY));
-		Bounds->Type = MEILB_InstanceLocal;
-		return Bounds;
-	}
-
-	// Moves a sway node built by an older run onto per-instance space: its bounds from the instance,
-	// not the component, and its up vector from the instance's transform.
 	// Points the sway's bounds and up vector at the instance, not the whole ISM. True when it changed.
 	bool FixSwayInputs(UMaterial& InMaterial, UMaterialExpressionCustom& InCustom)
 	{
