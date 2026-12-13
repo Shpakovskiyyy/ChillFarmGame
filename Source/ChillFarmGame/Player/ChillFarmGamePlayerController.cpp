@@ -432,7 +432,8 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarSeeThrough(
 		TEXT("CFG.SeeThrough.Enable"), 1,
-		TEXT("1: trees, rocks and banks between the camera and the farmer (or the cursor) fade out (D39). 0: they stay."));
+		TEXT("1: crown pads open and tree wood and terrain partially fade around the farmer and cursor. ")
+		TEXT("Loose leaves rim the farmer's opening. 0: off."));
 
 	// A world position and one more value as a collection vector. The map is about a kilometre across,
 	// well inside float precision.
@@ -449,7 +450,7 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 	if (!Instance) return;
 
 	const APawn* ControlledPawn = GetPawn();
-	if (!ControlledPawn || !PlayerCameraManager || SeeThroughScreenRadius <= 0.f || CVarSeeThrough.GetValueOnGameThread() == 0)
+	if (!ControlledPawn || !PlayerCameraManager || CVarSeeThrough.GetValueOnGameThread() == 0)
 	{
 		Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, FLinearColor::Transparent);
 		return;
@@ -475,11 +476,26 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 		ToParameter(Focus, OcclusionRules::TanForScreenFraction(SeeThroughScreenRadius, Fov, Aspect)));
 
 	FVector Cursor;
-	const auto bCursor = SeeThroughCursorRadius > 0.f && !IsWheelOpen() && GetGroundUnderCursor(Cursor);
+	const auto ConeCursorRadius = SeeThroughScreenRadius > 0.f ? SeeThroughCursorRadius : 0.f;
+	const auto bCursor = (ConeCursorRadius > 0.f || SeeThroughPadCursorRadius > 0.f || SeeThroughWoodCursorRadius > 0.f)
+		&& !IsWheelOpen() && GetGroundUnderCursor(Cursor);
 	Instance->SetVectorParameterValue(OcclusionRules::CursorParameter,
-		bCursor ? ToParameter(Cursor, OcclusionRules::TanForScreenFraction(SeeThroughCursorRadius, Fov, Aspect)) : FLinearColor::Transparent);
+		bCursor ? ToParameter(Cursor, OcclusionRules::TanForScreenFraction(
+			ConeCursorRadius, Fov, Aspect)) : FLinearColor::Transparent);
 
 	Instance->SetVectorParameterValue(OcclusionRules::ShapeParameter, FLinearColor(SeeThroughSoftEdge, SeeThroughDepthSoft, FeetZ, SeeThroughMinOpacity));
+	Instance->SetVectorParameterValue(OcclusionRules::PadViewParameter,
+		ToParameter(PlayerCameraManager->GetCameraRotation().Vector(), SeeThroughPadOverlapShare));
+	Instance->SetVectorParameterValue(OcclusionRules::PadShapeParameter, FLinearColor(
+		OcclusionRules::TanForScreenFraction(SeeThroughPadPawnRadius, Fov, Aspect),
+		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughPadCursorRadius, Fov, Aspect) : 0.f,
+		OcclusionRules::TanForScreenFraction(SeeThroughPadTransitionWidth, Fov, Aspect), 0.f));
+	Instance->SetVectorParameterValue(OcclusionRules::WoodShapeParameter, FLinearColor(
+		OcclusionRules::TanForScreenFraction(SeeThroughWoodScreenRadius, Fov, Aspect),
+		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughWoodCursorRadius, Fov, Aspect) : 0.f,
+		SeeThroughWoodMinOpacity, SeeThroughWoodDepthSoft));
+	Instance->SetVectorParameterValue(OcclusionRules::LeafShapeParameter, FLinearColor(
+		SeeThroughLeafAmount, OcclusionRules::TanForScreenFraction(SeeThroughLeafLength, Fov, Aspect), 0.f, 0.f));
 }
 
 void AChillFarmGamePlayerController::OnInputStarted()

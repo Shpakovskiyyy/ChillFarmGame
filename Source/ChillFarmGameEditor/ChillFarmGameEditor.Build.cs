@@ -34,6 +34,8 @@ public class ChillFarmGameEditor : ModuleRules
 	        "InputCore",
 	        "MaterialEditor",
 	        "RHI",
+	        "MeshDescription",
+	        "StaticMeshDescription",
 	        "AssetRegistry",
 	        "DataValidation",
 	        "DeveloperSettings",

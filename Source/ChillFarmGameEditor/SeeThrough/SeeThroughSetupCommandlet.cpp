@@ -3,6 +3,7 @@
 #include "MaterialSetupUtils.h"
 #include "SeeThroughSetup.h"
 #include "SkyController.h"
+#include "TreePadSetup.h"
 
 #include "Materials/Material.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -43,13 +44,14 @@ int32 USeeThroughSetupCommandlet::Main(const FString& Params)
 		Packages.AddUnique(Terrain->GetPackage());
 	}
 
-	if (SeeThroughSetup::SetUpMaterial(*ToonProp, *World, SeeThroughSetup::PropMinRise)) Packages.AddUnique(ToonProp->GetPackage());
-	if (SeeThroughSetup::SetUpMaterial(*Terrain, *World, SeeThroughSetup::TerrainMinRise)) Packages.AddUnique(Terrain->GetPackage());
+	if (SeeThroughSetup::SetUpTreeMaterial(*ToonProp, *World)) Packages.AddUnique(ToonProp->GetPackage());
+	if (SeeThroughSetup::SetUpTerrainMaterial(*Terrain, *World)) Packages.AddUnique(Terrain->GetPackage());
 
 	auto bOk = MaterialSetup::CheckCompiles(*ToonProp);
 	bOk &= MaterialSetup::CheckCompiles(*Terrain);
+	if (!bOk || !TreePadSetup::BakeTrees(Packages)) return 1;
 
 	if (!MaterialSetup::SavePackages(Packages)) return 1;
-	UE_LOG(LogCFGSeeThroughSetup, Display, TEXT("See-through setup %s, %d package(s) saved"), bOk ? TEXT("done") : TEXT("finished with problems"), Packages.Num());
-	return bOk ? 0 : 1;
+	UE_LOG(LogCFGSeeThroughSetup, Display, TEXT("See-through setup done, %d package(s) saved"), Packages.Num());
+	return 0;
 }

@@ -171,7 +171,7 @@ int32 UTerrainSetupCommandlet::Main(const FString& Params)
 	auto* Terrain = LoadOrCreateMaterial(TerrainMaterialPath, Packages);
 	BuildGraph(*Terrain, *Sky, *World);
 	// The rebuild dropped the see-through mask (D39); put it back.
-	SeeThroughSetup::SetUpMaterial(*Terrain, *World, SeeThroughSetup::TerrainMinRise);
+	SeeThroughSetup::SetUpTerrainMaterial(*Terrain, *World);
 	Packages.AddUnique(Terrain->GetPackage());
 
 	auto* Water = LoadOrCreateMaterial(WaterMaterialPath, Packages);

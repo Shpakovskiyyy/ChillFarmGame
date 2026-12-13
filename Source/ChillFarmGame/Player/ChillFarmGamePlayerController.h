@@ -96,25 +96,65 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* CameraLookAction;
 
-	/** See-through (D39): how much of the screen's half height the clear circle around the farmer covers. 0 turns it off. */
+	/** Terrain cone (D39) around the farmer as a share of the screen's half height. 0 turns it off. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
 	float SeeThroughScreenRadius = 0.2f;
 
-	/** The same around the point under the cursor, so what is behind a tree can be clicked. 0 turns it off. */
+	/** Terrain cone around the point under the cursor. 0 turns it off. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
 	float SeeThroughCursorRadius = 0.07f;
 
-	/** The soft share of the circle's edge. */
+	/** The soft share of the terrain and tree wood cones' edges. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float SeeThroughSoftEdge = 0.4f;
 
-	/** How far in front of the farmer (cm) something must be to fade fully; nearer it fades less. */
+	/** How far in front of the target (cm) terrain must be to reach its minimum opacity. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "1"))
 	float SeeThroughDepthSoft = 150.f;
 
-	/** How much of a faded tree is left in the circle's middle (the dither's density). */
+	/** How much faded terrain is left in the cone's middle (the dither's density). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
 	float SeeThroughMinOpacity = 0.2f;
+
+	/** Tree wood cone around the farmer as a share of the screen's half height. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Wood", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughWoodScreenRadius = 0.3f;
+
+	/** Tree wood cone around the cursor hit as a share of the screen's half height. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Wood", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughWoodCursorRadius = 0.1f;
+
+	/** How much faded tree wood is left in the cone's middle. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Wood", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float SeeThroughWoodMinOpacity = 0.1f;
+
+	/** How far in front of the target (cm) wood must be to reach its minimum opacity. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Wood", meta = (ClampMin = "1"))
+	float SeeThroughWoodDepthSoft = 60.f;
+
+	/** The farmer's tree-pad opening as a share of the screen's half height. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Pads", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughPadPawnRadius = 0.42f;
+
+	/** The tree-pad opening around the cursor hit as a share of the screen's half height. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Pads", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughPadCursorRadius = 0.12f;
+
+	/** How much of a projected pad's diameter must overlap the farmer's opening to start fading. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Pads", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughPadOverlapShare = 0.35f;
+
+	/** The short transition after the pad crosses the overlap threshold, as a share of the screen's half height. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Pads", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughPadTransitionWidth = 0.035f;
+
+	/** Share of the slots around the farmer's pad opening that keep a leaf. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Leaves", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughLeafAmount = 0.65f;
+
+	/** Leaf length as a share of the screen's half height, limited by the size of the opening. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through|Tree Leaves", meta = (ClampMin = "0", ClampMax = "1"))
+	float SeeThroughLeafLength = 0.075f;
 
 	/** How far from the character's tile the tool reaches, in tiles (diagonals count as one). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farming", meta = (ClampMin = "0"))

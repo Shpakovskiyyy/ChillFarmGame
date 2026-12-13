@@ -47,16 +47,28 @@ AChillFarmGameGameMode::AChillFarmGameGameMode()
 void AChillFarmGameGameMode::BeginPlay()
 {
 	Super::BeginPlay();
-	
-	auto Actor = UGameplayStatics::GetActorOfClass(this, ATileWorldGenerator::StaticClass());
-	auto WorldGenerator = Cast<ATileWorldGenerator>(Actor);
-		if (!ensureMsgf(WorldGenerator, TEXT("No TileWorldGenerator found on the map"))) return;
+
+	auto* Actor = UGameplayStatics::GetActorOfClass(this, ATileWorldGenerator::StaticClass());
+	auto* WorldGenerator = Cast<ATileWorldGenerator>(Actor);
+	if (!ensureMsgf(WorldGenerator, TEXT("No TileWorldGenerator found on the map")))
+	{
+		// Nothing to wait for: the player may still appear.
+		bTerrainReady = true;
+		return;
+	}
 	WorldGenerator->GetOnTerrainGenerated().AddUObject(this, &AChillFarmGameGameMode::BeginPlayDeferred);
 	WorldGenerator->GenerateWorld();
 }
 
+bool AChillFarmGameGameMode::PlayerCanRestart_Implementation(APlayerController* Player)
+{
+	// A spectator can request a restart before the first map is ready.
+	return bTerrainReady && Super::PlayerCanRestart_Implementation(Player);
+}
+
 void AChillFarmGameGameMode::BeginPlayDeferred()
 {
+	bTerrainReady = true;
 	auto* Controller = GetWorld()->GetFirstPlayerController();
 	if (!Controller) return;
 

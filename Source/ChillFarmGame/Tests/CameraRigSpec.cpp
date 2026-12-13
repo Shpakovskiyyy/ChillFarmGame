@@ -1,4 +1,4 @@
-// Specs for the three-quarter camera's maths (CameraRigRules): zoom steps and range, tilt with the
+	// Specs for the three-quarter camera's maths (CameraRigRules): zoom steps and range, tilt with the
 // zoom, frame-rate independent easing and Q/E steps. Pure functions, no world.
 
 #include "Misc/AutomationTest.h"
