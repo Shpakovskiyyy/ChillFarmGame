@@ -1,24 +1,37 @@
 ﻿#include "TileWorldGenerator.h"
 
+#include "SGenerationProgress.h"
+#include "TileGenerationRunner.h"
 #include "TileGrid.h"
 #include "TileVisualGrid.h"
 #include "TileWorldSubsystem.h"
 #include "ResourceSubsystem.h"
 #include "BiomeTypeDataSet.h"
+#include "RegionRules.h"
 #include "TilesGenerationRuleSet.h"
 #include "Generation/TileGenerationContext.h"
 #include "Generation/TileGenerationPass.h"
 #include "Generation/TileGenerationPasses.h"
 
 #include "Algo/Count.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "GameFramework/GameModeBase.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProfilingDebugging/CsvProfiler.h"
-#include "Stats/StatsMisc.h"
 
 
 DEFINE_LOG_CATEGORY(LogTileWorldGenerator);
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarWorldRegions(
+		TEXT("CFG.World.Regions"),
+		0,
+		TEXT("Use the built-in meadow and mountain regions on the next generation."));
+}
 
 
 ATileWorldGenerator::ATileWorldGenerator()
@@ -89,9 +102,31 @@ FTileGridLayout ATileWorldGenerator::MakeLayout() const
 	return Layout;
 }
 
+TArray<const UTileGenerationPass*> ATileWorldGenerator::MakePassList(bool bUseBuiltInRegions) const
+{
+	check(IsInGameThread());
+	TArray<const UTileGenerationPass*> Result;
+	const auto bRegions = bUseBuiltInRegions || MeadowRegion || MountainRegion;
+	if (bRegions)
+	{
+		auto* Layout = NewObject<URegionLayoutPass>();
+		Layout->Meadow = MeadowRegion ? MeadowRegion->Settings : RegionRules::Meadow();
+		Layout->Mountains = MountainRegion ? MountainRegion->Settings : RegionRules::Mountains();
+		Result.Add(Layout);
+	}
+	for (const UTileGenerationPass* Pass : Passes)
+	{
+		Result.Add(Pass);
+		if (!bRegions || !Pass || !Pass->bEnabled || !Pass->IsA<UFarmSitePass>()) continue;
+		Result.Add(NewObject<UMeadowFarmPass>());
+	}
+	return Result;
+}
+
 void ATileWorldGenerator::GenerateWorld()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(ATileWorldGenerator::GenerateWorld);
+	StopGeneration();
 
 	auto* World = GetWorld();
 	auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
@@ -112,71 +147,165 @@ void ATileWorldGenerator::GenerateWorld()
 		Visuals->RequestAssets();
 	}
 
-	double TimeElapsed = 0.0;
+	const auto StartTime = FPlatformTime::Seconds();
+	TileWorld->ClearWorld();
+
+	RegionalFarm.Reset();
+	const auto PassList = MakePassList(CVarWorldRegions.GetValueOnGameThread() != 0);
+
+	if (World->IsGameWorld() && !IsRunningCommandlet() && !GIsAutomationTesting)
 	{
-		SCOPE_SECONDS_COUNTER(TimeElapsed);
-
-		// Listeners (visuals, the editor's history) drop what they know about the previous map.
-		TileWorld->ClearWorld();
-
-		auto Grid = FTileGrid(MakeLayout());
-		auto Context = FTileGenerationContext(Grid, WorldSeed);
-		Context.Biomes = BiomeDataSet;
-		Context.DefaultRuleSet = DefaultTileGenerationRuleSet;
-		Context.Instigator = this;
-		Context.FarmSiteSettings = FarmSiteSettings;
-		Context.ChosenFarmSite = ChosenFarmSite;
-
-		// Only pay for describing every change when a tool records them.
-		if (TileWorld->WantsChangeNotifications())
+		GenerationStart = StartTime;
+		Runner = MakeShared<FTileGenerationRunner>(MakeLayout(), WorldSeed);
+		if (!Runner->Start(PassList, BiomeDataSet, DefaultTileGenerationRuleSet, FarmSiteSettings, ChosenFarmSite))
 		{
-			TWeakObjectPtr<UTileWorldSubsystem> WeakTileWorld = TileWorld;
-			Context.OnChange = [WeakTileWorld](const FTileChange& Change)
-			{
-				if (const UTileWorldSubsystem* Target = WeakTileWorld.Get()) Target->NotifyExternalChange(Change);
-			};
-		}
-
-		TArray<const UTileGenerationPass*> PassList;
-		for (const UTileGenerationPass* Pass : Passes) PassList.Add(Pass);
-
-		if (!TileGeneration::RunPasses(PassList, Context))
-		{
-			UE_LOG(LogTileWorldGenerator, Error, TEXT("'%s': Generation stopped, see the errors above"), *GetNameSafe(this));
+			Runner.Reset();
 			return;
 		}
 
-		if (!Context.FarmSites.IsEmpty())
+		// Stop the day clock and gameplay. The core ticker and Slate keep running while paused.
+		auto* Mode = World->GetAuthGameMode();
+		auto* Player = World->GetFirstPlayerController();
+		if (Mode && Player && !World->IsPaused())
 		{
-			UE_LOG(LogTileWorldGenerator, Display, TEXT("%d farm sites, %d good, best score %d"),
-				Context.FarmSites.Num(),
-				Algo::CountIf(Context.FarmSites, [this](const FTileFarmSite& Site) { return Site.IsGood(FarmSiteSettings); }),
-				Context.FarmSites[0].Score);
+			bPausedForGeneration = Mode->SetPause(Player,
+				FCanUnpause::CreateWeakLambda(this, [this]() { return !Runner; }));
 		}
-		if (!Context.Resources.IsEmpty())
+		if (auto* Viewport = World->GetGameViewport())
 		{
-			UE_LOG(LogTileWorldGenerator, Display, TEXT("%d resources"), Context.Resources.Num());
+			ProgressViewport = Viewport;
+			Viewport->AddViewportWidgetContent(SAssignNew(Progress, SGenerationProgress), 1000);
+			UpdateProgress();
 		}
-
-		{
-			TRACE_CPUPROFILER_EVENT_SCOPE(UTileWorldSubsystem::SetGrid);
-			TileWorld->SetGrid(MoveTemp(Grid));
-		}
-
-		// After SetGrid: a new map clears the resources of the old one first.
-		if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>())
-		{
-			ResourceWorld->SetGeneratedResources(Context.Resources);
-		}
-
-		if (Visuals)
-		{
-			TRACE_CPUPROFILER_EVENT_SCOPE(ATileVisualGrid::RebuildAll);
-			Visuals->RebuildAll(*TileWorld, ChunkSize);
-		}
+		GenerationTicker = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &ATileWorldGenerator::TickGeneration));
+		return;
 	}
 
-	UE_LOG(LogTileWorldGenerator, Display, TEXT("World generated in %.3f s (%d x %d tiles, seed %d)"), TimeElapsed, GridSizeX, GridSizeY, WorldSeed);
+	auto Grid = FTileGrid(MakeLayout());
+	auto Context = FTileGenerationContext(Grid, WorldSeed);
+	Context.Biomes = BiomeDataSet;
+	Context.DefaultRuleSet = DefaultTileGenerationRuleSet;
+	Context.Instigator = this;
+	Context.FarmSiteSettings = FarmSiteSettings;
+	Context.ChosenFarmSite = ChosenFarmSite;
+
+	// Only pay for describing every change when a tool records them.
+	if (TileWorld->WantsChangeNotifications())
+	{
+		TWeakObjectPtr<UTileWorldSubsystem> WeakTileWorld = TileWorld;
+		Context.OnChange = [WeakTileWorld](const FTileChange& Change)
+		{
+			if (const UTileWorldSubsystem* Target = WeakTileWorld.Get()) Target->NotifyExternalChange(Change);
+		};
+	}
+
+	if (TileGeneration::RunPasses(PassList, Context)) PublishWorld(Context, StartTime);
+}
+
+void ATileWorldGenerator::UpdateProgress() const
+{
+	if (!Progress) return;
+	float Fraction;
+	const auto Step = Runner->GetProgress(Fraction);
+	Progress->SetProgress(Step, Fraction);
+}
+
+bool ATileWorldGenerator::TickGeneration(float DeltaTime)
+{
+	auto* World = GetWorld();
+	if (!World || World->bIsTearingDown || IsActorBeingDestroyed())
+	{
+		GenerationTicker.Reset();
+		StopGeneration();
+		return false;
+	}
+
+	UpdateProgress();
+	if (!Runner->IsReady()) return true;
+
+	// Keep the result alive through publication, even if a listener starts another run.
+	GenerationTicker.Reset();
+	const auto Finished = Runner;
+	if (auto* Context = Finished->TakeResult()) PublishWorld(*Context, GenerationStart);
+	if (Runner == Finished) StopGeneration();
+	return false;
+}
+
+void ATileWorldGenerator::StopGeneration()
+{
+	if (GenerationTicker.IsValid())
+	{
+		FTSTicker::RemoveTicker(GenerationTicker);
+		GenerationTicker.Reset();
+	}
+	Runner.Reset();
+	if (Progress && ProgressViewport.IsValid()) ProgressViewport->RemoveViewportWidgetContent(Progress.ToSharedRef());
+	Progress.Reset();
+	ProgressViewport.Reset();
+
+	auto* World = GetWorld();
+	if (bPausedForGeneration && World && !World->bIsTearingDown)
+	{
+		if (auto* Mode = World->GetAuthGameMode()) Mode->ClearPause();
+	}
+	bPausedForGeneration = false;
+}
+
+void ATileWorldGenerator::Destroyed()
+{
+	// The game mode can start generation before this actor gets its own BeginPlay (and hence EndPlay).
+	if (Runner) StopGeneration();
+	Super::Destroyed();
+}
+
+void ATileWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Runner) StopGeneration();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ATileWorldGenerator::PublishWorld(FTileGenerationContext& Context, double StartTime)
+{
+	auto* World = GetWorld();
+	auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	if (!TileWorld || World->bIsTearingDown || IsActorBeingDestroyed()) return;
+
+	const auto Size = Context.Grid.GetSize();
+	if (Context.Regions.IsEnabled()) RegionalFarm = Context.ChosenFarmSite;
+	if (!Context.FarmSites.IsEmpty())
+	{
+		const int32 Good = Algo::CountIf(Context.FarmSites, [&Context](const FTileFarmSite& Site)
+		{
+			return Site.IsGood(Context.FarmSiteSettings);
+		});
+		UE_LOG(LogTileWorldGenerator, Display, TEXT("%d farm sites, %d good, best score %d"),
+			Context.FarmSites.Num(), Good, Context.FarmSites[0].Score);
+	}
+	if (!Context.Resources.IsEmpty())
+	{
+		UE_LOG(LogTileWorldGenerator, Display, TEXT("%d resources"), Context.Resources.Num());
+	}
+
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(UTileWorldSubsystem::SetGrid);
+		TileWorld->SetGrid(MoveTemp(Context.Grid));
+	}
+
+	// After SetGrid: a new map clears the resources of the old one first.
+	if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>())
+	{
+		ResourceWorld->SetGeneratedResources(Context.Resources);
+	}
+
+	if (auto* Visuals = FindVisualGrid())
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ATileVisualGrid::RebuildAll);
+		Visuals->RebuildAll(*TileWorld, ChunkSize);
+	}
+
+	UE_LOG(LogTileWorldGenerator, Display, TEXT("World generated in %.3f s (%d x %d tiles, seed %d)"),
+		FPlatformTime::Seconds() - StartTime, Size.X, Size.Y, Context.Seed);
 
 	// Marks the end of generation in a CSV profile. The nightly perf test starts its frame capture on it
 	// (-csvStartOnEvent=WorldGenerated), so the frames it measures are the generated world being played.
@@ -186,6 +315,8 @@ void ATileWorldGenerator::GenerateWorld()
 
 void ATileWorldGenerator::CleanGeneratedWorld()
 {
+	StopGeneration();
+	RegionalFarm.Reset();
 	if (UWorld* World = GetWorld())
 	{
 		if (auto* TileWorld = World->GetSubsystem<UTileWorldSubsystem>())
@@ -200,6 +331,7 @@ void ATileWorldGenerator::CleanGeneratedWorld()
 
 void ATileWorldGenerator::SetChosenFarmSite(const FIntPoint& InSiteMin)
 {
+	RegionalFarm.Reset();
 	if (ChosenFarmSite == InSiteMin) return;
 	Modify();
 	ChosenFarmSite = InSiteMin;
@@ -207,15 +339,16 @@ void ATileWorldGenerator::SetChosenFarmSite(const FIntPoint& InSiteMin)
 
 bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmSite& OutSite) const
 {
-	if (ChosenFarmSite == FIntPoint::NoneValue) return false;
+	const auto Min = GetChosenFarmSite();
+	if (Min == FIntPoint::NoneValue) return false;
 
 	const int32 Size = FMath::Max(2, FarmSiteSettings.PlotSize);
-	const auto* First = InGrid.FindTile(ChosenFarmSite);
-	if (!First || !InGrid.Contains(ChosenFarmSite + FIntPoint(Size - 1, Size - 1))) return false;
+	const auto* First = InGrid.FindTile(Min);
+	if (!First || !InGrid.Contains(Min + FIntPoint(Size - 1, Size - 1))) return false;
 
-	for (int32 Y = ChosenFarmSite.Y; Y < ChosenFarmSite.Y + Size; ++Y)
+	for (int32 Y = Min.Y; Y < Min.Y + Size; ++Y)
 	{
-		for (int32 X = ChosenFarmSite.X; X < ChosenFarmSite.X + Size; ++X)
+		for (int32 X = Min.X; X < Min.X + Size; ++X)
 		{
 			const auto& Tile = InGrid.GetTile(FIntPoint(X, Y));
 			if (!TileFarmSites::IsFlatLand(Tile) || Tile.Height != First->Height) return false;
@@ -223,7 +356,7 @@ bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmS
 	}
 
 	OutSite = FTileFarmSite();
-	OutSite.Min = ChosenFarmSite;
+	OutSite.Min = Min;
 	OutSite.Size = Size;
 	OutSite.Level = First->Height;
 	return true;
@@ -231,7 +364,7 @@ bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmS
 
 ATileVisualGrid* ATileWorldGenerator::FindVisualGrid()
 {
-	if (!VisualGrid)
+	if (!IsValid(VisualGrid.Get()))
 	{
 		VisualGrid = Cast<ATileVisualGrid>(UGameplayStatics::GetActorOfClass(this, ATileVisualGrid::StaticClass()));
 	}

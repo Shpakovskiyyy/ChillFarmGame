@@ -4,6 +4,7 @@
 #include "TileGrid.h"
 #include "TileMutation.h"
 #include "TileFarmSites.h"
+#include "RegionRules.h"
 #include "ResourceType.h"
 
 class UBiomeTypeDataSet;
@@ -28,6 +29,9 @@ struct FTileGenerationContext
 
 	FTileGrid& Grid;
 	const int32 Seed;
+
+	// Empty on the original pipeline. Only the regional layout pass populates it.
+	RegionRules::FMap Regions;
 
 	// Continuous 0..1 values per tile, written by the terrain pass and read by later passes.
 	// They are generation-only intermediate data and are not stored in FTileData.

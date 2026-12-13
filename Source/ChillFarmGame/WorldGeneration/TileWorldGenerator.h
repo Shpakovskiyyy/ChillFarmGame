@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "GameFramework/Actor.h"
 #include "TileGridLayout.h"
 #include "TileFarmSites.h"
@@ -8,7 +9,12 @@
 
 class ATileVisualGrid;
 class FTileGrid;
+class FTileGenerationRunner;
+class SGenerationProgress;
+class UGameViewportClient;
+struct FTileGenerationContext;
 class UBiomeTypeDataSet;
+class URegionData;
 class UTileGenerationPass;
 class UTilesGenerationRuleSet;
 class UTileWorldSubsystem;
@@ -22,7 +28,8 @@ DECLARE_MULTICAST_DELEGATE(FOnTerrainGenerated);
 //
 // GenerateWorld runs the passes below in order on a fresh grid, hands the result to the world's
 // UTileWorldSubsystem and asks the ATileVisualGrid to draw it. The same seed and settings always
-// give the same map.
+// give the same map. In a game, wait for OnTerrainGenerated before using the map. Editor tools
+// and commandlets get the finished map before GenerateWorld returns.
 UCLASS()
 class CHILLFARMGAME_API ATileWorldGenerator : public AActor
 {
@@ -32,6 +39,8 @@ public:
 	ATileWorldGenerator();
 
 	virtual void PostLoad() override;
+	virtual void Destroyed() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 public:
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Generation")
@@ -49,6 +58,9 @@ public:
 	// The pipeline, in order. Tools that run generation outside a level (the terrain report) copy it.
 	const TArray<TObjectPtr<UTileGenerationPass>>& GetPasses() const { return Passes; }
 
+	// Game thread only. Snapshot the optional regions for this run, including for the worker.
+	TArray<const UTileGenerationPass*> MakePassList(bool bUseBuiltInRegions) const;
+
 	// Regenerate when the level is opened in the editor (the map itself is not saved, only the seed).
 	bool ShouldGenerateOnEditorLoad() const { return bGenerateWhenLevelOpens; }
 
@@ -58,7 +70,7 @@ public:
 
 	// North-west tile of the plot the player picked for the farm, FIntPoint::NoneValue when none is
 	// picked. Saved with the level; the map is regenerated from the seed, so the same plot comes back.
-	FIntPoint GetChosenFarmSite() const { return ChosenFarmSite; }
+	FIntPoint GetChosenFarmSite() const { return RegionalFarm.Get(ChosenFarmSite); }
 
 	// Picks the farm site with this north-west tile (FIntPoint::NoneValue clears it). Undoable in the editor.
 	void SetChosenFarmSite(const FIntPoint& InSiteMin);
@@ -69,6 +81,10 @@ public:
 
 private:
 	ATileVisualGrid* FindVisualGrid();
+	bool TickGeneration(float DeltaTime);
+	void UpdateProgress() const;
+	void StopGeneration();
+	void PublishWorld(FTileGenerationContext& Context, double StartTime);
 
 	// A level stores its own copy of the pass list, so a pass added to the default pipeline after the
 	// level was saved would be missing there and silently never run. Puts every such pass back, right
@@ -112,6 +128,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Data")
 	UTilesGenerationRuleSet* DefaultTileGenerationRuleSet = nullptr;
 
+	// Assigning either profile enables regions. An empty slot uses its built-in settings.
+	UPROPERTY(EditAnywhere, Category = "Data|Regions")
+	TObjectPtr<URegionData> MeadowRegion = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Data|Regions")
+	TObjectPtr<URegionData> MountainRegion = nullptr;
+
 	// What a farm site is: plot size, spacing and how sites are scored. Used by the Roads and Farm Sites
 	// passes, the Tile Inspector's site view and the game mode.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farm Sites", meta = (ShowOnlyInnerProperties))
@@ -132,4 +155,12 @@ private:
 	TObjectPtr<ATileVisualGrid> VisualGrid = nullptr;
 
 	FOnTerrainGenerated OnTerrainGenerated;
+	// Only for the published map. Never overwrite the plot saved on the level.
+	TOptional<FIntPoint> RegionalFarm;
+	TSharedPtr<FTileGenerationRunner> Runner;
+	FTSTicker::FDelegateHandle GenerationTicker;
+	TSharedPtr<SGenerationProgress> Progress;
+	TWeakObjectPtr<UGameViewportClient> ProgressViewport;
+	double GenerationStart = 0.0;
+	bool bPausedForGeneration = false;
 };

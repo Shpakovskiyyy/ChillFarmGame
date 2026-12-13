@@ -2,12 +2,43 @@
 
 #include "CoreMinimal.h"
 #include "Generation/TileGenerationPass.h"
+#include "RegionData.h"
 #include "ETileType.h"
 #include "EBiomeType.h"
 #include "TileGenerationPasses.generated.h"
 
 struct FTileData;
 class UResourceSet;
+
+
+// Inserted for a regional run only. The runner copies both profiles with the pass.
+UCLASS(NotEditInlineNew)
+class CHILLFARMGAME_API URegionLayoutPass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Regions"); }
+
+	UPROPERTY()
+	FRegionSettings Meadow;
+
+	UPROPERTY()
+	FRegionSettings Mountains;
+};
+
+
+// Picks a plot from the scored sites before resources reserve the chosen farm.
+UCLASS(NotEditInlineNew)
+class CHILLFARMGAME_API UMeadowFarmPass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Meadow Farm"); }
+};
 
 
 // Samples the noise fields every later pass reads and marks water. Elevation levels are assigned

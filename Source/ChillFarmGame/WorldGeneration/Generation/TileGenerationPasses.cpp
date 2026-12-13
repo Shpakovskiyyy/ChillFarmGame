@@ -1,6 +1,7 @@
 #include "Generation/TileGenerationPasses.h"
 
 #include "Generation/TileGenerationContext.h"
+#include "RegionRules.h"
 #include "TileAlgorithms.h"
 #include "TileMoisture.h"
 #include "TileReachability.h"
@@ -33,6 +34,47 @@ namespace
 	bool CanChangeShape(const FTileData& InTile)
 	{
 		return TileReachability::IsWalkable(InTile) && !InTile.HasFlag(ETileFlags::Occupied);
+	}
+}
+
+
+/* Regions */
+
+void URegionLayoutPass::Execute(FTileGenerationContext& Context) const
+{
+	Context.Regions = RegionRules::Generate(Context.GetLayout(), Context.MakeStream(RegionRules::LayoutSalt),
+		Meadow, Mountains);
+}
+
+void UMeadowFarmPass::Execute(FTileGenerationContext& Context) const
+{
+	if (!Context.Regions.IsEnabled()) return;
+
+	const auto IsMeadowPlot = [&Context](const FIntPoint& Min)
+	{
+		const int32 Size = FMath::Max(2, Context.FarmSiteSettings.PlotSize);
+		const auto* First = Context.Grid.FindTile(Min);
+		if (!First || !Context.Grid.Contains(Min + FIntPoint(Size - 1, Size - 1))) return false;
+		for (int32 Y = Min.Y; Y < Min.Y + Size; ++Y)
+		{
+			for (int32 X = Min.X; X < Min.X + Size; ++X)
+			{
+				const auto Tile = FIntPoint(X, Y);
+				const auto& Data = Context.Grid.GetTile(Tile);
+				if (Context.Regions.MeadowWeight(Context.ToIndex(Tile)) < 0.9f) return false;
+				if (!TileFarmSites::IsFlatLand(Data) || Data.Height != First->Height) return false;
+			}
+		}
+		return true;
+	};
+
+	if (IsMeadowPlot(Context.ChosenFarmSite)) return;
+	Context.ChosenFarmSite = FIntPoint::NoneValue;
+	for (const auto& Site : Context.FarmSites)
+	{
+		if (!IsMeadowPlot(Site.Min)) continue;
+		Context.ChosenFarmSite = Site.Min;
+		return;
 	}
 }
 
@@ -74,11 +116,15 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 			const auto Moisture = Perlin01(Warped + MoistureOffset);
 			const auto Detail = Perlin01(FVector2D(X * DetailNoiseScale + DetailOffset.X, Y * DetailNoiseScale + DetailOffset.Y));
 
-			Context.HeightField[Index] = Height;
+			// Keep the biome and surface rules in their usual noise range. Regional water comes
+			// from the drainage channels, never from thresholding the fine noise.
+			const auto bRegional = Context.Regions.IsEnabled();
+			Context.HeightField[Index] = bRegional
+				? 0.34f + 0.052f * Context.Regions.Levels[Index] + 0.12f * Height : Height;
 			Context.MoistureField[Index] = Moisture;
 			Context.DetailField[Index] = Detail;
 
-			if (!(Height <= WaterLevel)) continue;
+			if (bRegional || !(Height <= WaterLevel)) continue;
 
 			Context.Mutate(Tile,
 				FTileMutation().SetType(ETileType::Water).SetBiome(EBiomeType::Water).SetMoisture(100).SetHeight(0),
@@ -108,6 +154,16 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 void UElevationPass::Execute(FTileGenerationContext& Context) const
 {
 	const auto& Layout = Context.GetLayout();
+	if (Context.Regions.IsEnabled())
+	{
+		for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
+		{
+			Context.Mutate(Layout.ToTile(Index), FTileMutation().SetHeight(Context.Regions.Levels[Index]),
+				TEXT("Regional terraces"));
+		}
+		return;
+	}
+
 	for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
 	{
 		const auto Tile = Layout.ToTile(Index);
@@ -164,6 +220,21 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	const auto& Layout = Context.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	if (NumTiles == 0 || Context.HeightField.Num() != NumTiles) return;
+
+	if (Context.Regions.IsEnabled())
+	{
+		Context.WaterBody.Init(INDEX_NONE, NumTiles);
+		Context.WaterNeverAbove = Context.Regions.Flow;
+		for (const auto& Tile : Context.Regions.Water)
+		{
+			Context.WaterBody[Tile.Index] = Tile.Body;
+			Context.Mutate(Layout.ToTile(Tile.Index),
+				FTileMutation().SetType(ETileType::Water).SetBiome(EBiomeType::Water)
+					.SetMoisture(100).SetHeight(Tile.Level),
+				Tile.Body == INDEX_NONE ? FName(TEXT("River")) : FName(TEXT("Fills a basin")));
+		}
+		return;
+	}
 
 	// Priority flood: from the map edge and the existing water inwards, lowest first. Filled[i] is the
 	// lowest height at which water on tile i could run off; Downstream[i] is where it runs to (none for
@@ -488,6 +559,21 @@ void UBiomeAssignmentPass::Execute(FTileGenerationContext& Context) const
 		const auto Height = Context.HeightField[Index];
 		const auto Moisture = Context.MoistureField[Index];
 
+		if (Context.Regions.IsEnabled())
+		{
+			const auto& Regions = Context.Regions;
+			const auto bMountain = Regions.MountainWeight[Index] > Context.DetailField[Index];
+			const auto& Settings = bMountain ? Regions.Mountains : Regions.Meadow;
+			const auto bUpland = bMountain ? Regions.Levels[Index] >= 7 : Moisture > 0.68f;
+			const auto Type = bUpland ? Settings.Upland : Settings.Lowland;
+			if (Type != EBiomeType::Water && FindBiome(Context, Type))
+			{
+				Context.Mutate(Tile, FTileMutation().SetBiome(Type).SetMoisture(TileData::ToPercent(Moisture)),
+					TEXT("Region biome"));
+				continue;
+			}
+		}
+
 		// Inside a biome's ranges the biome wins outright. Between two biomes the detail noise decides,
 		// which gives ragged borders instead of straight lines along the range limits.
 		const auto Blend = Context.Biomes->ResolveBiomeBlend(Height, Moisture);
@@ -549,7 +635,9 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 	WaterRules.IsWater = IsWater;
 	if (Context.WaterBody.Num() == Tiles.Num()) WaterRules.Body = Context.WaterBody;
 	WaterRules.NeverAbove = Context.WaterNeverAbove;
-	const auto Clamp = [&]() { return TileAlgorithms::ClampLevelsWithWater(Levels, Layout.Size, static_cast<uint8>(MaxStep), WaterRules); };
+	// Regional ledges can be taller than a single ramp. Keep the same bank and flow constraints.
+	const uint8 Step = Context.Regions.IsEnabled() ? 3 : static_cast<uint8>(MaxStep);
+	const auto Clamp = [&]() { return TileAlgorithms::ClampLevelsWithWater(Levels, Layout.Size, Step, WaterRules); };
 
 	Clamp();
 
@@ -581,8 +669,9 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 	for (int32 Index = 0; Index < Levels.Num(); ++Index)
 	{
 		if (Levels[Index] == Tiles[Index].Height) continue;
-		Context.Mutate(Layout.ToTile(Index), FTileMutation().SetHeight(Levels[Index]),
-			Merged[Index] ? FName(TEXT("Too small for a terrace")) : FName(TEXT("Steeper than one level")));
+		const auto* Reason = Merged[Index] ? TEXT("Too small for a terrace")
+			: Context.Regions.IsEnabled() ? TEXT("Regional bank or ledge") : TEXT("Steeper than one level");
+		Context.Mutate(Layout.ToTile(Index), FTileMutation().SetHeight(Levels[Index]), Reason);
 	}
 }
 
@@ -728,6 +817,9 @@ void UFertilityPass::Execute(FTileGenerationContext& Context) const
 
 void USlopePass::Execute(FTileGenerationContext& Context) const
 {
+	// Keep the ledges flat until Ramps chooses its landings.
+	if (Context.Regions.IsEnabled()) return;
+
 	const auto& Grid = Context.Grid;
 	const auto& Layout = Context.GetLayout();
 
@@ -786,8 +878,198 @@ void USlopePass::Execute(FTileGenerationContext& Context) const
 
 /* Ramps */
 
+namespace RegionalRamps
+{
+	struct FEdge
+	{
+		FIntPoint Foot;
+		FIntPoint Up;
+	};
+
+	// Work backwards from the last ramp. On broad shelves turn along the face on a flat
+	// landing, then back on the next one. On narrow shelves try a straight flight instead.
+	bool TryFlight(FTileGenerationContext& Context, const FEdge& Edge, int32 Rise, int32 Turn,
+		TArray<bool>& Reserved)
+	{
+		const auto& Grid = Context.Grid;
+		const auto Side = FIntPoint(-Edge.Up.Y, Edge.Up.X) * Turn;
+		const int32 Base = Grid.GetTile(Edge.Foot).Height;
+		const auto Clear = [&](const FIntPoint& Tile)
+		{
+			const auto* Data = Grid.FindTile(Tile);
+			return Data && CanChangeShape(*Data) && Data->Height == Base && !Reserved[Context.ToIndex(Tile)];
+		};
+
+		// Leave room to walk past the landing. A bend across the neck of a shelf
+		// can disconnect the very area it was meant to serve.
+		if (Rise > 1 && Turn)
+		{
+			for (int32 Back = 1; Back <= Rise; ++Back)
+			{
+				const auto Row = Edge.Foot - Edge.Up * Back;
+				for (int32 Across = -2; Across <= 1; ++Across) if (!Clear(Row + Side * Across)) return false;
+			}
+		}
+
+		struct FStep
+		{
+			FIntPoint Tile;
+			FIntPoint Direction;
+			int32 Level;
+		};
+		TArray<FStep, TInlineAllocator<6>> Steps;
+		auto Tile = Edge.Foot;
+		auto Direction = Edge.Up;
+		for (int32 Level = Rise - 1; Level >= 0; --Level)
+		{
+			if (!Clear(Tile)) return false;
+			Steps.Add({ Tile, Direction, Base + Level });
+			Tile -= Direction;
+			if (!Level || !Turn) continue;
+			if (!Clear(Tile)) return false;
+			Steps.Add({ Tile, FIntPoint::ZeroValue, Base + Level });
+			// Leave room for the bottom approach of a three-level switchback.
+			if (Level == 2)
+			{
+				Tile -= Direction;
+				if (!Clear(Tile)) return false;
+				Steps.Add({ Tile, FIntPoint::ZeroValue, Base + Level });
+			}
+			Direction = Direction == Edge.Up ? Side : FIntPoint::ZeroValue - Edge.Up;
+			Tile -= Direction;
+		}
+		if (!Clear(Tile)) return false;
+
+		Reserved[Context.ToIndex(Tile)] = true;
+		Reserved[Context.ToIndex(Edge.Foot + Edge.Up)] = true;
+		for (const auto& Step : Steps)
+		{
+			Reserved[Context.ToIndex(Step.Tile)] = true;
+			const uint8 Mask = Step.Direction == FIntPoint::ZeroValue ? 0 : TileData::MakeEdgeSlope(Step.Direction);
+			Context.Mutate(Step.Tile, FTileMutation().SetHeight(static_cast<uint8>(Step.Level)).SetSlope(Mask),
+				TEXT("Climb a ledge"));
+		}
+		return true;
+	}
+
+	// A thin shelf may have no room even for a straight flight, or a cut may leave a sliver
+	// behind a landing. Extend the nearest reachable surface into those pockets, never over water.
+	void JoinPockets(FTileGenerationContext& Context)
+	{
+		const auto& Grid = Context.Grid;
+		const auto& Layout = Context.GetLayout();
+		TArray<int32> Areas;
+		const int32 Count = TileReachability::ComputeWalkRegions(Grid, Areas);
+		if (Count <= 1) return;
+
+		TArray<int32> Sizes;
+		Sizes.Init(0, Count);
+		for (const int32 Area : Areas) if (Area != INDEX_NONE) ++Sizes[Area];
+		int32 Main = 0;
+		for (int32 Area = 1; Area < Count; ++Area) if (Sizes[Area] > Sizes[Main]) Main = Area;
+
+		TArray<int32> Queue;
+		for (int32 Index = 0; Index < Areas.Num(); ++Index)
+		{
+			if (Areas[Index] == INDEX_NONE || Areas[Index] == Main) continue;
+			const auto Tile = Layout.ToTile(Index);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+			{
+				if (!Layout.Contains(Tile + Offset)) continue;
+				const int32 Next = Layout.ToIndex(Tile + Offset);
+				if (Areas[Next] == Main) Queue.Add(Next);
+			}
+		}
+
+		for (int32 Head = 0; Head < Queue.Num(); ++Head)
+		{
+			const auto Tile = Layout.ToTile(Queue[Head]);
+			const auto& From = Grid.GetTile(Tile);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+			{
+				const auto Next = Tile + Offset;
+				if (!Layout.Contains(Next)) continue;
+				const int32 Index = Layout.ToIndex(Next);
+				if (Areas[Index] == INDEX_NONE || Areas[Index] == Main) continue;
+
+				ETileCorner First, Second;
+				TileData::GetEdgeCorners(Offset, First, Second);
+				const int32 Level = FMath::Max(TileData::GetCornerLevel(From, First),
+					TileData::GetCornerLevel(From, Second));
+				Context.Mutate(Next, FTileMutation().SetHeight(static_cast<uint8>(Level)).SetSlope(0),
+					TEXT("Join a narrow ledge"));
+				Areas[Index] = Main;
+				Queue.Add(Index);
+			}
+		}
+	}
+
+	void Connect(FTileGenerationContext& Context)
+	{
+		const auto& Grid = Context.Grid;
+		const auto& Layout = Context.GetLayout();
+		TArray<int32> Areas;
+		const int32 Count = TileFarmSites::ComputeFlatAreas(Grid, Areas);
+		if (Count <= 1) return;
+
+		// Join flat areas in seed order. Union by size avoids flooding the whole map again
+		// for every new ramp. Check actual corner connections once after all the cuts.
+		TArray<int32> Parents;
+		Parents.Init(-1, Count);
+		const auto Root = [&Parents](int32 Area)
+		{
+			while (Parents[Area] >= 0) Area = Parents[Area];
+			return Area;
+		};
+		TArray<FEdge> Edges;
+		for (int32 Index = 0; Index < Areas.Num(); ++Index)
+		{
+			if (Areas[Index] == INDEX_NONE) continue;
+			const auto Tile = Layout.ToTile(Index);
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+			{
+				const auto Next = Tile + Offset;
+				if (!Layout.Contains(Next) || Areas[Layout.ToIndex(Next)] == INDEX_NONE) continue;
+				if (Grid.GetTile(Next).Height > Grid.GetTiles()[Index].Height) Edges.Add({ Tile, Offset });
+			}
+		}
+
+		auto Stream = Context.MakeStream(0x4A3B9001u);
+		TArray<bool> Reserved;
+		Reserved.Init(false, Areas.Num());
+		for (int32 I = Edges.Num() - 1; I >= 0; --I)
+		{
+			Edges.Swap(I, Stream.RandRange(0, I));
+			const auto& Edge = Edges[I];
+			const auto Top = Edge.Foot + Edge.Up;
+			const int32 Low = Layout.ToIndex(Edge.Foot);
+			const int32 High = Layout.ToIndex(Top);
+			if (Reserved[High] || Reserved[Low]) continue;
+			int32 A = Root(Areas[Low]);
+			int32 B = Root(Areas[High]);
+			if (A == B) continue;
+
+			const int32 Rise = Grid.GetTile(Top).Height - Grid.GetTile(Edge.Foot).Height;
+			const int32 Turn = Stream.RandRange(0, 1) ? 1 : -1;
+			const auto bTurned = Rise > 1 && (TryFlight(Context, Edge, Rise, Turn, Reserved)
+				|| TryFlight(Context, Edge, Rise, -Turn, Reserved));
+			if (!bTurned && !TryFlight(Context, Edge, Rise, 0, Reserved)) continue;
+			if (Parents[A] > Parents[B]) Swap(A, B);
+			Parents[A] += Parents[B];
+			Parents[B] = A;
+		}
+		JoinPockets(Context);
+	}
+}
+
 void URampPass::Execute(FTileGenerationContext& Context) const
 {
+	if (Context.Regions.IsEnabled())
+	{
+		RegionalRamps::Connect(Context);
+		return;
+	}
+
 	const auto& Grid = Context.Grid;
 	const auto& Layout = Context.GetLayout();
 
