@@ -12,3 +12,9 @@
 - Builds and tests go to the `tester` agent; `.claude/scripts/ue-build.ps1` is the model-free editor build that code briefs verify with.
 - Imports with a finished Unreal Python script need no model: `.claude/scripts/ue-import.ps1 -Script <file>`. Close the editor first.
 - `TASKS.md` is the Codex and Qwen queue on disk; Trello stays the project tracker.
+
+## Git
+- `development` is the everyday branch; `main` gets merges at playable milestones. `TerrainGenerationMVP` is retired.
+- Small fixes go straight to `development`, one focused commit each. Use a short feature branch for work that takes several days, is risky, touches many assets or is delegated.
+- `.uasset` and `.umap` cannot be merged: never change the same asset on two branches.
+- Offer a commit when a task is accepted.

@@ -47,7 +47,7 @@ Jenkins runs as a Windows service on `127.0.0.1:8080` with the Pipeline, Git and
 1. **New Item** > name `ChillFarmGame` > **Pipeline** > OK.
 2. **Pipeline** section: Definition **Pipeline script from SCM**, SCM **Git**.
    - Repository URL: `https://github.com/Shpakovskiyyy/ChillFarmGame.git` (needs a GitHub credential, a fine-grained token with read access to the repo), or `file:///W:/Dev/ChillFarmGame` to build from the local repo without credentials (only sees committed, local branches).
-   - Branch: `*/TerrainGenerationMVP` (or whichever branch you want watched).
+   - Branch: `*/development` (or whichever branch you want watched).
    - **Additional Behaviours** > Add > **Git LFS pull after checkout** (without it every `.uasset` is a text pointer and the editor can't open them).
    - Script Path: `Jenkinsfile`.
 3. Save, then **Build Now** once. The first run reads the `triggers` and `parameters` from the Jenkinsfile; after that:

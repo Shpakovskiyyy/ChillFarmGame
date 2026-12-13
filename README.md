@@ -6,9 +6,9 @@ A chill, point-and-click farm game built in Unreal Engine 5.7 with C++. The core
 
 ---
 
-## Current Branch: TerrainGenerationMVP
+## Branches
 
-All active development is happening on the `TerrainGenerationMVP` branch. This branch focuses on building the foundation — procedural world generation, the tile system, and the editor tooling needed to debug and inspect the generated world. Gameplay systems (planting, harvesting, economy) come after this foundation is solid.
+Everyday work happens on `development`; `main` is updated at playable milestones. The current focus is the foundation: procedural world generation, the tile system, and the editor tooling needed to debug and inspect the generated world. Gameplay systems (planting, harvesting, economy) come after this foundation is solid.
 
 ---
 
