@@ -39,8 +39,78 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | T-025 | [x] | See-through as parted leaves (concept 01): whole crown pads open around the farmer, trees only | codex:gpt-6.2-sol/medium | https://trello.com/c/hOQYvA2t | Applied; user chose 01 plus a light 02 and wider, cleaner trunks: T-027. |
 | T-027 | [~] | See-through polish: wider, cleaner trunk fade and a light leaf garland around the opening | codex:gpt-6.2-sol/medium | https://trello.com/c/hOQYvA2t | User: leaves float where there is no tree (garland sits on removed pads). Fix not decided. Specs not run. |
 | T-028 | [x] | Wind gust shape library: light lines for breeze, heavy for strong wind, mixed so it does not repeat | codex:gpt-6.2-sol/medium | https://trello.com/c/wmxhkO5m | User picked 13 shapes, loops rare (B5, W5 dropped); built in game as T-029. |
-| T-029 | [~] | Wind gust lines in game: 13 shapes drawn in place, mixed and sped by the wind | qwen+claude | https://trello.com/c/B5z4bP1z | Split (2026-12-10): rules to QWEN-004, drawing and material to Claude. No test agent: user checks it. |
+| T-029 | [x] | Wind gust lines in game: 13 shapes drawn in place, mixed and sped by the wind | qwen+claude | https://trello.com/c/B5z4bP1z | Built, material saved. Not seen in game: user checks it (CFG.WindGusts.ForceWind). |
 | QWEN-001 | [x] | Sprinklers (pipeline test) | qwen | none | Passed 11/11 after 3 fix rounds. Sandbox only, not moved into Source. |
 | QWEN-002 | [x] | Untended farmland goes back to dirt, then grass | qwen+claude | none | Committed e2614cd; 83 Farming+Weather specs passed. Not tried in editor. |
 | QWEN-003 | [x] | Save and load the farmland neglect counts | qwen | none | Committed in e2614cd. Not tried in editor. |
-| QWEN-004 | [~] | Rules for the wind gust lines (part of T-029) | qwen | https://trello.com/c/B5z4bP1z | Planning. |
+| QWEN-004 | [x] | Rules for the wind gust lines (part of T-029) | qwen | https://trello.com/c/B5z4bP1z | Applied; 12/12 specs in Qwen's sandbox run. |
+| T-031 | [x] | Redraw girl and bearded farmer hands with separated fingers (Tripo fused them) | codex:gpt-6.2-sol/medium | https://trello.com/c/e3pqgAaF | Hands checked by eye; views copied into Hunyuan3D-2 inputs. Old ones in backups/20261210_inputs_hands. |
+| T-032 | [x] | Build the five Tripo farmers as modular finger-rigged characters, smooth the hands | codex:gpt-6.2-sol/high | https://trello.com/c/e3pqgAaF | Codex hit its usage limit after building all five; imported to Characters/Tripo<Name> 2026-12-10, existing assets unchanged. One fix round (hand, palms, texture fringes); accepted by the user 2026-12-11; scripts in Hunyuan3D-2/tools since 2026-12-11 (finger rig renamed tripo_finger_rig.py), outputs in outputs/tripo/farmers. |
+| T-033 | [x] | Snow cover on terrain and prop tops | codex:gpt-6.2-sol/medium | https://trello.com/c/ri8yf4WJ | Set up, 4/4 specs, night screenshots only. Daylight look unchecked. Uncommitted. |
+| T-034 | [x] | The farmer's trail in the snow | codex:gpt-6.2-sol/medium | https://trello.com/c/ri8yf4WJ | Now separate boot prints (claude). Editor build, 9/9 specs, seen in game; faint. Uncommitted. |
+| T-035 | [x] | Bigger worlds: generate on a worker thread behind a progress screen | codex:gpt-6.3-astra/medium | https://trello.com/c/e8aspx8o | Build, 4/4 specs, same map as before. Progress screen not seen yet. Uncommitted. |
+| QWEN-005 | [x] | Land near water is wetter (Terrain Noise pass, off by default) | qwen | https://trello.com/c/xFVHTvOQ | Applied 2026-12-11, uncommitted. Weight is 0 by default. Not tried in editor. |
+| QWEN-006 | [x] | Crops grow only in their seasons | qwen | https://trello.com/c/HEGmYtZ4 | Applied, uncommitted. Follow-up: tile info and seed stall ignore seasons. |
+| QWEN-007 | [x] | Weeds on untended farmland (which tiles, no visuals) | qwen | https://trello.com/c/MMqpIBUr | Applied, uncommitted. No visuals; a watered night clears weeds. |
+| QWEN-008 | [x] | Rules for overripe, rotten and fallen crops | qwen | https://trello.com/c/gDv5LoK4 | Applied, uncommitted. Rules only, not used by the game yet. |
+| QWEN-009 | [x] | Land never gets the Water biome (stray water tiles above lakes) | qwen | https://trello.com/c/H2OG4EA8 | Queued for the night of 2026-12-11, approved to build. Cause not yet confirmed on a map. |
+| QWEN-010 | [x] | Bigger worlds, first step: run generation one pass at a time | qwen | https://trello.com/c/e8aspx8o | Queued for the night of 2026-12-11, approved to build. |
+| QWEN-011 | [x] | Soil water rules: add, evaporate, water factor (slice of #33) | qwen | https://trello.com/c/xei0aRI7 | Queued 2026-12-12, approved to build. Rules only, nothing in the game uses them yet. |
+| QWEN-012 | [x] | Crop growth points, stress and health rules (slice of #34) | qwen | https://trello.com/c/P2CISIlD | Queued 2026-12-12, approved to build. Rules only, nothing in the game uses them yet. |
+| QWEN-013 | [x] | Soil fertility rules: drain, restore, compost (slice of #36) | qwen | https://trello.com/c/WGtL1Eef | Queued 2026-12-12, approved to build. Rules only, nothing in the game uses them yet. |
+| QWEN-014 | [x] | Storm damage rule for crops (slice of #58) | qwen | https://trello.com/c/EdB6Cgax | Queued 2026-12-12, approved to build. Rules only, nothing in the game uses them yet. |
+| QWEN-015 | [x] | Temperature and frost rules for crops (slice of #37) | qwen | https://trello.com/c/Oj4Yd4ER | Queued 2026-12-12, approved to build. Rules only, nothing in the game uses them yet. |
+| QWEN-016 | [x] | Snow weather type and season weights (slice of #57) | qwen | https://trello.com/c/ri8yf4WJ | Queued 2026-12-12, approved to build. Rules and a default sky look only; visuals and wiring later. |
+| T-036 | [x] | Landscape and foliage concepts (living world) | codex:gpt-6.2-sol/medium | https://trello.com/c/ByRiv8fd | 4 scenes, 8 plants in Art/Generated/T-036. All one setting; user wants a mix (T-037). |
+| T-037 | [x] | Concepts: a mix of locations | codex:gpt-6.2-sol/medium | https://trello.com/c/ByRiv8fd | 6 locations in Art/Generated/T-037. User picked meadow valley + pine mountains. |
+| T-038 | [~] | Large regions: meadow + pine mountains | codex:gpt-6.3-astra/medium | https://trello.com/c/i8jCDIY8 | Plan approved. Astra: step 1, tall-cliff test area. |
+| T-041 | [x] | Regions from scratch: meadow valley and pine mountains | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Build and specs 73/73 pass, maps checked. Regions off by default. River fix in: tributaries join and widen, 73/73 pass. Waiting for the user to judge in editor. |
+| T-039 | [!] | Regions: layout, blend and height per region | codex:gpt-6.3-astra/medium | https://trello.com/c/i8jCDIY8 | Dropped: code restored to before regions, last version in W:\Dev\_session_scripts\T-039-round2. Redone as T-041. |
+| QWEN-017 | [x] | Shade from tall neighbours | qwen | https://trello.com/c/cVqgqE5g | Applied 2026-12-13, uncommitted; both targets build, specs pass. Not wired into the game. |
+| QWEN-018 | [x] | Companion planting bonus | qwen | https://trello.com/c/cVqgqE5g | Applied 2026-12-13, uncommitted; both targets build, specs pass. Not wired into the game. |
+| QWEN-019 | [x] | Pests spread between neighbouring crops | qwen+claude | https://trello.com/c/cVqgqE5g | Applied 2026-12-13, uncommitted; both targets build, specs pass. Salt fixed by Claude. Not wired in. |
+| QWEN-020 | [x] | Perennial plants grow and fruit every year | qwen | https://trello.com/c/5lbKmpG4 | Applied 2026-12-13, uncommitted; both targets build, specs pass. Not wired into the game. |
+| QWEN-021 | [x] | Which tiles a wide road covers | qwen+claude | https://trello.com/c/myfeUbI7 | Applied 2026-12-13, uncommitted; both targets build, specs pass. Test name clash fixed. Not wired in. |
+| QWEN-022 | [x] | Shop opening hours | qwen | https://trello.com/c/DiutT6Ql | Applied 2026-12-13, uncommitted; both targets build, specs pass. Not wired into the game. |
+| QWEN-023 | [x] | Shop stock by season | qwen+claude | https://trello.com/c/DiutT6Ql | Applied 2026-12-13, uncommitted; both targets build, specs pass. Test cases added. Not wired in. |
+| QWEN-024 | [x] | Friendship with shopkeepers | qwen | https://trello.com/c/DiutT6Ql | Applied 2026-12-13, uncommitted; both targets build, specs pass. Not wired into the game. |
+| QWEN-025 | [x] | Pick spaced village sites from scored places | qwen+claude | https://trello.com/c/DiutT6Ql | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-026 | [x] | Compost bin turns rotten crops into compost | qwen | https://trello.com/c/dsFuLloj | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-027 | [x] | Crop rotation penalty | qwen | https://trello.com/c/dsFuLloj | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-028 | [x] | Windbreaks protect crops from storms | qwen+claude | https://trello.com/c/hmn7V4eN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-029 | [x] | Crops sway with the wind | qwen | https://trello.com/c/hmn7V4eN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-030 | [x] | Walking in snow is slower | qwen+claude | https://trello.com/c/hTc6cYLF | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-031 | [x] | Harvest quality and price | qwen+claude | https://trello.com/c/eqfJSFC7 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-032 | [x] | Over the shoulder camera blend rules | qwen+claude | https://trello.com/c/xwMukvnl | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-033 | [ ] | Plan: use soil water levels in the game | qwen | https://trello.com/c/sWLPvIaC | Plan approved 2026-12-13; waiting to be built. |
+| QWEN-034 | [ ] | Plan: use growth points, stress and health for crops | qwen | https://trello.com/c/87oB1uod | Plan approved 2026-12-13; build after QWEN-033 is applied, with the water factor changed to soil levels. |
+| QWEN-035 | [ ] | Plan: main roads two to three tiles wide | qwen | https://trello.com/c/myfeUbI7 | Plan approved 2026-12-13; waiting to be built. |
+| QWEN-036 | [ ] | Plan: village placement pass | qwen | https://trello.com/c/DiutT6Ql | Plan approved 2026-12-13; build after QWEN-035 is applied (shared files). |
+| T-040 | [x] | Trial: Astra animates the young farmer hoeing (loop) | codex:gpt-6.3-astra/medium | https://trello.com/c/PAFkmMnX | Kept as a trial, not imported. Round 2 passed 12/12 checks; v1 kept. Young farmer shirt still stretches. |
+| QWEN-038 | [x] | Moon phase names | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-040 | [x] | Tool upgrade costs | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-041 | [x] | Tiles an upgraded tool works | qwen+claude | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-042 | [x] | Market prices fall when you flood them | qwen+claude | https://trello.com/c/lIWvwRHb | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-043 | [x] | Villager delivery requests | qwen | https://trello.com/c/lIWvwRHb | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-044 | [x] | Fence joining shapes | qwen+claude | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-045 | [x] | Which wildlife is out | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-046 | [x] | Preserve jar | qwen | https://trello.com/c/lIWvwRHb | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-047 | [x] | Item stack limits | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-048 | [x] | Trees grow back after chopping | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-049 | [x] | Farm lamps at dusk and dawn | qwen+claude | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-050 | [x] | Animal care and eggs | qwen | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-051 | [x] | Fishing bite chance | qwen+claude | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-052 | [x] | Scarecrows keep birds off | qwen+claude | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-053 | [x] | Rain barrel | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-054 | [x] | Beehive honey | qwen+claude | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-055 | [x] | Mushroom spawn chance | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-056 | [x] | Villager birthdays | qwen+claude | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-057 | [x] | Gift reactions | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-058 | [x] | Clock text | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-059 | [x] | Hits to break a resource | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-060 | [x] | Paths worn by walking | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-061 | [x] | Rainbow after rain | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-062 | [x] | Star brightness | qwen+claude | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-063 | [x] | Earnings milestones | qwen+claude | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-064 | [x] | Compass direction of a yaw | qwen+claude | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-065 | [x] | Animal feed store | qwen+claude | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |

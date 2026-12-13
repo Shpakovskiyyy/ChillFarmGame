@@ -32,3 +32,6 @@ Art/Generated/**/*.blend
 Art/Generated/**/*.blend1
 Art/Generated/**/*.fbx
 Art/Generated/**/*.glb
+
+# Python caches
+__pycache__/

@@ -6,6 +6,8 @@
   Draft mode (-Task): reads .claude/handoff/<ID>/BRIEF.md and runs `codex exec` with Art/Generated/<ID>/
   as its only writable folder, then (without any LLM) runs the brief's Verification Command, checks that
   only Target Files changed, and retries Codex once if verification fails.
+  A brief with "- mode: code" lets Codex edit the listed files under Source/ as well. It then runs from the
+  repository root, and anything changed outside the targets stops the run before verification builds it.
   -FixNotes sends one correction round to Codex for an existing draft. -VerifyOnly re-runs verification.
 
   Read-only modes: -Review reviews the uncommitted changes (or <Base>...HEAD with -Base);
@@ -132,12 +134,22 @@ $TimeoutMinutes = if ($timeoutRaw -match '^\d+$') { [int]$timeoutRaw } else { 20
 if (-not $Model -or $Model -match '[<>|]') { Fail 2 "BRIEF model is missing or still a placeholder: '$Model'." }
 if ($Effort -notin 'low', 'medium', 'high', 'xhigh', 'max') { Fail 2 "BRIEF effort must be low|medium|high|xhigh|max, got '$Effort'." }
 
+$kind = (Get-Field $cfg 'mode') ?? 'draft'
+if ($kind -notin 'draft', 'code') { Fail 2 "BRIEF mode must be draft or code, got '$kind'." }
+$isCode = $kind -eq 'code'
+
 $targets = @(((Get-Section 'Target Files') ?? '') -split "\r?\n" |
     Where-Object { $_ -match '^\s*-\s+(\S.*)$' } |
     ForEach-Object { ($Matches[1].Trim() -replace '\\', '/').Trim('`') })
 if ($targets.Count -eq 0 -or ($targets | Where-Object { $_ -match '[<>]' })) { Fail 2 "BRIEF Target Files are missing or still placeholders." }
-$outside = @($targets | Where-Object { -not $_.StartsWith($sandbox) -or $_ -match '\.\.' })
-if ($outside.Count) { Fail 2 "Target Files outside $sandbox are not allowed for Codex: $($outside -join ', ')." }
+# Code mode adds single, named source files. Build rules are C# that the verification build would execute.
+function Test-IsAllowedTarget([string]$path) {
+    if ($path -match '\.\.') { return $false }
+    if ($path.StartsWith($sandbox)) { return $true }
+    $isCode -and $path -match '^Source/[^*?\[\]]+\.(h|cpp)$'
+}
+$outside = @($targets | Where-Object { -not (Test-IsAllowedTarget $_) })
+if ($outside.Count) { Fail 2 "Target Files not allowed for Codex in $kind mode: $($outside -join ', ')." }
 
 $verifyMatch = [regex]::Match(((Get-Section 'Verification Command') ?? ''), '(?ms)```(?:powershell|pwsh|ps1)?\s*\r?\n(.*?)```')
 $verify = if ($verifyMatch.Success) { $verifyMatch.Groups[1].Value.Trim() } else { '' }
@@ -145,8 +157,19 @@ if (-not $verify) { Fail 2 "BRIEF has no Verification Command code block." }
 $verifyLines = @($verify -split "\r?\n" | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') }).Count
 if ($verifyLines -gt $maxVerifyLines) { Fail 2 "Verification Command is $verifyLines lines (max $maxVerifyLines). Use .claude/scripts/check_images.py or a check script Codex writes in the sandbox." }
 
+# Verify rounds: Unreal runs outside Codex's sandbox, so each round is how Codex gets to see its code run.
+$attemptsRaw = (Get-Field $cfg 'max_attempts') ?? '2'
+if ($attemptsRaw -notmatch '^[1-5]$') { Fail 2 "BRIEF max_attempts must be 1..5, got '$attemptsRaw'." }
+$maxAttempts = if ($NoRetry) { 1 } else { [int]$attemptsRaw }
+
+# 'full' removes Codex's sandbox (the whole PC) so it can build and run Unreal itself. Approved by the user 2026-12-13.
+$access = (Get-Field $cfg 'sandbox') ?? 'workspace'
+if ($access -notin 'workspace', 'full') { Fail 2 "BRIEF sandbox must be workspace or full, got '$access'." }
+if ($access -eq 'full' -and -not $isCode) { Fail 2 "BRIEF sandbox full is for code mode only." }
+$codexSandbox = if ($access -eq 'full') { 'danger-full-access' } else { 'workspace-write' }
+
 if ($ParseOnly) {
-    Write-Output "task=$Task model=$Model effort=$Effort timeout=${TimeoutMinutes}m verify_lines=$verifyLines"
+    Write-Output "task=$Task mode=$kind model=$Model effort=$Effort timeout=${TimeoutMinutes}m verify_lines=$verifyLines max_attempts=$maxAttempts sandbox=$access"
     Write-Output "targets: $($targets -join ', ')"
     Write-Output "verify:`n$verify"
     exit 0
@@ -175,8 +198,15 @@ function Get-RepoSnapshot {
         $e = $entries[$i]
         $p = $e.Substring(3)
         if ($e[0] -in 'R', 'C') { $i++ }   # rename/copy: next entry is the source path
-        if ($p.StartsWith($sandbox) -or $p -like '.claude/handoff/*') { continue }
-        $snap[$p] = if (Test-Path -LiteralPath $p -PathType Leaf) { (git hash-object -- $p).Trim() } else { '<deleted>' }
+        # TASKS.md is the shared queue: other sessions edit it during a run, and nothing builds it.
+        if ($p.StartsWith($sandbox) -or $p -like '.claude/handoff/*' -or $p -eq 'TASKS.md') { continue }
+        $snap[$p] = '<deleted>'
+    }
+    # One git call for all files, without the LFS filter: the hashes are only compared with each other.
+    $files = @($snap.Keys | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    if ($files.Count) {
+        $hashes = @($files | git hash-object --no-filters --stdin-paths)
+        for ($i = 0; $i -lt $files.Count; $i++) { $snap[$files[$i]] = $hashes[$i] }
     }
     $snap
 }
@@ -225,6 +255,45 @@ Rules:
 - Finally write $root/${sandbox}RESULT.md following $root/.claude/handoff/RESULT.template.md. Keep it short.
 "@
 
+if ($isCode) {
+    $rules = @"
+You are a C++ worker for an Unreal Engine 5.8 game (ChillFarmGame). Claude Code reviews everything you write.
+The repository root is $root and it is your working directory.
+Read $root/.claude/handoff/$Task/BRIEF.md in full and carry it out. Paths in the brief are relative to the repository root.
+Rules:
+- Create or modify ONLY the files listed under 'Target Files', plus $($sandbox)RESULT.md. Anything else you change fails the run.
+- Follow Docs/CodeStyle.md and Docs/Architecture.md. Before writing a class, read the closest existing one and copy its structure,
+  naming, includes, comments and soft-reference use.
+- Do not commit, stash, switch branches or otherwise change git state.
+- Do not build, cook or start Unreal, and do not use the Unreal MCP server. The run script builds after you finish.
+- Unreal assets are made by a Python script you write in $sandbox for the pythonscript commandlet (no editor subsystems; it saves
+  its own assets and reports with unreal.log_warning). Claude reads it and runs it; you never run it.
+- Finally write $root/$($sandbox)RESULT.md following $root/.claude/handoff/RESULT.template.md. Keep it short.
+"@
+}
+if ($access -eq 'full') {
+    $rules = $rules.Replace('- Do not build, cook or start Unreal, and do not use the Unreal MCP server. The run script builds after you finish.', @"
+- You have no sandbox, so you may build and run Unreal yourself, headless only: .claude/scripts/ue-build.ps1 and .claude/scripts/ue-spec.ps1.
+  Run your work and look at its output before you finish. The run script verifies again afterwards.
+- Full access is for that. Do not change anything outside this repository, install software, or send project data anywhere.
+- Never close or kill a program you did not start (the user's editor included), and never move the mouse or take window focus.
+"@)
+}
+$workDir = if ($isCode) { $root } else { $sandboxAbs }
+
+# Code mode: files changed outside the targets, which must stop the run before anything builds them.
+function Get-Stray {
+    if (-not $isCode) { return @() }
+    @(Get-Changed $repoBefore (Get-RepoSnapshot) | Where-Object { -not (Test-IsTarget $_) })
+}
+function Invoke-GuardedVerify([string]$tag) {
+    $stray = @(Get-Stray)
+    if (-not $stray.Count) { return Invoke-Verify $tag }
+    $vLog = Join-Path $runDir "verify-$tag.log"
+    Set-Content -LiteralPath $vLog -Value "Not run: files outside Target Files changed:`n$($stray -join "`n")" -Encoding utf8
+    @{ Code = -1; Log = $vLog }
+}
+
 # ---------- run ----------
 $repoBefore = Get-RepoSnapshot
 $before = Get-SandboxSnapshot
@@ -234,43 +303,50 @@ $started = Get-Date
 $prompt = $rules
 if ($FixNotes) {
     $prompt += "`nA draft already exists in your working directory. Do not start over: apply only these corrections, then re-verify.`n$FixNotes"
-    $NoRetry = $true
+    # A correction round stays a single pass unless the brief asks for more rounds.
+    if (-not (Get-Field $cfg 'max_attempts')) { $maxAttempts = 1 }
 }
 
-$exit = Invoke-Codex $prompt 'a1' 'workspace-write' $sandboxAbs
+$exit = Invoke-Codex $prompt 'a1' $codexSandbox $workDir
 if ($exit -eq 'timeout') { Fail 2 "Codex timed out after $TimeoutMinutes min. Logs: $runDir" }
 if ($exit -ne 0 -and -not (Test-Path $resultPath)) { Fail 2 "Codex failed (exit $exit). Logs: $runDir" }
-$v = Invoke-Verify 'a1'
+$v = Invoke-GuardedVerify 'a1'
 $attempts = 1
 
-if ($v.Code -ne 0 -and -not $NoRetry) {
+while ($v.Code -ne 0 -and $attempts -lt $maxAttempts -and -not @(Get-Stray).Count) {
+    $attempts++
     $tail = (Get-Content $v.Log -Tail 40) -join "`n"
-    $retryPrompt = "$rules`nYour previous attempt FAILED the Verification Command (exit $($v.Code)). Last output:`n``````n$tail`n``````n" +
-        "Fix the cause, re-run the verification, and rewrite RESULT.md."
-    $exit = Invoke-Codex $retryPrompt 'a2' 'workspace-write' $sandboxAbs
-    if ($exit -eq 'timeout') { Fail 2 "Codex retry timed out after $TimeoutMinutes min. Logs: $runDir" }
-    $v = Invoke-Verify 'a2'
-    $attempts = 2
+    # Every round is a fresh Codex session: it only knows the brief, the files on disk and this prompt.
+    $retryPrompt = "$prompt`nRound $attempts of ${maxAttempts}: the code on disk FAILED the Verification Command (exit $($v.Code)). Do not start over. Last output:`n``````n$tail`n``````n" +
+        "$(if ($isCode) { "Full log: $($v.Log). Fix the cause and rewrite RESULT.md, noting what you tried. Do not run the command yourself: the script runs it again. Images the specs wrote under Saved/Reports/ are there to look at, even when the specs pass." } else { 'Fix the cause, re-run the verification, and rewrite RESULT.md.' })"
+    $exit = Invoke-Codex $retryPrompt "a$attempts" $codexSandbox $workDir
+    if ($exit -eq 'timeout') { Fail 2 "Codex round $attempts timed out after $TimeoutMinutes min. Logs: $runDir" }
+    $v = Invoke-GuardedVerify "a$attempts"
 }
 
 # ---------- scope check ----------
 $changed = Get-Changed $before (Get-SandboxSnapshot)
 $inScope = @($changed | Where-Object { (Test-IsTarget $_) -and $_ -notlike '*__pycache__/*' })
 $outOfScope = @($changed | Where-Object { -not (Test-IsTarget $_) })
-$elsewhere = Get-Changed $repoBefore (Get-RepoSnapshot)
+$elsewhere = @(Get-Changed $repoBefore (Get-RepoSnapshot))
+if ($isCode) {
+    $inScope = @($inScope) + @($elsewhere | Where-Object { Test-IsTarget $_ })
+    $outOfScope = @($outOfScope) + @($elsewhere | Where-Object { -not (Test-IsTarget $_) })
+    $elsewhere = @()
+}
 
 # ---------- summary ----------
 $resultStatus = if (Test-Path $resultPath) {
     ([regex]::Match((Get-Content $resultPath -Raw), '(?ms)^##\s+Status\s*\r?\n\s*(\S+)')).Groups[1].Value
 } else { 'MISSING' }
 
-$status = if ($v.Code -ne 0) { 'VERIFY_FAILED' } elseif ($outOfScope.Count) { 'OUT_OF_SCOPE' } else { 'PASS' }
+$status = if ($v.Code -gt 0) { 'VERIFY_FAILED' } elseif ($outOfScope.Count) { 'OUT_OF_SCOPE' } else { 'PASS' }
 $code = @{ PASS = 0; VERIFY_FAILED = 1; OUT_OF_SCOPE = 3 }[$status]
 $mins = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
 
 $summary = @(
     "STATUS: $status"
-    "task: $Task | codex: $Model/$Effort | attempts: $attempts | $mins min"
+    "task: $Task | $kind | codex: $Model/$Effort | attempts: $attempts | $mins min"
     "verify exit: $($v.Code) (log: $($v.Log | Resolve-Path -Relative))"
     "RESULT.md: $resultStatus"
     "changed targets ($($inScope.Count)): $(($inScope | Select-Object -First 8) -join ', ')"

@@ -2,15 +2,17 @@
 
 <!-- Lives at .claude/handoff/<TASK-ID>/BRIEF.md. Codex starts from ONLY this file, so it must be self-contained.
      The run script parses the sections marked (parsed): keep their headings and line shapes exactly.
-     Codex is a sandboxed draft/asset worker: every Target File is under Art/Generated/<TASK-ID>/. -->
+     Draft briefs: every Target File is under Art/Generated/<TASK-ID>/. Code briefs ("- mode: code") may also
+     name single files under Source/ and verify with: pwsh -NoProfile -File .claude/scripts/ue-build.ps1 -->
 
 ## Task
 - id: <TASK-ID from TASKS.md>
 - trello: <card URL or "none">
-- kind: <concept-2d | mesh-draft | data | boilerplate>
+- kind: <concept-2d | mesh-draft | data | boilerplate | code>
 - goal: <one sentence: what exists in the sandbox when this is done>
 
 ## Codex Execution Config (parsed)
+- mode: <draft | code>
 - model: <gpt-6-luna | gpt-6.2-sol | gpt-6.1-terra>
 - effort: <low | medium>
 - timeout_minutes: <10-30>

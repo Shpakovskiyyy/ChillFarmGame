@@ -1,7 +1,7 @@
 ---
 name: tester
 description: Builds and tests ChillFarmGame on request - UBT builds, one named automation spec, headless editor Python, -game smoke runs and screenshots - and replies with a short PASS/FAIL report. The prompt must name the checkout path, the exact actions and what counts as passing.
-model: sonnet
+model: haiku
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, PowerShell
 ---
