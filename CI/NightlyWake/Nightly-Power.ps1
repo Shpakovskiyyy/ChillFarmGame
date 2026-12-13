@@ -43,6 +43,9 @@ function Write-Log([string]$Message) {
 	try { Add-Content -Path $LogFile -Value $Line } catch { }
 }
 
+# The task runs unattended, so an error nobody catches has to reach the log.
+trap { Write-Log "Failed at line $($_.InvocationInfo.ScriptLineNumber): $_"; break }
+
 # Jenkins keeps the log open while the build runs, so read it with sharing allowed.
 function Read-SharedText([string]$Path) {
 	try {
@@ -111,7 +114,13 @@ if ($PriorState -eq 'On') {
 # Someone using the PC: an Active session that isn't locked and had input recently.
 $UserPresent = $false
 $Locked = @(Get-Process LogonUI -ErrorAction SilentlyContinue | ForEach-Object { $_.SessionId })
-foreach ($Line in @(query user 2>$null | Select-Object -Skip 1)) {
+# With nobody signed in, query writes "No User exists" to stderr. Under 'Stop', Windows PowerShell turns
+# that redirected line into a terminating error and the script would end here without shutting down.
+$ErrorActionPreference = 'Continue'
+$Sessions = @(query user 2>$null | Select-Object -Skip 1)
+$ErrorActionPreference = 'Stop'
+if (-not $Sessions) { Write-Log 'Nobody is signed in.' }
+foreach ($Line in $Sessions) {
 	# USERNAME  SESSIONNAME  ID  STATE  IDLE TIME  LOGON TIME   (SESSIONNAME can be empty)
 	$Match = [regex]::Match($Line, '\s(\d+)\s+(Active|Disc)\s+(\S+)\s')
 	if (-not $Match.Success -or $Match.Groups[2].Value -ne 'Active') { continue }
