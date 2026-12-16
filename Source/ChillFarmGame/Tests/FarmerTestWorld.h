@@ -58,8 +58,8 @@ public:
 	// Lets this much time pass, in steps short enough that the world does not cut them.
 	void Advance(float InSeconds)
 	{
-		const auto Step = 0.1f;
-		for (auto Left = InSeconds; Left > UE_KINDA_SMALL_NUMBER; Left -= Step)
+		constexpr float Step = 0.1f;
+		for (float Left = InSeconds; Left > UE_KINDA_SMALL_NUMBER; Left -= Step)
 		{
 			World->Tick(LEVELTICK_All, FMath::Min(Left, Step));
 			// Timers run once per frame number.
