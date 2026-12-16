@@ -15,7 +15,7 @@ namespace RegionRules
 		FRegionSettings Settings;
 		Settings.BaseHeight = 2.83f;
 		Settings.Roughness = 1.f;
-		Settings.MaxLevel = 10;
+		Settings.MaxLevel = 100;
 		Settings.WaterLevel = 3;
 		Settings.Lowland = EBiomeType::Forest;
 		Settings.Upland = EBiomeType::Mountains;
@@ -469,14 +469,87 @@ namespace RegionRules
 		}
 	}
 
-	// More room on each ledge than a one-level quantization leaves. The valley keeps its
-	// gentle one-level steps. Only the Ramps pass cuts paths up the taller faces.
-	int32 Terrace(float Height)
+	// Each crest falls towards its saddle along the spine and more steeply across it.
+	// A convex cross section leaves a wide gentle apron below a narrow arête.
+	struct FCrest
 	{
-		if (Height < 3.5f) return FMath::RoundToInt32(Height);
-		if (Height < 5.85f) return 5;
-		if (Height < 8.18f) return 7;
-		return Height < 9.37f ? 9 : 10;
+		FVector2f Start;
+		FVector2f Axis;
+		float Length;
+		float Peak;
+		float Fall;
+		float Grade;
+
+		float Relief(const FVector2f& Point) const
+		{
+			const auto Offset = Point - Start;
+			const auto Along = FMath::Clamp(Offset | Axis, 0.f, Length);
+			const auto Height = Peak - Fall * Along;
+			const auto Across = (Offset - Axis * Along).SizeSquared() * Grade * Grade;
+			if (Across >= Height * Height) return 0.f;
+			const auto Remaining = Height - FMath::Sqrt(Across);
+			return Remaining * (0.32f + 0.68f * Remaining / Height);
+		}
+	};
+
+	// Choose a high point between headwaters in each reach, with an irregular skyline
+	// even when viewed straight across the valley. Keep the drainage stream independent.
+	TArray<FCrest> MakeCrests(const FRandomStream& Stream, const FIntPoint& Size, const TArray<FChannel>& Channels)
+	{
+		TArray<FCrest> Crests;
+		const int32 Count = FMath::Max(1, FMath::RoundToInt32(Size.Y / 195.f));
+		const auto Span = static_cast<float>(Size.Y) / Count;
+		const auto Scale = Size.X / 1024.f;
+		auto Last = FVector2f::ZeroVector;
+		auto LastHeight = 0.f;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			auto Peak = FVector2f::ZeroVector;
+			auto Best = -1.f;
+			for (int32 Try = 0; Try < 22; ++Try)
+			{
+				const auto X = Sample(Stream, 158.f, 365.f) * Scale;
+				const auto Y = (I + Sample(Stream, 0.28f, 0.72f)) * Span;
+				auto Clearance = 86.f;
+				for (const auto& Channel : Channels)
+				{
+					const int32 D = FMath::RoundToInt32(X) - Channel.Source;
+					if (D >= Channel.Sections.Num() || Channel.Sections.IsEmpty()) continue;
+					const auto DY = Y - Channel.Sections[FMath::Max(D, 0)].Center();
+					const int32 DX = FMath::Min(0, D);
+					Clearance = FMath::Min(Clearance, FMath::Sqrt(DY * DY + DX * DX));
+				}
+				const auto Score = Clearance + 12.f * Stream.FRand() + 0.045f * X / Scale;
+				if (Score <= Best) continue;
+				Peak = FVector2f(X, Y);
+				Best = Score;
+			}
+
+			const auto Height = Sample(Stream, 68.f, 90.f);
+			const auto Add = [&](FVector2f Start, float Top, FVector2f End, float Bottom)
+			{
+				const auto Length = FMath::Max(1.f, (End - Start).Size());
+				Crests.Add({ Start, (End - Start) / Length, Length, Top, (Top - Bottom) / Length,
+					Sample(Stream, 0.53f, 0.79f) });
+			};
+			if (I)
+			{
+				const auto Saddle = FMath::Lerp(Last, Peak, Sample(Stream, 0.37f, 0.63f))
+					+ FVector2f(Sample(Stream, -65.f, 35.f), 0.f);
+				const auto Pass = Sample(Stream, 25.f, 42.f);
+				Add(Last, LastHeight, Saddle, Pass);
+				Add(Peak, Height, Saddle, Pass);
+			}
+			const auto Side = Sample(Stream, -86.f, 86.f);
+			const auto Shoulder = Peak + FVector2f(Sample(Stream, 48.f, 90.f), Side);
+			const auto Spur = Sample(Stream, 29.f, 48.f);
+			Add(Peak, Height, Shoulder, Spur);
+			Add(Shoulder, Spur, Shoulder + FVector2f(89.f, -0.65f * Side), 6.f);
+			Add(Peak, Height, Peak + FVector2f(-154.f * Scale, Sample(Stream, -98.f, 98.f)), 18.f);
+			Last = Peak;
+			LastHeight = Height;
+		}
+		return Crests;
 	}
 
 	FMap Generate(const FTileGridLayout& InLayout, FRandomStream Stream,
@@ -514,14 +587,33 @@ namespace RegionRules
 		};
 
 		const auto RiverStream = Stream;
-		const auto ReliefAt = [&](int32 X, int32 Y) { return RidgeHeight(Warp(X, Y)); };
-		// If a tight bend or a wide junction cannot be trimmed without severing a
-		// stream, try another course. Bound the work even on very small custom grids.
+		// Give each kilometre of range its own outlet. Feeding the entire 2048 m valley
+		// into a single river leaves too little water in the meadow and very wide joins.
+		const int32 Outlets = FMath::Max(1, FMath::RoundToInt32(Size.Y / 1024.f));
 		TArray<FChannel> Channels;
-		for (int32 Attempt = 0; Attempt < 12; ++Attempt)
+		for (int32 I = 0; I < Outlets; ++I)
 		{
-			Channels = PlotDrainage(RiverStream, Size, ReliefAt);
-			if (TrimBanks(Channels)) break;
+			const int32 Start = I * Size.Y / Outlets;
+			const auto BasinSize = FIntPoint(Size.X, (I + 1) * Size.Y / Outlets - Start);
+			const auto ReliefAt = [&](int32 X, int32 Y) { return RidgeHeight(Warp(X, Start + Y)); };
+			TArray<FChannel> Basin;
+			// Retry a bend or junction that cannot be trimmed without severing a stream.
+			for (int32 Attempt = 0; Attempt < 12; ++Attempt)
+			{
+				Basin = PlotDrainage(RiverStream, BasinSize, ReliefAt);
+				if (TrimBanks(Basin)) break;
+			}
+			for (auto& Channel : Basin)
+			{
+				Channel.Head += Start;
+				if (Channel.Joins != INDEX_NONE) Channel.Joins += Channels.Num();
+				for (auto& Section : Channel.Sections)
+				{
+					Section.Low += Start;
+					Section.High += Start;
+				}
+			}
+			Channels.Append(MoveTemp(Basin));
 		}
 		AddWater(InLayout, Frame, Channels, Map);
 
@@ -529,12 +621,13 @@ namespace RegionRules
 		const int32 Basins = Size.X >= 128 ? Size.Y / 340 : 0;
 		for (int32 I = 0; I < Basins * 7; ++I) Stream.FRand();
 
-		// Two columns of cells. Neighbours along the range share a region, so their common
-		// edge disappears. Interpolate each row's divide before warping it. The offsets sum
-		// to at most 88 m either way, leaving cells 424 to 600 m wide on the 1024 m map.
+		// Only the central divide separates different regions. The outer 512 m columns
+		// on a 2048 m map continue the same terrain. Warping the divide by at most 88 m
+		// leaves the two cells beside it 424 to 600 m wide.
 		const int32 Rows = FMath::Max(1, FMath::RoundToInt32(Size.Y / 512.f));
 		TArray<float> Divides;
 		for (int32 Row = 0; Row < Rows; ++Row) Divides.Add(Size.X * 0.5f + Sample(Stream, -18.f, 18.f));
+		const auto Crests = MakeCrests(Stream, Size, Channels);
 
 		for (int32 Y = 0; Y < Size.Y; ++Y)
 		{
@@ -558,10 +651,21 @@ namespace RegionRules
 				const auto Hills = 0.55f * FMath::Sin(0.016f * U + 0.018f * V + P[9])
 					+ 0.49f * FMath::Sin(0.034f * U - 0.022f * V + P[10])
 					+ 0.32f * FMath::Sin(0.046f * U + 0.031f * V + P[11]);
-				const auto Relief = Weight > 0.f ? RidgeHeight(Point) : 0.f;
 				const auto Plain = InMeadow.BaseHeight + InMeadow.Roughness * Hills;
-				const auto Range = InMountains.BaseHeight + InMountains.Roughness * (Hills + 7.f * Relief);
-				auto Height = FMath::Lerp(Plain, Range, Weight);
+				auto Height = Plain;
+				if (Weight > 0.f)
+				{
+					// Warp the divide less than the foothills so steep faces never fold over.
+					const auto Rock = FMath::Lerp(FVector2f(X, Y), Point, 0.48f);
+					auto Alpine = 0.f;
+					for (const auto& Crest : Crests) Alpine = FMath::Max(Alpine, Crest.Relief(Rock));
+					const auto Folds = FMath::Sin(0.13f * U + 0.071f * V + P[3])
+						+ 0.6f * FMath::Sin(0.19f * V - 0.11f * U + P[5]);
+					const auto Relief = 8.f * RidgeHeight(Point) + Alpine
+						+ 2.8f * Folds * FMath::SmoothStep(4.f, 35.f, Alpine);
+					const auto Range = InMountains.BaseHeight + InMountains.Roughness * (Hills + Relief);
+					Height = FMath::Lerp(Plain, Range, Weight);
+				}
 				for (const auto& Channel : Channels)
 				{
 					const int32 D = X - Channel.Source;
@@ -575,8 +679,8 @@ namespace RegionRules
 				}
 				const auto Cap = FMath::Lerp(static_cast<float>(InMeadow.MaxLevel),
 					static_cast<float>(InMountains.MaxLevel), Weight);
-				const int32 Limit = FMath::Clamp(FMath::RoundToInt32(Cap), 1, 10);
-				Map.Levels[Index] = static_cast<uint8>(FMath::Clamp(Terrace(Height), 1, Limit));
+				const int32 Limit = FMath::Clamp(FMath::RoundToInt32(Cap), 1, 253);
+				Map.Levels[Index] = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Height), 1, Limit));
 			}
 		}
 		return Map;

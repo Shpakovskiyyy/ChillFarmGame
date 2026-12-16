@@ -100,10 +100,10 @@ protected:
 	bool bGenerateWhenLevelOpens = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "1", ClampMax = "2048"))
-	int32 GridSizeX = 1024;
+	int32 GridSizeX = 2048;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "1", ClampMax = "2048"))
-	int32 GridSizeY = 1024;
+	int32 GridSizeY = 2048;
 
 	// Edge length of one tile in world units.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "1"))

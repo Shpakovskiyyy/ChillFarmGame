@@ -79,6 +79,32 @@ void UMeadowFarmPass::Execute(FTileGenerationContext& Context) const
 }
 
 
+void URegionalTreesPass::Execute(FTileGenerationContext& Context) const
+{
+	if (!Context.Regions.IsEnabled()) return;
+
+	// The starter resource set identifies its trees by their stable save ids.
+	static const FName Oak(TEXT("Oak"));
+	static const FName Pine(TEXT("Pine"));
+	Context.Resources.RemoveAll([&](const FTileResource& Resource)
+	{
+		const auto Id = Resource.Type->GetResourceId();
+		if (Id != Oak && Id != Pine) return false;
+		const int32 Index = Context.ToIndex(Resource.Tile);
+		const auto& Tile = Context.Grid.GetTiles()[Index];
+		const auto Weight = Context.Regions.MountainWeight[Index];
+		// Thin clumps towards the open valley rather than ending the forest in a wall.
+		const auto Density = FMath::SmoothStep(0.55f, 0.95f, Weight);
+		const auto Roll = static_cast<uint32>(Resource.Seed) * (1.0 / 4294967296.0);
+		if (TileData::GetTopLevel(Tile) <= RegionRules::TreeLine && Roll < Density
+			&& (Id == Pine || Tile.Height < 8)) return false;
+
+		Context.Mutate(Resource.Tile, FTileMutation().SetFlag(ETileFlags::Occupied, false), TEXT("Tree line"));
+		return true;
+	});
+}
+
+
 /* Terrain */
 
 void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
@@ -120,7 +146,7 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 			// from the drainage channels, never from thresholding the fine noise.
 			const auto bRegional = Context.Regions.IsEnabled();
 			Context.HeightField[Index] = bRegional
-				? 0.34f + 0.052f * Context.Regions.Levels[Index] + 0.12f * Height : Height;
+				? 0.34f + 0.052f * FMath::Min<int32>(10, Context.Regions.Levels[Index]) + 0.12f * Height : Height;
 			Context.MoistureField[Index] = Moisture;
 			Context.DetailField[Index] = Detail;
 
@@ -564,7 +590,7 @@ void UBiomeAssignmentPass::Execute(FTileGenerationContext& Context) const
 			const auto& Regions = Context.Regions;
 			const auto bMountain = Regions.MountainWeight[Index] > Context.DetailField[Index];
 			const auto& Settings = bMountain ? Regions.Mountains : Regions.Meadow;
-			const auto bUpland = bMountain ? Regions.Levels[Index] >= 7 : Moisture > 0.68f;
+			const auto bUpland = bMountain ? Regions.Levels[Index] > RegionRules::TreeLine : Moisture > 0.68f;
 			const auto Type = bUpland ? Settings.Upland : Settings.Lowland;
 			if (Type != EBiomeType::Water && FindBiome(Context, Type))
 			{
@@ -636,7 +662,8 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 	if (Context.WaterBody.Num() == Tiles.Num()) WaterRules.Body = Context.WaterBody;
 	WaterRules.NeverAbove = Context.WaterNeverAbove;
 	// Regional ledges can be taller than a single ramp. Keep the same bank and flow constraints.
-	const uint8 Step = Context.Regions.IsEnabled() ? 3 : static_cast<uint8>(MaxStep);
+	const auto bRegional = Context.Regions.IsEnabled();
+	const uint8 Step = bRegional ? 3 : static_cast<uint8>(MaxStep);
 	const auto Clamp = [&]() { return TileAlgorithms::ClampLevelsWithWater(Levels, Layout.Size, Step, WaterRules); };
 
 	Clamp();
@@ -647,7 +674,10 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 	IsLand.SetNumUninitialized(Tiles.Num());
 	for (int32 Index = 0; Index < Tiles.Num(); ++Index)
 	{
-		IsLand[Index] = Tiles[Index].IsGenerated() && !Tiles[Index].IsWater();
+		// Narrow contours on steep rock are the face itself. Merging them erodes the tips
+		// and keeps creating new small shelves for all eight rounds.
+		IsLand[Index] = Tiles[Index].IsGenerated() && !Tiles[Index].IsWater()
+			&& (!bRegional || Levels[Index] <= RegionRules::TreeLine);
 	}
 
 	TArray<bool> Merged;
@@ -968,7 +998,35 @@ namespace RegionalRamps
 		int32 Main = 0;
 		for (int32 Area = 1; Area < Count; ++Area) if (Sizes[Area] > Sizes[Main]) Main = Area;
 
-		TArray<int32> Queue;
+		// Prefer a way around a crag to cutting straight into it. Always extend across
+		// the smallest remaining rise first, so a deep valley cannot gouge long slots
+		// into a face which is already accessible from its other side.
+		struct FApproach
+		{
+			int32 Index;
+			int32 Entry;
+			FIntPoint Offset;
+		};
+		TArray<FApproach> Pending[256];
+		int32 Cost = 256;
+		const auto Offer = [&](const FIntPoint& Tile, const FIntPoint& Offset)
+		{
+			const auto Next = Tile + Offset;
+			if (!Layout.Contains(Next)) return;
+			const int32 Index = Layout.ToIndex(Next);
+			if (Areas[Index] == INDEX_NONE || Areas[Index] == Main) return;
+
+			ETileCorner First, Second;
+			TileData::GetEdgeCorners(Offset, First, Second);
+			const auto& From = Grid.GetTile(Tile);
+			const int32 Target = Grid.GetTile(Next).Height;
+			const int32 A = TileData::GetCornerLevel(From, First);
+			const int32 B = TileData::GetCornerLevel(From, Second);
+			const int32 Entry = FMath::Clamp(Target, FMath::Min(A, B), FMath::Max(A, B));
+			const int32 Rise = FMath::Abs(Target - Entry);
+			Pending[Rise].Add({ Index, Entry, Offset });
+			Cost = FMath::Min(Cost, Rise);
+		};
 		for (int32 Index = 0; Index < Areas.Num(); ++Index)
 		{
 			if (Areas[Index] == INDEX_NONE || Areas[Index] == Main) continue;
@@ -977,30 +1035,27 @@ namespace RegionalRamps
 			{
 				if (!Layout.Contains(Tile + Offset)) continue;
 				const int32 Next = Layout.ToIndex(Tile + Offset);
-				if (Areas[Next] == Main) Queue.Add(Next);
+				if (Areas[Next] == Main) Offer(Tile + Offset, FIntPoint::ZeroValue - Offset);
 			}
 		}
 
-		for (int32 Head = 0; Head < Queue.Num(); ++Head)
+		while (Cost < UE_ARRAY_COUNT(Pending))
 		{
-			const auto Tile = Layout.ToTile(Queue[Head]);
-			const auto& From = Grid.GetTile(Tile);
-			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+			if (Pending[Cost].IsEmpty())
 			{
-				const auto Next = Tile + Offset;
-				if (!Layout.Contains(Next)) continue;
-				const int32 Index = Layout.ToIndex(Next);
-				if (Areas[Index] == INDEX_NONE || Areas[Index] == Main) continue;
-
-				ETileCorner First, Second;
-				TileData::GetEdgeCorners(Offset, First, Second);
-				const int32 Level = FMath::Max(TileData::GetCornerLevel(From, First),
-					TileData::GetCornerLevel(From, Second));
-				Context.Mutate(Next, FTileMutation().SetHeight(static_cast<uint8>(Level)).SetSlope(0),
-					TEXT("Join a narrow ledge"));
-				Areas[Index] = Main;
-				Queue.Add(Index);
+				++Cost;
+				continue;
 			}
+			const auto [Index, Entry, Offset] = Pending[Cost].Pop(EAllowShrinking::No);
+			if (Areas[Index] == Main) continue;
+			const auto Tile = Layout.ToTile(Index);
+			const int32 Exit = FMath::Clamp<int32>(Grid.GetTile(Tile).Height, Entry - 1, Entry + 1);
+			const uint8 Level = static_cast<uint8>(FMath::Min(Entry, Exit));
+			const uint8 Mask = Entry == Exit ? 0
+				: TileData::MakeEdgeSlope(Exit > Entry ? Offset : FIntPoint::ZeroValue - Offset);
+			Context.Mutate(Tile, FTileMutation().SetHeight(Level).SetSlope(Mask), TEXT("Join a narrow ledge"));
+			Areas[Index] = Main;
+			for (const auto& Direction : FTileGrid::GetCardinalOffsets()) Offer(Tile, Direction);
 		}
 	}
 
@@ -1067,6 +1122,14 @@ void URampPass::Execute(FTileGenerationContext& Context) const
 	if (Context.Regions.IsEnabled())
 	{
 		RegionalRamps::Connect(Context);
+		// Set the bare surface after the last change of height, before roads and resources.
+		const auto Tiles = Context.Grid.GetTiles();
+		for (int32 Index = 0; Index < Tiles.Num(); ++Index)
+		{
+			if (Tiles[Index].Height <= RegionRules::TreeLine || Tiles[Index].IsWater()) continue;
+			Context.Mutate(Context.GetLayout().ToTile(Index), FTileMutation().SetType(ETileType::Rock)
+				.SetBiome(Context.Regions.Mountains.Upland).SetFertility(0), TEXT("Above the tree line"));
+		}
 		return;
 	}
 

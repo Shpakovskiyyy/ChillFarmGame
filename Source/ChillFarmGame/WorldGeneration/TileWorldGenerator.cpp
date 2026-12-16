@@ -1,5 +1,8 @@
 ﻿#include "TileWorldGenerator.h"
 
+#include "DayCycleSubsystem.h"
+#include "FarmSaveGame.h"
+#include "FarmSaveSubsystem.h"
 #include "SGenerationProgress.h"
 #include "TileGenerationRunner.h"
 #include "TileGrid.h"
@@ -31,6 +34,28 @@ namespace
 		TEXT("CFG.World.Regions"),
 		0,
 		TEXT("Use the built-in meadow and mountain regions on the next generation."));
+
+	// LoadOnStart refuses a different map, but the next morning would still replace that save.
+	// Protect the default slot even for New Game. Leave other worlds and manual saves alone.
+	void ProtectOldFarm(UWorld& World, FIntPoint Size)
+	{
+		if (!World.IsGameWorld()) return;
+		auto* Days = World.GetSubsystem<UDayCycleSubsystem>();
+		auto* Saves = World.GetSubsystem<UFarmSaveSubsystem>();
+		const auto& Slot = UFarmSaveSubsystem::DefaultSlot;
+		if (!Days || !Saves || !UGameplayStatics::DoesSaveGameExist(Slot, 0)) return;
+
+		const auto* Saved = Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+		if (Saved && Saved->MapSize == Size) return;
+
+		Days->OnDayStarted.RemoveAll(Saves);
+		const auto OldSize = Saved ? FString::Printf(TEXT("%d x %d"), Saved->MapSize.X, Saved->MapSize.Y)
+			: FString(TEXT("unreadable"));
+		UE_LOG(LogFarmSave, Warning,
+			TEXT("Keeping '%s' (%s). This map is %d x %d. Autosave is off for this session. ")
+			TEXT("Use CFG.Save.Save with a different slot name to keep the new farm."),
+			*Slot, *OldSize, Size.X, Size.Y);
+	}
 }
 
 
@@ -120,6 +145,7 @@ TArray<const UTileGenerationPass*> ATileWorldGenerator::MakePassList(bool bUseBu
 		if (!bRegions || !Pass || !Pass->bEnabled || !Pass->IsA<UFarmSitePass>()) continue;
 		Result.Add(NewObject<UMeadowFarmPass>());
 	}
+	if (bRegions) Result.Add(NewObject<URegionalTreesPass>());
 	return Result;
 }
 
@@ -152,6 +178,13 @@ void ATileWorldGenerator::GenerateWorld()
 
 	RegionalFarm.Reset();
 	const auto PassList = MakePassList(CVarWorldRegions.GetValueOnGameThread() != 0);
+#if !UE_BUILD_SHIPPING
+	// Reproduce a regional map in a standalone game without resaving the level.
+	if (World->IsGameWorld() && CVarWorldRegions.GetValueOnGameThread() != 0)
+	{
+		FParse::Value(FCommandLine::Get(), TEXT("CFGWorldSeed="), WorldSeed);
+	}
+#endif
 
 	if (World->IsGameWorld() && !IsRunningCommandlet() && !GIsAutomationTesting)
 	{
@@ -272,6 +305,7 @@ void ATileWorldGenerator::PublishWorld(FTileGenerationContext& Context, double S
 	if (!TileWorld || World->bIsTearingDown || IsActorBeingDestroyed()) return;
 
 	const auto Size = Context.Grid.GetSize();
+	ProtectOldFarm(*World, Size);
 	if (Context.Regions.IsEnabled()) RegionalFarm = Context.ChosenFarmSite;
 	if (!Context.FarmSites.IsEmpty())
 	{
@@ -301,7 +335,7 @@ void ATileWorldGenerator::PublishWorld(FTileGenerationContext& Context, double S
 	if (auto* Visuals = FindVisualGrid())
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(ATileVisualGrid::RebuildAll);
-		Visuals->RebuildAll(*TileWorld, ChunkSize);
+		Visuals->RebuildAll(*TileWorld, ChunkSize, Context.Regions.IsEnabled());
 	}
 
 	UE_LOG(LogTileWorldGenerator, Display, TEXT("World generated in %.3f s (%d x %d tiles, seed %d)"),

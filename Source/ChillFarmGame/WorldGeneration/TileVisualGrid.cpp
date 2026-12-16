@@ -1,6 +1,7 @@
 ﻿#include "TileVisualGrid.h"
 
 #include "CFGCollision.h"
+#include "FarTerrain.h"
 #include "TileGrid.h"
 #include "TileCliffs.h"
 #include "TileNeighborResolver.h"
@@ -35,7 +36,7 @@ ATileVisualGrid::ATileVisualGrid()
 	RootComponent->SetMobility(EComponentMobility::Static);
 }
 
-void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunkSize)
+void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunkSize, bool bInRegions)
 {
 	ChunkSize = FMath::Max(1, InChunkSize);
 
@@ -48,6 +49,7 @@ void ATileVisualGrid::RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunk
 	}
 
 	ClearAllChunks();
+	bRegions = bInRegions;
 
 	const auto& Grid = InTileWorld.GetGrid();
 	if (Grid.IsEmpty()) return;
@@ -216,6 +218,7 @@ void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
 		if (GetChunkDistance(Grid, Chunk, Focus) <= StreamRadius * UnloadMargin) continue;
 		const auto Bounds = GetChunkBounds(Grid, Chunk);
 		DestroyChunk(Chunk);
+		if (bRegions) MarkFarPatches(Chunk);
 		FinalizeNavigation(Bounds);
 		++Dropped;
 	}
@@ -240,7 +243,11 @@ void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
 			if (Distance <= StreamRadius) Missing.Emplace(Distance, Chunk);
 		}
 	}
-	if (Missing.IsEmpty()) return;
+	if (Missing.IsEmpty())
+	{
+		if (bRegions && (bBuildAll || Dropped)) UpdateFarTerrain(Grid, bBuildAll);
+		return;
+	}
 	UE_LOG(LogTileVisualGrid, Verbose, TEXT("%d chunks missing around (%.0f, %.0f)"), Missing.Num(), Focus.X, Focus.Y);
 	Missing.Sort([](const TPair<double, FIntPoint>& A, const TPair<double, FIntPoint>& B) { return A.Key < B.Key; });
 
@@ -258,12 +265,96 @@ void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
 		// Chunks streamed in at the edge of the range get their collision a few frames late; nothing is
 		// near enough to stand on them yet, and cooking it here would cost most of the build.
 		BuildChunk(Grid, Entry.Value, /*bInCollisionLater*/ !bBuildAll && Entry.Key > MustBuildDistance);
+		if (bRegions) MarkFarPatches(Entry.Value);
 		DirtyArea += GetChunkBounds(Grid, Entry.Value);
 		++Built;
 	}
+	if (bRegions) UpdateFarTerrain(Grid, bBuildAll);
 	if (DirtyArea.IsValid) FinalizeNavigation(DirtyArea);
 	UE_LOG(LogTileVisualGrid, Log, TEXT("Built %d chunks around (%.0f, %.0f) in %.1f ms, %d drawn"),
 		Built, Focus.X, Focus.Y, (FPlatformTime::Seconds() - Start) * 1000.0, Chunks.Num());
+}
+
+void ATileVisualGrid::MarkFarPatches(const FIntPoint& InChunk)
+{
+	// All eight neighbours can share a vertex with a changed chunk.
+	for (int32 Y = FMath::Max(0, InChunk.Y - 1); Y <= InChunk.Y + 1; ++Y)
+	{
+		for (int32 X = FMath::Max(0, InChunk.X - 1); X <= InChunk.X + 1; ++X)
+		{
+			DirtyFarPatches.Add(FIntPoint(X, Y) / FarTerrain::ChunksPerPatch);
+		}
+	}
+}
+
+void ATileVisualGrid::UpdateFarTerrain(const FTileGrid& InGrid, bool bBuildAll)
+{
+	if (!bStreamChunks || !UTerrainSettings::UseSmoothTerrain() || !TilesVisualSet)
+	{
+		DirtyFarPatches.Reset();
+		return;
+	}
+	const auto Start = FPlatformTime::Seconds();
+	const auto Size = InGrid.GetSize();
+	const int32 Span = ChunkSize * FarTerrain::ChunksPerPatch;
+	if (bBuildAll)
+	{
+		for (int32 Y = 0; Y * Span < Size.Y; ++Y)
+		{
+			for (int32 X = 0; X * Span < Size.X; ++X) DirtyFarPatches.Add(FIntPoint(X, Y));
+		}
+	}
+	if (DirtyFarPatches.IsEmpty()) return;
+
+	const auto* Settings = GetDefault<UTerrainSettings>();
+	auto* GroundMaterial = Settings->TerrainMaterial.LoadSynchronous();
+	auto* WaterMaterial = Settings->WaterMaterial.LoadSynchronous();
+	const auto Palette = MakeTerrainPalette();
+	int32 Triangles = 0;
+	uint64 Bytes = 0;
+	for (const auto& Patch : DirtyFarPatches)
+	{
+		if (!InGrid.Contains(Patch * Span)) continue;
+		FProcMeshSection Ground, Water;
+		FarTerrain::BuildPatch(InGrid, Settings->Shape, Palette, Chunks, ChunkSize, Patch, Ground, Water);
+		auto& Component = FarPatches.FindOrAdd(Patch);
+		if (Ground.ProcIndexBuffer.IsEmpty())
+		{
+			if (Component) Component->DestroyComponent();
+			FarPatches.Remove(Patch);
+			continue;
+		}
+		if (!Component)
+		{
+			Component = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+			Component->SetMobility(EComponentMobility::Static);
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Component->SetCanEverAffectNavigation(false);
+			Component->SetCastShadow(false);
+			Component->SetAbsolute(true, true, true);
+			Component->SetupAttachment(RootComponent);
+			Component->SetMaterial(0, GroundMaterial);
+			Component->SetMaterial(1, WaterMaterial);
+		}
+		Component->SetProcMeshSection(0, Ground);
+		if (!Water.ProcIndexBuffer.IsEmpty() || Component->GetNumSections() > 1)
+		{
+			Component->SetProcMeshSection(1, Water);
+		}
+		if (!Component->IsRegistered()) Component->RegisterComponent();
+		if (!bBuildAll) continue;
+		for (int32 Index = 0; Index < Component->GetNumSections(); ++Index)
+		{
+			const auto* Section = Component->GetProcMeshSection(Index);
+			Triangles += Section->ProcIndexBuffer.Num() / 3;
+			Bytes += Section->ProcVertexBuffer.GetAllocatedSize() + Section->ProcIndexBuffer.GetAllocatedSize();
+		}
+	}
+	DirtyFarPatches.Reset();
+	if (!bBuildAll) return;
+	UE_LOG(LogTileVisualGrid, Display,
+		TEXT("Far terrain %dx%d: %d patches, %d triangles, %.2f MiB CPU mesh buffers, %.1f ms"),
+		Size.X, Size.Y, FarPatches.Num(), Triangles, Bytes / 1048576.0, 1000.0 * (FPlatformTime::Seconds() - Start));
 }
 
 void ATileVisualGrid::RebuildChunks(const TSet<FIntPoint>& InChunks)
@@ -278,14 +369,20 @@ void ATileVisualGrid::RebuildChunks(const TSet<FIntPoint>& InChunks)
 	{
 		DestroyChunk(Chunk);
 		BuildChunk(Grid, Chunk);
+		if (bRegions) MarkFarPatches(Chunk);
 		DirtyArea += GetChunkBounds(Grid, Chunk);
 	}
 
+	if (bRegions) UpdateFarTerrain(Grid, false);
 	if (DirtyArea.IsValid) FinalizeNavigation(DirtyArea);
 }
 
 void ATileVisualGrid::ClearAllChunks()
 {
+	for (auto& Pair : FarPatches) if (Pair.Value) Pair.Value->DestroyComponent();
+	FarPatches.Empty();
+	DirtyFarPatches.Empty();
+	bRegions = false;
 	TArray<FIntPoint> ChunkKeys;
 	Chunks.GetKeys(ChunkKeys);
 	for (const auto& Chunk : ChunkKeys) DestroyChunk(Chunk);
@@ -524,6 +621,7 @@ FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
 	};
 
 	FTileTerrainPalette Palette;
+	Palette.bRegions = bRegions;
 	for (const auto Type : TEnumRange<ETileType>())
 	{
 		const int32 Index = static_cast<int32>(Type);
@@ -804,8 +902,8 @@ void ATileVisualGrid::FinalizeNavigation(const FBox& InDirtyArea)
 	auto* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	if (!NavSys) return;
 
+	// FitNavigationBounds reports changes to the volume. Streaming only changes local geometry.
 	NavSys->AddDirtyArea(InDirtyArea, ENavigationDirtyFlag::All);
-	if (NavMeshBoundsVolume.IsValid()) NavSys->OnNavigationBoundsUpdated(NavMeshBoundsVolume.Get());
 }
 
 void ATileVisualGrid::HandleTilesChanged(TConstArrayView<FIntPoint> InTiles)
@@ -829,7 +927,14 @@ void ATileVisualGrid::HandleTilesChanged(TConstArrayView<FIntPoint> InTiles)
 	TSet<FIntPoint> ExistingDirtyChunks;
 	for (const auto& Chunk : DirtyChunks)
 	{
-		if (Chunks.Contains(Chunk)) ExistingDirtyChunks.Add(Chunk);
+		if (Chunks.Contains(Chunk))
+		{
+			ExistingDirtyChunks.Add(Chunk);
+		}
+		else if (bRegions)
+		{
+			MarkFarPatches(Chunk);
+		}
 	}
 
 	RebuildChunks(ExistingDirtyChunks);

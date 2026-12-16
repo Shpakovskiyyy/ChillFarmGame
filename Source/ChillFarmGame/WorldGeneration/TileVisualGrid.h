@@ -25,11 +25,11 @@ struct FStreamableHandle;
 // redraws the affected chunks when tiles change. The components it creates are transient, the map
 // is regenerated from the seed rather than saved as thousands of instances.
 //
-// Only the chunks near a focus point are drawn (the player in a game, the camera in the editor):
+// Only the chunks near a focus point have full detail (the player in a game, the camera in the editor):
 // every chunk within StreamRadius when the map is built, then missing ones within BuildBudgetMs per
 // frame as the focus moves, and chunks beyond StreamRadius * UnloadMargin are dropped. The chunk under
 // the player and its neighbours are always built at once, so the player never stands where there is
-// no ground. Collision and the navmesh exist only where chunks are drawn.
+// no ground. Regional maps fill the rest with distant terrain without collision or navigation.
 UCLASS()
 class CHILLFARMGAME_API ATileVisualGrid : public AActor
 {
@@ -43,7 +43,7 @@ public:
 public:
 	// Drops every chunk, starts following the subsystem's grid and its changes, and builds the chunks
 	// around the focus (all of them when streaming is off).
-	void RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunkSize);
+	void RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunkSize, bool bInRegions = false);
 
 	// Rebuilds the given chunks only.
 	void RebuildChunks(const TSet<FIntPoint>& InChunks);
@@ -84,6 +84,9 @@ private:
 	// Builds missing chunks near the focus and drops far ones. bBuildAll builds every missing chunk
 	// in range now instead of within the frame's budget.
 	void UpdateStreaming(bool bBuildAll);
+
+	void MarkFarPatches(const FIntPoint& InChunk);
+	void UpdateFarTerrain(const FTileGrid& InGrid, bool bBuildAll);
 
 	// Streaming runs on the core ticker, every frame in the editor and in a game alike: an actor in
 	// an editor world does not tick, and the editor camera must drive the chunks too.
@@ -147,6 +150,12 @@ public:
 private:
 	UPROPERTY(Transient)
 	TMap<FIntPoint, FTileChunkVisualData> Chunks;
+
+	UPROPERTY(Transient)
+	TMap<FIntPoint, TObjectPtr<UProceduralMeshComponent>> FarPatches;
+
+	TSet<FIntPoint> DirtyFarPatches;
+	bool bRegions = false;
 
 	// Terrain whose collision is still being cooked (bInCollisionLater). Once it is in, the navigation
 	// is told to read the component again.

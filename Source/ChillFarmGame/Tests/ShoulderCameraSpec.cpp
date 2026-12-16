@@ -20,7 +20,7 @@ namespace ShoulderCameraSpecPrivate
 	}
 
 	const FShoulderCameraPose FarPose{ 2000.f, -55.f, 0.f };
-	const FShoulderCameraPose NearPose{ 300.f, -10.f, 60.f };
+	const FShoulderCameraPose NearPose{ 300.f, -10.f, 60.f, 40.f, 75.f, 1.f };
 }
 
 using namespace ShoulderCameraSpecPrivate;
@@ -65,12 +65,12 @@ void FShoulderCameraSpec::Define()
 	{
 		It("gives the far pose at alpha 0 and the near pose at alpha 1", [this]()
 		{
-			const FShoulderCameraPose AtFar = ShoulderCamera::Blend(FarPose, NearPose, 0.f);
+			const auto AtFar = ShoulderCamera::Blend(FarPose, NearPose, 0.f);
 			TestEqFloat(*this, TEXT("alpha 0, arm"), AtFar.ArmLength, 2000.f);
 			TestEqFloat(*this, TEXT("alpha 0, pitch"), AtFar.Pitch, -55.f);
 			TestEqFloat(*this, TEXT("alpha 0, side"), AtFar.SideOffset, 0.f);
 
-			const FShoulderCameraPose AtNear = ShoulderCamera::Blend(FarPose, NearPose, 1.f);
+			const auto AtNear = ShoulderCamera::Blend(FarPose, NearPose, 1.f);
 			TestEqFloat(*this, TEXT("alpha 1, arm"), AtNear.ArmLength, 300.f);
 			TestEqFloat(*this, TEXT("alpha 1, pitch"), AtNear.Pitch, -10.f);
 			TestEqFloat(*this, TEXT("alpha 1, side"), AtNear.SideOffset, 60.f);
@@ -79,17 +79,20 @@ void FShoulderCameraSpec::Define()
 		It("is halfway between the poses at alpha 0.5", [this]()
 		{
 			// 3a^2 - 2a^3 leaves 0.5 unchanged, so the mix is a plain midpoint.
-			const FShoulderCameraPose Mid = ShoulderCamera::Blend(FarPose, NearPose, 0.5f);
+			const auto Mid = ShoulderCamera::Blend(FarPose, NearPose, 0.5f);
 			TestEqFloat(*this, TEXT("alpha 0.5, arm"), Mid.ArmLength, 1150.f);
 			TestEqFloat(*this, TEXT("alpha 0.5, pitch"), Mid.Pitch, -32.5f);
 			TestEqFloat(*this, TEXT("alpha 0.5, side"), Mid.SideOffset, 30.f);
+			TestEqFloat(*this, TEXT("alpha 0.5, lift"), Mid.Lift, 20.f);
+			TestEqFloat(*this, TEXT("alpha 0.5, lens"), Mid.FieldOfView, 65.f);
+			TestEqFloat(*this, TEXT("alpha 0.5, weight"), Mid.ShoulderWeight, 0.5f);
 		});
 
 		It("treats an alpha outside 0..1 as the nearest end", [this]()
 		{
-			const FShoulderCameraPose Over = ShoulderCamera::Blend(FarPose, NearPose, 2.f);
+			const auto Over = ShoulderCamera::Blend(FarPose, NearPose, 2.f);
 			TestEqFloat(*this, TEXT("alpha 2, arm"), Over.ArmLength, 300.f);
-			const FShoulderCameraPose Under = ShoulderCamera::Blend(FarPose, NearPose, -1.f);
+			const auto Under = ShoulderCamera::Blend(FarPose, NearPose, -1.f);
 			TestEqFloat(*this, TEXT("alpha -1, arm"), Under.ArmLength, 2000.f);
 		});
 
@@ -97,11 +100,13 @@ void FShoulderCameraSpec::Define()
 		{
 			for (float A = 0.f; A <= 1.0001f; A += 0.1f)
 			{
-				const float Clamped = FMath::Clamp(A, 0.f, 1.f);
-				const float S = Clamped * Clamped * (3.f - 2.f * Clamped);
-				const FShoulderCameraPose Pose = ShoulderCamera::Blend(FarPose, NearPose, Clamped);
-				const bool bArmInRange = Pose.ArmLength >= FMath::Min(2000.f, 300.f) - 1e-3f && Pose.ArmLength <= FMath::Max(2000.f, 300.f) + 1e-3f;
-				const bool bMatchesRule = FMath::IsNearlyEqual(Pose.ArmLength, FMath::Lerp(2000.f, 300.f, S), 1e-3f);
+				const auto Clamped = FMath::Clamp(A, 0.f, 1.f);
+				const auto S = Clamped * Clamped * (3.f - 2.f * Clamped);
+				const auto Pose = ShoulderCamera::Blend(FarPose, NearPose, Clamped);
+				TestEqFloat(*this, TEXT("same smoothstep for weight"), Pose.ShoulderWeight, S);
+				TestEqFloat(*this, TEXT("same smoothstep for FOV"), Pose.FieldOfView, 55.f + 20.f * S);
+				const auto bArmInRange = FMath::IsWithinInclusive(Pose.ArmLength, 300.f - 1e-3f, 2000.f + 1e-3f);
+				const auto bMatchesRule = FMath::IsNearlyEqual(Pose.ArmLength, FMath::Lerp(2000.f, 300.f, S), 1e-3f);
 				TestTrue(FString::Printf(TEXT("alpha %f"), A), bArmInRange && bMatchesRule);
 			}
 		});

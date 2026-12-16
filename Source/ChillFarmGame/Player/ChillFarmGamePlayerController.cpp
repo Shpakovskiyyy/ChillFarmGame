@@ -7,7 +7,9 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/MeshComponent.h"
 #include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 
@@ -23,7 +25,9 @@
 #include "Engine/StreamableManager.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "NavigationSystem.h"
 
+#include "AimDotWidget.h"
 #include "CFGCollision.h"
 #include "ChillFarmGameCharacter.h"
 #include "OcclusionRules.h"
@@ -61,6 +65,7 @@ AChillFarmGamePlayerController::AChillFarmGamePlayerController()
 	ToolWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
 	TileWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
 	HudClass = TSoftClassPtr<UFarmerHudWidget>(UFarmerHudWidget::StaticClass());
+	AimDotClass = TSoftClassPtr<UAimDotWidget>(UAimDotWidget::StaticClass());
 }
 
 void AChillFarmGamePlayerController::BeginPlay()
@@ -76,6 +81,8 @@ void AChillFarmGamePlayerController::BeginPlay()
 		auto* HudWidgetClass = HudClass.LoadSynchronous();
 		Hud = CreateWidget<UFarmerHudWidget>(this, HudWidgetClass ? HudWidgetClass : UFarmerHudWidget::StaticClass());
 		if (Hud) Hud->AddToViewport(0);
+		auto* DotClass = AimDotClass.LoadSynchronous();
+		AimDot = CreateWidget<UAimDotWidget>(this, DotClass ? DotClass : UAimDotWidget::StaticClass());
 
 		TArray<FSoftObjectPath> Paths;
 		for (const auto& Path
@@ -119,7 +126,7 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 AFarmStation* AChillFarmGamePlayerController::FindStationUnderCursor() const
 {
 	FHitResult Hit;
-	if (!GetHitResultUnderCursor(ECollisionChannel::ECC_Visibility, true, Hit)) return nullptr;
+	if (!TraceTarget(ECC_Visibility, Hit)) return nullptr;
 	return Cast<AFarmStation>(Hit.GetActor());
 }
 
@@ -179,15 +186,12 @@ void AChillFarmGamePlayerController::OpenStationWheel(AFarmStation& InStation)
 	WheelStation = &InStation;
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
-	TileWheel->CenterOnCursor();
-	TileWheel->AddToViewport(10);
-
-	OpenWheel = EOpenWheel::Tile;
-	SetWheelSlowMotion(true);
+	ShowTileWheel();
 }
 
 void AChillFarmGamePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	SetAiming(false);
 	// Never leave the world in slow motion.
 	if (IsWheelOpen()) SetWheelSlowMotion(false);
 	if (auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr) DayCycle->OnDayStarted.RemoveAll(this);
@@ -247,6 +251,10 @@ void AChillFarmGamePlayerController::CreateFallbackInput()
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::MouseX);
 	}
+	if (auto* Action = MakeAction(CameraPitchAction, TEXT("IA_CameraPitch_Fallback"), EInputActionValueType::Axis1D))
+	{
+		FallbackMappingContext->MapKey(Action, EKeys::MouseY);
+	}
 }
 
 void AChillFarmGamePlayerController::SetupInputComponent()
@@ -298,6 +306,8 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnCameraDragCompleted );
 		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnCameraDragCompleted );
 		EnhancedInputComponent->BindAction( CameraLookAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnCameraLook );
+		EnhancedInputComponent->BindAction(CameraPitchAction, ETriggerEvent::Triggered, this,
+			&AChillFarmGamePlayerController::OnCameraPitch);
 	}
 	else
 	{
@@ -307,6 +317,8 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 
 void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
 {
+	UpdateCameraInput();
+
 	// Input is processed in here, so the handlers above have run when it returns.
 	Super::PlayerTick(DeltaTime);
 
@@ -332,6 +344,105 @@ void AChillFarmGamePlayerController::UpdateCameraManager(float DeltaSeconds)
 	UpdateSeeThrough();
 }
 
+void AChillFarmGamePlayerController::UpdateHiddenComponents(const FVector& ViewLocation,
+	TSet<FPrimitiveComponentId>& HiddenComponents)
+{
+	Super::UpdateHiddenComponents(ViewLocation, HiddenComponents);
+
+	// Use the actual swept camera position. Hide the body and pack only in this player's view.
+	const auto* FarmerCharacter = GetFarmerCharacter();
+	if (!FarmerCharacter || FarmerCharacter->GetShoulderWeight() <= 0.f) return;
+	if (FVector::DistSquared(ViewLocation, FarmerCharacter->GetActorLocation()) > FMath::Square(235.0)) return;
+
+	TInlineComponentArray<UMeshComponent*> Meshes;
+	FarmerCharacter->GetComponents(Meshes);
+	for (const auto* Mesh : Meshes) HiddenComponents.Add(Mesh->GetPrimitiveSceneId());
+}
+
+namespace
+{
+	bool CanPositionCursor(const UWorld* InWorld)
+	{
+		if (!FSlateApplication::IsInitialized() || FSlateApplication::Get().IsRenderingOffScreen()) return false;
+		const auto* Client = InWorld ? InWorld->GetGameViewport() : nullptr;
+		const auto* Viewport = Client ? Client->Viewport : nullptr;
+		return Viewport && Viewport->HasFocus() && Viewport->IsForegroundWindow();
+	}
+}
+
+void AChillFarmGamePlayerController::UpdateCameraInput()
+{
+	if (!IsLocalController()) return;
+	const auto* FarmerCharacter = GetFarmerCharacter();
+	auto* Client = GetWorld()->GetGameViewport();
+	const auto bOffscreen = FSlateApplication::IsInitialized() && FSlateApplication::Get().IsRenderingOffScreen();
+	const auto bShoulder = FarmerCharacter && FarmerCharacter->UsesShoulderInput();
+	// A menu can request a cursor without taking keyboard focus from the viewport.
+	if (bAiming && ShouldShowMouseCursor()) bMenuCursor = true;
+	if (!bShoulder || !ShouldShowMouseCursor()) bMenuCursor = false;
+	const auto bCanLook = Client && !Client->IgnoreInput() && !IsLookInputIgnored() && !IsPaused()
+		&& (bOffscreen || CanPositionCursor(GetWorld()));
+	SetAiming(bShoulder && bCanLook && !bMenuCursor && !IsWheelOpen());
+}
+
+bool AChillFarmGamePlayerController::CanAimAtWorld() const
+{
+	if (IsWheelOpen()) return false;
+	// Losing capture to a menu or another window must not turn a shoulder click into a walk.
+	const auto* FarmerCharacter = GetFarmerCharacter();
+	return bAiming || !FarmerCharacter || !FarmerCharacter->UsesShoulderInput();
+}
+
+void AChillFarmGamePlayerController::SetAiming(bool bInAiming)
+{
+	if (bAiming == bInAiming) return;
+	bAiming = bInAiming;
+	bCameraDragging = false;
+	if (bAiming)
+	{
+		// A mouse press that crossed the boundary must never start walking on release.
+		bWalkPressed = false;
+		ApplyMoveCommand(MoveMachine.OnClickCancelled());
+		if (MoveMachine.GetMode() == PlayerMoveRules::EMoveMode::Path)
+		{
+			ApplyMoveCommand({ true, false });
+			MoveMachine.OnPathEnded();
+		}
+		if (AimDot) AimDot->AddToViewport(1);
+	}
+	else if (AimDot)
+	{
+		AimDot->RemoveFromParent();
+	}
+
+	SetShowMouseCursor(!bAiming);
+	if (!FSlateApplication::IsInitialized() || FSlateApplication::Get().IsRenderingOffScreen()) return;
+	if (bAiming)
+	{
+		if (const auto* Client = GetWorld()->GetGameViewport())
+		{
+			FarmingCaptureMode = Client->GetMouseCaptureMode();
+			FarmingLockMode = Client->GetMouseLockMode();
+			bFarmingHidesCursor = Client->HideCursorDuringCapture();
+		}
+		SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
+	}
+	else
+	{
+		// Leave an input mode installed by another UI alone.
+		auto* Client = GetWorld()->GetGameViewport();
+		if (!Client || Client->IgnoreInput()) return;
+		// IsInPermanentCapture always returns false in PIE, even with a captured game viewport.
+		if (Client->GetMouseCaptureMode() != EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown) return;
+		SetInputMode(FInputModeGameAndUI().SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock)
+			.SetHideCursorDuringCapture(false));
+		// The input mode frees the mouse; the settings themselves go back to what farming had.
+		Client->SetMouseCaptureMode(FarmingCaptureMode);
+		Client->SetMouseLockMode(FarmingLockMode);
+		Client->SetHideCursorDuringCapture(bFarmingHidesCursor);
+	}
+}
+
 void AChillFarmGamePlayerController::ApplyMoveCommand(const PlayerMoveRules::FMoveCommand& InCommand)
 {
 	if (InCommand.bStopPath)
@@ -347,8 +458,18 @@ void AChillFarmGamePlayerController::ApplyMoveCommand(const PlayerMoveRules::FMo
 	}
 	if (!InCommand.bStartPath) return;
 
-	UAIBlueprintHelperLibrary::SimpleMoveToLocation( this, CachedDestination );
-	UNiagaraFunctionLibrary::SpawnSystemAtLocation( this, CursorPointEffect.LoadSynchronous(), CachedDestination, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true );
+	// Ground streams farther than the navmesh. Ignore a click outside the built tiles or during a rebuild.
+	auto* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	FNavLocation Goal;
+	if (!GetPawn() || !Navigation || !Navigation->ProjectPointToNavigation(CachedDestination, Goal))
+	{
+		CheckPathEnded();
+		return;
+	}
+
+	UAIBlueprintHelperLibrary::SimpleMoveToLocation(this, Goal.Location);
+	UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, CursorPointEffect.LoadSynchronous(), CachedDestination,
+		FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, true);
 }
 
 void AChillFarmGamePlayerController::CheckPathEnded()
@@ -370,20 +491,20 @@ void AChillFarmGamePlayerController::OnMoveCompleted()
 
 void AChillFarmGamePlayerController::OnCameraZoom(const FInputActionValue& InValue)
 {
-	if (IsWheelOpen()) return;
+	if (!CanAimAtWorld()) return;
 	if (auto* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->AddCameraZoom(InValue.Get<float>());
 }
 
 void AChillFarmGamePlayerController::OnCameraStep(const FInputActionValue& InValue)
 {
 	const auto Value = InValue.Get<float>();
-	if (IsWheelOpen() || FMath::IsNearlyZero(Value)) return;
+	if (!CanAimAtWorld() || bAiming || FMath::IsNearlyZero(Value)) return;
 	if (auto* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->StepCameraYaw(Value > 0.f ? 1 : -1);
 }
 
 void AChillFarmGamePlayerController::OnCameraDragStarted()
 {
-	bCameraDragging = true;
+	bCameraDragging = !bAiming && CanAimAtWorld();
 }
 
 void AChillFarmGamePlayerController::OnCameraDragCompleted()
@@ -393,8 +514,23 @@ void AChillFarmGamePlayerController::OnCameraDragCompleted()
 
 void AChillFarmGamePlayerController::OnCameraLook(const FInputActionValue& InValue)
 {
-	if (!bCameraDragging || IsWheelOpen()) return;
-	if (auto* FarmerCharacter = GetFarmerCharacter()) FarmerCharacter->DragCameraYaw(InValue.Get<float>());
+	auto* FarmerCharacter = GetFarmerCharacter();
+	if (!FarmerCharacter || IsWheelOpen()) return;
+	if (bAiming)
+	{
+		FarmerCharacter->LookOverShoulder(InValue.Get<float>() * FarmerCharacter->GetLookDegreesPerUnit(), 0.f);
+	}
+	else if (bCameraDragging)
+	{
+		FarmerCharacter->DragCameraYaw(InValue.Get<float>());
+	}
+}
+
+void AChillFarmGamePlayerController::OnCameraPitch(const FInputActionValue& InValue)
+{
+	auto* FarmerCharacter = GetFarmerCharacter();
+	if (!bAiming || !FarmerCharacter) return;
+	FarmerCharacter->LookOverShoulder(0.f, InValue.Get<float>() * FarmerCharacter->GetLookDegreesPerUnit());
 }
 
 AChillFarmGameCharacter* AChillFarmGamePlayerController::GetFarmerCharacter() const
@@ -405,7 +541,8 @@ AChillFarmGameCharacter* AChillFarmGamePlayerController::GetFarmerCharacter() co
 bool AChillFarmGamePlayerController::ClickAtScreen(const FVector2D& InPixel)
 {
 	FHitResult Hit;
-	if (IsWheelOpen() || !GetHitResultAtScreenPosition(InPixel, GetGroundChannel(), true, Hit)) return false;
+	if (bAiming || !CanAimAtWorld()) return false;
+	if (!GetHitResultAtScreenPosition(InPixel, GetGroundChannel(), true, Hit)) return false;
 	CachedDestination = Hit.Location;
 	ApplyMoveCommand(MoveMachine.OnClickStarted());
 	ApplyMoveCommand(MoveMachine.OnClickReleased(0.f));
@@ -420,10 +557,20 @@ ECollisionChannel AChillFarmGamePlayerController::GetGroundChannel() const
 	return TileWorld && TileWorld->HasTiles() ? CFGCollision::Ground : ECC_Visibility;
 }
 
+bool AChillFarmGamePlayerController::TraceTarget(ECollisionChannel InChannel, FHitResult& OutHit) const
+{
+	if (!bAiming) return GetHitResultUnderCursor(InChannel, true, OutHit);
+	int32 Width = 0, Height = 0;
+	GetViewportSize(Width, Height);
+	if (Width <= 0 || Height <= 0) return false;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ShoulderAim), true, GetPawn());
+	return GetHitResultAtScreenPosition(FVector2D(Width * 0.5, Height * 0.5), InChannel, Params, OutHit);
+}
+
 bool AChillFarmGamePlayerController::GetGroundUnderCursor(FVector& OutLocation) const
 {
 	FHitResult Hit;
-	if (!GetHitResultUnderCursor(GetGroundChannel(), true, Hit)) return false;
+	if (!TraceTarget(GetGroundChannel(), Hit)) return false;
 	OutLocation = Hit.Location;
 	return true;
 }
@@ -471,13 +618,24 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 	if (const auto* PawnCharacter = Cast<ACharacter>(ControlledPawn)) FeetZ -= PawnCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 
 	const auto Camera = PlayerCameraManager->GetCameraLocation();
-	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(Camera, 1.f));
+	// As the arm comes down, the sweep keeps terrain clear. Only trees still need an opening.
+	const auto* FarmerCharacter = GetFarmerCharacter();
+	const auto Weight = FarmerCharacter ? FarmerCharacter->GetShoulderWeight() : 0.f;
+	const auto Farm = 1.f - FMath::SmoothStep(0.f, 0.45f, Weight);
+	const auto TerrainRadius = SeeThroughScreenRadius * Farm;
+	// A crown can surround the lens. Project from a little behind it so even pads centred just
+	// behind the camera are in front of the fade origin. Only the material uses this position.
+	const auto Forward = PlayerCameraManager->GetCameraRotation().Vector();
+	const auto FadeOrigin = Camera - Forward * (180.f * (1.f - Farm));
+	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(FadeOrigin, 1.f));
 	Instance->SetVectorParameterValue(OcclusionRules::PawnParameter,
-		ToParameter(Focus, OcclusionRules::TanForScreenFraction(SeeThroughScreenRadius, Fov, Aspect)));
+		ToParameter(Focus, OcclusionRules::TanForScreenFraction(TerrainRadius, Fov, Aspect)));
 
 	FVector Cursor;
-	const auto ConeCursorRadius = SeeThroughScreenRadius > 0.f ? SeeThroughCursorRadius : 0.f;
-	const auto bCursor = (ConeCursorRadius > 0.f || SeeThroughPadCursorRadius > 0.f || SeeThroughWoodCursorRadius > 0.f)
+	// The close view has no cursor cone. A shallow centre ray would bore a hole through every trunk.
+	const auto ConeCursorRadius = TerrainRadius > 0.f ? SeeThroughCursorRadius * Farm : 0.f;
+	const auto bCursor = Farm > 0.f
+		&& (ConeCursorRadius > 0.f || SeeThroughPadCursorRadius > 0.f || SeeThroughWoodCursorRadius > 0.f)
 		&& !IsWheelOpen() && GetGroundUnderCursor(Cursor);
 	Instance->SetVectorParameterValue(OcclusionRules::CursorParameter,
 		bCursor ? ToParameter(Cursor, OcclusionRules::TanForScreenFraction(
@@ -485,24 +643,31 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 
 	Instance->SetVectorParameterValue(OcclusionRules::ShapeParameter, FLinearColor(SeeThroughSoftEdge, SeeThroughDepthSoft, FeetZ, SeeThroughMinOpacity));
 	Instance->SetVectorParameterValue(OcclusionRules::PadViewParameter,
-		ToParameter(PlayerCameraManager->GetCameraRotation().Vector(), SeeThroughPadOverlapShare));
+		ToParameter(Forward, SeeThroughPadOverlapShare * Farm));
 	Instance->SetVectorParameterValue(OcclusionRules::PadShapeParameter, FLinearColor(
 		OcclusionRules::TanForScreenFraction(SeeThroughPadPawnRadius, Fov, Aspect),
-		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughPadCursorRadius, Fov, Aspect) : 0.f,
+		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughPadCursorRadius * Farm, Fov, Aspect) : 0.f,
 		OcclusionRules::TanForScreenFraction(SeeThroughPadTransitionWidth, Fov, Aspect), 0.f));
 	Instance->SetVectorParameterValue(OcclusionRules::WoodShapeParameter, FLinearColor(
 		OcclusionRules::TanForScreenFraction(SeeThroughWoodScreenRadius, Fov, Aspect),
-		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughWoodCursorRadius, Fov, Aspect) : 0.f,
+		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughWoodCursorRadius * Farm, Fov, Aspect) : 0.f,
 		SeeThroughWoodMinOpacity, SeeThroughWoodDepthSoft));
 	Instance->SetVectorParameterValue(OcclusionRules::LeafShapeParameter, FLinearColor(
-		SeeThroughLeafAmount, OcclusionRules::TanForScreenFraction(SeeThroughLeafLength, Fov, Aspect), 0.f, 0.f));
+		SeeThroughLeafAmount * Farm,
+		OcclusionRules::TanForScreenFraction(SeeThroughLeafLength, Fov, Aspect), 0.f, 0.f));
 }
 
 void AChillFarmGamePlayerController::OnInputStarted()
 {
 	FollowTime = 0.f;
 	bClickFoundGround = false;
-	if (IsWheelOpen()) return;
+	if (!CanAimAtWorld()) return;
+	if (bAiming)
+	{
+		if (!bUseHeld) OnUseTool();
+		return;
+	}
+	bWalkPressed = true;
 	bClickFoundGround = GetGroundUnderCursor(CachedDestination);
 	ApplyMoveCommand(MoveMachine.OnClickStarted());
 }
@@ -511,7 +676,7 @@ void AChillFarmGamePlayerController::OnInputStarted()
 void AChillFarmGamePlayerController::OnSetDestinationTriggered()
 {
 	// The mouse aims the wheel while it is open; it does not walk.
-	if (IsWheelOpen()) return;
+	if (!bWalkPressed || IsWheelOpen()) return;
 
 	FollowTime += GetWorld()->GetDeltaSeconds();
 
@@ -534,6 +699,8 @@ void AChillFarmGamePlayerController::OnSetDestinationTriggered()
 
 void AChillFarmGamePlayerController::OnSetDestinationReleased()
 {
+	if (!bWalkPressed) return;
+	bWalkPressed = false;
 	// A click that ended over an open wheel, or never found ground, moves nothing, and a follow it
 	// started ends: the next press starts afresh.
 	if (IsWheelOpen() || !bClickFoundGround)
@@ -589,7 +756,7 @@ TileFarming::FFarmActionInput AChillFarmGamePlayerController::MakeActionInput(co
 
 void AChillFarmGamePlayerController::OnUseToolPressed()
 {
-	if (IsWheelOpen()) return;
+	if (!CanAimAtWorld()) return;
 
 	// Whether this is a tap or a hold is only known later: a hold opens the tile wheel, a release
 	// before that uses the tool.
@@ -615,7 +782,7 @@ void AChillFarmGamePlayerController::OnUseToolReleased()
 
 void AChillFarmGamePlayerController::OnUseTool()
 {
-	if (IsWheelOpen() || !Farmer) return;
+	if (!CanAimAtWorld() || !Farmer) return;
 
 	// A tap on a station does its first choice: ship all, buy one, sleep.
 	if (auto* Station = FindStationUnderCursor())
@@ -702,7 +869,7 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 
 void AChillFarmGamePlayerController::OnToolWheelOpened()
 {
-	if (IsWheelOpen() || bUseHeld || !Farmer || !IsLocalController()) return;
+	if (!CanAimAtWorld() || bUseHeld || !Farmer || !IsLocalController()) return;
 
 	if (!ToolWheel)
 	{
@@ -732,13 +899,16 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 	ToolWheel->AddToViewport(10);
 
 	// The wheel is aimed from the screen centre, so the cursor starts there and comes back afterwards.
-	auto MouseX = 0.f;
-	auto MouseY = 0.f;
-	if (GetMousePosition(MouseX, MouseY)) CursorBeforeWheel = FVector2D(MouseX, MouseY);
-	int32 ViewportX = 0;
-	int32 ViewportY = 0;
-	GetViewportSize(ViewportX, ViewportY);
-	SetMouseLocation(ViewportX / 2, ViewportY / 2);
+	SetAiming(false);
+	if (CanPositionCursor(GetWorld()))
+	{
+		auto MouseX = 0.f;
+		auto MouseY = 0.f;
+		if (GetMousePosition(MouseX, MouseY)) CursorBeforeWheel = FVector2D(MouseX, MouseY);
+		int32 ViewportX = 0, ViewportY = 0;
+		GetViewportSize(ViewportX, ViewportY);
+		SetMouseLocation(ViewportX / 2, ViewportY / 2);
+	}
 
 	// A walk already under way goes on in slow motion, like running while picking a weapon; only
 	// starting a new one is blocked while the wheel is open.
@@ -754,7 +924,10 @@ void AChillFarmGamePlayerController::OnToolWheelClosed()
 
 	const int32 Chosen = ToolWheel ? ToolWheel->GetHighlighted() : INDEX_NONE;
 	if (ToolWheel) ToolWheel->RemoveFromParent();
-	SetMouseLocation(FMath::RoundToInt32(CursorBeforeWheel.X), FMath::RoundToInt32(CursorBeforeWheel.Y));
+	if (CanPositionCursor(GetWorld()))
+	{
+		SetMouseLocation(FMath::RoundToInt32(CursorBeforeWheel.X), FMath::RoundToInt32(CursorBeforeWheel.Y));
+	}
 
 	if (Farmer && ToolWheelSlots.IsValidIndex(Chosen))
 	{
@@ -766,7 +939,7 @@ void AChillFarmGamePlayerController::OnToolWheelClosed()
 
 void AChillFarmGamePlayerController::OpenTileWheel()
 {
-	if (!bUseHeld || IsWheelOpen() || !Farmer || !IsLocalController()) return;
+	if (!bUseHeld || !CanAimAtWorld() || !Farmer || !IsLocalController()) return;
 
 	if (!TileWheel)
 	{
@@ -841,6 +1014,19 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	const auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr);
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
+	ShowTileWheel();
+}
+
+void AChillFarmGamePlayerController::ShowTileWheel()
+{
+	// The target has been picked. Release capture before positioning the wheel at the dot.
+	if (bAiming)
+	{
+		SetAiming(false);
+		int32 Width = 0, Height = 0;
+		GetViewportSize(Width, Height);
+		if (CanPositionCursor(GetWorld())) SetMouseLocation(Width / 2, Height / 2);
+	}
 	TileWheel->CenterOnCursor();
 	TileWheel->AddToViewport(10);
 
@@ -874,6 +1060,11 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 void AChillFarmGamePlayerController::OnWheelAim(const FInputActionValue& InValue)
 {
 	const auto Aim = InValue.Get<FVector2D>();
+	if (bAiming && Aim.SizeSquared() > FMath::Square(0.2))
+	{
+		const auto Degrees = 140.f * GetWorld()->GetDeltaSeconds();
+		if (auto* PawnFarmer = GetFarmerCharacter()) PawnFarmer->LookOverShoulder(Aim.X * Degrees, Aim.Y * Degrees);
+	}
 	if (OpenWheel == EOpenWheel::Tools && ToolWheel) ToolWheel->SetStickAim(Aim);
 	if (OpenWheel == EOpenWheel::Tile && TileWheel) TileWheel->SetStickAim(Aim);
 }

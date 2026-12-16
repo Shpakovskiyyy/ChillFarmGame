@@ -1,21 +1,33 @@
-// The two built-in regions on the game grid. Run ChillFarmGame.World.Regions for the numbers
-// and one hillshaded map per seed in Saved/Reports.
+// The two built-in regions on the game grid and the original 1024 map. Run ChillFarmGame.World.Regions
+// for the numbers and one hillshaded map per seed and size in Saved/Reports.
 
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "ChillFarmGameCharacter.h"
+#include "CropSubsystem.h"
+#include "FarmSaveGame.h"
+#include "FarmSaveSubsystem.h"
+#include "FarTerrain.h"
 #include "Generation/TileGenerationContext.h"
 #include "Generation/TileGenerationPass.h"
 #include "RegionRules.h"
 #include "ResourceType.h"
 #include "TileReachability.h"
+#include "TileTerrain.h"
+#include "TileCliffs.h"
+#include "TileChunkVisualData.h"
+#include "TileVisualGrid.h"
 #include "TileWorldGenerator.h"
+#include "TileWorldSubsystem.h"
 
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
 #include "Misc/Paths.h"
+#include "NavigationInvokerComponent.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/Package.h"
 
 
@@ -79,6 +91,7 @@ namespace RegionSpecPrivate
 	{
 		int32 Sources = 0;
 		int32 Junctions = 0;
+		int32 Outlets = 0;
 		int32 WidestSource = 0;
 		int32 NarrowestOutlet = MAX_int32;
 	};
@@ -114,6 +127,7 @@ namespace RegionSpecPrivate
 					++Y;
 				}
 				if (Incoming > 1) ++Result.Junctions;
+				if (X == Length - 1) ++Result.Outlets;
 				if (Incoming == 0)
 				{
 					++Result.Sources;
@@ -214,8 +228,12 @@ namespace RegionSpecPrivate
 				if (Weight > 0.1f && Weight < 0.9f) ++Between;
 			}
 			if (Between < 50 || Blend > 150) return false;
-			if (MountainWidth < 300 || MountainWidth > 600) return false;
-			if (Width - MountainWidth < 300 || Width - MountainWidth > 600) return false;
+			// At 2048 each region extends one more 512 m cell out from the warped divide.
+			const int32 Outer = (Width - 1024) / 2;
+			const int32 MountainCell = MountainWidth - Outer;
+			const int32 MeadowCell = Width - MountainWidth - Outer;
+			if (MountainCell < 300 || MountainCell > 600) return false;
+			if (MeadowCell < 300 || MeadowCell > 600) return false;
 		}
 		return true;
 	}
@@ -236,6 +254,57 @@ namespace RegionSpecPrivate
 			}
 		}
 		return true;
+	}
+
+	// Flood down from all summits together. When two islands first touch, this level
+	// is the highest saddle to the higher summit. Equal tops share one representative.
+	TArray<int32> FindSummits(const FTileGrid& Grid, double Meadow)
+	{
+		const auto& Layout = Grid.GetLayout();
+		const auto Tiles = Grid.GetTiles();
+		TArray<TArray<int32>> Levels;
+		Levels.SetNum(256);
+		const int32 Minimum = FMath::CeilToInt32(Meadow + 40.0);
+		for (int32 I = 0; I < Tiles.Num(); ++I)
+		{
+			if (Tiles[I].Height >= Minimum - 15) Levels[Tiles[I].Height].Add(I);
+		}
+		TArray<int32> Parent, Peaks;
+		Parent.Init(INDEX_NONE, Tiles.Num());
+		const auto Root = [&](int32 I)
+		{
+			while (I != Parent[I])
+			{
+				Parent[I] = Parent[Parent[I]];
+				I = Parent[I];
+			}
+			return I;
+		};
+		for (int32 H = 255; H >= Minimum - 15; --H)
+		{
+			for (const int32 Index : Levels[H])
+			{
+				Parent[Index] = Index;
+				const auto Tile = Layout.ToTile(Index);
+				for (int32 Y = -1; Y <= 1; ++Y)
+				{
+					for (int32 X = -1; X <= 1; ++X)
+					{
+						const auto Other = Tile + FIntPoint(X, Y);
+						if (!Layout.Contains(Other)) continue;
+						const int32 Next = Layout.ToIndex(Other);
+						if (Parent[Next] == INDEX_NONE) continue;
+						int32 A = Root(Index), B = Root(Next);
+						if (A == B) continue;
+						if (Tiles[A].Height > Tiles[B].Height) Swap(A, B);
+						if (Tiles[A].Height >= Minimum && Tiles[A].Height - H >= 15) Peaks.Add(A);
+						Parent[A] = B;
+					}
+				}
+			}
+		}
+		for (int32 I = 0; I < Tiles.Num(); ++I) if (Parent[I] == I && Tiles[I].Height >= Minimum) Peaks.Add(I);
+		return Peaks;
 	}
 
 	bool WriteMap(const FTileGenerationContext& Context)
@@ -268,11 +337,11 @@ namespace RegionSpecPrivate
 				return Level(Point.X + D, Point.Y) - Level(Point.X - D, Point.Y)
 					+ Level(Point.X, Point.Y + D) - Level(Point.X, Point.Y - D);
 			};
-			const auto Shade = FMath::Clamp(1.f + 0.18f * Gradient(2) + 0.055f * Gradient(10), 0.35f, 1.65f);
+			const auto Shade = FMath::Clamp(1.f + 0.08f * Gradient(2) + 0.025f * Gradient(10), 0.35f, 1.65f);
 			const auto H = Level(Point.X, Point.Y);
-			const auto Meadow = FLinearColor(0.31f, 0.47f, 0.095f) * (0.62f + 0.21f * H);
+			const auto Meadow = FLinearColor(0.31f, 0.47f, 0.095f) * (0.62f + 0.21f * FMath::Min(H, 3.f));
 			const auto Pine = FMath::Lerp(FLinearColor(0.025f, 0.12f, 0.085f),
-				FLinearColor(0.68f, 0.72f, 0.64f), H * H * 0.01f);
+				FLinearColor(0.68f, 0.72f, 0.64f), FMath::SmoothStep(10.f, 72.f, H));
 			auto Color = FMath::Lerp(Meadow, Pine, Context.Regions.MountainWeight[Index]) * Shade;
 			Color.A = 1.f;
 			Pixels[Index] = Color.ToFColor(true);
@@ -280,7 +349,7 @@ namespace RegionSpecPrivate
 
 		const auto Directory = FPaths::ProjectSavedDir() / TEXT("Reports");
 		IFileManager::Get().MakeDirectory(*Directory, true);
-		const auto Path = Directory / FString::Printf(TEXT("Regions_Seed%d.png"), Context.Seed);
+		const auto Path = Directory / FString::Printf(TEXT("Regions_%d_Seed%d.png"), Layout.Size.X, Context.Seed);
 		return FImageUtils::SaveImageByExtension(*Path, FImageView(Pixels.GetData(), Layout.Size.X, Layout.Size.Y));
 	}
 }
@@ -292,9 +361,125 @@ void FRegionSpec::Define()
 {
 	using namespace RegionSpecPrivate;
 
-	for (const int32 Seed : { 1, 2, 5 })
+	It("stitches a streamed chunk to the distant ground on every side", [this]()
 	{
-		It(FString::Printf(TEXT("generates a meadow valley and mountain range for seed %d"), Seed), [this, Seed]()
+		const auto Layout = TileTestUtils::MakeLayout(23, 21, FVector(500, -1200, 300));
+		auto Grid = FTileGrid(Layout);
+		for (int32 I = 0; I < Layout.NumTiles(); ++I)
+		{
+			const auto Tile = Layout.ToTile(I);
+			Grid.ApplyMutation(Tile, FTileMutation().SetType(ETileType::Rock).SetHeight(22 + Tile.X + Tile.Y));
+		}
+		FTileTerrainShape Shape;
+		FTileTerrainPalette Palette;
+		Palette.bRegions = true;
+		FTileTerrainMesh Ground, Water;
+		TileTerrain::BuildChunk(Grid, Shape, Palette, { 8, 8 }, { 16, 16 }, Ground, Water);
+		auto* Component = NewObject<UProceduralMeshComponent>();
+		Component->CreateMeshSection_LinearColor(0, Ground.Positions, Ground.Triangles, Ground.Normals,
+			Ground.UV0, Ground.UV1, {}, {}, Ground.Colors, {}, false, false);
+		TMap<FIntPoint, FTileChunkVisualData> Near;
+		Near.FindOrAdd(FIntPoint(1, 1)).Terrain = Component;
+		FProcMeshSection Far, River;
+		FarTerrain::BuildPatch(Grid, Shape, Palette, Near, 8, FIntPoint::ZeroValue, Far, River);
+
+		// Count only referenced vertices. Check the projected area as well as positions
+		// so a second sheet under the streamed chunk cannot pass the seam check.
+		TSet<FVector> Drawn;
+		auto Area = 0.0;
+		const auto& Indices = Far.ProcIndexBuffer;
+		for (int32 I = 0; I < Indices.Num(); I += 3)
+		{
+			const auto& A = Far.ProcVertexBuffer[Indices[I]].Position;
+			const auto& B = Far.ProcVertexBuffer[Indices[I + 1]].Position;
+			const auto& C = Far.ProcVertexBuffer[Indices[I + 2]].Position;
+			Area += ((C - A) ^ (B - A)).Z * 0.5;
+			Drawn.Add(A);
+			Drawn.Add(B);
+			Drawn.Add(C);
+		}
+		TestEqual(TEXT("Only the missing area"), Area, (Layout.NumTiles() - 64) * FMath::Square(100.0));
+		int32 Missing = 0;
+		for (int32 I = 0; I < Ground.Positions.Num(); ++I)
+		{
+			const auto& UV = Ground.UV0[I];
+			if (UV.X != 8 && UV.X != 16 && UV.Y != 8 && UV.Y != 16) continue;
+			if (!Drawn.Contains(Ground.Positions[I])) ++Missing;
+		}
+		TestEqual(TEXT("Unmatched border samples"), Missing, 0);
+	});
+
+	It("continues a shore across the seam even when all wet tiles are streamed", [this]()
+	{
+		const auto Layout = TileTestUtils::MakeLayout(16, 8);
+		auto Grid = FTileGrid(Layout);
+		for (int32 I = 0; I < Layout.NumTiles(); ++I)
+		{
+			const auto Tile = Layout.ToTile(I);
+			const auto Type = Tile.X == 7 && Tile.Y >= 2 && Tile.Y <= 5 ? ETileType::Water : ETileType::Grass;
+			Grid.ApplyMutation(Tile, FTileMutation().SetType(Type).SetHeight(1));
+		}
+		FTileTerrainShape Shape;
+		FTileTerrainPalette Palette;
+		Palette.bRegions = true;
+		FTileTerrainMesh Ground, Water;
+		TileTerrain::BuildChunk(Grid, Shape, Palette, { 0, 0 }, { 8, 8 }, Ground, Water);
+		auto* Component = NewObject<UProceduralMeshComponent>();
+		Component->CreateMeshSection_LinearColor(0, Ground.Positions, Ground.Triangles, Ground.Normals,
+			Ground.UV0, Ground.UV1, {}, {}, Ground.Colors, {}, false, false);
+		TMap<FIntPoint, FTileChunkVisualData> Near;
+		Near.FindOrAdd(FIntPoint::ZeroValue).Terrain = Component;
+		FProcMeshSection Far, River;
+		FarTerrain::BuildPatch(Grid, Shape, Palette, Near, 8, FIntPoint::ZeroValue, Far, River);
+		TSet<FVector> Sheet;
+		for (const uint32 I : River.ProcIndexBuffer) Sheet.Add(River.ProcVertexBuffer[I].Position);
+		int32 Shared = 0;
+		for (int32 I = 0; I < Water.Positions.Num(); ++I)
+		{
+			if (Water.UV0[I].X != 8.0) continue;
+			++Shared;
+			TestTrue(TEXT("Matching water surface"), Sheet.Contains(Water.Positions[I]));
+		}
+		TestTrue(TEXT("Shore reaches the seam"), Shared > 0);
+	});
+
+	It("builds navigation around the farmer inside the streamed ground", [this]()
+	{
+		const auto* Farmer = GetDefault<AChillFarmGameCharacter>();
+		const auto* Invoker = Farmer->FindComponentByClass<UNavigationInvokerComponent>();
+		if (!TestNotNull(TEXT("Navigation invoker"), Invoker)) return;
+		TestTrue(TEXT("Active on spawn"), Invoker->bAutoActivate);
+		TestTrue(TEXT("Local generation with a removal margin"), Invoker->GetGenerationRadius() > 0.f
+			&& Invoker->GetGenerationRadius() < Invoker->GetRemovalRadius()
+			&& Invoker->GetRemovalRadius() < GetDefault<ATileVisualGrid>()->StreamRadius);
+	});
+
+	It("refuses a different map size before applying any saved changes", [this]()
+	{
+		auto* Tiles = NewObject<UTileWorldSubsystem>();
+		Tiles->SetGrid(TileTestUtils::MakeGrid({ TEXT("G") }));
+		auto* Crops = NewObject<UCropSubsystem>();
+		Crops->BindToTileWorld(*Tiles);
+		auto* Saves = NewObject<UFarmSaveSubsystem>();
+		Saves->Bind(*Tiles, *Crops, nullptr);
+		auto* Old = NewObject<UFarmSaveGame>();
+		Saves->Capture(*Old);
+		// Keep the hash identical so size alone must reject the save.
+		Old->MapSize = FIntPoint(1024, 1024);
+		auto& Edit = Old->Tiles.AddDefaulted_GetRef();
+		Edit.Coordinates = FIntPoint::ZeroValue;
+		Edit.Tile.Type = ETileType::Water;
+		FString Error;
+		TestFalse(TEXT("Refused"), Saves->Apply(*Old, &Error));
+		TestTrue(TEXT("Reports the old dimensions"), Error.Contains(TEXT("1024 x 1024")));
+		TestTrue(TEXT("No edit applied"), Tiles->GetGrid().GetTiles()[0].Type == ETileType::Grass);
+	});
+
+	const auto CheckMap = [this](int32 Seed, int32 Size)
+	{
+		const auto Name = FString::Printf(TEXT("generates a meadow valley and mountain range for seed %d at %d"),
+			Seed, Size);
+		It(Name, [this, Seed, Size]()
 		{
 			TileTestUtils::FTestWorldData Data;
 			Data.Biomes = LoadObject<UBiomeTypeDataSet>(nullptr,
@@ -308,10 +493,11 @@ void FRegionSpec::Define()
 				nullptr, LOAD_NoWarn | LOAD_Quiet);
 
 			const auto* Generator = GetDefault<ATileWorldGenerator>();
-			const auto Layout = Generator->MakeLayout();
-			const auto bGameSize = Layout.Size == FIntPoint(1024, 1024)
+			auto Layout = Generator->MakeLayout();
+			const auto bGameSize = Layout.Size == FIntPoint(2048, 2048)
 				&& Layout.TileSize == 100.f && Layout.LevelHeight == 100.f;
-			if (!TestTrue(TEXT("1024 metres square"), bGameSize)) return;
+			if (!TestTrue(TEXT("2048 metres square"), bGameSize)) return;
+			Layout.Size = FIntPoint(Size, Size);
 			const int32 Total = Layout.NumTiles();
 			double OffTime, OnTime;
 			int32 OffRivers = 0;
@@ -320,10 +506,13 @@ void FRegionSpec::Define()
 				TArray<const UTileGenerationPass*> Original;
 				for (const UTileGenerationPass* Pass : Generator->GetPasses()) Original.Add(Pass);
 				FTileGrid Baseline(Layout);
-				FTileGenerationContext Before(Baseline, Seed);
-				double BaselineTime;
-				const auto bBaseline = Generate(Before, Original, Data, Resources, BaselineTime);
-				if (!TestTrue(TEXT("Original pipeline"), bBaseline)) return;
+				{
+					// Release the per-tile fields before running the second pipeline.
+					FTileGenerationContext Before(Baseline, Seed);
+					double BaselineTime;
+					const auto bBaseline = Generate(Before, Original, Data, Resources, BaselineTime);
+					if (!TestTrue(TEXT("Original pipeline"), bBaseline)) return;
+				}
 
 				FTileGrid Disabled(Layout);
 				FTileGenerationContext Off(Disabled, Seed);
@@ -344,8 +533,8 @@ void FRegionSpec::Define()
 			FTileGenerationContext Context(Grid, Seed);
 			const auto bEnabled = Generate(Context, Generator->MakePassList(true), Data, Resources, OnTime);
 			if (!TestTrue(TEXT("Regions on"), bEnabled)) return;
-			AddInfo(FString::Printf(TEXT("Seed %d generation off %.3f s, on %.3f s (%.2fx)"),
-				Seed, OffTime, OnTime, OnTime / FMath::Max(OffTime, 0.000001)));
+			AddInfo(FString::Printf(TEXT("%d seed %d generation off %.3f s, on %.3f s (%.2fx)"),
+				Size, Seed, OffTime, OnTime, OnTime / FMath::Max(OffTime, 0.000001)));
 			const auto& Map = Context.Regions;
 			if (!TestEqual(TEXT("One weight per tile"), Map.MountainWeight.Num(), Total)) return;
 			TestTrue(TEXT("Saved hillshaded map"), WriteMap(Context));
@@ -361,6 +550,7 @@ void FRegionSpec::Define()
 			int32 MountainTiles = 0, MeadowTiles = 0, MeadowRivers = 0;
 			int32 MountainSum = 0, MeadowSum = 0, Peak = 0;
 			int32 Histogram[256] = {};
+			int32 Snow = 0, LowSnow = 0;
 			auto bWeights = true;
 			auto bLevels = true;
 			for (int32 I = 0; I < Total; ++I)
@@ -368,7 +558,13 @@ void FRegionSpec::Define()
 				const auto W = Map.MountainWeight[I];
 				bWeights &= W >= 0.f && W <= 1.f && FMath::IsNearlyEqual(W + Map.MeadowWeight(I), 1.f);
 				const int32 Height = Tiles[I].Height;
-				bLevels &= Tiles[I].IsGenerated() && TileData::GetTopLevel(Tiles[I]) <= 10;
+				bLevels &= Tiles[I].IsGenerated() && TileData::GetTopLevel(Tiles[I]) <= Map.Mountains.MaxLevel;
+				const auto Point = Layout.ToTile(I);
+				if (TileTerrain::SnowCover(FVector2D(Point.X, Point.Y), Height, 1.0) > 0.f)
+				{
+					++Snow;
+					if (Height <= RegionRules::SnowLine) ++LowSnow;
+				}
 				if (Mountain(I))
 				{
 					++MountainTiles;
@@ -382,8 +578,42 @@ void FRegionSpec::Define()
 				if (IsRiver(Context, I)) ++MeadowRivers;
 			}
 			TestTrue(TEXT("Weights in range and sum to one"), bWeights);
-			TestTrue(TEXT("Generated terrain at most 10 levels high"), bLevels);
+			TestTrue(TEXT("Generated terrain within regional cap"), bLevels);
 			if (!TestTrue(TEXT("Both cores present"), MountainTiles > 0 && MeadowTiles > 0)) return;
+			const auto Mean = static_cast<double>(MeadowSum) / MeadowTiles;
+			const auto Summits = FindSummits(Grid, Mean);
+			TArray<FTileCliffFace> Faces;
+			TileCliffs::CollectFaces(Grid, FIntPoint::ZeroValue, Layout.Size, Faces);
+			int32 MaxWall = 0;
+			for (const auto& Face : Faces)
+			{
+				MaxWall = FMath::Max(MaxWall, Face.TopLevel - Face.BottomLevel);
+			}
+			AddInfo(FString::Printf(TEXT("Piece mode: %d stretched walls, tallest %d levels"), Faces.Num(), MaxWall));
+			FString Tops;
+			for (const int32 I : Summits)
+			{
+				const auto Tile = Layout.ToTile(I);
+				Tops += FString::Printf(TEXT(" (%d,%d)=%d"), Tile.X, Tile.Y, Tiles[I].Height);
+			}
+			AddInfo(FString::Printf(TEXT("Seed %d meadow %.2f, prominent summits %d:%s"),
+				Seed, Mean, Summits.Num(), *Tops));
+			TestTrue(TEXT("Three summits at +40 with 15 levels of prominence"), Summits.Num() >= 3);
+			TestTrue(TEXT("Highest summit 60 to 100 above meadow"), Peak - Mean >= 60.0 && Peak - Mean <= 100.0);
+			TestTrue(TEXT("Snow only above snow line"), Snow > 0 && !LowSnow);
+			int32 Pines = 0, HighTrees = 0, MeadowTrees = 0;
+			for (const auto& Resource : Context.Resources)
+			{
+				const auto Id = Resource.Type->GetResourceId();
+				if (Id != TEXT("Oak") && Id != TEXT("Pine")) continue;
+				const int32 I = Layout.ToIndex(Resource.Tile);
+				if (Meadow(I)) ++MeadowTrees;
+				if (TileData::GetTopLevel(Tiles[I]) > RegionRules::TreeLine) ++HighTrees;
+				if (Id == TEXT("Pine") && Tiles[I].Height >= 10) ++Pines;
+			}
+			TestTrue(TEXT("Pines on the slopes, meadow open, no high trees"), Pines > 0 && !HighTrees && !MeadowTrees);
+			AddInfo(FString::Printf(TEXT("Pines from level 10: %d, high trees %d, meadow trees %d, snow %d, low %d"),
+				Pines, HighTrees, MeadowTrees, Snow, LowSnow));
 
 			const auto Percentile = [&](int32 Percent)
 			{
@@ -400,9 +630,12 @@ void FRegionSpec::Define()
 			const auto Difference = static_cast<double>(MountainSum) / MountainTiles
 				- static_cast<double>(MeadowSum) / MeadowTiles;
 			const int32 Top = Histogram[Peak] + (Peak > 0 ? Histogram[Peak - 1] : 0);
+			int32 Foothills = 0;
+			for (int32 H = 0; H <= RegionRules::TreeLine; ++H) Foothills += Histogram[H];
 			const auto Patches = Measure(Layout, [&](int32 Start, int32 I)
 			{
-				return Mountain(I) && Tiles[I].Height == Tiles[Start].Height;
+				return Mountain(I) && Tiles[I].Height <= RegionRules::TreeLine
+					&& Tiles[I].Height == Tiles[Start].Height;
 			});
 			const auto Ridges = Measure(Layout, [&](int32, int32 I)
 			{
@@ -417,6 +650,7 @@ void FRegionSpec::Define()
 			AddInfo(FString::Printf(TEXT("Seed %d sources %d, confluences %d, widest source %d, narrowest outlet %d"),
 				Seed, Network.Sources, Network.Junctions, Network.WidestSource, Network.NarrowestOutlet));
 			TestTrue(TEXT("Separate rivers join"), Network.Sources >= 2 && Network.Junctions >= 1);
+			TestEqual(TEXT("One river mouth per kilometre of range"), Network.Outlets, Size / 1024);
 			TestTrue(TEXT("Downstream wider than source"), Network.NarrowestOutlet != MAX_int32
 				&& Network.NarrowestOutlet > Network.WidestSource);
 			TestTrue(TEXT("No uphill flow or water above land"), CheckWaterLevels(Context));
@@ -426,14 +660,15 @@ void FRegionSpec::Define()
 			TArray<int32> Walk;
 			const int32 Areas = TileReachability::ComputeWalkRegions(Grid, Walk);
 
+			const auto Small = 100.0 * Patches.SmallTiles / FMath::Max(1, Foothills);
 			AddInfo(FString::Printf(TEXT("Seed %d p90-p10 %d, mean gap %.2f, small %.2f%%, top %.2f%%, ridge %d, ")
 				TEXT("river %.3f%% (off %.3f%%), span %d, straight %d, lake %d, walk areas %d, farm %s"),
-				Seed, Spread, Difference, 100.0 * Patches.SmallTiles / MountainTiles, 100.0 * Top / MountainTiles,
+				Seed, Spread, Difference, Small, 100.0 * Top / MountainTiles,
 				Ridges.Longest, 100.0 * Density, 100.0 * Reference, Rivers.Longest, Straight, Lakes.Largest, Areas,
 				*Context.ChosenFarmSite.ToString()));
 			TestTrue(TEXT("Mountain p90 minus p10 at least 5"), Spread >= 5);
 			TestTrue(TEXT("Mountain mean at least 3 levels higher"), Difference >= 3.0);
-			TestTrue(TEXT("At most 8% in patches under 30"), Patches.SmallTiles * 100 <= MountainTiles * 8);
+			TestTrue(TEXT("At most 8% of foothills in patches under 30"), Patches.SmallTiles * 100 <= Foothills * 8);
 			TestTrue(TEXT("At most 35% in top two levels"), Top * 100 <= MountainTiles * 35);
 			TestTrue(TEXT("Ridge spans at least 150 tiles"), Ridges.Longest >= 150);
 			TestTrue(TEXT("Meadow river density at least 60% of reference"), Density >= 0.6 * Reference);
@@ -443,6 +678,11 @@ void FRegionSpec::Define()
 			TestEqual(TEXT("All walkable tiles connect"), Areas, 1);
 			TestTrue(TEXT("Chosen plot is flat in the meadow core"), CheckFarm(Context));
 		});
+	};
+	for (const int32 Seed : { 1, 2, 5 })
+	{
+		CheckMap(Seed, 1024);
+		CheckMap(Seed, 2048);
 	}
 }
 

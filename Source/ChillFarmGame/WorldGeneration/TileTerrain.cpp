@@ -1,6 +1,7 @@
 #include "TileTerrain.h"
 
 #include "TileGrid.h"
+#include "RegionRules.h"
 #include "TileData.h"
 #include "TilePuddles.h"
 #include "TileWaterBanks.h"
@@ -327,6 +328,33 @@ namespace TileTerrainPrivate
 		return Total > 0.0 ? Sum / static_cast<float>(Total) : GetKeyColor(InPalette, Keys[FindHeaviest(Keys, Num)].Key);
 	}
 
+	// Light the mountain by its broad slope. Using the local normal alone paints
+	// a horizontal cliff stripe on every metre of an otherwise continuous hillside.
+	FVector MountainNormal(const FTileGrid& Grid, const FVector2D& Point, const FVector& Normal, double Level)
+	{
+		const auto& Layout = Grid.GetLayout();
+		const auto At = [&](int32 X, int32 Y)
+		{
+			const auto Tile = FIntPoint(FMath::Clamp(X, 0, Layout.Size.X - 1), FMath::Clamp(Y, 0, Layout.Size.Y - 1));
+			const auto& Data = Grid.GetTile(Tile);
+			return Data.Height + (Data.IsSlope() ? 0.5 : 0.0);
+		};
+		const auto Gradient = [&](int32 X, int32 Y)
+		{
+			return FVector(At(X - 3, Y) - At(X + 3, Y), At(X, Y - 3) - At(X, Y + 3),
+				6.0 * Layout.TileSize / Layout.LevelHeight);
+		};
+		const int32 X = FMath::FloorToInt32(Point.X / 4.0) * 4;
+		const int32 Y = FMath::FloorToInt32(Point.Y / 4.0) * 4;
+		const auto U = (Point.X - X) / 4.0;
+		const auto V = (Point.Y - Y) / 4.0;
+		const auto North = FMath::Lerp(Gradient(X, Y), Gradient(X + 4, Y), U);
+		const auto South = FMath::Lerp(Gradient(X, Y + 4), Gradient(X + 4, Y + 4), U);
+		const auto Broad = FMath::Lerp(North, South, V).GetSafeNormal();
+		const auto Blend = 0.93 * FMath::SmoothStep(3.0, 6.0, Level);
+		return FMath::Lerp(Normal, Broad, Blend).GetSafeNormal();
+	}
+
 	// Adds a quad A B C D (in order around it) facing InFacing.
 	void AddQuad(TArray<int32>& OutTriangles, int32 InA, int32 InB, int32 InC, int32 InD, const TArray<FVector>& InPositions, const FVector& InFacing)
 	{
@@ -344,6 +372,43 @@ namespace TileTerrainPrivate
 			OutTriangles.Append({ InA, InC, InB, InA, InD, InC });
 		}
 	}
+}
+
+TOptional<int32> TileTerrain::WaterLevelAt(const FTileGrid& InGrid, const FVector2D& InPoint)
+{
+	return TileTerrainPrivate::FindWaterLevel(InGrid, InPoint);
+}
+
+float TileTerrain::SnowCover(const FVector2D& InPoint, double InLevel, double InNormalZ)
+{
+	if (InLevel <= RegionRules::SnowLine) return 0.f;
+	const auto Drift = 6.0 + 8.0 * FMath::PerlinNoise2D(InPoint * 0.045)
+		+ 4.0 * FMath::PerlinNoise2D(InPoint * 0.17);
+	const auto Limit = RegionRules::SnowLine + FMath::Max(0.0, Drift) + 10.0 * (1.0 - InNormalZ);
+	return static_cast<float>(FMath::SmoothStep(Limit, Limit + 2.0, InLevel)
+		* FMath::SmoothStep(0.28, 0.66, InNormalZ));
+}
+
+FLinearColor TileTerrain::MountainColor(const FTileTerrainPalette& InPalette, const FLinearColor& InGround,
+	const FVector2D& InPoint, double InLevel, double InNormalZ)
+{
+	const auto& Rock = InPalette.Types[static_cast<int32>(ETileType::Rock)];
+	const auto Exposure = static_cast<float>(FMath::SmoothStep(0.38, 0.94, InNormalZ));
+	const auto Face = FMath::Lerp(InPalette.Cliff, Rock, Exposure)
+		* FLinearColor(0.32f, 0.43f, 0.61f);
+	if (InLevel <= RegionRules::TreeLine)
+	{
+		// Darken the grass under the pine belt, which remains visible past the last streamed tree.
+		const auto& Grass = InPalette.Types[static_cast<int32>(ETileType::Grass)];
+		const auto Pines = Grass * FLinearColor(0.18f, 0.36f, 0.49f);
+		const auto Cover = FMath::SmoothStep(3.0, 8.0, InLevel);
+		const auto Forest = FMath::Lerp(InGround, Pines, static_cast<float>(Cover * 0.92));
+		const auto Edge = RegionRules::TreeLine - 8.0 + 6.0 * FMath::PerlinNoise2D(InPoint * 0.06);
+		const auto Bare = FMath::Max(FMath::SmoothStep(Edge, static_cast<double>(RegionRules::TreeLine), InLevel),
+			Cover * (1.0 - FMath::SmoothStep(0.48, 0.83, InNormalZ)));
+		return FMath::Lerp(Forest, Face, static_cast<float>(Bare));
+	}
+	return FMath::Lerp(Face, FLinearColor::White, SnowCover(InPoint, InLevel, InNormalZ));
 }
 
 double TileTerrain::GetSharpLevel(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InTilePoint)
@@ -409,7 +474,14 @@ void TileTerrain::ComputeLevels(const FTileGrid& InGrid, const FTileTerrainShape
 		MaxLevel = FMath::Max(MaxLevel, Level);
 	}
 	const int32 Lowest = FMath::FloorToInt32(MinLevel);
-	const int32 Highest = FMath::CeilToInt32(MaxLevel);
+	// The ordinary pipeline tops out at 8 + 16. Above the tree line the bare rock
+	// keeps the continuous blurred profile. Don't convolve once per metre of a peak.
+	const int32 Highest = FMath::Min(FMath::CeilToInt32(MaxLevel), RegionRules::TreeLine);
+	if (Lowest >= RegionRules::TreeLine)
+	{
+		OutLevels = MoveTemp(Blurred);
+		return;
+	}
 
 	// The first sum is the lowest whole level: a level at or below the window's lowest ground covers
 	// every sample (its rounded share is exactly 1), so any window that reaches lower adds the same.
@@ -430,10 +502,21 @@ void TileTerrain::ComputeLevels(const FTileGrid& InGrid, const FTileTerrainShape
 		}
 	}
 
-	// Slopes keep the plain blurred height, so they stay slopes.
+	// Fade out the last shelves as the slope reaches bare rock. Reuse the ramp field
+	// so both ramps and alpine faces keep the plain blurred height.
+	if (MaxLevel > RegionRules::TreeLine - 4)
+	{
+		const double Line = RegionRules::TreeLine;
+		for (int32 Index = 0; Index < Ramps.Num(); ++Index)
+		{
+			const auto Bare = FMath::SmoothStep(Line - 4.0, Line, Blurred[Index]);
+			Ramps[Index] = FMath::Max(Ramps[Index], Bare / RampKeep);
+		}
+	}
 	for (int32 Index = 0; Index < OutLevels.Num(); ++Index)
 	{
-		OutLevels[Index] = FMath::Lerp(OutLevels[Index], Blurred[Index], FMath::Clamp(Ramps[Index] * RampKeep, 0.0, 1.0));
+		const auto Blend = FMath::Clamp(Ramps[Index] * RampKeep, 0.0, 1.0);
+		OutLevels[Index] = FMath::Lerp(OutLevels[Index], Blurred[Index], Blend);
 	}
 }
 
@@ -503,17 +586,21 @@ void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& I
 		{
 			const auto SlopeX = (Level(X + 1, Y) - Level(X - 1, Y)) * Layout.LevelHeight / (2.0 * Spacing);
 			const auto SlopeY = (Level(X, Y + 1) - Level(X, Y - 1)) * Layout.LevelHeight / (2.0 * Spacing);
-			const auto Normal = FVector(-SlopeX, -SlopeY, 1.0).GetSafeNormal();
-
-			const auto Color = GetGroundColor(InGrid, InShape, InPalette, FVector2D(static_cast<double>(X) / Subdivisions, static_cast<double>(Y) / Subdivisions));
+			auto Normal = FVector(-SlopeX, -SlopeY, 1.0).GetSafeNormal();
+			const auto Point = FVector2D(X, Y) / Subdivisions;
+			const auto bMountain = InPalette.bRegions && Level(X, Y) > 3.0;
+			if (bMountain) Normal = MountainNormal(InGrid, Point, Normal, Level(X, Y));
+			SampleNormals[SampleIndex(X, Y)] = Normal;
+			const auto Color = GetGroundColor(InGrid, InShape, InPalette, Point);
 
 			// Up-facing Z falls from 1 as the ground steepens; cos of the angle, so Start is the larger value.
 			const auto Steep = CliffStart > CliffEnd
 				? static_cast<float>(FMath::SmoothStep(0.0, 1.0, (CliffStart - Normal.Z) / (CliffStart - CliffEnd)))
 				: (Normal.Z < CliffStart ? 1.f : 0.f);
 
-			SampleNormals[SampleIndex(X, Y)] = Normal;
-			SampleColors[SampleIndex(X, Y)] = FMath::Lerp(Color, InPalette.Cliff, Steep);
+			const auto Ground = FMath::Lerp(Color, InPalette.Cliff, Steep);
+			SampleColors[SampleIndex(X, Y)] = bMountain
+				? MountainColor(InPalette, Ground, Point, Level(X, Y), Normal.Z) : Ground;
 		}
 	}
 

@@ -2,6 +2,7 @@
 
 #include "BackpackAnimInstance.h"
 #include "Camera/CameraComponent.h"
+#include "CFGCollision.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -10,6 +11,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "NavigationInvokerComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include "Materials/Material.h"
@@ -26,9 +28,6 @@ static constexpr auto s_BrakingDecelerationWalking = 3000.f;
 
 static const TCHAR* s_StylizedAnimClassPath = TEXT("/Game/ChillFarmGame/Characters/Farmer/Animations/Stylized/ABP_Farmer_Stylized");
 static const TCHAR* s_ClassicAnimClassPath = TEXT("/Game/ChillFarmGame/Characters/Farmer/Animations/ABP_Farmer");
-
-// A narrower lens than the default 90: less stretching at the screen's edges when looking down from high up.
-static constexpr auto s_CameraFieldOfView = 55.f;
 
 static const FName s_BackpackSocketName(TEXT("BackpackSocket"));
 
@@ -50,6 +49,10 @@ AChillFarmGameCharacter::AChillFarmGameCharacter()
 	CharacterMovementComp->bConstrainToPlane = true;
 	CharacterMovementComp->bSnapToPlaneAtStart = true;
 
+	// Leave room for a nav tile and the farmer's movement inside the streamed ground (8000 cm).
+	NavigationInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavigationInvoker"));
+	NavigationInvoker->SetGenerationRadii(4000.f, 6000.f);
+
 	// The arm keeps its own world rotation: the farmer turns to walk, the camera does not swing with it.
 	// Its pitch, yaw and length come from the camera rig every frame (ApplyCameraRig).
 	SpringArm = CreateDefaultSubobject<USpringArmComponent>( TEXT("SpringArm") );
@@ -59,14 +62,15 @@ AChillFarmGameCharacter::AChillFarmGameCharacter()
 	SpringArm->bEnableCameraRotationLag = false; // the rig eases the yaw itself
 	SpringArm->CameraLagSpeed = 6.f;
 	SpringArm->CameraLagMaxDistance = 400.f;
-	SpringArm->TargetArmLength = CameraRig.StartDistance;
-	SpringArm->SetRelativeRotation( FRotator(-CameraRigRules::PitchForDistance(CameraRig.StartDistance, CameraRig), CameraRig.StartYaw, 0.f) );
-	SpringArm->bDoCollisionTest = false; // Trees and banks fade instead of pulling the camera in (D39)
+	const auto Start = CameraRigRules::PoseForDistance(CameraRig.StartDistance, CameraRig);
+	SpringArm->TargetArmLength = Start.ArmLength;
+	SpringArm->SetRelativeRotation(FRotator(Start.Pitch, CameraRig.StartYaw, 0.f));
+	SpringArm->bDoCollisionTest = false;
 
 	CameraComponent = CreateDefaultSubobject<UCameraComponent>( TEXT("CameraComponent") );
 	CameraComponent->SetupAttachment( SpringArm, USpringArmComponent::SocketName );
 	CameraComponent->bUsePawnControlRotation = false; // Camera does not rotate relative to arm
-	CameraComponent->SetFieldOfView( s_CameraFieldOfView );
+	CameraComponent->SetFieldOfView(Start.FieldOfView);
 
 	// The socket's offset puts the mesh's origin where the pack sits on the back, so no relative transform here.
 	BackpackMesh = CreateDefaultSubobject<USkeletalMeshComponent>( TEXT("BackpackMesh") );
@@ -90,6 +94,10 @@ void AChillFarmGameCharacter::BeginPlay()
 	// Again here, in case BP_CFG_Character saved the arm from before it kept its own rotation.
 	SpringArm->SetUsingAbsoluteRotation(true);
 	SpringArm->bEnableCameraRotationLag = false;
+	FarmingLagSpeed = SpringArm->CameraLagSpeed;
+	// The arm sweeps from the raised pivot to the offset socket, including any follow lag.
+	SpringArm->ProbeChannel = CFGCollision::Ground;
+	SpringArm->ProbeSize = 24.f;
 
 	TargetDistance = CurrentDistance = CameraRigRules::StepZoom(CameraRig.StartDistance, 0.f, CameraRig);
 	TargetYaw = CurrentYaw = FRotator::NormalizeAxis(CameraRig.StartYaw);
@@ -139,6 +147,14 @@ void AChillFarmGameCharacter::DragCameraYaw(float InMouseDelta)
 	TargetYaw = FRotator::NormalizeAxis(TargetYaw + InMouseDelta * CameraRig.DragYawPerUnit);
 }
 
+void AChillFarmGameCharacter::LookOverShoulder(float InYaw, float InPitch)
+{
+	if (!bShoulderInput) return;
+	// Free look follows the mouse directly. Leave Q/E the same yaw to start from on the way out.
+	TargetYaw = CurrentYaw = FRotator::NormalizeAxis(CurrentYaw + InYaw);
+	LookPitch = CameraRigRules::ClampLookPitch(LookPitch + InPitch);
+}
+
 void AChillFarmGameCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -151,8 +167,18 @@ void AChillFarmGameCharacter::Tick(float DeltaSeconds)
 void AChillFarmGameCharacter::ApplyCameraRig()
 {
 	if (!SpringArm) return;
-	SpringArm->TargetArmLength = CurrentDistance;
-	SpringArm->SetRelativeRotation(FRotator(-CameraRigRules::PitchForDistance(CurrentDistance, CameraRig), CurrentYaw, 0.f));
+	const auto Pose = CameraRigRules::PoseForDistance(CurrentDistance, CameraRig, LookPitch);
+	ShoulderWeight = Pose.ShoulderWeight;
+	bShoulderInput = CameraRigRules::UsesShoulderInput(CurrentDistance, bShoulderInput, CameraRig);
+	if (ShoulderWeight == 0.f) LookPitch = CameraRigRules::ShoulderPitch;
+
+	SpringArm->TargetArmLength = Pose.ArmLength;
+	SpringArm->SetRelativeRotation(FRotator(Pose.Pitch, CurrentYaw, 0.f));
+	SpringArm->TargetOffset.Z = Pose.Lift;
+	SpringArm->SocketOffset.Y = Pose.SideOffset;
+	SpringArm->CameraLagSpeed = FMath::Lerp(FarmingLagSpeed, 25.f, ShoulderWeight);
+	SpringArm->bDoCollisionTest = ShoulderWeight > 0.f;
+	CameraComponent->SetFieldOfView(Pose.FieldOfView);
 }
 
 static FAutoConsoleCommandWithWorldAndArgs s_FarmerAnimStyleCommand(

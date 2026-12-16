@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ShoulderCamera.h"
 
 #include "CameraRigRules.generated.h"
 
@@ -11,7 +12,7 @@ struct FCameraRigTuning
 {
 	GENERATED_BODY()
 
-	// Arm length when zoomed all the way in and out (cm), and at the start.
+	// Arm lengths for the farming view (cm). Zooming closer than MinDistance lowers the view.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zoom", meta = (ClampMin = "100"))
 	float MinDistance = 1000.f;
 
@@ -24,6 +25,22 @@ struct FCameraRigTuning
 	// Each wheel notch multiplies the distance by this (or divides it), so a notch feels the same near and far.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zoom", meta = (ClampMin = "1.01"))
 	float ZoomStep = 1.15f;
+
+	// The close end of the same wheel range, looking over the farmer's right shoulder.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder", meta = (ClampMin = "100"))
+	float ShoulderDistance = 380.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder")
+	float ShoulderSide = 84.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder")
+	float ShoulderLift = 50.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder", meta = (ClampMin = "40", ClampMax = "110"))
+	float ShoulderFov = 78.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder")
+	float LookDegreesPerUnit = 0.18f;
 
 	// Pitch below the horizon (degrees) at the near and the far end: a little flatter close up, so the
 	// farmer is seen more from the side; steeper far out, so the terraces read as a map.
@@ -58,11 +75,20 @@ namespace CameraRigRules
 	// The distance after InNotches wheel notches (positive zooms in), kept within the tuning's range.
 	float StepZoom(float InDistance, float InNotches, const FCameraRigTuning& InTuning);
 
-	// Where the zoom sits in its range: 0 all the way in, 1 all the way out.
+	// Where the zoom sits in the farming range: 0 at or below MinDistance, 1 at MaxDistance.
 	float ZoomAlpha(float InDistance, const FCameraRigTuning& InTuning);
 
-	// The pitch below the horizon for a distance, in degrees (positive).
+	// The farming pitch below the horizon for a distance, in degrees (positive).
 	float PitchForDistance(float InDistance, const FCameraRigTuning& InTuning);
+
+	// Signed pitch in degrees. Looking around changes only the close end of the blend.
+	inline constexpr float ShoulderPitch = -10.f;
+	float ClampLookPitch(float InPitch);
+	FShoulderCameraPose PoseForDistance(float InDistance, const FCameraRigTuning& InTuning,
+		float InLookPitch = ShoulderPitch);
+
+	// Separate thresholds on the eased zoom keep a single reversed notch from switching back.
+	bool UsesShoulderInput(float InDistance, bool bInShoulder, const FCameraRigTuning& InTuning);
 
 	// Frame-rate independent easing: the share of the gap closed after InDeltaSeconds is the same
 	// whether it is taken in one step or many.

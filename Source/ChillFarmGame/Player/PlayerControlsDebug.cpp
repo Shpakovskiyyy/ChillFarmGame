@@ -4,6 +4,9 @@
 //   CFG.Player.GoToRamp [R]      puts the farmer 3 tiles below the nearest ramp up within R tiles
 //   CFG.Player.ClickRampTop      clicks the flat ground 2 tiles above that ramp, so the farmer walks up it
 //   CFG.Player.GoBehindTrees [R] puts the farmer on a free tile with trees between it and the camera
+//   CFG.Player.Zoom N            adds N wheel notches
+//   CFG.Player.Look Yaw Pitch    turns the shoulder view by degrees
+//   CFG.Player.GoToCliff         backs the shoulder camera into a bank
 // The movement keys and the wheel are forced with Enhanced Input's own Input.+key / Input.-key (cheats).
 
 #include "ChillFarmGameCharacter.h"
@@ -18,6 +21,7 @@
 #include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -93,6 +97,20 @@ namespace PlayerControlsDebugPrivate
 			*Location.ToCompactString(), Tile.X, Tile.Y, Data ? Data->Height : -1, ModeName(Context.Controller->GetMoveMode()), Context.Character->GetVelocity().Size2D(),
 			Arm ? Arm->TargetArmLength : 0.f, Arm ? -Arm->GetComponentRotation().Pitch : 0.0, Context.Character->GetCameraYaw());
 
+		const auto* Camera = Context.Character->GetCameraComponent();
+		const auto Eye = Camera->GetComponentLocation();
+		UE_LOG(LogCFGPlayerDebug, Display,
+			TEXT("Eye %s, %.0f cm from farmer, FOV %.1f, shoulder %.3f, free look %d, pulled in %d, cursor %d"),
+			*Eye.ToCompactString(), FVector::Distance(Location, Eye), Camera->FieldOfView,
+			Context.Character->GetShoulderWeight(), Context.Character->UsesShoulderInput(),
+			Arm && Arm->IsCollisionFixApplied(), Context.Controller->ShouldShowMouseCursor());
+		const auto& Grid = Context.Tiles->GetGrid();
+		if (UTerrainSettings::UseSmoothTerrain() && Grid.Contains(Grid.GetLayout().WorldToTile(Eye)))
+		{
+			const auto GroundZ = TileTerrain::GetSurfaceZ(Grid, GetDefault<UTerrainSettings>()->Shape, FVector2D(Eye));
+			UE_LOG(LogCFGPlayerDebug, Display, TEXT("Eye %.1f cm above terrain"), Eye.Z - GroundZ);
+		}
+
 		const auto* Collection = LoadObject<UMaterialParameterCollection>(nullptr, WorldParameters::CollectionPath);
 		const auto* Instance = Collection ? InWorld->GetParameterCollectionInstance(Collection) : nullptr;
 		if (!Instance) return;
@@ -104,6 +122,59 @@ namespace PlayerControlsDebugPrivate
 			Instance->GetVectorParameterValue(Name, Value);
 			UE_LOG(LogCFGPlayerDebug, Display, TEXT("  %s = (%.1f, %.1f, %.1f, %.3f)"), *Name.ToString(), Value.R, Value.G, Value.B, Value.A);
 		}
+	}
+
+	void Zoom(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		FContext Context;
+		if (!GetContext(InWorld, Context) || InArgs.IsEmpty()) return;
+		Context.Character->AddCameraZoom(FCString::Atof(*InArgs[0]));
+	}
+
+	void Look(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		FContext Context;
+		if (!GetContext(InWorld, Context) || InArgs.Num() < 2) return;
+		Context.Character->LookOverShoulder(FCString::Atof(*InArgs[0]), FCString::Atof(*InArgs[1]));
+	}
+
+	void GoToCliff(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		FContext Context;
+		if (!GetContext(InWorld, Context) || !Context.Character->UsesShoulderInput()) return;
+		const auto& Grid = Context.Tiles->GetGrid();
+		const auto Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
+		const auto* Resources = InWorld->GetSubsystem<UResourceSubsystem>();
+		// Two flat tiles below a sharp step. Look slightly up so the socket would be below the bank.
+		for (int32 Radius = 0; Radius <= 64; ++Radius)
+		{
+			for (int32 Y = -Radius; Y <= Radius; ++Y)
+			{
+				for (int32 X = -Radius; X <= Radius; ++X)
+				{
+					if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) != Radius) continue;
+					const auto Tile = Centre + FIntPoint(X, Y);
+					const auto* Low = Grid.FindTile(Tile);
+					if (!Low || Low->IsSlope() || !TileReachability::IsWalkable(*Low)) continue;
+					if (Resources && Resources->HasResource(Tile)) continue;
+					for (const auto& Step : FTileGrid::GetCardinalOffsets())
+					{
+						const auto* Foot = Grid.FindTile(Tile + Step);
+						const auto* High = Grid.FindTile(Tile + Step * 2);
+						if (!Foot || !High || Foot->Height != Low->Height || High->Height <= Low->Height) continue;
+						if (Foot->IsSlope() || High->IsSlope() || Foot->IsWater() || High->IsWater()) continue;
+						Teleport(Context, Tile);
+						const auto Yaw = FVector(-Step.X, -Step.Y, 0.0).Rotation().Yaw;
+						const auto Pitch = Context.Character->GetCameraComponent()->GetComponentRotation().Pitch;
+						Context.Character->LookOverShoulder(Yaw - Context.Character->GetCameraYaw(), 14.f - Pitch);
+						UE_LOG(LogCFGPlayerDebug, Display, TEXT("Cliff behind (%d, %d), levels %d to %d"),
+							Tile.X, Tile.Y, Low->Height, High->Height);
+						return;
+					}
+				}
+			}
+		}
+		UE_LOG(LogCFGPlayerDebug, Warning, TEXT("No cliff nearby"));
 	}
 
 	void ClickScreen(const TArray<FString>& InArgs, UWorld* InWorld)
@@ -250,6 +321,15 @@ namespace PlayerControlsDebugPrivate
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Farmer put behind a tree on (%d, %d)"), Best->X, Best->Y);
 	}
 
+	FAutoConsoleCommandWithWorldAndArgs ZoomCommand(TEXT("CFG.Player.Zoom"),
+		TEXT("Adds N wheel notches (positive zooms in)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Zoom));
+	FAutoConsoleCommandWithWorldAndArgs LookCommand(TEXT("CFG.Player.Look"),
+		TEXT("Turns the shoulder view by yaw and pitch deltas in degrees."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Look));
+	FAutoConsoleCommandWithWorldAndArgs CliffCommand(TEXT("CFG.Player.GoToCliff"),
+		TEXT("Puts the farmer below a bank and backs the shoulder camera into it."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToCliff));
 	FAutoConsoleCommandWithWorldAndArgs ReportCommand(TEXT("CFG.Player.Report"),
 		TEXT("Logs where the farmer is, how it is moving, the camera and the see-through collection values."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Report));

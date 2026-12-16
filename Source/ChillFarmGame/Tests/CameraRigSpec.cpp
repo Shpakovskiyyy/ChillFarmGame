@@ -1,4 +1,4 @@
-	// Specs for the three-quarter camera's maths (CameraRigRules): zoom steps and range, tilt with the
+// Specs for the camera's maths (CameraRigRules): zoom steps and range, tilt with the
 // zoom, frame-rate independent easing and Q/E steps. Pure functions, no world.
 
 #include "Misc/AutomationTest.h"
@@ -21,7 +21,7 @@ void FCameraRigSpec::Define()
 		{
 			const FCameraRigTuning Tuning;
 			const auto Start = 2000.f;
-			const float In = StepZoom(Start, 1.f, Tuning);
+			const auto In = StepZoom(Start, 1.f, Tuning);
 			TestTrue(TEXT("a positive notch zooms in"), In < Start);
 			TestEqual(TEXT("by the step"), Start / In, Tuning.ZoomStep, 1e-3f);
 			TestEqual(TEXT("in then out returns"), StepZoom(In, -1.f, Tuning), Start, 1e-2f);
@@ -30,7 +30,7 @@ void FCameraRigSpec::Define()
 		It("stays within the range however far it is pushed", [this]()
 		{
 			const FCameraRigTuning Tuning;
-			TestEqual(TEXT("all the way in"), StepZoom(2000.f, 100.f, Tuning), Tuning.MinDistance);
+			TestEqual(TEXT("all the way in"), StepZoom(2000.f, 100.f, Tuning), Tuning.ShoulderDistance);
 			TestEqual(TEXT("all the way out"), StepZoom(2000.f, -100.f, Tuning), Tuning.MaxDistance);
 			TestEqual(TEXT("an out-of-range start is pulled in"), StepZoom(99999.f, 0.f, Tuning), Tuning.MaxDistance);
 		});
@@ -43,6 +43,94 @@ void FCameraRigSpec::Define()
 			const float Start = PitchForDistance(Tuning.StartDistance, Tuning);
 			TestTrue(FString::Printf(TEXT("start pitch %.1f is between"), Start), Start > Tuning.NearPitch && Start < Tuning.FarPitch);
 			TestTrue(TEXT("defaults stay in the three-quarter range"), Tuning.NearPitch >= 50.f && Tuning.FarPitch <= 60.f);
+		});
+	});
+
+	Describe("Shoulder zoom", [this]()
+	{
+		It("keeps the original farming range and joins it continuously at the near end", [this]()
+		{
+			const FCameraRigTuning Tuning;
+			for (int32 Distance = 1000; Distance <= 3600; Distance += 100)
+			{
+				const auto Pose = PoseForDistance(Distance, Tuning);
+				TestEqual(TEXT("arm"), Pose.ArmLength, static_cast<float>(Distance));
+				TestEqual(TEXT("pitch"), Pose.Pitch, -50.f - (Distance - 1000) / 260.f, 1e-4f);
+				TestEqual(TEXT("field"), Pose.FieldOfView, 55.f);
+				TestEqual(TEXT("centred"), Pose.SideOffset, 0.f);
+				TestEqual(TEXT("no lift"), Pose.Lift, 0.f);
+				TestEqual(TEXT("no blend"), Pose.ShoulderWeight, 0.f);
+			}
+			const auto Below = PoseForDistance(999.99f, Tuning);
+			TestEqual(TEXT("no arm jump"), Below.ArmLength, 1000.f, 0.001f);
+			TestEqual(TEXT("no tilt jump"), Below.Pitch, -50.f, 0.001f);
+			TestEqual(TEXT("no sideways jump"), Below.SideOffset, 0.f, 0.001f);
+			TestEqual(TEXT("no rise"), Below.Lift, 0.f, 0.001f);
+			TestEqual(TEXT("no lens jump"), Below.FieldOfView, 55.f, 0.001f);
+		});
+
+		It("moves monotonically from the farmer to the far end without a jump", [this]()
+		{
+			const FCameraRigTuning Tuning;
+			auto Last = PoseForDistance(0.f, Tuning);
+			TestEqual(TEXT("arm"), Last.ArmLength, 380.f);
+			TestEqual(TEXT("pitch"), Last.Pitch, -10.f);
+			TestEqual(TEXT("right"), Last.SideOffset, 84.f);
+			TestEqual(TEXT("up"), Last.Lift, 50.f);
+			TestEqual(TEXT("wide"), Last.FieldOfView, 78.f);
+			TestEqual(TEXT("full blend"), Last.ShoulderWeight, 1.f);
+			for (int32 Cm = 380; Cm <= 3600; ++Cm)
+			{
+				const auto Pose = PoseForDistance(Cm, Tuning);
+				const auto bSmooth = FMath::IsWithinInclusive(Pose.ArmLength - Last.ArmLength, 0.f, 2.f)
+					&& FMath::IsWithinInclusive(Last.Pitch - Pose.Pitch, 0.f, 0.15f)
+					&& FMath::IsWithinInclusive(Last.SideOffset - Pose.SideOffset, 0.f, 0.3f)
+					&& FMath::IsWithinInclusive(Last.Lift - Pose.Lift, 0.f, 0.2f)
+					&& FMath::IsWithinInclusive(Last.FieldOfView - Pose.FieldOfView, 0.f, 0.1f)
+					&& FMath::IsWithinInclusive(Last.ShoulderWeight - Pose.ShoulderWeight, 0.f, 0.004f);
+				if (!bSmooth)
+				{
+					AddError(FString::Printf(TEXT("Discontinuity or reversal at %d cm"), Cm));
+					break;
+				}
+				Last = Pose;
+			}
+		});
+
+		It("reverses on the same path over several notches with saved farming settings", [this]()
+		{
+			FCameraRigTuning Tuning;
+			Tuning.MinDistance = 1200.f;
+			Tuning.NearPitch = 47.f;
+			const auto In = StepZoom(Tuning.MinDistance, 4.f, Tuning);
+			const auto Mid = PoseForDistance(In, Tuning);
+			TestTrue(TEXT("part way"), Mid.ShoulderWeight > 0.4f && Mid.ShoulderWeight < 0.6f);
+			const auto Out = StepZoom(StepZoom(In, 2.f, Tuning), -2.f, Tuning);
+			TestEqual(TEXT("same blend"), PoseForDistance(Out, Tuning).ShoulderWeight, Mid.ShoulderWeight, 1e-5f);
+			TestEqual(TEXT("saved pitch"), PoseForDistance(Tuning.MinDistance, Tuning).Pitch, -47.f);
+		});
+
+		It("does not toggle the cursor on a single reversed notch at either threshold", [this]()
+		{
+			const FCameraRigTuning Tuning;
+			const auto End = Tuning.ShoulderDistance;
+			const auto One = StepZoom(End, -1.f, Tuning);
+			const auto Two = StepZoom(One, -1.f, Tuning);
+			TestTrue(TEXT("enters at closest"), UsesShoulderInput(End, false, Tuning));
+			TestTrue(TEXT("stays in"), UsesShoulderInput(One, true, Tuning));
+			TestFalse(TEXT("leaves"), UsesShoulderInput(Two, true, Tuning));
+			TestFalse(TEXT("stays out"), UsesShoulderInput(One, false, Tuning));
+			const auto Entry = StepZoom(End, -0.25f, Tuning);
+			TestTrue(TEXT("just entered"), UsesShoulderInput(Entry, false, Tuning));
+			TestTrue(TEXT("still in"), UsesShoulderInput(StepZoom(Entry, -1.f, Tuning), true, Tuning));
+		});
+
+		It("clamps free look and blends it away on the way out", [this]()
+		{
+			const FCameraRigTuning Tuning;
+			TestEqual(TEXT("up"), PoseForDistance(380.f, Tuning, 80.f).Pitch, 35.f);
+			TestEqual(TEXT("down"), PoseForDistance(380.f, Tuning, -90.f).Pitch, -60.f);
+			TestEqual(TEXT("farm"), PoseForDistance(1000.f, Tuning, 35.f).Pitch, -50.f);
 		});
 	});
 

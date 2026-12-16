@@ -11,6 +11,8 @@ struct FTileGridLayout;
 namespace RegionRules
 {
 	constexpr uint32 LayoutSalt = 0xD431EAAEu;
+	constexpr int32 TreeLine = 29;
+	constexpr int32 SnowLine = 48;
 
 	struct FWaterTile
 	{

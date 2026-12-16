@@ -20,7 +20,7 @@ struct CHILLFARMGAME_API FRegionSettings
 	UPROPERTY(EditAnywhere, Category = "Elevation", meta = (ClampMin = "0", ClampMax = "3"))
 	float Roughness = 0.68f;
 
-	UPROPERTY(EditAnywhere, Category = "Elevation", meta = (ClampMin = "1", ClampMax = "10"))
+	UPROPERTY(EditAnywhere, Category = "Elevation", meta = (ClampMin = "1", ClampMax = "253"))
 	int32 MaxLevel = 3;
 
 	// Surface level at the region's end of a river, in elevation levels.

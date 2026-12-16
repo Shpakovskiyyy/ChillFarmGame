@@ -9,6 +9,7 @@
 
 class UAnimInstance;
 class UCameraComponent;
+class UNavigationInvokerComponent;
 class USkeletalMeshComponent;
 class USpringArmComponent;
 
@@ -51,6 +52,11 @@ public:
 	void StepCameraYaw(int32 InSteps);
 	// Turns the camera by a middle-mouse drag (mouse units).
 	void DragCameraYaw(float InMouseDelta);
+	// Free look at the close end. Positive deltas turn right and up, in degrees.
+	void LookOverShoulder(float InYaw, float InPitch);
+	bool UsesShoulderInput() const { return bShoulderInput; }
+	float GetShoulderWeight() const { return ShoulderWeight; }
+	float GetLookDegreesPerUnit() const { return CameraRig.LookDegreesPerUnit; }
 
 	// The yaw the camera is looking along now, in degrees: the movement keys are relative to it.
 	float GetCameraYaw() const { return CurrentYaw; }
@@ -65,13 +71,17 @@ protected:
 	void ApplyCameraRig();
 
 protected:
+	// Only the ground around the farmer needs paths.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Navigation)
+	TObjectPtr<UNavigationInvokerComponent> NavigationInvoker;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera)
 	UCameraComponent* CameraComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera)
 	USpringArmComponent* SpringArm;
 
-	// The tilted three-quarter view: zoom range, tilt, Q/E step and easing.
+	// The farming and shoulder views share one zoom range and yaw.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Camera)
 	FCameraRigTuning CameraRig;
 
@@ -94,4 +104,8 @@ private:
 	float CurrentDistance = 0.f;
 	float TargetYaw = 0.f;
 	float CurrentYaw = 0.f;
+	float LookPitch = CameraRigRules::ShoulderPitch;
+	float ShoulderWeight = 0.f;
+	bool bShoulderInput = false;
+	float FarmingLagSpeed = 0.f;
 };

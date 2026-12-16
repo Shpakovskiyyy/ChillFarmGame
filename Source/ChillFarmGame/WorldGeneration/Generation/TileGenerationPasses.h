@@ -41,6 +41,18 @@ public:
 };
 
 
+// Leave the meadow open and keep crowns below the tree line.
+UCLASS(NotEditInlineNew)
+class CHILLFARMGAME_API URegionalTreesPass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Regional Trees"); }
+};
+
+
 // Samples the noise fields every later pass reads and marks water. Elevation levels are assigned
 // later by the Elevation pass, once biomes are known.
 UCLASS(meta = (DisplayName = "Terrain Noise"))

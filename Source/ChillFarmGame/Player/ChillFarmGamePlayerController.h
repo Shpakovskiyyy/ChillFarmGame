@@ -11,6 +11,7 @@
 #include "ChillFarmGamePlayerController.generated.h"
 
 class AChillFarmGameCharacter;
+class UAimDotWidget;
 class UMaterialParameterCollection;
 class UNiagaraSystem;
 class UInputMappingContext;
@@ -92,9 +93,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* CameraDragAction;
 
-	/** Axis1D, the mouse's sideways movement, read while CameraDragAction is held. Empty: Mouse X, made at runtime. */
+	/** Axis1D, sideways movement for middle drag and shoulder look. Empty: Mouse X, made at runtime. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* CameraLookAction;
+
+	/** Axis1D, vertical movement for shoulder look. Empty: Mouse Y, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* CameraPitchAction;
 
 	/** Terrain cone (D39) around the farmer as a share of the screen's half height. 0 turns it off. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "See Through", meta = (ClampMin = "0", ClampMax = "1"))
@@ -180,6 +185,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSoftClassPtr<UFarmerHudWidget> HudClass;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSoftClassPtr<UAimDotWidget> AimDotClass;
+
 	// Keeps the wheel widgets and the cursor effect loaded once BeginPlay has asked for them.
 	TSharedPtr<FStreamableHandle> UiAssetsHandle;
 
@@ -192,6 +200,8 @@ protected:
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual void UpdateCameraManager(float DeltaSeconds) override;
+	virtual void UpdateHiddenComponents(const FVector& ViewLocation,
+		TSet<FPrimitiveComponentId>& HiddenComponents) override;
 
 	/** Input handlers for SetDestination action. */
 	void OnInputStarted();
@@ -206,13 +216,16 @@ protected:
 	void OnCameraDragStarted();
 	void OnCameraDragCompleted();
 	void OnCameraLook(const FInputActionValue& InValue);
+	void OnCameraPitch(const FInputActionValue& InValue);
 
 	// Carries out what the move machine decided.
 	void ApplyMoveCommand(const PlayerMoveRules::FMoveCommand& InCommand);
 	// Ends Path mode once the path follower is idle again (arrived, failed or aborted).
 	void CheckPathEnded();
 
-	// The ground under the cursor, through trees and rocks (CFGCollision::Ground).
+	// Both station and terrain picking follow the dot while aiming, the cursor otherwise.
+	bool TraceTarget(ECollisionChannel InChannel, FHitResult& OutHit) const;
+	// The ground under the cursor or dot, through trees and rocks (CFGCollision::Ground).
 	bool GetGroundUnderCursor(FVector& OutLocation) const;
 	// CFGCollision::Ground on a tile world; Visibility on a map without one.
 	ECollisionChannel GetGroundChannel() const;
@@ -253,6 +266,11 @@ private:
 	// Actions and a mapping context for the inputs that have no asset assigned.
 	void CreateFallbackInput();
 
+	void UpdateCameraInput();
+	bool CanAimAtWorld() const;
+	void SetAiming(bool bInAiming);
+	void ShowTileWheel();
+
 	void SetWheelSlowMotion(bool bInSlow);
 	bool IsWheelOpen() const { return OpenWheel != EOpenWheel::None; }
 
@@ -264,6 +282,13 @@ private:
 	PlayerMoveRules::FMoveMachine MoveMachine;
 	FVector2D MoveKeys = FVector2D::ZeroVector;
 	bool bCameraDragging = false;
+	bool bAiming = false;
+	bool bMenuCursor = false;
+	bool bWalkPressed = false;
+	// The viewport's mouse settings from before aiming, put back afterwards.
+	EMouseCaptureMode FarmingCaptureMode = EMouseCaptureMode::NoCapture;
+	EMouseLockMode FarmingLockMode = EMouseLockMode::DoNotLock;
+	bool bFarmingHidesCursor = true;
 	// The click being held has hit the ground at least once, so CachedDestination is its own.
 	bool bClickFoundGround = false;
 
@@ -278,6 +303,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UFarmerHudWidget> Hud;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAimDotWidget> AimDot;
 
 	UPROPERTY(Transient)
 	TObjectPtr<URadialMenuWidget> TileWheel;

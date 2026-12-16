@@ -6,7 +6,7 @@ namespace CameraRigRules
 	{
 		float ClampDistance(float InDistance, const FCameraRigTuning& InTuning)
 		{
-			const auto Near = FMath::Min(InTuning.MinDistance, InTuning.MaxDistance);
+			const auto Near = FMath::Min3(InTuning.ShoulderDistance, InTuning.MinDistance, InTuning.MaxDistance);
 			const auto Far = FMath::Max(InTuning.MinDistance, InTuning.MaxDistance);
 			return FMath::Clamp(InDistance, Near, Far);
 		}
@@ -28,6 +28,33 @@ namespace CameraRigRules
 	float PitchForDistance(float InDistance, const FCameraRigTuning& InTuning)
 	{
 		return FMath::Lerp(InTuning.NearPitch, InTuning.FarPitch, ZoomAlpha(InDistance, InTuning));
+	}
+
+	float ClampLookPitch(float InPitch)
+	{
+		return FMath::Clamp(InPitch, -60.f, 35.f);
+	}
+
+	FShoulderCameraPose PoseForDistance(float InDistance, const FCameraRigTuning& InTuning, float InLookPitch)
+	{
+		const auto Distance = ClampDistance(InDistance, InTuning);
+		const auto Near = InTuning.MinDistance;
+		const FShoulderCameraPose Farm{ FMath::Max(Near, Distance), -PitchForDistance(Distance, InTuning) };
+		if (Distance >= Near) return Farm;
+
+		// Wheel steps multiply distance. Blend in notch space so both ends get the same gentle landing.
+		const auto Alpha = FMath::Loge(Near / Distance) / FMath::Loge(Near / InTuning.ShoulderDistance);
+		const FShoulderCameraPose Shoulder{ InTuning.ShoulderDistance, ClampLookPitch(InLookPitch),
+			InTuning.ShoulderSide, InTuning.ShoulderLift, InTuning.ShoulderFov, 1.f };
+		return ShoulderCamera::Blend(Farm, Shoulder, Alpha);
+	}
+
+	bool UsesShoulderInput(float InDistance, bool bInShoulder, const FCameraRigTuning& InTuning)
+	{
+		if (InDistance >= InTuning.MinDistance) return false;
+		// Allow a little room for the exponential ease, which only approaches its target.
+		const auto Notches = bInShoulder ? 1.5f : 0.25f;
+		return InDistance <= StepZoom(InTuning.ShoulderDistance, -Notches, InTuning);
 	}
 
 	float EaseTowards(float InCurrent, float InTarget, float InSpeed, float InDeltaSeconds)

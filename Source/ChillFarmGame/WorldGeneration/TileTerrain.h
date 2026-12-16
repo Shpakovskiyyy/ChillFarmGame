@@ -75,6 +75,7 @@ struct CHILLFARMGAME_API FTileTerrainShape
 // The colours the terrain is painted with, per vertex. Taken from the tile materials by the visual grid.
 struct FTileTerrainPalette
 {
+	bool bRegions = false;
 	FLinearColor Types[static_cast<int32>(ETileType::ETileType_MAX)];
 	FLinearColor WateredTypes[static_cast<int32>(ETileType::ETileType_MAX)];
 
@@ -140,6 +141,15 @@ struct FTileTerrainMesh
 // tile past the water under the shore, so the shoreline is wherever the terrain rises out of it.
 namespace TileTerrain
 {
+	// Shared by the detailed sheet and the distant triangles along its shore.
+	TOptional<int32> WaterLevelAt(const FTileGrid& InGrid, const FVector2D& InPoint);
+
+	// Snow collects above the snow line, with exposed rock on the steepest faces.
+	CHILLFARMGAME_API float SnowCover(const FVector2D& InPoint, double InLevel, double InNormalZ);
+
+	CHILLFARMGAME_API FLinearColor MountainColor(const FTileTerrainPalette& InPalette, const FLinearColor& InGround,
+		const FVector2D& InPoint, double InLevel, double InNormalZ);
+
 	// The sharp level (steps 1 and 2) at a point given in tiles from the grid origin.
 	CHILLFARMGAME_API double GetSharpLevel(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InTilePoint);
 
