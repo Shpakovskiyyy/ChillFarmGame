@@ -91,72 +91,72 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-036 | [x] | Plan: village placement pass | qwen | https://trello.com/c/DiutT6Ql | Plan approved 2026-12-13; Applied 2026-12-16, uncommitted; both targets build, specs pass. |
 | T-040 | [x] | Trial: Astra animates the young farmer hoeing (loop) | codex:gpt-6.3-astra/medium | https://trello.com/c/PAFkmMnX | Kept as a trial, not imported. Round 2 passed 12/12 checks; v1 kept. Young farmer shirt still stretches. |
 | QWEN-038 | [x] | Moon phase names | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-040 | [x] | Tool upgrade costs | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-041 | [x] | Tiles an upgraded tool works | qwen+claude | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-040 | [x] | Tool upgrade costs | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
+| QWEN-041 | [x] | Tiles an upgraded tool works | qwen+claude | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
 | QWEN-042 | [x] | Market prices fall when you flood them | qwen+claude | https://trello.com/c/lIWvwRHb | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-043 | [x] | Villager delivery requests | qwen | https://trello.com/c/lIWvwRHb | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-044 | [x] | Fence joining shapes | qwen+claude | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-045 | [x] | Which wildlife is out | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-046 | [x] | Preserve jar | qwen | https://trello.com/c/lIWvwRHb | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-047 | [x] | Item stack limits | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-048 | [x] | Trees grow back after chopping | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-047 | [x] | Item stack limits | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
+| QWEN-048 | [x] | Trees grow back after chopping | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
 | QWEN-049 | [x] | Farm lamps at dusk and dawn | qwen+claude | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-050 | [x] | Animal care and eggs | qwen | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-051 | [x] | Fishing bite chance | qwen+claude | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-052 | [x] | Scarecrows keep birds off | qwen+claude | https://trello.com/c/73wEXPUK | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-053 | [x] | Rain barrel | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-054 | [x] | Beehive honey | qwen+claude | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-055 | [x] | Mushroom spawn chance | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-055 | [x] | Mushroom spawn chance | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
 | QWEN-056 | [x] | Villager birthdays | qwen+claude | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-057 | [x] | Gift reactions | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-058 | [x] | Clock text | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-059 | [x] | Hits to break a resource | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
+| QWEN-058 | [x] | Clock text | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
+| QWEN-059 | [x] | Hits to break a resource | qwen | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, committed 3708767; both targets built, spec passed. |
 | QWEN-060 | [x] | Paths worn by walking | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-061 | [x] | Rainbow after rain | qwen | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-062 | [x] | Star brightness | qwen+claude | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-063 | [x] | Earnings milestones | qwen+claude | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-064 | [x] | Compass direction of a yaw | qwen+claude | https://trello.com/c/mAgGl6n9 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-065 | [x] | Animal feed store | qwen+claude | https://trello.com/c/yYLDqtYi | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-066 | [x] | Sprinkler coverage | qwen | https://trello.com/c/1AriGUbb | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-067 | [x] | Farmer stamina | qwen | https://trello.com/c/VZQ3j2Lk | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-068 | [x] | Money text | qwen | https://trello.com/c/cGCVD5n7 | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-069 | [x] | Date text | qwen | https://trello.com/c/6hHJX8CF | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-070 | [x] | Festival days | qwen | https://trello.com/c/aFIkEnxP | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-071 | [x] | Morning fog strength | qwen | https://trello.com/c/PnZ5AwK5 | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-072 | [x] | Mailbox | qwen | https://trello.com/c/FUZSjmu5 | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-073 | [x] | Farm loan | qwen | https://trello.com/c/LFiWbS9E | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-074 | [x] | Watering can charges | qwen | https://trello.com/c/DDPcMvVG | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-075 | [x] | Egg incubator | qwen | https://trello.com/c/Rj9uizsX | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-076 | [x] | Farmer experience | qwen | https://trello.com/c/RF6sSZ2c | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-077 | [x] | Fruit tree | qwen | https://trello.com/c/ZUJjXrqR | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-078 | [x] | Crafting from ingredients | qwen | https://trello.com/c/YJ24hnHw | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-079 | [x] | Countdown text | qwen | https://trello.com/c/cBVqBsnb | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-080 | [x] | Friendship shop discount | qwen | https://trello.com/c/J9WModPw | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-081 | [x] | Daily earnings ledger | qwen | https://trello.com/c/5lEKWYl6 | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
-| QWEN-082 | [x] | Quest progress | qwen | https://trello.com/c/GBpYvyEk | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-083 | [x] | Income tax | qwen | https://trello.com/c/KFp5T8PG | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-084 | [x] | Delivery bundle | qwen | https://trello.com/c/BH8hrbPv | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-085 | [x] | Sprinting | qwen | https://trello.com/c/MCxpqSMr | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-086 | [x] | Daylight hours | qwen | https://trello.com/c/r9Q2vYpE | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-087 | [x] | Percent text | qwen | https://trello.com/c/ZyKUWgOm | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-088 | [x] | Eggs per day | qwen | https://trello.com/c/BokiyttA | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-089 | [x] | Tool wear | qwen | https://trello.com/c/HuZbNZrI | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-090 | [x] | Pet affection | qwen | https://trello.com/c/aaCWCNMu | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-091 | [x] | Building upgrade cost | qwen | https://trello.com/c/8OVuPirx | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-092 | [x] | Shop sale days | qwen | https://trello.com/c/nvjaeh0g | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-093 | [x] | Fertilizer grades | qwen | https://trello.com/c/mi7cR2Qy | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-094 | [x] | Temperature text | qwen | https://trello.com/c/Bml0neK0 | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-095 | [x] | Duration text | qwen | https://trello.com/c/j0rAs0NS | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-096 | [x] | Savings interest | qwen | https://trello.com/c/NlvPvOAf | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-097 | [x] | Campfire fuel | qwen | https://trello.com/c/gjTGUc3N | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-098 | [x] | Carry load speed | qwen | https://trello.com/c/GoDsE1gC | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-099 | [x] | Days left in the season | qwen | https://trello.com/c/6dOfepHA | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-100 | [x] | Ordinal text | qwen | https://trello.com/c/D2BUYJkx | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-101 | [x] | Item count text | qwen | https://trello.com/c/g4nOXf36 | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-102 | [x] | Crop profit per day | qwen | https://trello.com/c/Gt1EYc7W | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-103 | [x] | Progress text | qwen | https://trello.com/c/M6P9RSJg | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-104 | [x] | Wallet | qwen | https://trello.com/c/BPFWtoLO | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
-| QWEN-105 | [x] | Day phase name | qwen | https://trello.com/c/BES1OkVs | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-066 | [x] | Sprinkler coverage | qwen | https://trello.com/c/1AriGUbb | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-067 | [x] | Farmer stamina | qwen | https://trello.com/c/VZQ3j2Lk | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-068 | [x] | Money text | qwen | https://trello.com/c/cGCVD5n7 | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-069 | [x] | Date text | qwen | https://trello.com/c/6hHJX8CF | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-070 | [x] | Festival days | qwen | https://trello.com/c/aFIkEnxP | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-071 | [x] | Morning fog strength | qwen | https://trello.com/c/PnZ5AwK5 | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-072 | [x] | Mailbox | qwen | https://trello.com/c/FUZSjmu5 | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-073 | [x] | Farm loan | qwen | https://trello.com/c/LFiWbS9E | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-074 | [x] | Watering can charges | qwen | https://trello.com/c/DDPcMvVG | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-075 | [x] | Egg incubator | qwen | https://trello.com/c/Rj9uizsX | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-076 | [x] | Farmer experience | qwen | https://trello.com/c/RF6sSZ2c | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-077 | [x] | Fruit tree | qwen | https://trello.com/c/ZUJjXrqR | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-078 | [x] | Crafting from ingredients | qwen | https://trello.com/c/YJ24hnHw | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-079 | [x] | Countdown text | qwen | https://trello.com/c/cBVqBsnb | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-080 | [x] | Friendship shop discount | qwen | https://trello.com/c/J9WModPw | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-081 | [x] | Daily earnings ledger | qwen | https://trello.com/c/5lEKWYl6 | Applied 2026-12-15, committed 40cd356; both targets built, spec passed. |
+| QWEN-082 | [x] | Quest progress | qwen | https://trello.com/c/GBpYvyEk | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-083 | [x] | Income tax | qwen | https://trello.com/c/KFp5T8PG | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-084 | [x] | Delivery bundle | qwen | https://trello.com/c/BH8hrbPv | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-085 | [x] | Sprinting | qwen | https://trello.com/c/MCxpqSMr | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-086 | [x] | Daylight hours | qwen | https://trello.com/c/r9Q2vYpE | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-087 | [x] | Percent text | qwen | https://trello.com/c/ZyKUWgOm | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-088 | [x] | Eggs per day | qwen | https://trello.com/c/BokiyttA | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-089 | [x] | Tool wear | qwen | https://trello.com/c/HuZbNZrI | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-090 | [x] | Pet affection | qwen | https://trello.com/c/aaCWCNMu | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-091 | [x] | Building upgrade cost | qwen | https://trello.com/c/8OVuPirx | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-092 | [x] | Shop sale days | qwen | https://trello.com/c/nvjaeh0g | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-093 | [x] | Fertilizer grades | qwen | https://trello.com/c/mi7cR2Qy | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-094 | [x] | Temperature text | qwen | https://trello.com/c/Bml0neK0 | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-095 | [x] | Duration text | qwen | https://trello.com/c/j0rAs0NS | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-096 | [x] | Savings interest | qwen | https://trello.com/c/NlvPvOAf | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-097 | [x] | Campfire fuel | qwen | https://trello.com/c/gjTGUc3N | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-098 | [x] | Carry load speed | qwen | https://trello.com/c/GoDsE1gC | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-099 | [x] | Days left in the season | qwen | https://trello.com/c/6dOfepHA | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-100 | [x] | Ordinal text | qwen | https://trello.com/c/D2BUYJkx | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-101 | [x] | Item count text | qwen | https://trello.com/c/g4nOXf36 | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-102 | [x] | Crop profit per day | qwen | https://trello.com/c/Gt1EYc7W | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-103 | [x] | Progress text | qwen | https://trello.com/c/M6P9RSJg | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-104 | [x] | Wallet | qwen | https://trello.com/c/BPFWtoLO | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-105 | [x] | Day phase name | qwen | https://trello.com/c/BES1OkVs | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
 | T-045 | [x] | World asset list: what to generate to fill the world | codex:gpt-6.3-astra/medium + qwen + claude | https://trello.com/c/ipSxEmEy | Docs/AssetList.md: 185 families. First wave approved; concepts in T-046..048. |
 | T-046 | [!] | First-wave concepts: trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 10 subjects, meadow/pine palette. |
 | T-047 | [!] | First-wave concepts: farm and village structures | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 9 subjects. Sheet ready, awaiting your verdict. |
