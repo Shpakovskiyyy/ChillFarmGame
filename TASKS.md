@@ -65,8 +65,8 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | T-037 | [x] | Concepts: a mix of locations | codex:gpt-6.2-sol/medium | https://trello.com/c/ByRiv8fd | 6 locations in Art/Generated/T-037. User picked meadow valley + pine mountains. |
 | T-038 | [~] | Large regions: meadow + pine mountains | codex:gpt-6.3-astra/medium | https://trello.com/c/i8jCDIY8 | Plan approved. Astra: step 1, tall-cliff test area. |
 | T-042 | [~] | Wheel zoom into third person view | codex:gpt-6.3-astra/high | https://trello.com/c/16GrfsIf | Built, 36 specs PASS; awaiting your feel test. |
-| T-043 | [~] | Mountains with real peaks and far terrain | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Codex usage limit hit; partial work builds. Retry after 20:58. |
-| T-044 | [ ] | 2048 x 2048 map, navigation around the farmer | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | After T-043; set the invoker Config line first. |
+| T-043 | [~] | Mountains with real peaks and far terrain | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Built, 128 specs PASS; 6 screenshots look good. Awaiting your look; uncommitted. |
+| T-044 | [~] | 2048 x 2048 map, navigation around the farmer | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Built, 177 specs PASS, headless 2048 run OK. Awaiting your look; uncommitted. |
 | T-041 | [x] | Regions from scratch: meadow valley and pine mountains | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Build and specs 73/73 pass, maps checked. Regions off by default. River fix in: tributaries join and widen, 73/73 pass. Waiting for the user to judge in editor. |
 | T-039 | [!] | Regions: layout, blend and height per region | codex:gpt-6.3-astra/medium | https://trello.com/c/i8jCDIY8 | Dropped: code restored to before regions, last version in W:\Dev\_session_scripts\T-039-round2. Redone as T-041. |
 | QWEN-017 | [x] | Shade from tall neighbours | qwen | https://trello.com/c/cVqgqE5g | Applied 2026-12-13, uncommitted; both targets build, specs pass. Not wired into the game. |
@@ -87,8 +87,8 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-032 | [x] | Over the shoulder camera blend rules | qwen+claude | https://trello.com/c/xwMukvnl | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-033 | [ ] | Plan: use soil water levels in the game | qwen | https://trello.com/c/sWLPvIaC | Parked 2026-12-14: build blocked, the change is too big for Qwen's context; needs splitting. QWEN-034 waits on it. |
 | QWEN-034 | [ ] | Plan: use growth points, stress and health for crops | qwen | https://trello.com/c/87oB1uod | Plan approved 2026-12-13; build after QWEN-033 is applied, with the water factor changed to soil levels. |
-| QWEN-035 | [ ] | Plan: main roads two to three tiles wide | qwen | https://trello.com/c/myfeUbI7 | Plan approved 2026-12-13; waiting to be built. |
-| QWEN-036 | [ ] | Plan: village placement pass | qwen | https://trello.com/c/DiutT6Ql | Plan approved 2026-12-13; build after QWEN-035 is applied (shared files). |
+| QWEN-035 | [x] | Plan: main roads two to three tiles wide | qwen | https://trello.com/c/myfeUbI7 | Applied 2026-12-15, uncommitted; the one MainRoadWidth hunk merged by hand into TileGenerationPasses.h; both targets built, specs passed. |
+| QWEN-036 | [x] | Plan: village placement pass | qwen | https://trello.com/c/DiutT6Ql | Plan approved 2026-12-13; Applied 2026-12-16, uncommitted; both targets build, specs pass. |
 | T-040 | [x] | Trial: Astra animates the young farmer hoeing (loop) | codex:gpt-6.3-astra/medium | https://trello.com/c/PAFkmMnX | Kept as a trial, not imported. Round 2 passed 12/12 checks; v1 kept. Young farmer shirt still stretches. |
 | QWEN-038 | [x] | Moon phase names | qwen | https://trello.com/c/RU1533bN | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-040 | [x] | Tool upgrade costs | qwen | https://trello.com/c/HatRKQ25 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
@@ -133,6 +133,30 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-079 | [x] | Countdown text | qwen | https://trello.com/c/cBVqBsnb | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
 | QWEN-080 | [x] | Friendship shop discount | qwen | https://trello.com/c/J9WModPw | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
 | QWEN-081 | [x] | Daily earnings ledger | qwen | https://trello.com/c/5lEKWYl6 | Applied 2026-12-15, uncommitted; both targets built, spec passed. |
+| QWEN-082 | [x] | Quest progress | qwen | https://trello.com/c/GBpYvyEk | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-083 | [x] | Income tax | qwen | https://trello.com/c/KFp5T8PG | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-084 | [x] | Delivery bundle | qwen | https://trello.com/c/BH8hrbPv | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-085 | [x] | Sprinting | qwen | https://trello.com/c/MCxpqSMr | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-086 | [x] | Daylight hours | qwen | https://trello.com/c/r9Q2vYpE | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-087 | [x] | Percent text | qwen | https://trello.com/c/ZyKUWgOm | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-088 | [x] | Eggs per day | qwen | https://trello.com/c/BokiyttA | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-089 | [x] | Tool wear | qwen | https://trello.com/c/HuZbNZrI | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-090 | [x] | Pet affection | qwen | https://trello.com/c/aaCWCNMu | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-091 | [x] | Building upgrade cost | qwen | https://trello.com/c/8OVuPirx | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-092 | [x] | Shop sale days | qwen | https://trello.com/c/nvjaeh0g | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-093 | [x] | Fertilizer grades | qwen | https://trello.com/c/mi7cR2Qy | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-094 | [x] | Temperature text | qwen | https://trello.com/c/Bml0neK0 | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-095 | [x] | Duration text | qwen | https://trello.com/c/j0rAs0NS | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-096 | [x] | Savings interest | qwen | https://trello.com/c/NlvPvOAf | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-097 | [x] | Campfire fuel | qwen | https://trello.com/c/gjTGUc3N | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-098 | [x] | Carry load speed | qwen | https://trello.com/c/GoDsE1gC | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-099 | [x] | Days left in the season | qwen | https://trello.com/c/6dOfepHA | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-100 | [x] | Ordinal text | qwen | https://trello.com/c/D2BUYJkx | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-101 | [x] | Item count text | qwen | https://trello.com/c/g4nOXf36 | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-102 | [x] | Crop profit per day | qwen | https://trello.com/c/Gt1EYc7W | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-103 | [x] | Progress text | qwen | https://trello.com/c/M6P9RSJg | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-104 | [x] | Wallet | qwen | https://trello.com/c/BPFWtoLO | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
+| QWEN-105 | [x] | Day phase name | qwen | https://trello.com/c/BES1OkVs | Applied 2026-12-16, uncommitted; both targets build, specs pass. |
 | T-045 | [x] | World asset list: what to generate to fill the world | codex:gpt-6.3-astra/medium + qwen + claude | https://trello.com/c/ipSxEmEy | Docs/AssetList.md: 185 families. First wave approved; concepts in T-046..048. |
 | T-046 | [!] | First-wave concepts: trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 10 subjects, meadow/pine palette. |
 | T-047 | [!] | First-wave concepts: farm and village structures | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 9 subjects. Sheet ready, awaiting your verdict. |
