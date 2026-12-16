@@ -27,6 +27,8 @@
 #include "Navigation/PathFollowingComponent.h"
 #include "NavigationSystem.h"
 
+#include "AbilitySystemComponent.h"
+
 #include "AimDotWidget.h"
 #include "CFGCollision.h"
 #include "ChillFarmGameCharacter.h"
@@ -36,17 +38,18 @@
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
+#include "FarmActions.h"
+#include "FarmerAttributeSet.h"
 #include "FarmerComponent.h"
+#include "FarmerEffects.h"
 #include "FarmerHudWidget.h"
 #include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
 #include "ShippingSubsystem.h"
 #include "TileFarming.h"
 #include "TileInfo.h"
-#include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
-#include "WindSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "ChillFarmGamePlayerController"
 
@@ -62,10 +65,29 @@ AChillFarmGamePlayerController::AChillFarmGamePlayerController()
 	FollowTime = 0.f;
 
 	Farmer = CreateDefaultSubobject<UFarmerComponent>(TEXT("Farmer"));
+	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
+	FarmerAttributes = CreateDefaultSubobject<UFarmerAttributeSet>(TEXT("FarmerAttributes"));
 	ToolWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
 	TileWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
 	HudClass = TSoftClassPtr<UFarmerHudWidget>(UFarmerHudWidget::StaticClass());
 	AimDotClass = TSoftClassPtr<UAimDotWidget>(UAimDotWidget::StaticClass());
+}
+
+UAbilitySystemComponent* AChillFarmGamePlayerController::GetAbilitySystemComponent() const
+{
+	return AbilitySystem;
+}
+
+void AChillFarmGamePlayerController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	AbilitySystem->InitAbilityActorInfo(this, GetPawn());
+}
+
+void AChillFarmGamePlayerController::OnUnPossess()
+{
+	Super::OnUnPossess();
+	AbilitySystem->InitAbilityActorInfo(this, nullptr);
 }
 
 void AChillFarmGamePlayerController::BeginPlay()
@@ -120,6 +142,7 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	}
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
+	if (Farmer->GetEffectHoursLeft(UFarmerEffect_Tired::StaticClass()) > 0.f) Lines.Add(LOCTEXT("WokeUpTired", "Up too late: tired until noon"));
 	Hud->ShowDaySummary(FText::Format(LOCTEXT("DayTitle", "Day {0}"), FText::AsNumber(InDay)), Lines);
 }
 
@@ -742,18 +765,6 @@ bool AChillFarmGamePlayerController::IsInReach(const FIntPoint& InTile) const
 	return FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y)) <= UseToolRange;
 }
 
-TileFarming::FFarmActionInput AChillFarmGamePlayerController::MakeActionInput(const FIntPoint& InTile, const FFarmToolSlot& InSlot) const
-{
-	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
-
-	TileFarming::FFarmActionInput Input;
-	Input.bHasCrop = Crops && Crops->HasCrop(InTile);
-	Input.bCropRipe = Crops && Crops->CanHarvest(InTile);
-	Input.bHasSeed = Crops && Farmer && InSlot.Tool == EFarmTool::Seeds && CropGrowth::IsPlantable(InSlot.Seed)
-		&& Farmer->GetInventory().Has(EItemKind::Seed, InSlot.Seed);
-	return Input;
-}
-
 void AChillFarmGamePlayerController::OnUseToolPressed()
 {
 	if (!CanAimAtWorld()) return;
@@ -803,7 +814,7 @@ void AChillFarmGamePlayerController::OnUseTool()
 	}
 
 	const auto Slot = Farmer->GetSelectedSlot();
-	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, MakeActionInput(Target, Slot));
+	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, FarmActions::MakeInput(*Farmer, Target, Slot));
 	if (Action == TileFarming::EFarmAction::None) return;
 
 	PerformFarmAction(Action, Target, Slot);
@@ -811,60 +822,22 @@ void AChillFarmGamePlayerController::OnUseTool()
 
 bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot)
 {
-	auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
-	auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
-	if (!Farmer || !TileWorld || !Crops || !TileWorld->HasTiles() || !IsInReach(InTile)) return false;
+	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	if (!Farmer || !TileWorld || !TileWorld->HasTiles() || !IsInReach(InTile)) return false;
 
 	const auto* Tile = TileWorld->GetGrid().FindTile(InTile);
-	if (!Tile || !TileFarming::IsActionAllowed(InAction, *Tile, MakeActionInput(InTile, InSlot))) return false;
+	if (!Tile || !TileFarming::IsActionAllowed(InAction, *Tile, FarmActions::MakeInput(*Farmer, InTile, InSlot))) return false;
 
+	// The ability checks this too; here it is for the message.
 	if (!Farmer->CanAfford(InAction))
 	{
 		ShowMessage(LOCTEXT("TooTired", "Too tired. Time to sleep."));
 		return false;
 	}
 
-	const auto TileCenter = TileWorld->GetLayout().TileCenter(InTile, Tile->Height);
-
-	switch (InAction)
-	{
-		case TileFarming::EFarmAction::Harvest:
-		{
-			// The crop may be gone after the harvest; its type is an asset and stays.
-			const auto* Crop = Crops->FindCrop(InTile);
-			const auto* Type = Crop ? Crop->Type.Get() : nullptr;
-			const int32 Yield = Type ? Crops->Harvest(InTile) : 0;
-			if (Yield <= 0) return false;
-
-			Farmer->AddItem(EItemKind::Produce, Type, Yield);
-			ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Yield), Type->DisplayName));
-			UE_LOG(LogCFGPlayerController, Log, TEXT("Harvested %d x %s at (%d, %d)"), Yield, *Type->DisplayName.ToString(), InTile.X, InTile.Y);
-			break;
-		}
-		case TileFarming::EFarmAction::Plant:
-		{
-			if (!InSlot.Seed || !Crops->Plant(InTile, *InSlot.Seed)) return false;
-			Farmer->RemoveItem(EItemKind::Seed, InSlot.Seed, 1);
-			break;
-		}
-		default:
-		{
-			FTileMutation Mutation;
-			FTileChangeContext Context;
-			Context.Source = ETileMutationSource::Gameplay;
-			Context.Instigator = this;
-			if (!TileFarming::MakeActionMutation(InAction, Mutation, Context.Step)) return false;
-			if (TileWorld->MutateTile(InTile, Mutation, Context) == ETileField::None) return false;
-			break;
-		}
-	}
-
-	Farmer->SpendEnergy(InAction);
-	if (auto* FarmerCharacter = Cast<AChillFarmGameCharacter>(GetPawn())) FarmerCharacter->PlayFarmAction(InAction);
-
-	// The swing stirs the plants around the tile for a moment.
-	if (auto* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->AddToolPuff(TileCenter);
-	return true;
+	const auto Result = Farmer->DoFarmAction(InAction, InTile, InSlot);
+	if (Result.Crop) ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Crop->DisplayName));
+	return Result.bDone;
 }
 
 void AChillFarmGamePlayerController::OnToolWheelOpened()
@@ -964,7 +937,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	// carried seed that can be planted.
 	TArray<const UCropType*> Seeds;
 	for (const auto* Crop : Farmer->GetInventory().GetSeedCrops()) if (CropGrowth::IsPlantable(Crop)) Seeds.Add(Crop);
-	auto Input = MakeActionInput(Target, FFarmToolSlot());
+	auto Input = FarmActions::MakeInput(*Farmer, Target, FFarmToolSlot());
 	Input.bHasSeed = !Seeds.IsEmpty();
 
 	TileWheelTarget = Target;

@@ -64,9 +64,14 @@ TStatId UDayCycleSubsystem::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UDayCycleSubsystem, STATGROUP_Tickables);
 }
 
+float UDayCycleSubsystem::GetDayLengthSeconds()
+{
+	return FMath::Max(0.f, DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread());
+}
+
 float UDayCycleSubsystem::GetTimeOfDay01() const
 {
-	const auto Length = DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread();
+	const auto Length = GetDayLengthSeconds();
 	return Length > 0.f ? FMath::Clamp(SecondsIntoDay / Length, 0.f, 1.f) : 0.f;
 }
 
@@ -81,7 +86,7 @@ void UDayCycleSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	const auto* World = GetWorld();
-	const auto Length = DayCyclePrivate::CVarDayLengthSeconds.GetValueOnGameThread();
+	const auto Length = GetDayLengthSeconds();
 	if (!World || !World->HasBegunPlay() || World->IsPaused() || Length <= 0.f) return;
 
 	SecondsIntoDay += DeltaTime;

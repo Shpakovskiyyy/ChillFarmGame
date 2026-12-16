@@ -79,7 +79,21 @@ struct FSavedItemStack
 };
 
 
-// What the farmer carries, their energy and the tool in their hand.
+// A buff or debuff the farmer has (a UFarmerEffect class) and how long it still lasts, in clock hours.
+USTRUCT()
+struct FSavedFarmerEffect
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FSoftClassPath Effect;
+
+	UPROPERTY()
+	float HoursLeft = 0.f;
+};
+
+
+// What the farmer carries, their energy and effects and the tool in their hand.
 USTRUCT()
 struct FSavedFarmer
 {
@@ -90,6 +104,10 @@ struct FSavedFarmer
 
 	UPROPERTY()
 	float Energy = 0.f;
+
+	// Empty in saves made before effects existed.
+	UPROPERTY()
+	TArray<FSavedFarmerEffect> Effects;
 
 	// -1 in saves made before money existed.
 	UPROPERTY()

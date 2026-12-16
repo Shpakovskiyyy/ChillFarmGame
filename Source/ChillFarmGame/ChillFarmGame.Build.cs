@@ -34,6 +34,9 @@ public class ChillFarmGame : ModuleRules
 	        "DeveloperSettings",
 	        "PCG",
 	        "ProceduralMeshComponent",
+	        "GameplayAbilities",
+	        "GameplayTags",
+	        "GameplayTasks",
         });
     }
 }

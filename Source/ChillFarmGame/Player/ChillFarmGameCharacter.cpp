@@ -1,5 +1,7 @@
 #include "ChillFarmGameCharacter.h"
 
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
 #include "BackpackAnimInstance.h"
 #include "Camera/CameraComponent.h"
 #include "CFGCollision.h"
@@ -7,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "FarmerAnimInstance.h"
+#include "FarmerAttributeSet.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -104,6 +107,45 @@ void AChillFarmGameCharacter::BeginPlay()
 	ApplyCameraRig();
 
 	SetAnimStyle( AnimStyle );
+}
+
+UAbilitySystemComponent* AChillFarmGameCharacter::GetAbilitySystemComponent() const
+{
+	return UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetController());
+}
+
+void AChillFarmGameCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+
+	if (BaseWalkSpeed <= 0.f) BaseWalkSpeed = GetCharacterMovement()->MaxWalkSpeed;
+
+	auto* AbilitySystem = GetAbilitySystemComponent();
+	if (!AbilitySystem) return;
+
+	const auto Attribute = UFarmerAttributeSet::GetMoveSpeedMultiplierAttribute();
+	AbilitySystem->GetGameplayAttributeValueChangeDelegate(Attribute).AddUObject(this, &AChillFarmGameCharacter::HandleMoveSpeedChanged);
+	if (AbilitySystem->HasAttributeSetForAttribute(Attribute)) ApplyMoveSpeed(AbilitySystem->GetNumericAttribute(Attribute));
+}
+
+void AChillFarmGameCharacter::UnPossessed()
+{
+	// Before the controller is gone.
+	if (auto* AbilitySystem = GetAbilitySystemComponent())
+	{
+		AbilitySystem->GetGameplayAttributeValueChangeDelegate(UFarmerAttributeSet::GetMoveSpeedMultiplierAttribute()).RemoveAll(this);
+	}
+	Super::UnPossessed();
+}
+
+void AChillFarmGameCharacter::HandleMoveSpeedChanged(const FOnAttributeChangeData& InChange)
+{
+	ApplyMoveSpeed(InChange.NewValue);
+}
+
+void AChillFarmGameCharacter::ApplyMoveSpeed(float InMultiplier)
+{
+	GetCharacterMovement()->MaxWalkSpeed = BaseWalkSpeed * InMultiplier;
 }
 
 void AChillFarmGameCharacter::SetAnimStyle(EFarmerAnimStyle InStyle)

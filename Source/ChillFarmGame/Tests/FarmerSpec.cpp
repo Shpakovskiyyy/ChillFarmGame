@@ -1,5 +1,5 @@
-// Specs for the farmer: the inventory, what each tool does, energy, the save of all that, and the
-// geometry of the radial menu. No world needed.
+// Specs for the farmer: the inventory, what each tool does, the save of that, money, and the geometry of the
+// radial menu. No world needed; energy, effects and farm actions are in FarmerAbilitySpec.
 
 #include "Misc/AutomationTest.h"
 
@@ -160,36 +160,14 @@ void FFarmerSpec::Define()
 			TestTrue(TEXT("Cannot pick seeds it does not carry"), Farmer->GetSelectedSlot().Tool == EFarmTool::Hand);
 		});
 
-		It("spends energy per action and refuses when too tired", [this]()
-		{
-			auto* Farmer = NewObject<UFarmerComponent>();
-			Farmer->RefillEnergy();
-			const float Full = Farmer->GetEnergy();
-			const float TillCost = Farmer->GetEnergyCost(TileFarming::EFarmAction::Till);
-			TestTrue(TEXT("Tilling costs something"), TillCost > 0.f);
-
-			TestTrue(TEXT("Till"), Farmer->SpendEnergy(TileFarming::EFarmAction::Till));
-			TestEqual(TEXT("After one till"), Farmer->GetEnergy(), Full - TillCost);
-
-			while (Farmer->CanAfford(TileFarming::EFarmAction::Till)) Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
-			const float Left = Farmer->GetEnergy();
-			TestFalse(TEXT("Too tired"), Farmer->SpendEnergy(TileFarming::EFarmAction::Till));
-			TestEqual(TEXT("Nothing taken"), Farmer->GetEnergy(), Left);
-
-			Farmer->RefillEnergy();
-			TestEqual(TEXT("Refilled"), Farmer->GetEnergy(), Full);
-		});
-
-		It("saves and restores the inventory, energy and tool", [this]()
+		It("saves and restores the inventory and tool", [this]()
 		{
 			// The class default object resolves from its path, like a crop asset would.
 			const auto* Placeholder = GetDefault<UCropType>();
 			auto* Farmer = NewObject<UFarmerComponent>();
-			Farmer->RefillEnergy();
 			Farmer->AddItem(EItemKind::Seed, Placeholder, 7);
 			Farmer->AddItem(EItemKind::Produce, Placeholder, 3);
 			Farmer->SelectSlot(FFarmToolSlot::MakeSeeds(Placeholder));
-			Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
 
 			FSavedFarmer Saved;
 			Farmer->CaptureTo(Saved);
@@ -200,7 +178,6 @@ void FFarmerSpec::Define()
 			TestEqual(TEXT("Seeds"), Loaded->GetInventory().Count(EItemKind::Seed, Placeholder), 7);
 			TestEqual(TEXT("Produce"), Loaded->GetInventory().Count(EItemKind::Produce, Placeholder), 3);
 			TestEqual(TEXT("Only the saved stacks"), Loaded->GetInventory().GetStacks().Num(), 2);
-			TestEqual(TEXT("Energy"), Loaded->GetEnergy(), Farmer->GetEnergy());
 			TestTrue(TEXT("Tool"), Loaded->GetSelectedSlot() == FFarmToolSlot::MakeSeeds(Placeholder));
 		});
 
@@ -313,13 +290,11 @@ void FFarmerSpec::Define()
 
 			auto* Farmer = NewObject<UFarmerComponent>();
 			const int32 Before = Farmer->GetMoney();
-			Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
 			Farmer->RunNight(Shipping);
 			TestEqual(TEXT("Paid"), Farmer->GetMoney(), Before + 90);
 			TestEqual(TEXT("Payout total"), Farmer->GetLastNightPayout().Total, 90);
 			TestEqual(TEXT("Sold stacks"), Farmer->GetLastNightPayout().Sold.Num(), 1);
 			TestTrue(TEXT("Bin empty"), Shipping->GetBin().IsEmpty());
-			TestEqual(TEXT("Energy refilled"), Farmer->GetEnergy(), Farmer->GetMaxEnergy());
 
 			Farmer->RunNight(Shipping);
 			TestEqual(TEXT("Nothing the next night"), Farmer->GetLastNightPayout().Total, 0);

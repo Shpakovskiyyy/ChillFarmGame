@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
 #include "GameFramework/PlayerController.h"
 
 #include "FarmStation.h"
@@ -16,6 +17,7 @@ class UMaterialParameterCollection;
 class UNiagaraSystem;
 class UInputMappingContext;
 class UInputAction;
+class UFarmerAttributeSet;
 class UFarmerComponent;
 class UFarmerHudWidget;
 class URadialMenuWidget;
@@ -26,12 +28,15 @@ struct FStreamableHandle;
 DECLARE_LOG_CATEGORY_EXTERN(LogCFGPlayerController, Log, All);
 
 UCLASS()
-class AChillFarmGamePlayerController : public APlayerController
+class AChillFarmGamePlayerController : public APlayerController, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
 public:
 	UFarmerComponent* GetFarmer() const { return Farmer; }
+
+	// Energy, effects and farm actions. Here like the farmer, because pawns come and go; the pawn is its avatar.
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	// Does one farming action on a tile within reach, paying its energy: harvests into the inventory,
 	// plants a carried seed, tills or waters. False when the tile does not allow it, it is out of
@@ -194,8 +199,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farming")
 	TObjectPtr<UFarmerComponent> Farmer;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farming")
+	TObjectPtr<UAbilitySystemComponent> AbilitySystem;
+
+	// The ability system finds it here by itself: it looks for sets that belong to its actor.
+	UPROPERTY()
+	TObjectPtr<UFarmerAttributeSet> FarmerAttributes;
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void OnPossess(APawn* InPawn) override;
+	virtual void OnUnPossess() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
@@ -258,7 +272,6 @@ protected:
 	// The tile under the cursor, if there is one.
 	const FTileData* FindTileUnderCursor(FIntPoint& OutTile) const;
 	bool IsInReach(const FIntPoint& InTile) const;
-	TileFarming::FFarmActionInput MakeActionInput(const FIntPoint& InTile, const FFarmToolSlot& InSlot) const;
 
 	void ShowMessage(const FText& InMessage) const;
 

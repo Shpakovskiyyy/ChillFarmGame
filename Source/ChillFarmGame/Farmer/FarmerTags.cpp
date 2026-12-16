@@ -1,0 +1,12 @@
+#include "FarmerTags.h"
+
+
+namespace FarmerTags
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Tired, "State.Tired", "The farmer stayed up until the clock ran out");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Till, "Ability.Farm.Till", "Hoeing grass or dirt into farmland");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Water, "Ability.Farm.Water", "Watering farmland");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Plant, "Ability.Farm.Plant", "Planting a carried seed");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Harvest, "Ability.Farm.Harvest", "Harvesting a ripe crop");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Energy, "Data.Energy", "Energy an effect adds, filled in by code");
+}
