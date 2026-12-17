@@ -7,8 +7,10 @@
 #include "FarmlandRevert.h"
 #include "ShippingSubsystem.h"
 #include "FarmSaveGame.h"
+#include "FarmSaveMigration.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "WorldGenerationVersion.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -35,7 +37,7 @@ namespace FarmSavePrivate
 	TAutoConsoleVariable<bool> CVarLoadOnStart(
 		TEXT("CFG.Save.LoadOnStart"),
 		true,
-		TEXT("Load the default slot when play starts, if it exists and was made on this map."));
+		TEXT("Load the default slot when play starts, if it exists and was made from this map's seed."));
 
 	UFarmSaveSubsystem* FindSubsystem(UWorld* InWorld)
 	{
@@ -149,6 +151,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 {
 	OutSave.Version = UFarmSaveGame::CurrentVersion;
 	OutSave.MapHash = GeneratedMapHash;
+	OutSave.GenerationVersion = TileGeneration::WorldVersion;
 	OutSave.Tiles.Reset();
 	OutSave.Crops.Reset();
 
@@ -164,6 +167,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 			auto& Saved = OutSave.Tiles.AddDefaulted_GetRef();
 			Saved.Coordinates = Pair.Key;
 			Saved.Tile = Current;
+			Saved.Generated = Pair.Value;
 		}
 	}
 
@@ -214,7 +218,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	OutSave.SecondsIntoDay = DayCycle->GetSecondsIntoDay();
 }
 
-bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
+bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, FFarmLoadReport* OutReport)
 {
 	auto Fail = [OutError](const FString& InReason)
 	{
@@ -231,11 +235,20 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	}
 
 	const auto& Grid = Tiles->GetGrid();
-	if (InSave.MapSize != Grid.GetSize() || InSave.MapHash != GeneratedMapHash)
+	const auto bSameMap = InSave.MapHash == GeneratedMapHash;
+	if (InSave.MapSize != Grid.GetSize() || (!bSameMap && InSave.WorldSeed != FindWorldSeed()))
 	{
-		return Fail(FString::Printf(TEXT("The save was made on another map (seed %d, %d x %d): the seed, the size or the generation settings changed"),
+		return Fail(FString::Printf(TEXT("The save was made on another map (seed %d, %d x %d): the seed or the size changed"),
 			InSave.WorldSeed, InSave.MapSize.X, InSave.MapSize.Y));
 	}
+	if (!bSameMap && InSave.GenerationVersion > TileGeneration::WorldVersion)
+	{
+		return Fail(FString::Printf(TEXT("The save's map was made by generator version %d, this game has %d"),
+			InSave.GenerationVersion, TileGeneration::WorldVersion));
+	}
+
+	FFarmLoadReport Report;
+	Report.bMigrated = !bSameMap;
 
 	// Crops first: the save says which crops stand, and none of today's may survive the load.
 	CropWorld->RemoveAll();
@@ -244,9 +257,46 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 	// redraw each chunk once.
 	TMap<FIntPoint, FTileData> Targets;
 	for (const auto& Pair : GeneratedTiles) Targets.Add(Pair.Key, Pair.Value);
-	for (const auto& Saved : InSave.Tiles)
+	if (bSameMap)
 	{
-		if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
+		for (const auto& Saved : InSave.Tiles)
+		{
+			if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
+		}
+	}
+	else
+	{
+		// The saved Occupied flags belong to stations of the old map. The ones standing now (a load in the
+		// middle of play) keep their tiles, and no field goes under them.
+		TSet<FIntPoint> Stations;
+		for (const auto& Pair : GeneratedTiles)
+		{
+			const auto& Current = Grid.GetTile(Pair.Key);
+			if (!Current.HasFlag(ETileFlags::Occupied) || Pair.Value.HasFlag(ETileFlags::Occupied)) continue;
+			Stations.Add(Pair.Key);
+			Targets.Add(Pair.Key, Current);
+		}
+
+		for (const auto& Saved : InSave.Tiles)
+		{
+			if (!Grid.Contains(Saved.Coordinates) || Stations.Contains(Saved.Coordinates))
+			{
+				++Report.TilesDropped;
+				continue;
+			}
+
+			// A tile nothing has changed yet still has its generated value.
+			const auto* Remembered = GeneratedTiles.Find(Saved.Coordinates);
+			const auto& Generated = Remembered ? *Remembered : Grid.GetTile(Saved.Coordinates);
+			FTileData Carried;
+			switch (FarmSaveMigration::CarryTile(Saved, Generated, Carried))
+			{
+				case ETileCarry::Kept:   ++Report.TilesKept;    break;
+				case ETileCarry::Redone: ++Report.TilesRedone;  break;
+				default:                 ++Report.TilesDropped; break;
+			}
+			Targets.Add(Saved.Coordinates, Carried);
+		}
 	}
 
 	TArray<TPair<FIntPoint, FTileMutation>> Edits;
@@ -279,7 +329,11 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 			++MissingTypes;
 			continue;
 		}
-		CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State);
+		if (CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State) || bSameMap) continue;
+
+		// Its field could not be carried over: the player gets the seed back.
+		Report.ReturnedSeeds.Add(EItemKind::Seed, Type, 1);
+		++Report.CropsReturned;
 	}
 	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
 
@@ -291,6 +345,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError)
 		FarmSave::LoadItems(InSave.ShippingBin, Bin);
 		Shipping->Restore(Bin);
 	}
+
+	if (OutReport) *OutReport = Report;
 	return true;
 }
 
@@ -331,11 +387,12 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 
 bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 {
-	const auto* Save = ReadSlot(InSlot);
+	auto* Save = ReadSlot(InSlot);
 	if (!Save) return false;
 
 	FString Error;
-	if (!Apply(*Save, &Error))
+	FFarmLoadReport Report;
+	if (!Apply(*Save, &Error, &Report))
 	{
 		UE_LOG(LogFarmSave, Warning, TEXT("Did not load '%s': %s"), *InSlot, *Error);
 		return false;
@@ -343,14 +400,13 @@ bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 
 	auto* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-	if (Pawn && Save->bHasPlayer)
+	if (Pawn && Save->bHasPlayer && !Report.bMigrated)
 	{
 		Controller->StopMovement();
 		Pawn->SetActorTransform(Save->PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	}
-	ApplyFarmer(*Save);
-
-	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *InSlot, Save->Day, Save->Tiles.Num(), Save->Crops.Num());
+	ApplyFarmer(*Save, Report.ReturnedSeeds);
+	FinishLoad(*Save, InSlot, Report);
 	return true;
 }
 
@@ -371,23 +427,52 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 {
 	if (!FarmSavePrivate::CVarLoadOnStart.GetValueOnGameThread() || !UGameplayStatics::DoesSaveGameExist(DefaultSlot, 0)) return false;
 
-	const auto* Save = ReadSlot(DefaultSlot);
+	auto* Save = ReadSlot(DefaultSlot);
 	if (!Save) return false;
 
 	FString Error;
-	if (!Apply(*Save, &Error))
+	FFarmLoadReport Report;
+	if (!Apply(*Save, &Error, &Report))
 	{
 		UE_LOG(LogFarmSave, Warning, TEXT("Starting a new farm, the save '%s' was not loaded: %s. CFG.Save.Delete removes it."), *DefaultSlot, *Error);
 		return false;
 	}
 
-	ApplyFarmer(*Save);
-	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *DefaultSlot, Save->Day, Save->Tiles.Num(), Save->Crops.Num());
-	if (Save->bHasPlayer) OutPlayerTransform = Save->PlayerTransform;
-	return Save->bHasPlayer;
+	ApplyFarmer(*Save, Report.ReturnedSeeds);
+	FinishLoad(*Save, DefaultSlot, Report);
+
+	// The saved place may be under water or inside a hill on a changed map: start at home instead.
+	if (!Save->bHasPlayer || Report.bMigrated) return false;
+	OutPlayerTransform = Save->PlayerTransform;
+	return true;
 }
 
-void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave) const
+void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const
+{
+	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *InSlot, InSave.Day, InSave.Tiles.Num(), InSave.Crops.Num());
+	if (!InReport.bMigrated) return;
+
+	UE_LOG(LogFarmSave, Warning,
+		TEXT("Generation changed since '%s' was saved (version %d, now %d). Tiles: %d kept, %d redone on new ground, %d dropped. %d crops came back as seeds."),
+		*InSlot, InSave.GenerationVersion, TileGeneration::WorldVersion,
+		InReport.TilesKept, InReport.TilesRedone, InReport.TilesDropped, InReport.CropsReturned);
+
+	// Loading a kept slot again must not make a copy of the copy.
+	const auto Suffix = FString::Printf(TEXT("_Gen%d_%08x"), InSave.GenerationVersion, InSave.MapHash);
+	if (InSlot.EndsWith(Suffix)) return;
+
+	const auto Backup = InSlot + Suffix;
+	if (UGameplayStatics::SaveGameToSlot(&InSave, Backup, 0))
+	{
+		UE_LOG(LogFarmSave, Warning, TEXT("The save as it was is kept in slot '%s'"), *Backup);
+	}
+	else
+	{
+		UE_LOG(LogFarmSave, Error, TEXT("Could not keep a copy of '%s' in slot '%s'; the next save replaces it"), *InSlot, *Backup);
+	}
+}
+
+void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInventory& InReturnedSeeds) const
 {
 	// A save from before the inventory existed leaves the farmer with what they have.
 	if (!InSave.bHasFarmer) return;
@@ -396,7 +481,12 @@ void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave) const
 	auto* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr;
 	if (!Farmer) return;
 
-	const int32 Dropped = Farmer->RestoreFrom(InSave.Farmer);
+	TArray<FSavedItemStack> Seeds;
+	FarmSave::SaveItems(InReturnedSeeds, Seeds);
+	auto Saved = InSave.Farmer;
+	Saved.Items.Append(Seeds);
+
+	const int32 Dropped = Farmer->RestoreFrom(Saved);
 	if (Dropped > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved item stacks were dropped: their crop asset no longer exists"), Dropped);
 }
 

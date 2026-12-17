@@ -24,6 +24,11 @@ struct FSavedTile
 
 	UPROPERTY()
 	FTileData Tile;
+
+	// What generation had made here. After the generator changes, this tells whether the ground under the
+	// change is still the same. Not generated (IsGenerated() is false) in saves made before this field.
+	UPROPERTY()
+	FTileData Generated;
 };
 
 
@@ -118,7 +123,9 @@ namespace FarmSave
 //
 // The map itself is not saved: it is regenerated from the seed, which gives the same tiles every time
 // (the determinism spec guards that). What is saved is what the player changed on top of it, plus a
-// fingerprint of the generated map, so a save is never put onto a map it was not made on.
+// fingerprint of the generated map. When the same seed gives another map later, because generation
+// changed, the changes are carried over tile by tile (see FarmSaveMigration); a save from another seed
+// or map size is refused.
 //
 // Values are tagged properties, so fields can be added later without breaking older saves; enums are
 // stored by name.
@@ -134,7 +141,8 @@ public:
 	UPROPERTY()
 	int32 Version = CurrentVersion;
 
-	// Which map the save belongs to. The seed and size are for messages; the hash decides.
+	// Which map the save belongs to. The same hash is the same map. With another hash, the same seed and
+	// size mean the same world from a changed generator.
 	UPROPERTY()
 	int32 WorldSeed = 0;
 
@@ -144,6 +152,10 @@ public:
 	// Hash of the tiles as generation left them (see UFarmSaveSubsystem::GetGeneratedMapHash).
 	UPROPERTY()
 	uint32 MapHash = 0;
+
+	// TileGeneration::WorldVersion of the generator that made the map. 0 in saves from before it existed.
+	UPROPERTY()
+	int32 GenerationVersion = 0;
 
 	// Tiles that differ from the generated map: tilled, watered, later built on.
 	UPROPERTY()

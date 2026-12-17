@@ -160,6 +160,8 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.Save` covers saving (D20): which tiles a save holds (gameplay and simulation changes, not generation, not tiles back at their generated value), crops and the day, applying onto a fresh map and in the middle of play, refusing saves from another map or a newer version, and the round trip through the save game serializer.
 
+`ChillFarmGame.Farming.SaveMigration` covers loading after generation changed (D44): tiles kept on the same ground and redone on changed ground, crops returned as seeds, trees on fields and cleared trees, stations' tiles, saving the moved farm again, refusing a newer generator, and a save without a generator version.
+
 `ChillFarmGame.Weather` covers the weather (D27): the same seed and day give the same weather and another seed other weather, the weights' share over 8,000 days, picking by weight (never a weather with none), rain starting at dawn or between its earliest and latest start and cloudy until then, the transition blend, the sky's weather look blending, the forecast equal to the next day's weather, rain watering dry farmland and no other tile, farmland tilled during rain watered on the next update, a clear day leaving the farm dry, and the same weather after a load mid-rain; and the weather's looks (D28): wetness soaking up once the rain begins and drying the morning after, rain on screen only once it has begun, lightning only in storms, rainy light dimmer, flatter and greyer with denser fog; and showing it (D29): a day's weather as text with its rain time rounded to the minute, the word for the sky now, and tomorrow's forecast on the bed (none without weather).
 
 `ChillFarmGame.Sky` covers the calendar and the sky (D24): clock hours from 6:00 to 2:00, seasons every 28 days, the moon's phase and lit share, summer days longer and higher than winter ones, the solar hour stretch, the sun on the horizon at sunrise and sunset and below at night, the full moon opposite the sun and the first quarter highest at sunset, the key light above the horizon all day, and the default look (sun only by day, darker night, warmer dusk and bluer night shadows, a full moon night brighter than a new moon night).
@@ -370,8 +372,8 @@ Each entry: what it was, what it is now, why, and what it costs.
   - `UFarmSaveSubsystem` (game and PIE worlds) listens to `OnTileChanged`. The first time anything but generation changes a tile, it remembers the tile's `Before` value: that is its generated value. A save is every remembered tile whose current value differs, so a tile watered and dried overnight is not saved, and no second copy of the map is kept.
   - Loading never regenerates. `Apply` checks the size and hash, drops all crops, then in one `MutateTiles` batch (source `SaveGame`, step `Load`) sets every remembered tile back to its generated value and every saved tile to its saved value, then restores the crops (`UCropSubsystem::RestoreCrop`, stage clamped to the asset) and the clock (`UDayCycleSubsystem::RestoreTime`). The same code loads at the start of play and in the middle of it, and visuals follow through the usual events.
   - The game mode loads the default slot (`Farm`) right after generation, before the player spawns, and spawns the player where they saved. The game saves every morning. Console: `CFG.Save.Save [Slot]`, `CFG.Save.Load [Slot]`, `CFG.Save.Delete [Slot]`; `CFG.Save.Autosave` and `CFG.Save.LoadOnStart` switch the automatic parts off.
-- **Why:** the map is a function of the seed and the settings (D11, guarded by the determinism spec), so only what the player added needs storing: a few kilobytes instead of 7 MB. Saving the resulting tiles rather than a replay of every action keeps loading independent of gameplay rules that change later (a replay would re-run tilling rules and growth). The hash makes "this save belongs to this map" a check instead of a hope: a save is never pasted onto other terrain.
-- **Cost:** any change to generation code or settings that changes the map makes old saves unloadable (they are refused with a warning, not corrupted). That is the right failure while generation is still changing; once it settles, a migration could re-apply only tiles whose generated value is unchanged. Hashing the map takes a few milliseconds per generation at 1024 x 1024. The chosen farm site is still a level setting, not part of the save, until the in-game site selection exists.
+- **Why:** the map is a function of the seed and the settings (D11, guarded by the determinism spec), so only what the player added needs storing: a few kilobytes instead of 7 MB. Saving the resulting tiles rather than a replay of every action keeps loading independent of gameplay rules that change later (a replay would re-run tilling rules and growth). The hash makes "this save belongs to this map" a check instead of a hope: a save is never pasted onto another seed's terrain (D44 covers the same seed after generation changed).
+- **Cost:** any change to generation code or settings that changes the map gives old saves another hash. Until D44 they were refused; now a save of the same seed and size is carried over tile by tile. Hashing the map takes a few milliseconds per generation at 1024 x 1024. The chosen farm site is still a level setting, not part of the save, until the in-game site selection exists.
 
 ---
 
@@ -659,6 +661,28 @@ Each entry: what it was, what it is now, why, and what it costs.
 **Decision:** one pass list. With regions on, a Regions pass goes first and writes only the region field: the two strongest regions and their weights per tile, plus one `FRegionSettings` profile per region. The ordinary passes read the values they need, blended across borders. Terrain Noise adds mountain relief to the same height field, Lakes and Rivers is the only source of water, Farm Sites prefers the meadow and Resources thins trees by region.
 
 With regions off the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). `CFG.World.Regions 1` turns on the built-in profiles for the next generation. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
+
+---
+
+### D44. A save follows its seed when generation changes
+
+**Problem:** a save is bound to the hash of its generated map (D20), so every change to a pass or its settings threw old farms away.
+
+**Decision:** the same seed and size is the same world, even when its hash differs. Such a save is migrated instead of refused. Another seed or size is still refused.
+
+- **Version:** `TileGeneration::WorldVersion` (`WorldGenerationVersion.h`) goes up by one when a code change gives an existing seed another map. Saves store it (`GenerationVersion`, 0 in older ones). It serves the log and refuses a save from a newer generator. The hash decides whether a migration is needed, so changed data assets, `CFG.World.Regions` and a forgotten bump are noticed too.
+- **Unchanged ground:** each saved tile also stores its generated value (`FSavedTile::Generated`). When the generator still makes that value, the saved tile goes back exactly.
+- **Changed ground:** what the player did is done again on the new tile if the rules allow it: tilled, watered, gone back to dirt or grass, resource cleared. Height, biome, fertility and moisture come from the new map. Where it cannot be done (water, road, slope, rock or sand under a field) the tile stays as generated.
+- **Crops** go back with their field and their growth. A crop whose field is gone comes back as one seed in the inventory.
+- **Resources** come from the new map. A field wins over a tree that now grows on it, and a cleared tile stays clear.
+- **Stations:** their saved `Occupied` flags are dropped, because home can move; the game mode places the stations again. Stations already standing during a load keep their tiles.
+- **Player:** starts at home, or stays put when loading during play; the saved spot may be under water now. Day, money, items and the shipping bin load as usual.
+- **Old save kept:** after a migration the save is copied to `<Slot>_Gen<version>_<hash>` (for example `Farm_Gen0_1a2b3c4d`), because the next morning's autosave replaces the original.
+- **Saves from before this:** they lack the generated values, so every tile takes the changed-ground path. Play only changes a tile's surface and flags, so the result on the same ground is the same, except that a field gone back to dirt takes the new map's surface.
+
+`FarmSaveMigration::CarryTile` holds the tile rule as a pure function. The save format only gained fields, so `UFarmSaveGame::CurrentVersion` stays 1.
+
+**Cost:** 14 bytes of tile values per changed tile instead of 7. Fields stay at their coordinates: when a change moves the rivers or the home site, a farm can end up far from home or partly lost, and the kept slot is the way back. A new kind of player change to tiles (buildings, terraforming) needs its own rule in `CarryTile`; until then it only survives on unchanged ground.
 
 ---
 

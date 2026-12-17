@@ -1,0 +1,18 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+
+namespace TileGeneration
+{
+	// Version of the code that turns a seed into a map. Add one when a change to the passes gives an
+	// existing seed another map. Saves carry it, so a log or a refused load can say which generator made
+	// a farm, and a save from a newer generator is not squeezed onto an older map.
+	//
+	// Whether a save fits the map exactly is decided by the map's hash, not by this number, so changed
+	// settings or data assets and a forgotten bump are noticed too.
+	//
+	// 0: saves made before the version existed.
+	// 1: one pipeline with optional regions and mixed water sizes (D42).
+	inline constexpr int32 WorldVersion = 1;
+}

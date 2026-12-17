@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 
+#include "FarmInventory.h"
 #include "TileData.h"
 
 #include "FarmSaveSubsystem.generated.h"
@@ -17,6 +18,23 @@ struct FTileChange;
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmSave, Log, All);
 
 
+// What a load did, when the map is not the one the save was made on.
+struct FFarmLoadReport
+{
+	// The same seed and size, but generation now makes another map. Nothing below is counted otherwise.
+	bool bMigrated = false;
+
+	// Saved tiles by what became of them (see ETileCarry).
+	int32 TilesKept = 0;
+	int32 TilesRedone = 0;
+	int32 TilesDropped = 0;
+
+	// A seed for every crop whose field could not be carried over.
+	FFarmInventory ReturnedSeeds;
+	int32 CropsReturned = 0;
+};
+
+
 // Saves and loads the farm of a game world.
 //
 // A save is the generated map's fingerprint plus everything gameplay put on top of it: the tiles that
@@ -28,6 +46,10 @@ DECLARE_LOG_CATEGORY_EXTERN(LogFarmSave, Log, All);
 // Loading never regenerates: it puts the changed tiles back to their generated values, drops the crops,
 // then applies the save. That works at the start of play (right after generation) and in the middle
 // of it, and the visuals follow through the usual tile and crop events.
+//
+// When the generator changed since the save, the same seed gives another map. The farm is then moved
+// onto it tile by tile (FarmSaveMigration), the player starts at home, the crops that lost their field
+// come back as seeds, and the old save is kept in a slot of its own (Farm_Gen0_1a2b3c4d).
 //
 // Console: CFG.Save.Save [Slot], CFG.Save.Load [Slot], CFG.Save.Delete [Slot]. The game saves itself
 // every morning (CFG.Save.Autosave) and loads the default slot when play starts (CFG.Save.LoadOnStart).
@@ -59,21 +81,23 @@ public:
 	void Capture(UFarmSaveGame& OutSave) const;
 
 	// Puts the world into the state of the save. Refused (false, with a reason) when the save is from
-	// another map or a newer version; the world is then left untouched. The player is left to the caller.
-	bool Apply(const UFarmSaveGame& InSave, FString* OutError = nullptr);
+	// another seed or map size or a newer version; the world is then left untouched. A save of this seed
+	// from a changed generator is carried over. The player, and the seeds in the report, are left to the caller.
+	bool Apply(const UFarmSaveGame& InSave, FString* OutError = nullptr, FFarmLoadReport* OutReport = nullptr);
 
 public:
 	// Captures the world, the seed and the player's pawn and writes them to a slot.
 	bool SaveToSlot(const FString& InSlot = DefaultSlot);
 
-	// Reads a slot and applies it, moving the player's pawn to where it was saved.
+	// Reads a slot and applies it, moving the player's pawn to where it was saved (not when generation
+	// changed since: that place may be under water or inside a hill now).
 	bool LoadFromSlot(const FString& InSlot = DefaultSlot);
 
 	bool DeleteSlot(const FString& InSlot = DefaultSlot);
 
 	// Called by the game mode once the map is generated, before the player spawns. Loads the default
-	// slot when one exists and CFG.Save.LoadOnStart is on. True when the save holds a player transform,
-	// which is then where the player should spawn.
+	// slot when one exists and CFG.Save.LoadOnStart is on. True when the save holds a player transform
+	// for this map, which is then where the player should spawn.
 	bool LoadOnStart(FTransform& OutPlayerTransform);
 
 	static uint32 HashTiles(TConstArrayView<FTileData> InTiles);
@@ -86,8 +110,12 @@ private:
 
 	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
 
-	// Gives the first player's farmer what the save carries.
-	void ApplyFarmer(const UFarmSaveGame& InSave) const;
+	// Logs a load, and after a migration keeps the save as it was in a slot of its own: the next autosave
+	// writes over the one it came from.
+	void FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const;
+
+	// Gives the first player's farmer what the save carries, plus the seeds of crops that lost their field.
+	void ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInventory& InReturnedSeeds) const;
 	int32 FindWorldSeed() const;
 
 private:
