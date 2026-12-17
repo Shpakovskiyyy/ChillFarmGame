@@ -40,7 +40,7 @@ namespace TileTestUtils
 		if (InFields == ETileField::None) return TEXT("None");
 
 		FString Result;
-		for (const ETileField Field : { ETileField::Type, ETileField::Biome, ETileField::Height, ETileField::Slope, ETileField::Fertility, ETileField::Moisture, ETileField::Flags })
+		for (const ETileField Field : { ETileField::Type, ETileField::Biome, ETileField::Height, ETileField::Slope, ETileField::Fertility, ETileField::Moisture, ETileField::Flags, ETileField::Water })
 		{
 			if (!EnumHasAnyFlags(InFields, Field)) continue;
 			if (!Result.IsEmpty()) Result += TEXT("|");

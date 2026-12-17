@@ -50,10 +50,10 @@ namespace CropGrowth
 	// Watered nights still needed to ripen; 0 when ripe.
 	CHILLFARMGAME_API int32 DaysUntilRipe(const FCropState& InState, const UCropType& InType);
 
-	// One night passes. A watered crop counts the day and moves to the next stage once it has spent
-	// the stage's days in it; a dry crop waits. A ripe crop does not change.
+	// One night passes. A night with a water factor of 1 counts: the crop moves to the next stage once it
+	// has spent the stage's nights in it; a factor below 1 waits. A ripe crop does not change.
 	// Returns true when the stage changed (the crop looks different).
-	CHILLFARMGAME_API bool GrowOvernight(FCropState& InOutState, const UCropType& InType, bool bInWatered);
+	CHILLFARMGAME_API bool GrowOvernight(FCropState& InOutState, const UCropType& InType, float InWaterFactor);
 
 	// What is left after a harvest. Returns false when the crop is gone; otherwise the state is
 	// reset to the type's regrow stage.

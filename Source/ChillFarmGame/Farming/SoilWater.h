@@ -2,11 +2,18 @@
 
 #include "CoreMinimal.h"
 #include "TileData.h"
+#include "SoilWater.generated.h"
 
 // The water level a crop wants: below Min it is thirsty, above Max it is waterlogged.
+USTRUCT()
 struct FSoilWaterRange
 {
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere)
 	int32 Min = 40;
+
+	UPROPERTY(EditAnywhere)
 	int32 Max = 80;
 };
 

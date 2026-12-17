@@ -109,8 +109,8 @@ int32 UCropSubsystem::GrowOvernight(int32 InDay)
 	{
 		if (!Pair.Value.Type || !Pair.Value.Type->GrowsIn(Season)) continue;
 		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
-		const auto bWatered = Tile && Tile->HasFlag(ETileFlags::Watered);
-		if (CropGrowth::GrowOvernight(Pair.Value.State, *Pair.Value.Type, bWatered)) Changed.Add(Pair.Key);
+		const float WaterFactor = Tile && Tile->HasFlag(ETileFlags::Watered) ? 1.f : 0.f;
+		if (CropGrowth::GrowOvernight(Pair.Value.State, *Pair.Value.Type, WaterFactor)) Changed.Add(Pair.Key);
 	}
 
 	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
