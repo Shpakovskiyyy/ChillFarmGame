@@ -55,3 +55,5 @@ copy of the project and sends you the errors. The real project is never changed 
 ## Unsure whether an engine function exists?
 Do not guess. Search the headers, in the narrowest folder you can, for example
 `search "GenerateKeyArray" Engine/Source/Runtime/Core/Public/Containers`, then read the declaration.
+- TileTestUtils::TestEq takes the test first: TestEq(*this, TEXT("..."), Actual, Expected).
+- If a task example contradicts its rule, write the rule's number only after saying so at the top of RESULT.md. Never change an expected value silently.

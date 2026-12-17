@@ -178,7 +178,9 @@ def start_ollama():
         urllib.request.urlopen(OLLAMA + "/api/version", timeout=5)
     except OSError:
         try:
-            subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # The Ollama app keeps the model folder in its own settings, which a bare `ollama serve` does not read.
+            env = {"OLLAMA_MODELS": r"W:\Ollama Models", **os.environ}
+            subprocess.Popen(["ollama", "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(15)
         except OSError:
             pass
@@ -427,11 +429,21 @@ def editor_running():
 
 def refresh_mirror(task):
     """The copy of the project with the sandbox on top. Binaries and Intermediate stay, so builds are incremental."""
-    for folder in ("Source", "Config", "Plugins"):
+    # Content/ChillFarmGame: specs such as the region ones load the project's own data assets.
+    for folder in ("Source", "Config", "Plugins", "Content/ChillFarmGame"):
         done = subprocess.run(["robocopy", str(REPO / folder), str(MIRROR / folder), "/MIR", "/XD", "Binaries",
-                               "Intermediate", "/NFL", "/NDL", "/NJH", "/NJS"], capture_output=True)
+                               "Intermediate", "/FP", "/NS", "/NC", "/NDL", "/NJH", "/NJS"], capture_output=True,
+                              text=True, errors="replace")
         if done.returncode >= 8:
             raise SystemExit(f"copying {folder} failed")
+        # A copied file keeps its old time, so UnrealHeaderTool takes the generated headers of the last task for
+        # current and the build fails on a header that went back to an older version: stamp what was copied.
+        for line in done.stdout.splitlines():
+            text = re.sub(r"\d+(?:\.\d+)?%.*$", "", line.strip())  # robocopy appends its progress
+            if text.lower().startswith(str(REPO / folder).lower()):  # robocopy prints the source path
+                copied = MIRROR / folder / text[len(str(REPO / folder)):].lstrip("\\/")
+                if copied.is_file():
+                    os.utime(copied)
     scripts = MIRROR / ".claude" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "ChillFarmGame.uproject", MIRROR)
