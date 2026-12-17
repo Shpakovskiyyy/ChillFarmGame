@@ -13,7 +13,7 @@ struct FTileTerrainShape;
 // already drawn in detail. Along their borders it shares every vertex of the smooth ground.
 namespace FarTerrain
 {
-	constexpr int32 ChunksPerPatch = 4;
+	inline constexpr int32 ChunksPerPatch = 4;
 
 	void BuildPatch(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FTileTerrainPalette& InPalette,
 		const TMap<FIntPoint, FTileChunkVisualData>& InNear, int32 InChunkSize, const FIntPoint& InPatch,

@@ -28,6 +28,12 @@
 DEFINE_LOG_CATEGORY_STATIC(LogTileVisualGrid, Log, All);
 
 
+namespace TileVisualGridPrivate
+{
+	constexpr double MillisecondsPerSecond = 1000.0;
+}
+
+
 ATileVisualGrid::ATileVisualGrid()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -156,7 +162,7 @@ void ATileVisualGrid::LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds)
 		{
 			if (const FProcMeshSection* Data = Chunk.Terrain->GetProcMeshSection(Section))
 			{
-				TerrainTriangles += Data->ProcIndexBuffer.Num() / 3;
+				TerrainTriangles += Data->ProcIndexBuffer.Num() / FTileTerrainMesh::IndicesPerTriangle;
 			}
 		}
 	}
@@ -259,7 +265,8 @@ void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
 	for (const auto& Entry : Missing)
 	{
 		const auto bMustBuild = bBuildAll || Entry.Key <= MustBuildDistance || Built == 0;
-		const auto bInBudget = (FPlatformTime::Seconds() - Start) * 1000.0 < BuildBudgetMs;
+		const auto bInBudget = (FPlatformTime::Seconds() - Start) * TileVisualGridPrivate::MillisecondsPerSecond
+			< BuildBudgetMs;
 		if (!bMustBuild && !bInBudget) break;
 
 		// Chunks streamed in at the edge of the range get their collision a few frames late; nothing is
@@ -272,7 +279,8 @@ void ATileVisualGrid::UpdateStreaming(bool bBuildAll)
 	if (bRegions) UpdateFarTerrain(Grid, bBuildAll);
 	if (DirtyArea.IsValid) FinalizeNavigation(DirtyArea);
 	UE_LOG(LogTileVisualGrid, Log, TEXT("Built %d chunks around (%.0f, %.0f) in %.1f ms, %d drawn"),
-		Built, Focus.X, Focus.Y, (FPlatformTime::Seconds() - Start) * 1000.0, Chunks.Num());
+		Built, Focus.X, Focus.Y, (FPlatformTime::Seconds() - Start) * TileVisualGridPrivate::MillisecondsPerSecond,
+		Chunks.Num());
 }
 
 void ATileVisualGrid::MarkFarPatches(const FIntPoint& InChunk)
@@ -346,15 +354,17 @@ void ATileVisualGrid::UpdateFarTerrain(const FTileGrid& InGrid, bool bBuildAll)
 		for (int32 Index = 0; Index < Component->GetNumSections(); ++Index)
 		{
 			const auto* Section = Component->GetProcMeshSection(Index);
-			Triangles += Section->ProcIndexBuffer.Num() / 3;
+			Triangles += Section->ProcIndexBuffer.Num() / FTileTerrainMesh::IndicesPerTriangle;
 			Bytes += Section->ProcVertexBuffer.GetAllocatedSize() + Section->ProcIndexBuffer.GetAllocatedSize();
 		}
 	}
 	DirtyFarPatches.Reset();
 	if (!bBuildAll) return;
+	constexpr double BytesPerMiB = 1048576.0;
 	UE_LOG(LogTileVisualGrid, Display,
 		TEXT("Far terrain %dx%d: %d patches, %d triangles, %.2f MiB CPU mesh buffers, %.1f ms"),
-		Size.X, Size.Y, FarPatches.Num(), Triangles, Bytes / 1048576.0, 1000.0 * (FPlatformTime::Seconds() - Start));
+		Size.X, Size.Y, FarPatches.Num(), Triangles, Bytes / BytesPerMiB,
+		TileVisualGridPrivate::MillisecondsPerSecond * (FPlatformTime::Seconds() - Start));
 }
 
 void ATileVisualGrid::RebuildChunks(const TSet<FIntPoint>& InChunks)
@@ -425,6 +435,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 
 	// Slopes the visual set has a piece for, per shape. Edge, OuterCorner and InnerCorner.
 	constexpr int32 NumPieceShapes = 3;
+	constexpr int32 AllTileNeighborsMask = 0xFF;
 	const ETileSlopeShape PieceShapes[NumPieceShapes] = { ETileSlopeShape::Edge, ETileSlopeShape::OuterCorner, ETileSlopeShape::InnerCorner };
 	TMap<FTileVisualKey, TArray<FPlacedTile>> SlopePiecesByKey[NumPieceShapes];
 
@@ -439,7 +450,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 
 			// A slope is drawn with the plain centre piece's material: edge pieces would not line up with it.
 			auto Key = Data.IsSlope()
-				? FTileNeighborResolver::Resolve(Data.Type, 0xFF)
+				? FTileNeighborResolver::Resolve(Data.Type, AllTileNeighborsMask)
 				: FTileNeighborResolver::Resolve(Data.Type, FTileNeighborResolver::ComputeSameTypeMask(InGrid, Tile));
 			Key.bWatered = Data.HasFlag(ETileFlags::Watered);
 
@@ -642,7 +653,8 @@ FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
 	ReadColor(TilesVisualSet->GetCliffMaterial(), Palette.Cliff);
 
 	// Only the shore's slope under the water shows: wet, darker sand.
-	Palette.WaterBed = Palette.Types[static_cast<int32>(ETileType::Sand)] * 0.7f;
+	constexpr float WaterBedSandTintScale = 0.7f;
+	Palette.WaterBed = Palette.Types[static_cast<int32>(ETileType::Sand)] * WaterBedSandTintScale;
 	Palette.WaterBed.A = 1.f;
 	return Palette;
 }
@@ -696,7 +708,9 @@ void ATileVisualGrid::BuildChunkTerrain(const FTileGrid& InGrid, const FIntPoint
 	if (Material) Component->SetMaterial(0, Material);
 	Component->RegisterComponent();
 	UE_LOG(LogTileVisualGrid, Verbose, TEXT("Terrain of chunk (%d, %d): mesh %.1f ms, component and collision %.1f ms, %d + %d triangles"),
-		InChunk.X, InChunk.Y, MeshSeconds * 1000.0, (FPlatformTime::Seconds() - ComponentStart) * 1000.0, Ground.NumTriangles(), Water.NumTriangles());
+		InChunk.X, InChunk.Y, MeshSeconds * TileVisualGridPrivate::MillisecondsPerSecond,
+		(FPlatformTime::Seconds() - ComponentStart) * TileVisualGridPrivate::MillisecondsPerSecond,
+		Ground.NumTriangles(), Water.NumTriangles());
 
 	Chunks.FindOrAdd(InChunk).Terrain = Component;
 	if (bInCollisionLater) TerrainAwaitingCollision.Add(Component);
@@ -858,8 +872,10 @@ void ATileVisualGrid::FitNavigationBounds(const FTileGrid& InGrid)
 	uint8 MaxLevel = 0;
 	for (const auto& Tile : InGrid.GetTiles()) MaxLevel = FMath::Max(MaxLevel, Tile.Height);
 	const auto& Layout = InGrid.GetLayout();
-	auto Wanted = Layout.GetWorldBounds(MaxLevel + 2);
-	Wanted.Min.Z = Layout.Origin.Z - 2.0 * Layout.LevelHeight;
+	constexpr int32 NavBoundsTopMarginLevels = 2;
+	constexpr double NavBoundsBottomMarginLevels = 2.0;
+	auto Wanted = Layout.GetWorldBounds(MaxLevel + NavBoundsTopMarginLevels);
+	Wanted.Min.Z = Layout.Origin.Z - NavBoundsBottomMarginLevels * Layout.LevelHeight;
 
 	// The volume's brush, unscaled, from its bounds now: the scale that makes it the wanted size.
 	const auto Current = Volume->GetComponentsBoundingBox(/*bNonColliding*/ true);

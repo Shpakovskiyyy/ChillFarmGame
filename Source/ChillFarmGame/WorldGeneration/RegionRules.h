@@ -9,9 +9,9 @@ struct FTileGridLayout;
 // Generation-only region weights and pure terrain samplers. Distances are in tiles.
 namespace RegionRules
 {
-	constexpr uint32 LayoutSalt = 0xD431EAAEu;
-	constexpr int32 TreeLine = 29;
-	constexpr int32 SnowLine = 48;
+	inline constexpr uint32 LayoutSalt = 0xD431EAAEu;
+	inline constexpr int32 TreeLine = 29;
+	inline constexpr int32 SnowLine = 48;
 
 	// Each side of the divide has an ordered list of regions, starting at zero along
 	// the range. Store the warped borders by row and column, independent of tile count.
@@ -107,7 +107,8 @@ namespace RegionRules
 
 	private:
 		FRegionReliefSettings Settings;
-		float Phase[6];
+		static inline constexpr int32 ReliefPhaseCount = 6;
+		float Phase[ReliefPhaseCount];
 		TArray<FRidge> Ridges;
 		TArray<FCrest> Crests;
 	};

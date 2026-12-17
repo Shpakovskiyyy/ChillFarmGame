@@ -352,7 +352,12 @@ void AChillFarmGamePlayerController::UpdateHiddenComponents(const FVector& ViewL
 	// Use the actual swept camera position. Hide the body and pack only in this player's view.
 	const auto* FarmerCharacter = GetFarmerCharacter();
 	if (!FarmerCharacter || FarmerCharacter->GetShoulderWeight() <= 0.f) return;
-	if (FVector::DistSquared(ViewLocation, FarmerCharacter->GetActorLocation()) > FMath::Square(235.0)) return;
+	constexpr double ShoulderMeshHideDistanceCm = 235.0;
+	if (FVector::DistSquared(ViewLocation, FarmerCharacter->GetActorLocation())
+		> FMath::Square(ShoulderMeshHideDistanceCm))
+	{
+		return;
+	}
 
 	TInlineComponentArray<UMeshComponent*> Meshes;
 	FarmerCharacter->GetComponents(Meshes);
@@ -603,7 +608,8 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 		return;
 	}
 
-	auto Aspect = 16.f / 9.f;
+	constexpr float FallbackViewportAspect = 16.f / 9.f;
+	auto Aspect = FallbackViewportAspect;
 	if (const auto* ViewingPlayer = GetLocalPlayer(); ViewingPlayer && ViewingPlayer->ViewportClient)
 	{
 		FVector2D Size;
@@ -621,12 +627,14 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 	// As the arm comes down, the sweep keeps terrain clear. Only trees still need an opening.
 	const auto* FarmerCharacter = GetFarmerCharacter();
 	const auto Weight = FarmerCharacter ? FarmerCharacter->GetShoulderWeight() : 0.f;
-	const auto Farm = 1.f - FMath::SmoothStep(0.f, 0.45f, Weight);
+	constexpr float TerrainFadeEndShoulderWeight = 0.45f;
+	const auto Farm = 1.f - FMath::SmoothStep(0.f, TerrainFadeEndShoulderWeight, Weight);
 	const auto TerrainRadius = SeeThroughScreenRadius * Farm;
 	// A crown can surround the lens. Project from a little behind it so even pads centred just
 	// behind the camera are in front of the fade origin. Only the material uses this position.
 	const auto Forward = PlayerCameraManager->GetCameraRotation().Vector();
-	const auto FadeOrigin = Camera - Forward * (180.f * (1.f - Farm));
+	constexpr float ShoulderFadeOriginBackOffsetCm = 180.f;
+	const auto FadeOrigin = Camera - Forward * (ShoulderFadeOriginBackOffsetCm * (1.f - Farm));
 	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(FadeOrigin, 1.f));
 	Instance->SetVectorParameterValue(OcclusionRules::PawnParameter,
 		ToParameter(Focus, OcclusionRules::TanForScreenFraction(TerrainRadius, Fov, Aspect)));
@@ -896,7 +904,7 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 	}
 	ToolWheel->SetEntries(Entries, ToolWheelSlots.IndexOfByKey(Farmer->GetSelectedSlot()));
 	ToolWheel->SetInfo(LOCTEXT("ToolWheelTitle", "Tools"));
-	ToolWheel->AddToViewport(10);
+	ToolWheel->AddToViewport(WheelViewportZOrder);
 
 	// The wheel is aimed from the screen centre, so the cursor starts there and comes back afterwards.
 	SetAiming(false);
@@ -1028,7 +1036,7 @@ void AChillFarmGamePlayerController::ShowTileWheel()
 		if (CanPositionCursor(GetWorld())) SetMouseLocation(Width / 2, Height / 2);
 	}
 	TileWheel->CenterOnCursor();
-	TileWheel->AddToViewport(10);
+	TileWheel->AddToViewport(WheelViewportZOrder);
 
 	OpenWheel = EOpenWheel::Tile;
 	SetWheelSlowMotion(true);
@@ -1059,10 +1067,12 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 
 void AChillFarmGamePlayerController::OnWheelAim(const FInputActionValue& InValue)
 {
+	constexpr double ShoulderLookStickDeadZone = 0.2;
+	constexpr float ShoulderLookStickDegreesPerSecond = 140.f;
 	const auto Aim = InValue.Get<FVector2D>();
-	if (bAiming && Aim.SizeSquared() > FMath::Square(0.2))
+	if (bAiming && Aim.SizeSquared() > FMath::Square(ShoulderLookStickDeadZone))
 	{
-		const auto Degrees = 140.f * GetWorld()->GetDeltaSeconds();
+		const auto Degrees = ShoulderLookStickDegreesPerSecond * GetWorld()->GetDeltaSeconds();
 		if (auto* PawnFarmer = GetFarmerCharacter()) PawnFarmer->LookOverShoulder(Aim.X * Degrees, Aim.Y * Degrees);
 	}
 	if (OpenWheel == EOpenWheel::Tools && ToolWheel) ToolWheel->SetStickAim(Aim);

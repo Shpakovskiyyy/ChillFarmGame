@@ -62,7 +62,34 @@ void TryToMove(int32 X, int32 Y)
 - A local pointer or reference that is only read through is `const`: `const auto* Tile = ...`, `const auto& Entry : Entries`.
 - `const` goes to the left of the type.
 
-## 5. Unreal conventions
+## 5. No magic numbers
+
+A number with a meaning gets a name. Make it a `static inline constexpr` constant, or the closest form the place allows:
+
+| Where it is used | Declaration |
+| --- | --- |
+| A class or struct | `static inline constexpr float MaxReach = 250.f;` |
+| A namespace in a header | `inline constexpr float MaxReach = 250.f;` |
+| A `.cpp` file, outside a class | `constexpr float MaxReach = 250.f;` in the file's namespace |
+| One function only | `constexpr float MaxReach = 250.f;` inside the function |
+
+```cpp
+if (Distance > 250.f) return;        // bad
+
+if (Distance > MaxReach) return;     // good
+```
+
+These are not magic numbers and stay as they are:
+
+- `0`, `1` and `-1`.
+- Constants that are part of a formula: `0.5f` for a half or a centre, `2.f` in `2.f * PI * Radius`, `100` for percent.
+- Array indices and vector component numbers, enum values and bit shifts.
+- The value that initializes a named variable, member or constant.
+- Expected values and inputs in specs.
+
+Unity builds put several `.cpp` files together, so a constant at file scope needs a name no other file uses there.
+
+## 6. Unreal conventions
 
 Epic's C++ coding standard applies where the rules above say nothing: type prefixes (`U`, `A`, `F`, `E`, `I`, `T`, `b` for bools), PascalCase names, braces on their own lines, tabs of 4, `.generated.h` as the last include.
 

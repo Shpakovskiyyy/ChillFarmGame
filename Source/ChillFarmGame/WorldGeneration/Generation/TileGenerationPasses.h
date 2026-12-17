@@ -431,21 +431,27 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Roads")
 	bool bRoadToMapEdge = true;
 
+	static inline constexpr float DefaultSandStepCost = 2.f;
+	static inline constexpr float DefaultRockStepCost = 4.f;
+	static inline constexpr float DefaultForestStepMultiplier = 1.5f;
+	static inline constexpr float DefaultDesertStepMultiplier = 1.2f;
+	static inline constexpr float DefaultMountainsStepMultiplier = 2.5f;
+
 	// Cost of a step onto each surface. Types missing here cost 1.
 	UPROPERTY(EditAnywhere, Category = "Roads|Cost", meta = (ClampMin = "0.1"))
 	TMap<ETileType, float> TypeCost = {
 		{ ETileType::Grass, 1.f },
 		{ ETileType::Dirt,  1.f },
-		{ ETileType::Sand,  2.f },
-		{ ETileType::Rock,  4.f },
+		{ ETileType::Sand,  DefaultSandStepCost },
+		{ ETileType::Rock,  DefaultRockStepCost },
 	};
 
 	// Multiplies the step cost in each biome. Biomes missing here count 1.
 	UPROPERTY(EditAnywhere, Category = "Roads|Cost", meta = (ClampMin = "0.1"))
 	TMap<EBiomeType, float> BiomeCost = {
-		{ EBiomeType::Forest,    1.5f },
-		{ EBiomeType::Desert,    1.2f },
-		{ EBiomeType::Mountains, 2.5f },
+		{ EBiomeType::Forest,    DefaultForestStepMultiplier },
+		{ EBiomeType::Desert,    DefaultDesertStepMultiplier },
+		{ EBiomeType::Mountains, DefaultMountainsStepMultiplier },
 	};
 
 	// Added to a step onto a slope or ramp, so roads climb only where they must.

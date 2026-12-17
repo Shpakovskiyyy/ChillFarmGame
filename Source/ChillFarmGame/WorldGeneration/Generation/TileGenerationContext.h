@@ -58,6 +58,7 @@ struct FTileGenerationContext
 
 	// What a farm site is, for the passes that lay roads to sites and check them.
 	FFarmSiteSettings FarmSiteSettings;
+	static inline constexpr int32 MinFarmPlotSideTiles = 2;
 
 	// Written by the Farm Sites pass: the sites of the finished map, best first.
 	TArray<FTileFarmSite> FarmSites;
@@ -94,7 +95,9 @@ struct FTileGenerationContext
 	// numbers and adding or removing a pass does not reshuffle the others.
 	FRandomStream MakeStream(uint32 InSalt) const
 	{
-		const uint32 Mixed = static_cast<uint32>(Seed) * 2654435761u ^ (InSalt + 0x9E3779B9u);
+		constexpr uint32 SeedHashMultiplier = 2654435761u;
+		constexpr uint32 SaltHashOffset = 0x9E3779B9u;
+		const uint32 Mixed = static_cast<uint32>(Seed) * SeedHashMultiplier ^ (InSalt + SaltHashOffset);
 		return FRandomStream(static_cast<int32>(Mixed));
 	}
 

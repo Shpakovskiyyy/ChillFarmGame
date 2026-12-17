@@ -50,8 +50,10 @@ AChillFarmGameCharacter::AChillFarmGameCharacter()
 	CharacterMovementComp->bSnapToPlaneAtStart = true;
 
 	// Leave room for a nav tile and the farmer's movement inside the streamed ground (8000 cm).
+	constexpr float NavGenerationRadiusCm = 4000.f;
+	constexpr float NavRemovalRadiusCm = 6000.f;
 	NavigationInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavigationInvoker"));
-	NavigationInvoker->SetGenerationRadii(4000.f, 6000.f);
+	NavigationInvoker->SetGenerationRadii(NavGenerationRadiusCm, NavRemovalRadiusCm);
 
 	// The arm keeps its own world rotation: the farmer turns to walk, the camera does not swing with it.
 	// Its pitch, yaw and length come from the camera rig every frame (ApplyCameraRig).
@@ -60,8 +62,10 @@ AChillFarmGameCharacter::AChillFarmGameCharacter()
 	SpringArm->SetUsingAbsoluteRotation(true);
 	SpringArm->bEnableCameraLag = true;
 	SpringArm->bEnableCameraRotationLag = false; // the rig eases the yaw itself
-	SpringArm->CameraLagSpeed = 6.f;
-	SpringArm->CameraLagMaxDistance = 400.f;
+	constexpr float FarmingCameraLagSpeedPerSecond = 6.f;
+	constexpr float FarmingCameraMaxLagDistanceCm = 400.f;
+	SpringArm->CameraLagSpeed = FarmingCameraLagSpeedPerSecond;
+	SpringArm->CameraLagMaxDistance = FarmingCameraMaxLagDistanceCm;
 	const auto Start = CameraRigRules::PoseForDistance(CameraRig.StartDistance, CameraRig);
 	SpringArm->TargetArmLength = Start.ArmLength;
 	SpringArm->SetRelativeRotation(FRotator(Start.Pitch, CameraRig.StartYaw, 0.f));
@@ -96,8 +100,9 @@ void AChillFarmGameCharacter::BeginPlay()
 	SpringArm->bEnableCameraRotationLag = false;
 	FarmingLagSpeed = SpringArm->CameraLagSpeed;
 	// The arm sweeps from the raised pivot to the offset socket, including any follow lag.
+	constexpr float ShoulderCameraProbeRadiusCm = 24.f;
 	SpringArm->ProbeChannel = CFGCollision::Ground;
-	SpringArm->ProbeSize = 24.f;
+	SpringArm->ProbeSize = ShoulderCameraProbeRadiusCm;
 
 	TargetDistance = CurrentDistance = CameraRigRules::StepZoom(CameraRig.StartDistance, 0.f, CameraRig);
 	TargetYaw = CurrentYaw = FRotator::NormalizeAxis(CameraRig.StartYaw);
@@ -176,7 +181,8 @@ void AChillFarmGameCharacter::ApplyCameraRig()
 	SpringArm->SetRelativeRotation(FRotator(Pose.Pitch, CurrentYaw, 0.f));
 	SpringArm->TargetOffset.Z = Pose.Lift;
 	SpringArm->SocketOffset.Y = Pose.SideOffset;
-	SpringArm->CameraLagSpeed = FMath::Lerp(FarmingLagSpeed, 25.f, ShoulderWeight);
+	constexpr float ShoulderCameraLagSpeedPerSecond = 25.f;
+	SpringArm->CameraLagSpeed = FMath::Lerp(FarmingLagSpeed, ShoulderCameraLagSpeedPerSecond, ShoulderWeight);
 	SpringArm->bDoCollisionTest = ShoulderWeight > 0.f;
 	CameraComponent->SetFieldOfView(Pose.FieldOfView);
 }

@@ -26,6 +26,7 @@ namespace SeeThroughSetupPrivate
 	constexpr float TerrainMinRise = 60.f;
 	constexpr int32 X = -700;
 	constexpr int32 Y = 1400;
+	constexpr int32 MaskInputColumnOffsetX = 350;
 
 	FString MakePadCode()
 	{
@@ -116,36 +117,46 @@ if (Opacity <= 0.0) return 0.0;
 	void AddTargets(UMaterial& InMaterial, UMaterialParameterCollection& InWorld, UMaterialExpressionCustom& InCustom,
 		int32 InX, int32 InY)
 	{
+		constexpr int32 PawnRowOffsetY = 80;
+		constexpr int32 CursorRowOffsetY = 160;
+
 		AddCustomInput(InCustom, TEXT("Camera"),
 			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::CameraParameter, InX, InY));
 		AddCustomInput(InCustom, TEXT("Pawn"),
-			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PawnParameter, InX, InY + 80));
+			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PawnParameter, InX, InY + PawnRowOffsetY));
 		AddCustomInput(InCustom, TEXT("Cursor"),
-			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::CursorParameter, InX, InY + 160));
+			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::CursorParameter, InX, InY + CursorRowOffsetY));
 	}
 
 	void AddConeInputs(UMaterial& InMaterial, UMaterialParameterCollection& InWorld,
 		UMaterialExpressionCustom& InCustom, int32 InX, int32 InY)
 	{
+		constexpr int32 ConeTargetOffsetY = 100;
+		constexpr int32 ConeShapeOffsetY = 340;
+
 		AddCustomInput(InCustom, TEXT("P"), *AddWorldPosition(InMaterial, InX, InY));
-		AddTargets(InMaterial, InWorld, InCustom, InX, InY + 100);
+		AddTargets(InMaterial, InWorld, InCustom, InX, InY + ConeTargetOffsetY);
 		AddCustomInput(InCustom, TEXT("Shape"),
-			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::ShapeParameter, InX, InY + 340));
+			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::ShapeParameter, InX, InY + ConeShapeOffsetY));
 	}
 
 	void ConnectMask(UMaterial& InMaterial, UMaterialExpressionCustom& InMask, int32 InX, int32 InY)
 	{
+		constexpr int32 ShadowSwitchOffsetX = 450;
+		constexpr int32 ShadowSwitchInputOffsetX = 250;
+		constexpr int32 FullShadowNodeOffsetY = 120;
+
 		// Whatever cut the material out before (leaf cards) still does, in the main pass and in shadows.
 		auto* Data = InMaterial.GetEditorOnlyData();
 		auto* OldMask = Data->OpacityMask.Expression;
 		const int32 OldOutput = Data->OpacityMask.OutputIndex;
 
 		auto* Switch = CastChecked<UMaterialExpressionShadowReplace>(UMaterialEditingLibrary::CreateMaterialExpression(
-			&InMaterial, UMaterialExpressionShadowReplace::StaticClass(), InX + 450, InY));
+			&InMaterial, UMaterialExpressionShadowReplace::StaticClass(), InX + ShadowSwitchOffsetX, InY));
 		if (OldMask)
 		{
 			auto* Multiply = CastChecked<UMaterialExpressionMultiply>(UMaterialEditingLibrary::CreateMaterialExpression(
-				&InMaterial, UMaterialExpressionMultiply::StaticClass(), InX + 250, InY));
+				&InMaterial, UMaterialExpressionMultiply::StaticClass(), InX + ShadowSwitchInputOffsetX, InY));
 			Multiply->A.Connect(OldOutput, OldMask);
 			Multiply->B.Connect(0, &InMask);
 			Switch->Default.Connect(0, Multiply);
@@ -155,7 +166,8 @@ if (Opacity <= 0.0) return 0.0;
 		{
 			// Keep the whole shadow while the main pass fades.
 			auto* One = CastChecked<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(
-				&InMaterial, UMaterialExpressionConstant::StaticClass(), InX + 250, InY + 120));
+				&InMaterial, UMaterialExpressionConstant::StaticClass(),
+				InX + ShadowSwitchInputOffsetX, InY + FullShadowNodeOffsetY));
 			One->R = 1.f;
 			Switch->Default.Connect(0, &InMask);
 			Switch->Shadow.Connect(0, One);
@@ -189,7 +201,7 @@ bool SeeThroughSetup::SetUpTerrainMaterial(UMaterial& InMaterial, UMaterialParam
 	if (!Custom)
 	{
 		Custom = AddCustom(InMaterial, ConeDescription, X, Y);
-		AddConeInputs(InMaterial, InWorld, *Custom, X - 350, Y);
+		AddConeInputs(InMaterial, InWorld, *Custom, X - MaskInputColumnOffsetX, Y);
 		ConnectMask(InMaterial, *Custom, X, Y);
 	}
 
@@ -233,16 +245,26 @@ bool SeeThroughSetup::SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParamete
 	InMaterial.PreEditChange(nullptr);
 	if (!Opacity)
 	{
-		constexpr int32 PadX = X - 650;
+		constexpr int32 PadOpacityOffsetX = 650;
+		constexpr int32 PadInputColumnOffsetX = 400;
+		constexpr int32 PadZRadiusOffsetY = 80;
+		constexpr int32 PadTargetOffsetY = 160;
+		constexpr int32 PadViewOffsetY = 400;
+		constexpr int32 PadShapeOffsetY = 480;
+		constexpr int32 PadX = X - PadOpacityOffsetX;
 		Opacity = AddCustom(InMaterial, PadOpacityDescription, PadX, Y);
-		AddCustomInput(*Opacity, TEXT("XY"), *AddTexCoord(InMaterial, TreePadSetup::CenterXYChannel, PadX - 400, Y));
+		AddCustomInput(*Opacity, TEXT("XY"),
+			*AddTexCoord(InMaterial, TreePadSetup::CenterXYChannel, PadX - PadInputColumnOffsetX, Y));
 		AddCustomInput(*Opacity, TEXT("ZRadius"),
-			*AddTexCoord(InMaterial, TreePadSetup::CenterZRadiusChannel, PadX - 400, Y + 80));
-		AddTargets(InMaterial, InWorld, *Opacity, PadX - 400, Y + 160);
+			*AddTexCoord(InMaterial, TreePadSetup::CenterZRadiusChannel,
+				PadX - PadInputColumnOffsetX, Y + PadZRadiusOffsetY));
+		AddTargets(InMaterial, InWorld, *Opacity, PadX - PadInputColumnOffsetX, Y + PadTargetOffsetY);
 		AddCustomInput(*Opacity, TEXT("PadView"),
-			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PadViewParameter, PadX - 400, Y + 400));
+			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PadViewParameter,
+				PadX - PadInputColumnOffsetX, Y + PadViewOffsetY));
 		AddCustomInput(*Opacity, TEXT("PadShape"),
-			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PadShapeParameter, PadX - 400, Y + 480));
+			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PadShapeParameter,
+				PadX - PadInputColumnOffsetX, Y + PadShapeOffsetY));
 	}
 	Opacity->Code = Code;
 	Opacity->OutputType = CMOT_Float3;
@@ -257,25 +279,30 @@ bool SeeThroughSetup::SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParamete
 		}
 		else
 		{
+			constexpr int32 TreeConeOffsetY = 600;
 			Mask = AddCustom(InMaterial, TreeMaskDescription, X, Y);
-			AddConeInputs(InMaterial, InWorld, *Mask, X - 350, Y + 600);
+			AddConeInputs(InMaterial, InWorld, *Mask, X - MaskInputColumnOffsetX, Y + TreeConeOffsetY);
 			ConnectMask(InMaterial, *Mask, X, Y);
 		}
+		constexpr int32 PadInterpolatorOffsetX = 250;
 		auto* Interpolator = CastChecked<UMaterialExpressionVertexInterpolator>(
 			UMaterialEditingLibrary::CreateMaterialExpression(
-				&InMaterial, UMaterialExpressionVertexInterpolator::StaticClass(), X - 250, Y));
+				&InMaterial, UMaterialExpressionVertexInterpolator::StaticClass(), X - PadInterpolatorOffsetX, Y));
 		Interpolator->Input.Connect(0, Opacity);
 		AddCustomInput(*Mask, TEXT("PadOpacity"), *Interpolator);
 	}
 	// Keep the saved input pins, interpolator and mask connections. Append only the new inputs.
-	auto InputY = Y + 1020;
+	constexpr int32 NewMaskInputsOffsetY = 1020;
+	constexpr int32 NewMaskInputSpacingY = 80;
+	auto InputY = Y + NewMaskInputsOffsetY;
 	for (const auto& Input : MaskInputs)
 	{
 		if (!HasInput(Input.Key))
 		{
-			AddCustomInput(*Mask, Input.Key, *AddCollectionParameter(InMaterial, InWorld, Input.Value, X - 350, InputY));
+			AddCustomInput(*Mask, Input.Key,
+				*AddCollectionParameter(InMaterial, InWorld, Input.Value, X - MaskInputColumnOffsetX, InputY));
 		}
-		InputY += 80;
+		InputY += NewMaskInputSpacingY;
 	}
 	Mask->Code = MaskCode;
 	Opacity->PostEditChange();

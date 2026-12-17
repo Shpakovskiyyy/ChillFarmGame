@@ -54,7 +54,8 @@ namespace FarTerrain
 			return Tile.Height + (Tile.IsWater() ? -Shape.WaterBedDepth : Tile.IsSlope() ? 0.5f : 0.f);
 		};
 		const int32 X = Point.X, Y = Point.Y;
-		const auto Level = 0.25f * (LevelAt(X, Y) + LevelAt(X - 1, Y) + LevelAt(X, Y - 1) + LevelAt(X - 1, Y - 1));
+		const auto Level = 0.25f * (LevelAt(X, Y) + LevelAt(X - 1, Y)
+			+ LevelAt(X, Y - 1) + LevelAt(X - 1, Y - 1));
 		const auto Run = 2.0 * Step * Layout.TileSize / Layout.LevelHeight;
 		FProcMeshVertex Vertex;
 		Vertex.Position = Layout.Origin + FVector(X * Layout.TileSize, Y * Layout.TileSize, Level * Layout.LevelHeight);
@@ -65,7 +66,10 @@ namespace FarTerrain
 		const auto& Colors = Tile.HasFlag(ETileFlags::Watered) ? Palette.WateredTypes : Palette.Types;
 		auto Color = !Tile.IsGenerated() ? Palette.Cliff : Tile.IsWater() ? Palette.WaterBed
 			: Colors[static_cast<int32>(Tile.Type)];
-		if (Level > 3.f) Color = TileTerrain::MountainColor(Palette, Color, Vertex.UV0, Level, Vertex.Normal.Z);
+		if (Level > TileTerrain::MountainColorStartLevel)
+		{
+			Color = TileTerrain::MountainColor(Palette, Color, Vertex.UV0, Level, Vertex.Normal.Z);
+		}
 		Vertex.Color = Color.ToFColor(false);
 		return Vertex;
 	}
@@ -122,15 +126,18 @@ namespace FarTerrain
 		const auto& Layout = InGrid.GetLayout();
 		const auto Size = Layout.Size;
 		// About 256 samples across the map at either game size.
-		const int32 Step = Size.GetMax() > 1024 ? 8 : 4;
-		const int32 S = FMath::Clamp(InShape.Subdivisions, 1, 8);
+		constexpr int32 CoarseSamplingThresholdTiles = 1024;
+		constexpr int32 CoarseSampleStepTiles = 8;
+		constexpr int32 FineSampleStepTiles = 4;
+		const int32 Step = Size.GetMax() > CoarseSamplingThresholdTiles ? CoarseSampleStepTiles : FineSampleStepTiles;
+		const int32 S = FMath::Clamp(InShape.Subdivisions, 1, TileTerrain::MaxTerrainSubdivisions);
 		auto& Vertices = OutGround.ProcVertexBuffer;
 		auto& Indices = OutGround.ProcIndexBuffer;
 		TArray<int32> WaterIndices;
 		const int32 Side = FMath::DivideAndRoundUp(InChunkSize, Step);
 		const int32 Count = ChunksPerPatch * ChunksPerPatch;
 		Vertices.Reserve(Count * (Side + 1) * (Side + 1));
-		Indices.Reserve(Count * Side * Side * 6);
+		Indices.Reserve(Count * Side * Side * TileTerrain::IndicesPerTerrainQuad);
 
 		for (int32 I = 0; I < Count; ++I)
 		{
@@ -180,7 +187,8 @@ namespace FarTerrain
 						Centre.Position.X = Layout.Origin.X + Centre.UV0.X * Layout.TileSize;
 						Centre.Position.Y = Layout.Origin.Y + Centre.UV0.Y * Layout.TileSize;
 						const uint32 Middle = Vertices.Add(Centre);
-						for (int32 Edge = 0; Edge < 4; ++Edge)
+						constexpr int32 QuadEdgeCount = UE_ARRAY_COUNT(Split);
+						for (int32 Edge = 0; Edge < QuadEdgeCount; ++Edge)
 						{
 							uint32 Previous = Corners[Edge];
 							if (Split[Edge])

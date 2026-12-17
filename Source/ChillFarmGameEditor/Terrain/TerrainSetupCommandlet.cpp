@@ -88,6 +88,15 @@ return Color;
 
 		constexpr int32 X = -400;
 		constexpr int32 Y = 0;
+		constexpr int32 PuddleInputColumnOffsetX = 400;
+		constexpr int32 TerrainWorldPositionOffsetY = 150;
+		constexpr int32 PuddleUvOffsetX = 700;
+		constexpr int32 PuddleUvOffsetY = 270;
+		constexpr int32 PuddleCapacityOffsetY = 230;
+		constexpr int32 PuddleEdgesOffsetY = 310;
+		constexpr int32 PuddleLevelOffsetY = 390;
+		constexpr int32 PuddleTileGridOffsetY = 470;
+		constexpr int32 PuddleSkyColorOffsetY = 550;
 
 		auto* Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionCustom::StaticClass(), X, Y));
 		Custom->Desc = TEXT("CFG Puddles");
@@ -96,17 +105,29 @@ return Color;
 		Custom->Inputs.Reset();
 
 		// The first output of the vertex colour node is its RGB.
-		auto* Color = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionVertexColor::StaticClass(), X - 400, Y);
+		auto* Color = UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionVertexColor::StaticClass(), X - PuddleInputColumnOffsetX, Y);
 		AddCustomInput(*Custom, TEXT("Base"), *Color);
-		AddCustomInput(*Custom, TEXT("P"), *AddWorldPosition(InMaterial, X - 400, Y + 150));
+		AddCustomInput(*Custom, TEXT("P"),
+			*AddWorldPosition(InMaterial, X - PuddleInputColumnOffsetX, Y + TerrainWorldPositionOffsetY));
 
-		auto* Puddles = CastChecked<UMaterialExpressionTextureCoordinate>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTextureCoordinate::StaticClass(), X - 700, Y + 270));
+		auto* Puddles = CastChecked<UMaterialExpressionTextureCoordinate>(
+			UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTextureCoordinate::StaticClass(),
+				X - PuddleUvOffsetX, Y + PuddleUvOffsetY));
 		Puddles->CoordinateIndex = 1;
-		AddCustomInput(*Custom, TEXT("Cap"), *AddMask(InMaterial, *Puddles, true, false, X - 400, Y + 230));
-		AddCustomInput(*Custom, TEXT("Edges"), *AddMask(InMaterial, *Puddles, false, true, X - 400, Y + 310));
-		AddCustomInput(*Custom, WorldParameters::Puddles, *AddCollectionParameter(InMaterial, InWorld, WorldParameters::Puddles, X - 400, Y + 390));
-		AddCustomInput(*Custom, WorldParameters::TileGrid, *AddCollectionParameter(InMaterial, InWorld, WorldParameters::TileGrid, X - 400, Y + 470));
-		AddCustomInput(*Custom, TEXT("Sky"), *AddCollectionParameter(InMaterial, InSky, SkyParameters::HorizonColor, X - 400, Y + 550));
+		AddCustomInput(*Custom, TEXT("Cap"),
+			*AddMask(InMaterial, *Puddles, true, false, X - PuddleInputColumnOffsetX, Y + PuddleCapacityOffsetY));
+		AddCustomInput(*Custom, TEXT("Edges"),
+			*AddMask(InMaterial, *Puddles, false, true, X - PuddleInputColumnOffsetX, Y + PuddleEdgesOffsetY));
+		AddCustomInput(*Custom, WorldParameters::Puddles,
+			*AddCollectionParameter(InMaterial, InWorld, WorldParameters::Puddles,
+				X - PuddleInputColumnOffsetX, Y + PuddleLevelOffsetY));
+		AddCustomInput(*Custom, WorldParameters::TileGrid,
+			*AddCollectionParameter(InMaterial, InWorld, WorldParameters::TileGrid,
+				X - PuddleInputColumnOffsetX, Y + PuddleTileGridOffsetY));
+		AddCustomInput(*Custom, TEXT("Sky"),
+			*AddCollectionParameter(InMaterial, InSky, SkyParameters::HorizonColor,
+				X - PuddleInputColumnOffsetX, Y + PuddleSkyColorOffsetY));
 
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_BaseColor);
 
@@ -123,6 +144,11 @@ return Color;
 
 		constexpr int32 X = -400;
 		constexpr int32 Y = 0;
+		constexpr int32 WaterUvOffsetX = 700;
+		constexpr int32 WaterInputColumnOffsetX = 400;
+		constexpr int32 WaterBankOffsetY = 80;
+		constexpr int32 WaterPositionOffsetY = 160;
+		constexpr int32 WaterTimeOffsetY = 260;
 
 		auto* Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionCustom::StaticClass(), X, Y));
 		Custom->Desc = TEXT("CFG Water surface");
@@ -130,12 +156,18 @@ return Color;
 		Custom->OutputType = CMOT_Float3;
 		Custom->Inputs.Reset();
 
-		auto* Data = CastChecked<UMaterialExpressionTextureCoordinate>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTextureCoordinate::StaticClass(), X - 700, Y));
+		auto* Data = CastChecked<UMaterialExpressionTextureCoordinate>(
+			UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial,
+				UMaterialExpressionTextureCoordinate::StaticClass(), X - WaterUvOffsetX, Y));
 		Data->CoordinateIndex = 1;
-		AddCustomInput(*Custom, TEXT("Depth"), *AddMask(InMaterial, *Data, true, false, X - 400, Y));
-		AddCustomInput(*Custom, TEXT("Bank"), *AddMask(InMaterial, *Data, false, true, X - 400, Y + 80));
-		AddCustomInput(*Custom, TEXT("WP"), *AddWorldPosition(InMaterial, X - 400, Y + 160));
-		AddCustomInput(*Custom, TEXT("T"), *UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTime::StaticClass(), X - 400, Y + 260));
+		AddCustomInput(*Custom, TEXT("Depth"),
+			*AddMask(InMaterial, *Data, true, false, X - WaterInputColumnOffsetX, Y));
+		AddCustomInput(*Custom, TEXT("Bank"),
+			*AddMask(InMaterial, *Data, false, true, X - WaterInputColumnOffsetX, Y + WaterBankOffsetY));
+		AddCustomInput(*Custom, TEXT("WP"),
+			*AddWorldPosition(InMaterial, X - WaterInputColumnOffsetX, Y + WaterPositionOffsetY));
+		AddCustomInput(*Custom, TEXT("T"), *UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionTime::StaticClass(), X - WaterInputColumnOffsetX, Y + WaterTimeOffsetY));
 
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_BaseColor);
 

@@ -112,7 +112,8 @@ struct FTileTerrainMesh
 
 	FBox Bounds = FBox(ForceInit);
 
-	int32 NumTriangles() const { return Triangles.Num() / 3; }
+	static inline constexpr int32 IndicesPerTriangle = 3;
+	int32 NumTriangles() const { return Triangles.Num() / IndicesPerTriangle; }
 };
 
 
@@ -141,6 +142,11 @@ struct FTileTerrainMesh
 // tile past the water under the shore, so the shoreline is wherever the terrain rises out of it.
 namespace TileTerrain
 {
+	inline constexpr int32 MaxTerrainSubdivisions = 8;
+	inline constexpr int32 IndicesPerTerrainQuad = 6;
+	inline constexpr float MountainColorStartLevel = 3.f;
+	inline constexpr float DefaultWaterBankDistanceTiles = 4.f;
+
 	// Shared by the detailed sheet and the distant triangles along its shore.
 	TOptional<int32> WaterLevelAt(const FTileGrid& InGrid, const FVector2D& InPoint);
 
@@ -168,5 +174,6 @@ namespace TileTerrain
 	// and the water over and around them. The water's bank distances are read up to InWaterBankMaxDistance
 	// tiles past the chunk.
 	CHILLFARMGAME_API void BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FTileTerrainPalette& InPalette,
-		const FIntPoint& InFirst, const FIntPoint& InEnd, FTileTerrainMesh& OutGround, FTileTerrainMesh& OutWater, float InWaterBankMaxDistance = 4.f);
+		const FIntPoint& InFirst, const FIntPoint& InEnd, FTileTerrainMesh& OutGround, FTileTerrainMesh& OutWater,
+		float InWaterBankMaxDistance = DefaultWaterBankDistanceTiles);
 }

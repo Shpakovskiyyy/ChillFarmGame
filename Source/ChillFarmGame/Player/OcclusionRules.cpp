@@ -5,6 +5,9 @@ namespace OcclusionRules
 	float ComputeOpacity(const FVector3f& InPixel, const FVector3f& InCamera, float InStrength, const FTarget& InPawn, const FTarget& InCursor,
 		const FShape& InShape, float InMinRise)
 	{
+		constexpr float MinConeSoftEdge = 0.001f;
+		constexpr float RiseFadeDistanceCm = 30.f;
+
 		// Line for line ConeOpacityShaderCode.
 		auto Hide = 0.f;
 		for (const auto* Target : { &InPawn, &InCursor })
@@ -18,12 +21,12 @@ namespace OcclusionRules
 			const auto Along = FVector3f::DotProduct(V, Dir);
 			if (Along <= 0.f) continue;
 			const auto Ratio = (V - Along * Dir).Length() / (Along * Target->TanHalfAngle);
-			const auto Soft = FMath::Max(InShape.SoftEdge, 0.001f);
+			const auto Soft = FMath::Max(InShape.SoftEdge, MinConeSoftEdge);
 			const auto Edge = 1.f - FMath::Clamp((Ratio - (1.f - Soft)) / Soft, 0.f, 1.f);
 			const auto Front = FMath::Clamp((Len - Along) / FMath::Max(InShape.DepthSoft, 1.f), 0.f, 1.f);
 			Hide = FMath::Max(Hide, Edge * Front);
 		}
-		const auto Rise = FMath::Clamp((InPixel.Z - InShape.FeetZ - InMinRise) / 30.f, 0.f, 1.f);
+		const auto Rise = FMath::Clamp((InPixel.Z - InShape.FeetZ - InMinRise) / RiseFadeDistanceCm, 0.f, 1.f);
 		Hide *= Rise * FMath::Clamp(InStrength, 0.f, 1.f);
 		return FMath::Lerp(1.f, InShape.MinOpacity, Hide);
 	}
@@ -32,6 +35,8 @@ namespace OcclusionRules
 		const FVector3f& InForward, float InStrength, const FTarget& InPawn, const FTarget& InCursor,
 		float InOverlapShare, float InTransition)
 	{
+		constexpr float MinPadTransitionWidth = 0.0001f;
+
 		// Line for line PadShaderCode.
 		if (InRadius <= 0.f || InStrength <= 0.f) return {};
 		const auto V = InCenter - InCamera;
@@ -40,7 +45,7 @@ namespace OcclusionRules
 		const auto InvDepth = 1.f / Depth;
 		const auto Projected = V * InvDepth;
 		const auto PadRadius = InRadius * InvDepth;
-		const auto Width = FMath::Max(InTransition, 0.0001f);
+		const auto Width = FMath::Max(InTransition, MinPadTransitionWidth);
 		auto Hide = 0.f;
 		auto PawnHide = 0.f;
 		for (const auto bPawn : { true, false })
@@ -65,6 +70,8 @@ namespace OcclusionRules
 	bool KeepsLeaf(const FVector3f& InPixel, const FVector3f& InCamera, const FVector3f& InForward,
 		const FTarget& InPawn, const FPadFade& InPad, float InAmount, float InLeafLength, uint32 InSeed)
 	{
+		constexpr float LeafBasisVerticalDotThreshold = 0.999f;
+
 		// Line for line LeafShaderCode, with the pad guard from the tree mask.
 		const auto Opening = InPawn.TanHalfAngle;
 		if (InPad.Opacity < 0.f || InPad.Opacity >= 1.f || InPad.PawnHide <= 0.f
@@ -85,7 +92,8 @@ namespace OcclusionRules
 		const auto RadiusSquared = Offset.SquaredLength();
 		if (RadiusSquared < Inner * Inner || RadiusSquared > Outer * Outer) return false;
 
-		const auto Axis = FMath::Abs(InForward.Z) > 0.999f ? FVector3f(0.f, 1.f, 0.f) : FVector3f(0.f, 0.f, 1.f);
+		const auto Axis = FMath::Abs(InForward.Z) > LeafBasisVerticalDotThreshold
+			? FVector3f(0.f, 1.f, 0.f) : FVector3f(0.f, 0.f, 1.f);
 		const auto Right = FVector3f::CrossProduct(Axis, InForward).GetUnsafeNormal();
 		const auto Up = FVector3f::CrossProduct(InForward, Right);
 		const auto Point = FVector2f(FVector3f::DotProduct(Offset, Right), FVector3f::DotProduct(Offset, Up));
@@ -119,8 +127,11 @@ namespace OcclusionRules
 
 	float TanForScreenFraction(float InScreenFraction, float InHorizontalFovDegrees, float InAspect)
 	{
-		const auto TanHalfHorizontal = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(InHorizontalFovDegrees, 1.f, 170.f) * 0.5f));
-		const auto TanHalfVertical = TanHalfHorizontal / FMath::Max(InAspect, 0.01f);
+		constexpr float MaxHorizontalFovDegrees = 170.f;
+		constexpr float MinProjectionAspect = 0.01f;
+		const auto TanHalfHorizontal = FMath::Tan(FMath::DegreesToRadians(
+			FMath::Clamp(InHorizontalFovDegrees, 1.f, MaxHorizontalFovDegrees) * 0.5f));
+		const auto TanHalfVertical = TanHalfHorizontal / FMath::Max(InAspect, MinProjectionAspect);
 		return FMath::Max(InScreenFraction, 0.f) * TanHalfVertical;
 	}
 }

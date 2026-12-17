@@ -207,7 +207,8 @@ void ATileWorldGenerator::GenerateWorld()
 		if (auto* Viewport = World->GetGameViewport())
 		{
 			ProgressViewport = Viewport;
-			Viewport->AddViewportWidgetContent(SAssignNew(Progress, SGenerationProgress), 1000);
+			constexpr int32 ProgressOverlayZOrder = 1000;
+			Viewport->AddViewportWidgetContent(SAssignNew(Progress, SGenerationProgress), ProgressOverlayZOrder);
 			UpdateProgress();
 		}
 		GenerationTicker = FTSTicker::GetCoreTicker().AddTicker(
@@ -376,7 +377,7 @@ bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmS
 	const auto Min = GetChosenFarmSite();
 	if (Min == FIntPoint::NoneValue) return false;
 
-	const int32 Size = FMath::Max(2, FarmSiteSettings.PlotSize);
+	const int32 Size = FMath::Max(FTileGenerationContext::MinFarmPlotSideTiles, FarmSiteSettings.PlotSize);
 	const auto* First = InGrid.FindTile(Min);
 	if (!First || !InGrid.Contains(Min + FIntPoint(Size - 1, Size - 1))) return false;
 
