@@ -33,7 +33,7 @@ namespace
 	TAutoConsoleVariable<int32> CVarWorldRegions(
 		TEXT("CFG.World.Regions"),
 		0,
-		TEXT("Use the built-in meadow and mountain regions on the next generation."));
+		TEXT("Use the built-in regions on the next generation."));
 
 	// LoadOnStart refuses a different map, but the next morning would still replace that save.
 	// Protect the default slot even for New Game. Leave other worlds and manual saves alone.
@@ -78,6 +78,7 @@ ATileWorldGenerator::ATileWorldGenerator()
 	Passes.Add(CreateDefaultSubobject<URampPass>(TEXT("RampPass")));
 	Passes.Add(CreateDefaultSubobject<URoadPass>(TEXT("RoadPass")));
 	Passes.Add(CreateDefaultSubobject<UFarmSitePass>(TEXT("FarmSitePass")));
+	Passes.Add(CreateDefaultSubobject<UVillagePass>(TEXT("VillagePass")));
 	Passes.Add(CreateDefaultSubobject<UResourcePass>(TEXT("ResourcePass")));
 }
 
@@ -131,21 +132,20 @@ TArray<const UTileGenerationPass*> ATileWorldGenerator::MakePassList(bool bUseBu
 {
 	check(IsInGameThread());
 	TArray<const UTileGenerationPass*> Result;
-	const auto bRegions = bUseBuiltInRegions || MeadowRegion || MountainRegion;
+	auto bRegions = bUseBuiltInRegions;
+	for (const auto& Entry : RegionOverrides) if (Entry.Value) bRegions = true;
 	if (bRegions)
 	{
 		auto* Layout = NewObject<URegionLayoutPass>();
-		Layout->Meadow = MeadowRegion ? MeadowRegion->Settings : RegionRules::Meadow();
-		Layout->Mountains = MountainRegion ? MountainRegion->Settings : RegionRules::Mountains();
+		Layout->Profiles = RegionRules::BuiltInProfiles();
+		for (const auto& [Id, Region] : RegionOverrides)
+		{
+			const int32 Index = static_cast<int32>(Id);
+			if (Region && Layout->Profiles.IsValidIndex(Index)) Layout->Profiles[Index] = Region->Settings;
+		}
 		Result.Add(Layout);
 	}
-	for (const UTileGenerationPass* Pass : Passes)
-	{
-		Result.Add(Pass);
-		if (!bRegions || !Pass || !Pass->bEnabled || !Pass->IsA<UFarmSitePass>()) continue;
-		Result.Add(NewObject<UMeadowFarmPass>());
-	}
-	if (bRegions) Result.Add(NewObject<URegionalTreesPass>());
+	for (const UTileGenerationPass* Pass : Passes) Result.Add(Pass);
 	return Result;
 }
 

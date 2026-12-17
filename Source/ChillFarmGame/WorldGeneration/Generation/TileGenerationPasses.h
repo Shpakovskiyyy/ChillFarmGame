@@ -5,13 +5,14 @@
 #include "RegionData.h"
 #include "ETileType.h"
 #include "EBiomeType.h"
+#include "TileVillageSites.h"
 #include "TileGenerationPasses.generated.h"
 
 struct FTileData;
 class UResourceSet;
 
 
-// Inserted for a regional run only. The runner copies both profiles with the pass.
+// Inserted for a regional run only. The runner copies the profiles with the pass.
 UCLASS(NotEditInlineNew)
 class CHILLFARMGAME_API URegionLayoutPass : public UTileGenerationPass
 {
@@ -22,34 +23,7 @@ public:
 	virtual FName GetStepName() const override { return TEXT("Regions"); }
 
 	UPROPERTY()
-	FRegionSettings Meadow;
-
-	UPROPERTY()
-	FRegionSettings Mountains;
-};
-
-
-// Picks a plot from the scored sites before resources reserve the chosen farm.
-UCLASS(NotEditInlineNew)
-class CHILLFARMGAME_API UMeadowFarmPass : public UTileGenerationPass
-{
-	GENERATED_BODY()
-
-public:
-	virtual void Execute(FTileGenerationContext& Context) const override;
-	virtual FName GetStepName() const override { return TEXT("Meadow Farm"); }
-};
-
-
-// Leave the meadow open and keep crowns below the tree line.
-UCLASS(NotEditInlineNew)
-class CHILLFARMGAME_API URegionalTreesPass : public UTileGenerationPass
-{
-	GENERATED_BODY()
-
-public:
-	virtual void Execute(FTileGenerationContext& Context) const override;
-	virtual FName GetStepName() const override { return TEXT("Regional Trees"); }
+	TArray<FRegionSettings> Profiles;
 };
 
 
@@ -81,7 +55,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Noise", meta = (ClampMin = "1"))
 	float SeedOffsetRange = 1000.f;
 
-	// Tiles with a height noise at or below this become water.
+	UPROPERTY(EditAnywhere, Category = "Noise")
+	FRegionReliefSettings ReliefSettings;
+
+	// In profiles with an open sea, tiles at or below this noise level become water.
 	UPROPERTY(EditAnywhere, Category = "Water", meta = (ClampMin = "0", ClampMax = "1"))
 	float WaterLevel = 0.3f;
 
@@ -128,6 +105,10 @@ public:
 	virtual FName GetStepName() const override { return TEXT("Elevation"); }
 
 public:
+	// Weight at which a neighbouring profile's lower ceiling takes full effect.
+	UPROPERTY(EditAnywhere, Category = "Elevation", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float FullCapWeight = 0.28f;
+
 	// Highest elevation above the base level anywhere. 0 keeps the world flat.
 	UPROPERTY(EditAnywhere, Category = "Elevation", meta = (ClampMin = "0", ClampMax = "16"))
 	int32 MaxLevel = 4;
@@ -149,13 +130,13 @@ public:
 // The height noise is "filled" with a priority flood from the map edge and the existing water: every
 // tile gets the lowest height at which water standing on it could run off, and the tile it would run
 // off to. A group of tiles filled at least MinLakeDepth above the ground, and at least MinLakeSize big,
-// is a basin and becomes a lake, at any height.
+// is a candidate basin. Profiles can reserve the largest and space the smaller ponds apart.
 // Rivers start on high ground (picked by the seed, apart from each other, as many as RiverDensity asks
 // for the map's area; a source whose river would be shorter than MinRiverLength is skipped) and follow the run-off
 // directions to a lake, the sea or the map edge. Their surface never rises downstream, so they drop
 // where the land does; the Terraces pass then cuts the banks into valley walls. They start one tile wide
 // and widen downstream and where rivers join.
-// Rivers may cut land in two: crossing them is left to bridges.
+// Profiles can require connected land and give the longest rivers first choice of valleys.
 //
 // Every body of water has a bank height: level with its lowest bank (a flat shore, a beach once the
 // Shores pass makes it sand) or one level below it (a small cliff or slope down to the water). Seas from
@@ -172,6 +153,9 @@ public:
 	virtual void Execute(FTileGenerationContext& Context) const override;
 	virtual FName GetStepName() const override { return TEXT("Water"); }
 
+	// Low water must already be known for land moisture, biome assignment and elevation.
+	static void MarkSea(FTileGenerationContext& Context);
+
 	// How many rivers a map of this many tiles gets.
 	int32 GetRiverTarget(int32 InNumTiles) const;
 
@@ -184,6 +168,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Banks", meta = (ClampMin = "0", ClampMax = "1"))
 	float FlushShoreChance = 0.35f;
 
+	// Extra cost for continuing straight across a flat, in multiples of the minimum rise.
+	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "0"))
+	float StraightCost = 0.5f;
+
+	// Variation in flow cost across filled flats, in multiples of the minimum rise.
+	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "0"))
+	float FlatRoughness = 16.f;
+
 	// How deep (in height noise, 0..1) a basin must be before it holds a lake.
 	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0.001", ClampMax = "1"))
 	float MinLakeDepth = 0.02f;
@@ -191,6 +183,48 @@ public:
 	// Smallest lake, in tiles. Smaller basins stay dry.
 	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
 	int32 MinLakeSize = 16;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
+	int32 MinLargeLakeSize = 3000;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
+	int32 MaxLargeLakeSize = 15000;
+
+	// Radius of the hollow around a low point, varied by basin area.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
+	float MinLakeRadius = 40.f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
+	float MaxLakeRadius = 58.f;
+
+	// Stretch along the basin's principal axis, keeping the same target area.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
+	float LakeStretch = 1.24f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
+	float ShoreFrequency = 2.f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
+	float ShoreRoughness = 0.48f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
+	float ShoreDetailFrequency = 3.f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
+	float ShoreDetailAmount = 0.25f;
+
+	// Main rivers per million tiles of catchment with a minimum stream length.
+	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "0"))
+	float MainRiverDensity = 0.9f;
+
+	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "1"))
+	int32 MinMainRiverLength = 900;
+
+	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "1", ClampMax = "5"))
+	int32 MaxMainRiverWidth = 5;
+
+	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "1", ClampMax = "5"))
+	int32 MaxStreamWidth = 2;
 
 	// Rivers per 128 x 128 tiles, so a bigger map gets more of them (rounded up: any density gives a
 	// small map at least one). Fewer appear when there is not enough high ground.
@@ -365,6 +399,11 @@ public:
 // type's cost times the biome's, more on a slope and on another site's plot, so roads follow easy
 // ground and go around farm land.
 // Road tiles become ETileType::Road with no fertility; their height and slope do not change.
+//
+// Each road lays a band MainRoadWidth tiles wide across its path (clamped 1..3): every path tile
+// becomes a square of that width (see RoadWidth::Widen). A widened tile only becomes a road where
+// the path could go — the cost rules and a step link to the band — so the water and cliff promises
+// hold, and a road beside water or a drop stays as wide as the land allows.
 UCLASS(meta = (DisplayName = "Roads"))
 class CHILLFARMGAME_API URoadPass : public UTileGenerationPass
 {
@@ -381,6 +420,11 @@ public:
 	// How many of the best farm sites get a road.
 	UPROPERTY(EditAnywhere, Category = "Roads", meta = (ClampMin = "0"))
 	int32 NumConnectedSites = 8;
+
+	// How many tiles wide a road band is: 1 is the single-file path, 2 and 3 give a shoulder.
+	// Clamped 1..3 when edited; RoadWidth::Widen clamps again defensively.
+	UPROPERTY(EditAnywhere, Category = "Roads", meta = (ClampMin = "1", ClampMax = "3"))
+	int32 MainRoadWidth = 2;
 
 	// Leads a road from the network to the map edge (the way out of the map). Without it, the first site
 	// only joins the ones after it.
@@ -429,9 +473,31 @@ public:
 	virtual FName GetStepName() const override { return TEXT("Farm Sites"); }
 
 public:
+	UPROPERTY(EditAnywhere, Category = "Farm Sites", meta = (ClampMin = "0", ClampMax = "1"))
+	float MinFarmWeight = 0.9f;
+
 	// Fewest good sites (score at least the settings' GoodScore) a map should have.
 	UPROPERTY(EditAnywhere, Category = "Farm Sites", meta = (ClampMin = "0"))
 	int32 MinGoodSites = 8;
+};
+
+
+// Places villages on the finished map: flat land near roads and water, apart from each other and from
+// the good farm sites' plots. Scores the candidate tiles (TileVillageSites::FindVillages) and picks
+// them with VillageSites::Pick. Runs after Farm Sites, which it reads. Changes no tile: the villages
+// go into the context, best first, and are derived again from the seed on every load.
+UCLASS(meta = (DisplayName = "Villages"))
+class CHILLFARMGAME_API UVillagePass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Villages"); }
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Villages")
+	FVillageSettings Settings;
 };
 
 
@@ -471,4 +537,12 @@ public:
 	// Keeps every scored site clear, not only the good ones and the chosen one.
 	UPROPERTY(EditAnywhere, Category = "Farm Sites")
 	bool bKeepAllSitesClear = false;
+
+	// Regional tree density at or below this leaves a region without trees.
+	UPROPERTY(EditAnywhere, Category = "Regions", meta = (ClampMin = "0", ClampMax = "0.99"))
+	float ForestEdge = 0.1f;
+
+private:
+	// Removes the trees the region does not grow, after spacing and road access are settled.
+	void ThinTrees(FTileGenerationContext& Context) const;
 };

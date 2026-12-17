@@ -341,4 +341,32 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 		Context.Seed, Placed.Num(), Summary.IsEmpty() ? TEXT("none") : *Summary, Cleared);
 
 	Context.Resources = MoveTemp(Placed);
+
+	if (Context.Regions.IsEnabled()) ThinTrees(Context);
+}
+
+
+void UResourcePass::ThinTrees(FTileGenerationContext& Context) const
+{
+	// The starter resource set identifies its trees by their stable save ids.
+	static const FName Oak(TEXT("Oak"));
+	static const FName Pine(TEXT("Pine"));
+	const auto& Map = Context.Regions;
+	Context.Resources.RemoveAll([&](const FTileResource& Resource)
+	{
+		const auto Id = Resource.Type->GetResourceId();
+		if (Id != Oak && Id != Pine) return false;
+
+		const int32 Index = Context.ToIndex(Resource.Tile);
+		const auto& Tile = Context.Grid.GetTiles()[Index];
+		const auto Density = FMath::SmoothStep(ForestEdge, 1.f, Map.Blend(Index, &FRegionSettings::TreeDensity));
+		const auto Limit = Map.Blend(Index, &FRegionSettings::TreeLine);
+		const auto Broadleaf = Map.Blend(Index, &FRegionSettings::BroadleafLimit);
+		const auto Roll = static_cast<uint32>(Resource.Seed) * (1.0 / 4294967296.0);
+		if (TileData::GetTopLevel(Tile) <= Limit && Roll < Density
+			&& (Id == Pine || Tile.Height <= Broadleaf)) return false;
+
+		Context.Mutate(Resource.Tile, FTileMutation().SetFlag(ETileFlags::Occupied, false), TEXT("Tree line"));
+		return true;
+	});
 }

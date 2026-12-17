@@ -652,6 +652,16 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **Why:** an asset that only *mentions* another (a data asset, a Blueprint, a list of seeds) should not drag its art into memory, into the editor when it is opened, or into a cook. As crops, items and biomes multiply, only what a map uses loads. Data stays hard because it is small, and a soft reference to something always needed only moves the load.
 - **Cost:** the art no longer loads with the map, so the first use of anything nobody asked for ahead would load it on the spot (a short hitch). Each new soft property needs its owner to list it for the background load. An engine asset can bring more than it shows: the engine's `SM_SkySphere` carries its own sky material and its textures even when the dome overrides the material, hence the project's own `SM_SkyDome`.
 
+### D42. Regions are inputs to the passes, not a second generator
+
+**Problem:** a mixed world (meadow, mountains, autumn, badlands) needs different height, water, trees and biomes in different places. A separate set of regional steps grew its own water, terrain and tree rules, so every change had to be made twice.
+
+**Decision:** one pass list. With regions on, a Regions pass goes first and writes only the region field: the two strongest regions and their weights per tile, plus one `FRegionSettings` profile per region. The ordinary passes read the values they need, blended across borders. Terrain Noise adds mountain relief to the same height field, Lakes and Rivers is the only source of water, Farm Sites prefers the meadow and Resources thins trees by region.
+
+With regions off the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). `CFG.World.Regions 1` turns on the built-in profiles for the next generation. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
+
+---
+
 ## 5. What I deliberately did not change
 
 - **Rendering technology.** HISM stays. Whether to move to one generated mesh per chunk depends on cliffs and map size, which are not decided yet. The visual grid is the only class that would change.

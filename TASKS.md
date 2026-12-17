@@ -85,8 +85,8 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-030 | [x] | Walking in snow is slower | qwen+claude | https://trello.com/c/hTc6cYLF | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-031 | [x] | Harvest quality and price | qwen+claude | https://trello.com/c/eqfJSFC7 | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
 | QWEN-032 | [x] | Over the shoulder camera blend rules | qwen+claude | https://trello.com/c/xwMukvnl | Applied 2026-12-13, uncommitted; both targets built, spec passed. |
-| QWEN-033 | [ ] | Plan: use soil water levels in the game | qwen | https://trello.com/c/sWLPvIaC | Parked 2026-12-14: build blocked, the change is too big for Qwen's context; needs splitting. QWEN-034 waits on it. |
-| QWEN-034 | [ ] | Plan: use growth points, stress and health for crops | qwen | https://trello.com/c/87oB1uod | Plan approved 2026-12-13; build after QWEN-033 is applied, with the water factor changed to soil levels. |
+| QWEN-033 | [ ] | Plan: use soil water levels in the game | qwen | https://trello.com/c/sWLPvIaC | Parked 2026-12-14: build blocked, the change is too big for Qwen's context; needs splitting. QWEN-034 waits on it. Replaced by QWEN-106..109. |
+| QWEN-034 | [ ] | Plan: use growth points, stress and health for crops | qwen | https://trello.com/c/87oB1uod | Plan approved 2026-12-13; build after QWEN-033 is applied, with the water factor changed to soil levels. Now waits for QWEN-109 instead. |
 | QWEN-035 | [x] | Plan: main roads two to three tiles wide | qwen | https://trello.com/c/myfeUbI7 | Applied 2026-12-15, uncommitted; the one MainRoadWidth hunk merged by hand into TileGenerationPasses.h; both targets built, specs passed. |
 | QWEN-036 | [x] | Plan: village placement pass | qwen | https://trello.com/c/DiutT6Ql | Plan approved 2026-12-13; Applied 2026-12-16, uncommitted; both targets build, specs pass. |
 | T-040 | [x] | Trial: Astra animates the young farmer hoeing (loop) | codex:gpt-6.3-astra/medium | https://trello.com/c/PAFkmMnX | Kept as a trial, not imported. Round 2 passed 12/12 checks; v1 kept. Young farmer shirt still stretches. |
@@ -157,6 +157,10 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-103 | [x] | Progress text | qwen | https://trello.com/c/M6P9RSJg | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
 | QWEN-104 | [x] | Wallet | qwen | https://trello.com/c/BPFWtoLO | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
 | QWEN-105 | [x] | Day phase name | qwen | https://trello.com/c/BES1OkVs | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
+| QWEN-106 | [ ] | Soil water 1/4: Water value on a tile | qwen | https://trello.com/c/i7O0t3wa | Written 2026-12-16, approved 2026-12-16. Independent. |
+| QWEN-107 | [ ] | Soil water 2/4: ask IsWet | qwen | https://trello.com/c/5QpPoY8d | Written 2026-12-16, not approved yet. Build after 106 is applied. |
+| QWEN-108 | [ ] | Soil water 3/4: crop water range and factor | qwen | https://trello.com/c/Sv8yUKvJ | Written 2026-12-16, approved 2026-12-16. Independent. |
+| QWEN-109 | [ ] | Soil water 4/4: switch to water levels | qwen | https://trello.com/c/yI01hqRs | Written 2026-12-16, not approved yet. Build after 106-108 are applied. |
 | T-045 | [x] | World asset list: what to generate to fill the world | codex:gpt-6.3-astra/medium + qwen + claude | https://trello.com/c/ipSxEmEy | Docs/AssetList.md: 185 families. First wave approved; concepts in T-046..048. |
 | T-046 | [!] | First-wave concepts: trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 10 subjects, meadow/pine palette. |
 | T-047 | [!] | First-wave concepts: farm and village structures | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 9 subjects. Sheet ready, awaiting your verdict. |
@@ -166,3 +170,6 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | T-051 | [!] | Pine mountain farmhouse, barn, henhouse | codex:gpt-6.2-sol/medium | https://trello.com/c/L47mfLUB | Too close to meadow; see T-052. |
 | T-052 | [x] | Pine culture: three farmhouse directions | codex:gpt-6.2-sol/medium | https://trello.com/c/L47mfLUB | Stilt lodge picked. |
 | T-053 | [!] | Stilt barn, henhouse, lodge views | codex:gpt-6.2-sol/medium | https://trello.com/c/L47mfLUB | Ready; barn length to confirm. |
+| T-054 | [x] | Regions step A: four regions, layout and blending | codex:gpt-6.3-astra/high | https://trello.com/c/dd4QcsW6 | Borders and range end fixed; specs pass. Not committed; T-055 builds on it. |
+| T-055 | [x] | Regions as inputs to the existing passes: one generator | codex:gpt-6.3-astra/high+claude | https://trello.com/c/465eDzj6 | One generator; Claude folded tree thinning in. 81/81 specs. Ponds and short rivers, tune if wanted. Not committed. |
+| T-056 | [x] | Water with a mix of sizes: a few big lakes and long rivers, ponds and streams | codex:gpt-6.3-astra/high | https://trello.com/c/94lW47gK | 81/81; Astra: PARTIAL, straight-run rule now skips big lakes. Big lakes are noisy ovals on basins. Not tried in game or committed. |

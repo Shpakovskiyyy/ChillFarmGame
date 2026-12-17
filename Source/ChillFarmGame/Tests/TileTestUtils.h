@@ -272,15 +272,21 @@ namespace TileTestUtils
 		URampPass* Ramps = nullptr;
 		URoadPass* Roads = nullptr;
 		UFarmSitePass* FarmSites = nullptr;
+		UVillagePass* Villages = nullptr;
 		UResourcePass* Resources = nullptr;
 
 		TArray<const UTileGenerationPass*> List() const
 		{
-			return { Terrain, Biomes, Elevation, Water, TileTypes, Terraces, Shores, Smoothing, Fertility, Slopes, Ramps, Roads, FarmSites, Resources };
+			TArray<const UTileGenerationPass*> Passes{ Terrain, Biomes, Elevation, Water, TileTypes, Terraces, Shores, Smoothing, Fertility, Slopes, Ramps, Roads, FarmSites };
+			if (Villages) Passes.Add(Villages);
+			Passes.Add(Resources);
+			return Passes;
 		}
 	};
 
-	inline FDefaultPasses MakeDefaultPasses(int32 InMaxLevel)
+	// bInWithVillages adds the optional Villages pass between FarmSites and Resources; the
+	// pipeline specs that count steps stay at the pre-village length when it is off.
+	inline FDefaultPasses MakeDefaultPasses(int32 InMaxLevel, bool bInWithVillages = false)
 	{
 		FDefaultPasses Passes;
 		Passes.Terrain = NewObject<UTerrainNoisePass>();
@@ -298,7 +304,10 @@ namespace TileTestUtils
 		Passes.Slopes = NewObject<USlopePass>();
 		Passes.Ramps = NewObject<URampPass>();
 		Passes.Roads = NewObject<URoadPass>();
+		// Pinned to the single-file path: the pipeline specs count road tiles at width 1.
+		Passes.Roads->MainRoadWidth = 1;
 		Passes.FarmSites = NewObject<UFarmSitePass>();
+		if (bInWithVillages) Passes.Villages = NewObject<UVillagePass>();
 		Passes.Resources = NewObject<UResourcePass>();
 		return Passes;
 	}

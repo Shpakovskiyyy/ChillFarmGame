@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "GameFramework/Actor.h"
+#include "RegionData.h"
 #include "TileGridLayout.h"
 #include "TileFarmSites.h"
 #include "TileWorldGenerator.generated.h"
@@ -14,7 +15,6 @@ class SGenerationProgress;
 class UGameViewportClient;
 struct FTileGenerationContext;
 class UBiomeTypeDataSet;
-class URegionData;
 class UTileGenerationPass;
 class UTilesGenerationRuleSet;
 class UTileWorldSubsystem;
@@ -128,12 +128,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Data")
 	UTilesGenerationRuleSet* DefaultTileGenerationRuleSet = nullptr;
 
-	// Assigning either profile enables regions. An empty slot uses its built-in settings.
+	// Assigning any profile enables regions. Unassigned ids use their built-in settings.
 	UPROPERTY(EditAnywhere, Category = "Data|Regions")
-	TObjectPtr<URegionData> MeadowRegion = nullptr;
-
-	UPROPERTY(EditAnywhere, Category = "Data|Regions")
-	TObjectPtr<URegionData> MountainRegion = nullptr;
+	TMap<ERegionId, TObjectPtr<URegionData>> RegionOverrides;
 
 	// What a farm site is: plot size, spacing and how sites are scored. Used by the Roads and Farm Sites
 	// passes, the Tile Inspector's site view and the game mode.
