@@ -114,12 +114,144 @@ void FFarmerAbilitySpec::Define()
 		It("leaves the farmer tired when the clock ran out, for one morning", [this]()
 		{
 			FFarmerTestWorld Test;
-			Test.Farmer->RunNight(nullptr, true);
+			Test.Farmer->RunNight(nullptr, 26.f);
 			TestTrue(TEXT("Tired"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
-			TestEqual(TEXT("Energy is full"), Test.Farmer->GetEnergy(), 100.f);
+			TestEqual(TEXT("Half the energy"), Test.Farmer->GetEnergy(), 50.f);
 
-			Test.Farmer->RunNight(nullptr, false);
+			Test.Farmer->RunNight(nullptr, 23.f);
 			TestFalse(TEXT("Slept it off"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
+			TestEqual(TEXT("Energy is full"), Test.Farmer->GetEnergy(), 100.f);
+		});
+
+		It("gives less energy after midnight, whatever was left", [this]()
+		{
+			FFarmerTestWorld Test;
+			Test.Farmer->RunNight(nullptr, 24.5f);
+			TestEqual(TEXT("Full at bedtime"), Test.Farmer->GetEnergy(), 75.f);
+			TestFalse(TEXT("Not tired"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
+			Test.Farmer->ChangeEnergy(-70.f);
+			Test.Farmer->RunNight(nullptr, 24.5f);
+			TestEqual(TEXT("Almost empty at bedtime"), Test.Farmer->GetEnergy(), 75.f);
+		});
+	});
+
+	Describe("Walking speed", [this]()
+	{
+		It("goes up while sprinting, for energy", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto GetSpeed = [&Test]() { return Test.AbilitySystem->GetNumericAttribute(UFarmerAttributeSet::GetMoveSpeedMultiplierAttribute()); };
+
+			Test.Farmer->UpdateSprint(true, 2.f);
+			Test.Farmer->UpdateSprint(true, 2.f);
+			TestEqual(TEXT("Sprinting"), GetSpeed(), 1.6f, 0.001f);
+			TestEqual(TEXT("Took 2"), Test.Farmer->GetEnergy(), 98.f, 0.001f);
+
+			Test.Farmer->UpdateSprint(false, 2.f);
+			TestEqual(TEXT("Walking"), GetSpeed(), 1.f, 0.001f);
+			TestEqual(TEXT("Nothing comes back"), Test.Farmer->GetEnergy(), 98.f, 0.001f);
+
+			Test.Farmer->ChangeEnergy(-90.f);
+			Test.Farmer->UpdateSprint(true, 2.f);
+			TestEqual(TEXT("Too little energy"), GetSpeed(), 1.f, 0.001f);
+		});
+
+		It("goes down with the load, also after the night and a load", [this]()
+		{
+			auto GetSpeed = [](const FFarmerTestWorld& InTest) { return InTest.AbilitySystem->GetNumericAttribute(UFarmerAttributeSet::GetMoveSpeedMultiplierAttribute()); };
+			const auto* Crop = GetDefault<UCropType>();
+			FSavedFarmer Saved;
+			{
+				FFarmerTestWorld Test;
+				Test.Farmer->RemoveItem(EItemKind::Seed, Crop, Test.Farmer->GetInventory().Count(EItemKind::Seed, Crop));
+
+				Test.Farmer->AddItem(EItemKind::Produce, Crop, 50);
+				TestEqual(TEXT("Half the capacity"), GetSpeed(Test), 1.f, 0.001f);
+				Test.Farmer->AddItem(EItemKind::Produce, Crop, 50);
+				TestEqual(TEXT("All of it"), GetSpeed(Test), 0.7f, 0.001f);
+				Test.Farmer->RunNight(nullptr);
+				TestEqual(TEXT("Still carried the next day"), GetSpeed(Test), 0.7f, 0.001f);
+				Test.Farmer->CaptureTo(Saved);
+			}
+			TestEqual(TEXT("Not saved as an effect"), Saved.Effects.Num(), 0);
+			FFarmerTestWorld Loaded;
+			Loaded.Farmer->RestoreFrom(Saved);
+			TestEqual(TEXT("Loaded"), GetSpeed(Loaded), 0.7f, 0.001f);
+
+			Loaded.Farmer->RemoveItem(EItemKind::Produce, Crop, 100);
+			TestEqual(TEXT("Put down"), GetSpeed(Loaded), 1.f, 0.001f);
+		});
+	});
+
+	Describe("Tools", [this]()
+	{
+		It("work several tiles at once when upgraded, for one use", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			Tiles->SetGrid(TileTestUtils::MakeGrid({ TEXT("GGWG") }));
+			Test.Farmer->AddMoney(1000);
+			TestTrue(TEXT("Upgraded"), Test.Farmer->UpgradeTool(EFarmTool::Hoe));
+			TestEqual(TEXT("Paid"), Test.Farmer->GetMoney(), 600);
+
+			const auto Result = Test.Farmer->DoFarmAction(EFarmAction::Till, FIntPoint(0, 0), FFarmToolSlot::MakeTool(EFarmTool::Hoe), FIntPoint(1, 0));
+			TestEqual(TEXT("Two of three: one is water"), Result.Tiles, 2);
+			TestTrue(TEXT("The second tile"), Tiles->GetGrid().GetTile(FIntPoint(1, 0)).Type == ETileType::Farmland);
+			TestTrue(TEXT("Not the fourth"), Tiles->GetGrid().GetTile(FIntPoint(3, 0)).Type == ETileType::Grass);
+			TestEqual(TEXT("One use of energy"), Test.Farmer->GetEnergy(), 96.f);
+			TestEqual(TEXT("One use of wear"), Test.Farmer->GetHoeWear().Durability, 99);
+			TestEqual(TEXT("Experience per tile"), Test.Farmer->GetXp(), 2);
+		});
+
+		It("spend the can's water to the last unit and fill it again", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			Tiles->SetGrid(TileTestUtils::MakeGrid({ TEXT("FFW") }));
+			const auto Can = FFarmToolSlot::MakeTool(EFarmTool::WateringCan);
+			Test.Farmer->UseTool(EFarmAction::Water, Test.Farmer->GetCanCapacity() - 1);
+			TestEqual(TEXT("One left"), Test.Farmer->GetCanWater(), 1);
+
+			TestTrue(TEXT("The last unit"), Test.Farmer->DoFarmAction(EFarmAction::Water, FIntPoint(0, 0), Can).bDone);
+			TestEqual(TEXT("Empty"), Test.Farmer->GetCanWater(), 0);
+			TestEqual(TEXT("It took energy"), Test.Farmer->GetEnergy(), 98.f);
+			TestFalse(TEXT("Refused"), Test.Farmer->DoFarmAction(EFarmAction::Water, FIntPoint(1, 0), Can).bDone);
+			TestFalse(TEXT("Still dry"), Tiles->GetGrid().GetTile(FIntPoint(1, 0)).HasFlag(ETileFlags::Watered));
+
+			TestTrue(TEXT("Filled"), Test.Farmer->DoFarmAction(EFarmAction::Refill, FIntPoint(2, 0), Can).bDone);
+			TestEqual(TEXT("Full"), Test.Farmer->GetCanWater(), 20);
+			TestEqual(TEXT("For free"), Test.Farmer->GetEnergy(), 98.f);
+			TestFalse(TEXT("Full already"), Test.Farmer->DoFarmAction(EFarmAction::Refill, FIntPoint(2, 0), Can).bDone);
+		});
+
+		It("break after their last use until repaired", [this]()
+		{
+			FFarmerTestWorld Test;
+			Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(TileTestUtils::MakeGrid({ TEXT("GG") }));
+			const auto Hoe = FFarmToolSlot::MakeTool(EFarmTool::Hoe);
+			for (int32 Use = 1; Use < 100; ++Use) Test.Farmer->UseTool(EFarmAction::Till, 1);
+			TestTrue(TEXT("The last use"), Test.Farmer->DoFarmAction(EFarmAction::Till, FIntPoint(0, 0), Hoe).bDone);
+			TestEqual(TEXT("It took energy"), Test.Farmer->GetEnergy(), 96.f);
+			TestTrue(TEXT("Broken"), Test.Farmer->GetActionBlock(EFarmAction::Till) == EFarmActionBlock::ToolBroken);
+			TestFalse(TEXT("Refused"), Test.Farmer->DoFarmAction(EFarmAction::Till, FIntPoint(1, 0), Hoe).bDone);
+
+			TestFalse(TEXT("No money"), Test.Farmer->RepairHoe());
+			Test.Farmer->AddMoney(1000);
+			TestTrue(TEXT("Repaired"), Test.Farmer->RepairHoe());
+			TestEqual(TEXT("10g a point"), Test.Farmer->GetMoney(), 100);
+			TestTrue(TEXT("Works again"), Test.Farmer->DoFarmAction(EFarmAction::Till, FIntPoint(1, 0), Hoe).bDone);
+		});
+
+		It("hold water at every level", [this]()
+		{
+			FFarmerTestWorld Test;
+			Test.Farmer->AddMoney(10000);
+			for (const int32 Expected : { 20, 40, 70, 70 })
+			{
+				TestEqual(TEXT("Capacity"), Test.Farmer->GetCanCapacity(), Expected);
+				Test.Farmer->UpgradeTool(EFarmTool::WateringCan);
+			}
+			TestFalse(TEXT("No better one"), Test.Farmer->UpgradeTool(EFarmTool::WateringCan));
 		});
 	});
 

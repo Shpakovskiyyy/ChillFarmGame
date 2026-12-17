@@ -8,7 +8,8 @@
 class UFarmerComponent;
 
 
-// The always-on corner of the screen: the tool in hand, money, the day and the energy bar; and the
+// The always-on corner of the screen: the tool in hand and its state, the farmer's level, money, the day and the
+// energy bar; and the
 // morning summary of what the night brought.
 //
 // Drawn in NativePaint from the owning player's UFarmerComponent every frame, so it needs no bindings

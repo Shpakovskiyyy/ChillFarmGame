@@ -8,5 +8,7 @@ namespace FarmerTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Water, "Ability.Farm.Water", "Watering farmland");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Plant, "Ability.Farm.Plant", "Planting a carried seed");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Harvest, "Ability.Farm.Harvest", "Harvesting a ripe crop");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Refill, "Ability.Farm.Refill", "Filling the watering can");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Energy, "Data.Energy", "Energy an effect adds, filled in by code");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_MoveSpeed, "Data.MoveSpeed", "Walking speed factor of an effect, filled in by code");
 }

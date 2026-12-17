@@ -6,6 +6,7 @@
 #include "FarmerComponent.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
+#include "ToolArea.h"
 
 #include "Engine/World.h"
 
@@ -24,12 +25,45 @@ namespace FarmActions
 		Input.bCropRipe = Crops && Crops->CanHarvest(InTile);
 		Input.bHasSeed = Crops && InSlot.Tool == EFarmTool::Seeds && CropGrowth::IsPlantable(InSlot.Seed)
 			&& InFarmer.GetInventory().Has(EItemKind::Seed, InSlot.Seed);
+		Input.bCanHasRoom = InFarmer.GetCanWater() < InFarmer.GetCanCapacity();
 		return Input;
 	}
 
-	FFarmActionResult Execute(UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot)
+	FIntPoint GetFacing(const FIntPoint& InStanding, const FIntPoint& InTarget, const FVector& InForward)
+	{
+		const auto Delta = InTarget - InStanding;
+		const auto Along = Delta == FIntPoint::ZeroValue ? FVector2D(InForward) : FVector2D(Delta.X, Delta.Y);
+		if (FMath::Abs(Along.X) >= FMath::Abs(Along.Y)) return FIntPoint(Along.X < 0.0 ? -1 : 1, 0);
+		return FIntPoint(0, Along.Y < 0.0 ? -1 : 1);
+	}
+
+	TArray<FIntPoint> GetTiles(const UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTarget, const FIntPoint& InFacing)
+	{
+		TArray<FIntPoint> Tiles = { InTarget };
+		const auto bWater = InAction == TileFarming::EFarmAction::Water;
+		if (InAction != TileFarming::EFarmAction::Till && !bWater) return Tiles;
+
+		const auto* World = InFarmer.GetWorld();
+		const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		const auto* Target = TileWorld ? TileWorld->GetGrid().FindTile(InTarget) : nullptr;
+		if (!Target) return Tiles;
+
+		const int32 Level = InFarmer.GetToolLevel(FarmTools::ToolFor(InAction));
+		for (const auto& Each : ToolArea::Get(InTarget, InFacing, Level))
+		{
+			if (bWater && Tiles.Num() >= InFarmer.GetCanWater()) break;
+			const auto* Tile = Each == InTarget ? nullptr : TileWorld->GetGrid().FindTile(Each);
+			if (!Tile || Tile->Height != Target->Height) continue;
+			if (TileFarming::IsActionAllowed(InAction, *Tile, TileFarming::FFarmActionInput())) Tiles.Add(Each);
+		}
+		return Tiles;
+	}
+
+	FFarmActionResult Execute(UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot,
+		const FIntPoint& InFacing)
 	{
 		FFarmActionResult Result;
+		Result.Tiles = 1;
 
 		auto* World = InFarmer.GetWorld();
 		auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
@@ -61,6 +95,11 @@ namespace FarmActions
 				InFarmer.RemoveItem(EItemKind::Seed, InSlot.Seed, 1);
 				break;
 			}
+			case TileFarming::EFarmAction::Refill:
+			{
+				if (InFarmer.RefillCan() <= 0) return Result;
+				break;
+			}
 			default:
 			{
 				FTileMutation Mutation;
@@ -68,7 +107,10 @@ namespace FarmActions
 				Context.Source = ETileMutationSource::Gameplay;
 				Context.Instigator = InFarmer.GetOwner();
 				if (!TileFarming::MakeActionMutation(InAction, Mutation, Context.Step)) return Result;
-				if (TileWorld->MutateTile(InTile, Mutation, Context) == ETileField::None) return Result;
+				// All at once, so the ground is redrawn once.
+				const auto Tiles = GetTiles(InFarmer, InAction, InTile, InFacing);
+				Result.Tiles = TileWorld->MutateTiles(Tiles, Mutation, Context);
+				if (Result.Tiles <= 0) return Result;
 				break;
 			}
 		}

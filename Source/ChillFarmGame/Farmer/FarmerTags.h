@@ -13,7 +13,11 @@ namespace FarmerTags
 	CHILLFARMGAME_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Farm_Water);
 	CHILLFARMGAME_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Farm_Plant);
 	CHILLFARMGAME_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Farm_Harvest);
+	CHILLFARMGAME_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Farm_Refill);
 
 	// How much energy UFarmerEnergyEffect adds (negative: takes).
 	CHILLFARMGAME_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Energy);
+
+	// What UFarmerSpeedEffect multiplies the walking speed by.
+	CHILLFARMGAME_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_MoveSpeed);
 }

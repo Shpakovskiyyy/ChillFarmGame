@@ -71,12 +71,17 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		FSlateDrawElement::MakeBox(OutDrawElements, InLayer, AllottedGeometry.ToPaintGeometry(InSize, FSlateLayoutTransform(InAt)), White, ESlateDrawEffect::None, InColor);
 	};
 
-	// What is in hand, with the count for seeds.
+	// What is in hand, with the count for seeds, the wear of the hoe and the water in the can.
 	const auto& HeldSlot = Farmer->GetSelectedSlot();
 	auto ToolText = FarmTools::GetToolName(HeldSlot);
 	if (HeldSlot.Tool == EFarmTool::Seeds)
 	{
 		ToolText = FText::Format(LOCTEXT("ToolWithCount", "{0}  x{1}"), ToolText, FText::AsNumber(Farmer->GetInventory().Count(EItemKind::Seed, HeldSlot.Seed)));
+	}
+	int32 MeterNow = 0, MeterMax = 0;
+	if (Farmer->GetToolMeter(HeldSlot.Tool, MeterNow, MeterMax))
+	{
+		ToolText = FText::Format(LOCTEXT("ToolWithMeter", "{0}  {1} / {2}"), ToolText, FText::AsNumber(MeterNow), FText::AsNumber(MeterMax));
 	}
 
 	const auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
@@ -89,6 +94,7 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		DayText = FText::Format(LOCTEXT("DayWeatherMoney", "Day {0}   {1}   {2}g"),
 			FText::AsNumber(DayCycle->GetDay()), WeatherRules::DescribeNow(Weather->GetNow()), FText::AsNumber(Farmer->GetMoney()));
 	}
+	DayText = FText::Format(LOCTEXT("LevelAndDay", "Level {0}   {1}"), FText::AsNumber(Farmer->GetLevel()), DayText);
 	const auto EnergyText = FText::Format(LOCTEXT("Energy", "Energy {0} / {1}"),
 		FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy())), FText::AsNumber(FMath::FloorToInt32(Farmer->GetMaxEnergy())));
 

@@ -20,6 +20,20 @@ UFarmerEnergyEffect::UFarmerEnergyEffect()
 }
 
 
+UFarmerSpeedEffect::UFarmerSpeedEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::Infinite;
+
+	FSetByCallerFloat Factor;
+	Factor.DataTag = FarmerTags::Data_MoveSpeed;
+
+	auto& Modifier = Modifiers.AddDefaulted_GetRef();
+	Modifier.Attribute = UFarmerAttributeSet::GetMoveSpeedMultiplierAttribute();
+	Modifier.ModifierOp = EGameplayModOp::MultiplyCompound;
+	Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(Factor);
+}
+
+
 UFarmerEffect::UFarmerEffect()
 {
 	// The length itself is set on each application, from Hours and the length of the day.

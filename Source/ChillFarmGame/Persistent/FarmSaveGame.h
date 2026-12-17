@@ -93,7 +93,7 @@ struct FSavedFarmerEffect
 };
 
 
-// What the farmer carries, their energy and effects and the tool in their hand.
+// What the farmer carries, their energy and effects, experience and tools, and the tool in their hand.
 USTRUCT()
 struct FSavedFarmer
 {
@@ -118,6 +118,23 @@ struct FSavedFarmer
 
 	UPROPERTY()
 	FSoftObjectPath SelectedSeed;
+
+	UPROPERTY()
+	int32 Xp = 0;
+
+	UPROPERTY()
+	int32 HoeLevel = 0;
+
+	// -1 in saves made before tools wore out.
+	UPROPERTY()
+	int32 HoeDurability = INDEX_NONE;
+
+	UPROPERTY()
+	int32 CanLevel = 0;
+
+	// -1 in saves made before the can ran out.
+	UPROPERTY()
+	int32 CanWater = INDEX_NONE;
 };
 
 

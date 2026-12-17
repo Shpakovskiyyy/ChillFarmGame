@@ -1,4 +1,4 @@
-// The farmer's stamina: spending, eating and the morning rest.
+// The farmer's stamina: eating and the morning rest.
 
 #include "Misc/AutomationTest.h"
 
@@ -14,25 +14,6 @@ END_DEFINE_SPEC(FStaminaSpec)
 
 void FStaminaSpec::Define()
 {
-	Describe("Spend", [this]()
-	{
-		It("takes the cost only when there is enough, and says whether it did", [this]()
-		{
-			int32 StaminaValue = 10;
-			TestTrue(TEXT("10, spend 4"), Stamina::Spend(StaminaValue, 4));
-			TestEq(*this, TEXT("left after 4"), StaminaValue, 6);
-
-			TestFalse(TEXT("6, spend 7"), Stamina::Spend(StaminaValue, 7));
-			TestEq(*this, TEXT("left after refused 7"), StaminaValue, 6);
-
-			TestTrue(TEXT("6, spend 6"), Stamina::Spend(StaminaValue, 6));
-			TestEq(*this, TEXT("left after 6"), StaminaValue, 0);
-
-			TestTrue(TEXT("0, spend -5"), Stamina::Spend(StaminaValue, -5));
-			TestEq(*this, TEXT("left after negative cost"), StaminaValue, 0);
-		});
-	});
-
 	Describe("Eat", [this]()
 	{
 		It("adds up to Max", [this]()

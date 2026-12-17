@@ -7,7 +7,7 @@
 
 
 // Adds (or, negative, takes) the energy given as Data.Energy, at once. Every change of energy during
-// play goes through it: action costs, sleep, later food. UFarmerComponent::ChangeEnergy applies it.
+// play goes through it: action costs, sprinting, sleep, later food. UFarmerComponent::ChangeEnergy applies it.
 UCLASS()
 class CHILLFARMGAME_API UFarmerEnergyEffect : public UGameplayEffect
 {
@@ -15,6 +15,20 @@ class CHILLFARMGAME_API UFarmerEnergyEffect : public UGameplayEffect
 
 public:
 	UFarmerEnergyEffect();
+};
+
+
+// Multiplies the walking speed by the factor given as Data.MoveSpeed, until it is taken away. For states
+// the farmer is in rather than buffs: sprinting and the carried load. Those follow from the keys and the
+// inventory, so this is not a UFarmerEffect: the night does not end it and the save does not keep it.
+// UFarmerComponent applies it.
+UCLASS()
+class CHILLFARMGAME_API UFarmerSpeedEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+
+public:
+	UFarmerSpeedEffect();
 };
 
 

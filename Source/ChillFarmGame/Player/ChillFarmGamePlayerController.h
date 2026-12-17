@@ -24,8 +24,10 @@ class URadialMenuWidget;
 struct FInputActionValue;
 struct FTileData;
 struct FStreamableHandle;
+enum class EFarmActionBlock : uint8;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogCFGPlayerController, Log, All);
+
 
 UCLASS()
 class AChillFarmGamePlayerController : public APlayerController, public IAbilitySystemInterface
@@ -85,6 +87,10 @@ protected:
 	/** Axis2D (X right, Y forward). Walks directly, relative to the camera; cancels a click path. Empty: WASD, made at runtime. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* MoveAction;
+
+	/** Held to sprint while walking, which uses energy. Empty: the left Shift and the left stick's button, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* SprintAction;
 
 	/** Axis1D, positive zooms in. Empty: the mouse wheel, made at runtime. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
@@ -225,6 +231,9 @@ protected:
 	/** Movement keys and camera input. */
 	void OnMove(const FInputActionValue& InValue);
 	void OnMoveCompleted();
+	void OnSprintStarted() { bSprintHeld = true; }
+	void OnSprintCompleted() { bSprintHeld = false; }
+	void UpdateSprint(float InDeltaSeconds);
 	void OnCameraZoom(const FInputActionValue& InValue);
 	void OnCameraStep(const FInputActionValue& InValue);
 	void OnCameraDragStarted();
@@ -274,6 +283,8 @@ protected:
 	bool IsInReach(const FIntPoint& InTile) const;
 
 	void ShowMessage(const FText& InMessage) const;
+	// What to tell the player about an action the farmer cannot do now.
+	static FText DescribeBlock(EFarmActionBlock InBlock);
 
 private:
 	// Actions and a mapping context for the inputs that have no asset assigned.
@@ -294,6 +305,7 @@ private:
 	// Click paths, held-click follows and the movement keys, and which of them is in charge.
 	PlayerMoveRules::FMoveMachine MoveMachine;
 	FVector2D MoveKeys = FVector2D::ZeroVector;
+	bool bSprintHeld = false;
 	bool bCameraDragging = false;
 	bool bAiming = false;
 	bool bMenuCursor = false;

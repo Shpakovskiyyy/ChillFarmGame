@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 
+#include "FarmTool.h"
 #include "TileInfo.h"
 
 #include "FarmStation.generated.h"
@@ -27,6 +28,8 @@ enum class EFarmStationKind : uint8
 	SeedStall,
 	// Ends the day.
 	Bed,
+	// Repairs the hoe and upgrades the tools for money.
+	Workbench,
 };
 
 
@@ -37,6 +40,8 @@ enum class EStationVerb : uint8
 	Ship,
 	Buy,
 	Sleep,
+	Repair,
+	Upgrade,
 };
 
 
@@ -46,7 +51,9 @@ struct FStationOption
 	EStationVerb Verb = EStationVerb::Sleep;
 	const UCropType* Crop = nullptr;
 	int32 Count = 0;
-	// Total money it costs (Buy) or brings (Ship, ShipAll).
+	// What Upgrade makes better.
+	EFarmTool Tool = EFarmTool::Hand;
+	// Total money it costs (Buy, Repair, Upgrade) or brings (Ship, ShipAll).
 	int32 Money = 0;
 
 	FText Label;
@@ -84,7 +91,7 @@ namespace FarmStations
 }
 
 
-// A station standing on a tile: the shipping bin, the seed stall or the bed.
+// A station standing on a tile: the shipping bin, the seed stall, the bed or the workbench.
 //
 // Placed by the game mode around the farm (see AChillFarmGameGameMode::SpawnStations) or by hand in a
 // level. The player taps the use button on it for its first choice or holds it for the wheel, like on

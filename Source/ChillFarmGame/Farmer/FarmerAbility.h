@@ -45,13 +45,15 @@ struct FFarmActionTargetData : public FGameplayAbilityTargetData
 
 	FIntPoint Tile = FIntPoint::ZeroValue;
 	FFarmToolSlot Slot;
+	// Which way an upgraded tool works; none for only the tile.
+	FIntPoint Facing = FIntPoint::ZeroValue;
 
 	virtual UScriptStruct* GetScriptStruct() const override { return StaticStruct(); }
 };
 
 
-// One farm action on one tile: does the work, and only if that worked takes the energy and plays the
-// farmer's animation. Over at once; the animation plays on by itself.
+// One farm action on a tile (several with an upgraded tool): does the work, and only if that worked takes
+// the energy, the tool's wear and the can's water, gives experience and plays the farmer's animation. Over at once; the animation plays on by itself.
 //
 // Each action is its own small class because the cost is checked before an ability hears what it was
 // started for.
@@ -64,18 +66,29 @@ public:
 	// Gives the ability system every farm action.
 	static void GiveAll(UAbilitySystemComponent& InAbilitySystem);
 
-	// Does an action through its ability. Not done when the farmer is too tired, something blocks the
-	// action, there is no body, or the tile does not allow it.
-	static FFarmActionResult Run(UAbilitySystemComponent& InAbilitySystem, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot);
+	// Does an action through its ability. Not done when the farmer is too tired, the hoe is broken or the can
+	// is empty (UFarmerComponent::GetActionBlock), something blocks the action, there is no body, or the tile does not allow it.
+	static FFarmActionResult Run(UAbilitySystemComponent& InAbilitySystem, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot,
+		const FIntPoint& InFacing = FIntPoint::ZeroValue);
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+
+	// The tool is part of the cost: its wear, and the water in the can. The cost is checked once more after
+	// the work, so the work itself must not spend any of it.
+	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+	virtual void ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo) const override;
 
 protected:
 	virtual float GetEnergyCost(const UFarmerComponent& InFarmer) const override;
 
 	// For the constructors of the actions.
 	void SetAction(TileFarming::EFarmAction InAction, const FGameplayTag& InTag);
+
+private:
+	int32 GetXp(const FFarmActionResult& InResult) const;
 
 private:
 	TileFarming::EFarmAction Action = TileFarming::EFarmAction::None;
@@ -120,4 +133,14 @@ class CHILLFARMGAME_API UFarmActionAbility_Harvest : public UFarmActionAbility
 
 public:
 	UFarmActionAbility_Harvest();
+};
+
+
+UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_Refill : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_Refill();
 };

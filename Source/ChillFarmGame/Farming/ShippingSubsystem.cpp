@@ -25,7 +25,18 @@ int32 UShippingSubsystem::GetBinValue() const
 FShippingPayout UShippingSubsystem::SellAll()
 {
 	FShippingPayout Payout;
-	Payout.Sold = Bin.GetStacks();
+	for (const auto& Stack : Bin.GetStacks())
+	{
+		auto* Sold = Payout.Sold.FindByPredicate([&Stack](const FItemStack& S) { return S.IsItem(Stack.Kind, Stack.Crop); });
+		if (Sold)
+		{
+			Sold->Count += Stack.Count;
+		}
+		else
+		{
+			Payout.Sold.Add(Stack);
+		}
+	}
 	Payout.Total = GetBinValue();
 	Bin.Reset();
 	return Payout;

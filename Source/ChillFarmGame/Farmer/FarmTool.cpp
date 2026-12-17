@@ -16,10 +16,22 @@ namespace FarmTools
 		{
 			case EFarmTool::Hand:        Action = EFarmAction::Harvest; break;
 			case EFarmTool::Hoe:         Action = EFarmAction::Till;    break;
-			case EFarmTool::WateringCan: Action = EFarmAction::Water;   break;
+			case EFarmTool::WateringCan: Action = InTile.Type == ETileType::Water ? EFarmAction::Refill : EFarmAction::Water; break;
 			case EFarmTool::Seeds:       Action = EFarmAction::Plant;   break;
 		}
 		return TileFarming::IsActionAllowed(Action, InTile, InInput) ? Action : EFarmAction::None;
+	}
+
+	EFarmTool ToolFor(TileFarming::EFarmAction InAction)
+	{
+		switch (InAction)
+		{
+			case TileFarming::EFarmAction::Till:   return EFarmTool::Hoe;
+			case TileFarming::EFarmAction::Water:
+			case TileFarming::EFarmAction::Refill: return EFarmTool::WateringCan;
+			case TileFarming::EFarmAction::Plant:  return EFarmTool::Seeds;
+			default:                               return EFarmTool::Hand;
+		}
 	}
 
 	FText GetToolName(const FFarmToolSlot& InSlot)
@@ -43,7 +55,7 @@ namespace FarmTools
 		{
 			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops");
 			case EFarmTool::Hoe:         return LOCTEXT("HoeDesc", "Tills grass and dirt into farmland");
-			case EFarmTool::WateringCan: return LOCTEXT("WateringCanDesc", "Waters dry farmland, once a day");
+			case EFarmTool::WateringCan: return LOCTEXT("WateringCanDesc", "Waters dry farmland, once a day. Fill it at any water");
 			case EFarmTool::Seeds:       return LOCTEXT("SeedsDesc", "Plants on empty farmland");
 		}
 		return FText::GetEmpty();

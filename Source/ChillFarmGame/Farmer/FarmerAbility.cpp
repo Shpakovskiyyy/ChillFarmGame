@@ -1,6 +1,7 @@
 #include "FarmerAbility.h"
 
 #include "ChillFarmGameCharacter.h"
+#include "Experience.h"
 #include "FarmerComponent.h"
 #include "FarmerTags.h"
 #include "TileWorldSubsystem.h"
@@ -20,6 +21,7 @@ namespace FarmerAbilityPrivate
 			case TileFarming::EFarmAction::Water:   return UFarmActionAbility_Water::StaticClass();
 			case TileFarming::EFarmAction::Plant:   return UFarmActionAbility_Plant::StaticClass();
 			case TileFarming::EFarmAction::Harvest: return UFarmActionAbility_Harvest::StaticClass();
+			case TileFarming::EFarmAction::Refill:  return UFarmActionAbility_Refill::StaticClass();
 			default:                                return nullptr;
 		}
 	}
@@ -54,14 +56,15 @@ UFarmerComponent* UFarmerAbility::FindFarmer(const FGameplayAbilityActorInfo* In
 void UFarmActionAbility::GiveAll(UAbilitySystemComponent& InAbilitySystem)
 {
 	using TileFarming::EFarmAction;
-	for (const auto Each : { EFarmAction::Till, EFarmAction::Water, EFarmAction::Plant, EFarmAction::Harvest })
+	for (const auto Each : { EFarmAction::Till, EFarmAction::Water, EFarmAction::Plant, EFarmAction::Harvest, EFarmAction::Refill })
 	{
 		const auto Class = FarmerAbilityPrivate::GetAbilityClass(Each);
 		if (!InAbilitySystem.FindAbilitySpecFromClass(Class)) InAbilitySystem.GiveAbility(FGameplayAbilitySpec(Class));
 	}
 }
 
-FFarmActionResult UFarmActionAbility::Run(UAbilitySystemComponent& InAbilitySystem, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot)
+FFarmActionResult UFarmActionAbility::Run(UAbilitySystemComponent& InAbilitySystem, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot,
+	const FIntPoint& InFacing)
 {
 	const auto Class = FarmerAbilityPrivate::GetAbilityClass(InAction);
 	const auto* Spec = Class ? InAbilitySystem.FindAbilitySpecFromClass(Class) : nullptr;
@@ -71,6 +74,7 @@ FFarmActionResult UFarmActionAbility::Run(UAbilitySystemComponent& InAbilitySyst
 	auto* Target = new FFarmActionTargetData();
 	Target->Tile = InTile;
 	Target->Slot = InSlot;
+	Target->Facing = InFacing;
 
 	FGameplayEventData Event;
 	Event.TargetData = FGameplayAbilityTargetDataHandle(Target);
@@ -98,10 +102,10 @@ void UFarmActionAbility::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 		return;
 	}
 
-	// The work first: energy is only taken for work that was done. It cannot run out in between, the cost
-	// was checked just before the ability started.
+	// The work first: energy, wear and water are only taken for work that was done. They cannot run out in
+	// between, the cost was checked just before the ability started.
 	const auto& Target = static_cast<const FFarmActionTargetData&>(*Data);
-	const auto Result = FarmActions::Execute(*Farmer, Action, Target.Tile, Target.Slot);
+	const auto Result = FarmActions::Execute(*Farmer, Action, Target.Tile, Target.Slot, Target.Facing);
 	if (!Result.bDone)
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, false, true);
@@ -110,6 +114,7 @@ void UFarmActionAbility::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 
 	LastResult = Result;
 	CommitAbility(Handle, ActorInfo, ActivationInfo);
+	LastResult.bLevelUp = Farmer->AddXp(GetXp(Result));
 
 	if (auto* Character = Cast<AChillFarmGameCharacter>(ActorInfo->AvatarActor.Get())) Character->PlayFarmAction(Action);
 
@@ -121,6 +126,28 @@ void UFarmActionAbility::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 	if (Wind && Tile) Wind->AddToolPuff(TileWorld->GetLayout().TileCenter(Target.Tile, Tile->Height));
 
 	EndAbility(Handle, ActorInfo, ActivationInfo, false, false);
+}
+
+bool UFarmActionAbility::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	const auto* Farmer = FindFarmer(ActorInfo);
+	return Farmer && Farmer->GetActionBlock(Action) == EFarmActionBlock::None;
+}
+
+void UFarmActionAbility::ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo) const
+{
+	Super::ApplyCost(Handle, ActorInfo, ActivationInfo);
+	if (auto* Farmer = FindFarmer(ActorInfo)) Farmer->UseTool(Action, LastResult.Tiles);
+}
+
+int32 UFarmActionAbility::GetXp(const FFarmActionResult& InResult) const
+{
+	switch (Action)
+	{
+		case TileFarming::EFarmAction::Harvest: return Experience::XpPerHarvest;
+		case TileFarming::EFarmAction::Refill:  return 0;
+		default:                                return Experience::XpPerTile * InResult.Tiles;
+	}
 }
 
 float UFarmActionAbility::GetEnergyCost(const UFarmerComponent& InFarmer) const
@@ -153,4 +180,9 @@ UFarmActionAbility_Plant::UFarmActionAbility_Plant()
 UFarmActionAbility_Harvest::UFarmActionAbility_Harvest()
 {
 	SetAction(TileFarming::EFarmAction::Harvest, FarmerTags::Ability_Farm_Harvest);
+}
+
+UFarmActionAbility_Refill::UFarmActionAbility_Refill()
+{
+	SetAction(TileFarming::EFarmAction::Refill, FarmerTags::Ability_Farm_Refill);
 }

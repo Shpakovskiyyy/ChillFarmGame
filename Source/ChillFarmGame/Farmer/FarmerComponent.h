@@ -4,10 +4,14 @@
 #include "Components/ActorComponent.h"
 
 #include "FarmActions.h"
+#include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "FarmTool.h"
 #include "ShippingSubsystem.h"
 #include "TileFarming.h"
+#include "ToolWear.h"
+
+#include "ActiveGameplayEffectHandle.h"
 
 #include "FarmerComponent.generated.h"
 
@@ -19,7 +23,8 @@ class UShippingSubsystem;
 struct FSavedFarmer;
 
 
-// The farmer: what they carry, which tool is in their hand and how much energy is left today.
+// The farmer: what they carry, which tool is in their hand and what state it is in, their experience and how
+// much energy is left today.
 //
 // Lives on the player controller, which stays for the whole game while pawns may come and go. It only
 // keeps the state and its rules; the controller decides when a tool is used and does the tile work.
@@ -52,27 +57,64 @@ public:
 	const FFarmToolSlot& GetSelectedSlot() const { return Selected; }
 	void SelectSlot(const FFarmToolSlot& InSlot);
 
+	// The state of the tools. Only the hoe and the watering can have a level; only the hoe wears out, the
+	// can's limit is its water.
+	int32 GetToolLevel(EFarmTool InTool) const;
+	int32 GetUpgradeCost(EFarmTool InTool) const;
+	// Pays and goes up a level, or does nothing: not enough money, the best level already, or no such tool.
+	bool UpgradeTool(EFarmTool InTool);
+	const FToolWear& GetHoeWear() const { return HoeWear; }
+	// Pays for and mends the whole hoe, or does nothing.
+	bool RepairHoe();
+	int32 GetCanWater() const { return CanWater; }
+	int32 GetCanCapacity() const;
+	// Fills the can and returns the units added.
+	int32 RefillCan();
+	// The number the HUD shows with a tool: the hoe's wear or the can's water. False for other tools.
+	bool GetToolMeter(EFarmTool InTool, int32& OutNow, int32& OutMax) const;
+
+	// Whether the farmer can do an action now and, if not, why. The ability, the wheel and the messages all
+	// ask this.
+	EFarmActionBlock GetActionBlock(TileFarming::EFarmAction InAction) const;
+	// What an action that was done on this many tiles takes from its tool. The ability's cost calls it.
+	void UseTool(TileFarming::EFarmAction InAction, int32 InTiles);
+
+	// Experience. Only grows; the level follows from it (Experience::LevelFor).
+	int32 GetXp() const { return Xp; }
+	int32 GetLevel() const;
+	// Returns whether it brought the next level.
+	bool AddXp(int32 InXp);
+
 	// Money.
 	int32 GetMoney() const { return Money; }
 	void AddMoney(int32 InAmount) { Money += FMath::Max(0, InAmount); }
 	// Takes the money, or nothing when there is not enough.
 	bool TrySpend(int32 InAmount);
 
-	// The night: the shipping bin's payout goes into the wallet, the day's effects end and energy is
-	// refilled. A farmer who did not go to bed before the clock ran out wakes up tired. Bound to the day
-	// cycle's OnNight at BeginPlay; tests call it directly.
-	void RunNight(UShippingSubsystem* InShipping, bool bInClockRanOut = false);
+	// The night: the shipping bin's payout goes into the wallet, the day's effects end, the can is filled and
+	// the farmer wakes with the energy their bedtime gives (Stamina::GetMorningStamina). The bedtime is a clock
+	// hour; at DayEndHour the clock ran out on them and they wake up tired. Bound to the day cycle's OnNight
+	// at BeginPlay; tests call it directly.
+	void RunNight(UShippingSubsystem* InShipping, float InBedHour = 22.f);
 	const FShippingPayout& GetLastNightPayout() const { return LastNightPayout; }
 
 	// Energy.
 	float GetEnergy() const;
 	float GetMaxEnergy() const;
-	// What the action takes now, with the effects of the moment. Always a whole number.
+	// What the action takes now, with the effects of the moment. Always a whole number, but sprinting takes
+	// fractions.
 	float GetEnergyCost(TileFarming::EFarmAction InAction) const;
 	bool CanAfford(TileFarming::EFarmAction InAction) const { return GetEnergy() >= GetEnergyCost(InAction); }
 	// Adds energy, or takes it when negative. Stays between 0 and the maximum.
 	void ChangeEnergy(float InAmount);
 	void RefillEnergy() { ChangeEnergy(GetMaxEnergy()); }
+
+	// Walking speed. Called every frame with whether the farmer wants to sprint and is on the move: takes the
+	// energy for it and sets the speed (Sprint::Step).
+	void UpdateSprint(bool bInWantsSprint, float InDeltaSeconds);
+	bool IsSprinting() const { return SprintSpeed.Factor > 1.f; }
+	// What the inventory weighs. Past half of CarryCapacity it slows the farmer down (CarryLoad::SpeedFor).
+	float GetCarriedLoad() const;
 
 	// Buffs and debuffs. They last clock hours and end with the night. Applying one again starts it over.
 	// InHours below 0 means as long as the effect says.
@@ -80,8 +122,10 @@ public:
 	// 0 when the farmer does not have it.
 	float GetEffectHoursLeft(TSubclassOf<UFarmerEffect> InEffect) const;
 
-	// Does a farm action and takes its energy. The caller checks the reach.
-	FFarmActionResult DoFarmAction(TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot);
+	// Does a farm action and takes its energy, wear and water. The caller checks the reach. InFacing is which
+	// way an upgraded tool works (FarmActions::GetFacing); without one it works only this tile.
+	FFarmActionResult DoFarmAction(TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot,
+		const FIntPoint& InFacing = FIntPoint::ZeroValue);
 
 	// Save game. Restore returns how many saved stacks were dropped because their crop is gone.
 	void CaptureTo(FSavedFarmer& OutSaved) const;
@@ -106,6 +150,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
 	float HarvestCost = 1.f;
 
+	// The load the farmer carries at 0.7 of their speed; more than that halves it. Produce weighs 1.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Load", meta = (ClampMin = "1"))
+	float CarryCapacity = 100.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Load", meta = (ClampMin = "0"))
+	float SeedWeight = 0.1f;
+
 	// The seeds a new farm starts with. Empty: the placeholder crop (UCropType's defaults).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Start")
 	TObjectPtr<UCropType> StartingSeedCrop = nullptr;
@@ -117,6 +168,15 @@ protected:
 	int32 StartingMoney = 100;
 
 private:
+	// Something that changes the walking speed for as long as it lasts, and its effect.
+	struct FSpeedSource
+	{
+		FActiveGameplayEffectHandle Handle;
+		float Factor = 1.f;
+	};
+	void SetSpeed(FSpeedSource& InOutSource, float InFactor);
+	void UpdateLoad();
+
 	void HandleNight(int32 InDay);
 	// A seed slot whose seeds ran out falls back to the hand.
 	void ValidateSelection();
@@ -135,6 +195,24 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	int32 Money = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
+	int32 Xp = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
+	int32 HoeLevel = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
+	int32 CanLevel = 0;
+
+	// Full from the start: the constructor fills it.
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
+	int32 CanWater = 0;
+
+	FToolWear HoeWear = FToolWear(100);
+
+	FSpeedSource SprintSpeed;
+	FSpeedSource LoadSpeed;
 
 	FShippingPayout LastNightPayout;
 };

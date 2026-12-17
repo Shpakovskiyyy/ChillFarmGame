@@ -2,15 +2,6 @@
 
 namespace Stamina
 {
-	bool Spend(int32& InOutStamina, int32 InCost)
-	{
-		InOutStamina = FMath::Max(InOutStamina, 0);
-		const int32 Cost = FMath::Max(InCost, 0);
-		if (InOutStamina < Cost) return false;
-		InOutStamina -= Cost;
-		return true;
-	}
-
 	void Eat(int32& InOutStamina, int32 InAmount)
 	{
 		InOutStamina = FMath::Clamp(InOutStamina, 0, Max) + FMath::Max(InAmount, 0);

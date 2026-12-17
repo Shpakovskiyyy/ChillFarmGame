@@ -209,11 +209,12 @@ Not in this plan: gameplay cues, cooldowns, effect icons in the HUD, food items,
 
 | Rule | Becomes |
 |---|---|
-| `SnowWalking`, `CarryLoad` | Lasting effects on `MoveSpeedMultiplier` |
+| `SnowWalking` | A lasting effect on `MoveSpeedMultiplier`, like the load's `UFarmerSpeedEffect` |
+| `CarryLoad` | Done (D44) |
 | Food (`Stamina::Eat`) | An instant energy effect, plus an optional effect that lasts hours |
-| `Stamina::Spend`, `Stamina::Max` | Deleted: GAS replaces them |
-| `ToolWear`, `WateringCan`, `ToolArea`, `ToolUpgrade` | Read and spent inside the farm action ability |
-| `Sprint` | Needs a decision first, below |
+| `Stamina::Spend` | Deleted: GAS replaces it. `Stamina::Max` stays as the scale of `GetMorningStamina` |
+| `ToolWear`, `WateringCan`, `ToolArea`, `ToolUpgrade` | Done (D44): read and spent inside the farm action ability |
+| `Sprint` | Done (D44) with the default below |
 
 ## Risks
 
@@ -230,5 +231,5 @@ Not in this plan: gameplay cues, cooldowns, effect icons in the HUD, food items,
 |---|---|
 | Is co-op ever planned? It moves the system to the player state and is cheap only now. | No: controller |
 | Does sprinting use the day's energy? The `Sprint` rule also *recovers* 2 energy a second when not sprinting, which would refill the whole day's energy in 50 s. | Sprinting drains slowly, nothing recovers |
-| Should a late bedtime give less energy (75 or 50), as `GetMorningStamina` says? | Yes, but after stage 6, as its own change |
+| Should a late bedtime give less energy (75 or 50), as `GetMorningStamina` says? | Yes, done (D44) |
 | Is Tired only for running out the clock? | Yes |

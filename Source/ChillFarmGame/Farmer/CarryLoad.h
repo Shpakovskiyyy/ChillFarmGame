@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // How much a carried load slows the farmer down. A pure rule on the load and the capacity;
-// nothing in the game uses it yet.
+// UFarmerComponent weighs the inventory and applies it.
 namespace CarryLoad
 {
 	// Speed multiplier at half the capacity or less.
