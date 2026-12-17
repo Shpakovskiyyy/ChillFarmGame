@@ -157,10 +157,44 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-103 | [x] | Progress text | qwen | https://trello.com/c/M6P9RSJg | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
 | QWEN-104 | [x] | Wallet | qwen | https://trello.com/c/BPFWtoLO | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
 | QWEN-105 | [x] | Day phase name | qwen | https://trello.com/c/BES1OkVs | Applied 2026-12-16, committed 145ad81; both targets build, specs pass. |
-| QWEN-106 | [ ] | Soil water 1/4: Water value on a tile | qwen | https://trello.com/c/i7O0t3wa | Written 2026-12-16, approved 2026-12-16. Independent. |
+| QWEN-106 | [x] | Soil water 1/4: Water value on a tile | qwen | https://trello.com/c/i7O0t3wa | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
 | QWEN-107 | [ ] | Soil water 2/4: ask IsWet | qwen | https://trello.com/c/5QpPoY8d | Written 2026-12-16, not approved yet. Build after 106 is applied. |
-| QWEN-108 | [ ] | Soil water 3/4: crop water range and factor | qwen | https://trello.com/c/Sv8yUKvJ | Written 2026-12-16, approved 2026-12-16. Independent. |
+| QWEN-108 | [x] | Soil water 3/4: crop water range and factor | qwen | https://trello.com/c/Sv8yUKvJ | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
 | QWEN-109 | [ ] | Soil water 4/4: switch to water levels | qwen | https://trello.com/c/yI01hqRs | Written 2026-12-16, not approved yet. Build after 106-108 are applied. |
+| QWEN-110 | [x] | Cheese aging grade | qwen | https://trello.com/c/XznhCVQA | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-111 | [x] | Wine cellar value | qwen | https://trello.com/c/LBZ8u01O | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-112 | [x] | Flour mill | qwen | https://trello.com/c/yoXMwe1p | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-113 | [x] | Loom output | qwen | https://trello.com/c/OFSMBiyp | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-114 | [x] | Delivery fee | qwen | https://trello.com/c/5u9BDHam | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-115 | [x] | Next auction bid | qwen | https://trello.com/c/MZkPhUcp | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-116 | [x] | Market stall rent | qwen | https://trello.com/c/7DoYEQY4 | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-117 | [x] | Storm insurance payout | qwen | https://trello.com/c/0KIfGBDi | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-118 | [x] | Donation tier | qwen | https://trello.com/c/jHAlwomG | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-119 | [x] | Festival lottery prize | qwen | https://trello.com/c/kYxkfPK0 | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-120 | [x] | Water movement speed | qwen | https://trello.com/c/PudXTrCn | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-121 | [x] | Climbing stamina cost | qwen | https://trello.com/c/FQjKzhiq | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-122 | [x] | Nap recovery | qwen | https://trello.com/c/Z1F0FxXx | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-123 | [x] | Fall stamina loss | qwen | https://trello.com/c/HgK1EIdA | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-124 | [x] | Tool charge level | qwen | https://trello.com/c/AxxLhAbN | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-125 | [x] | Feeling cold | qwen | https://trello.com/c/Hu643AFV | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-126 | [x] | Season colour blend | qwen | https://trello.com/c/AY1Ol8XA | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-127 | [x] | Shadow length | qwen | https://trello.com/c/A5mnW3FB | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-128 | [x] | Firefly amount | qwen | https://trello.com/c/jSmZWQpF | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-129 | [x] | Falling leaf amount | qwen | https://trello.com/c/s0TVz7at | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-130 | [x] | Morning dew strength | qwen | https://trello.com/c/2CGdIeS2 | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-131 | [x] | Friendship hearts text | qwen | https://trello.com/c/rg8CACRj | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-132 | [x] | Weight text | qwen | https://trello.com/c/QeIGBXcs | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-133 | [x] | Distance text | qwen | https://trello.com/c/anQwiomy | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-134 | [x] | Twelve hour clock text | qwen | https://trello.com/c/uMUrEQxY | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-135 | [x] | Signed change text | qwen | https://trello.com/c/FG7QwRVV | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-136 | [x] | Plural text | qwen | https://trello.com/c/bmjSX2em | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-137 | [x] | Roman numeral text | qwen | https://trello.com/c/8jHlEv2N | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-138 | [x] | Regrowing harvests | qwen | https://trello.com/c/4cAA4JG7 | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-139 | [x] | Giant crop chance | qwen | https://trello.com/c/5QJ4aBH4 | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-140 | [x] | Hits to break ore | qwen | https://trello.com/c/RIS58caX | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-141 | [x] | Village well | qwen | https://trello.com/c/CBQsFpnR | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-142 | [x] | Batch sale price and shop price | qwen | https://trello.com/c/dshBXAg6 | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
+| QWEN-143 | [x] | Farm accounts with light tax | qwen | https://trello.com/c/U3FQLr8q | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
 | T-045 | [x] | World asset list: what to generate to fill the world | codex:gpt-6.3-astra/medium + qwen + claude | https://trello.com/c/ipSxEmEy | Docs/AssetList.md: 185 families. First wave approved; concepts in T-046..048. |
 | T-046 | [!] | First-wave concepts: trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 10 subjects, meadow/pine palette. |
 | T-047 | [!] | First-wave concepts: farm and village structures | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 9 subjects. Sheet ready, awaiting your verdict. |
@@ -173,3 +207,13 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | T-054 | [x] | Regions step A: four regions, layout and blending | codex:gpt-6.3-astra/high | https://trello.com/c/dd4QcsW6 | Borders and range end fixed; specs pass. Not committed; T-055 builds on it. |
 | T-055 | [x] | Regions as inputs to the existing passes: one generator | codex:gpt-6.3-astra/high+claude | https://trello.com/c/465eDzj6 | One generator; Claude folded tree thinning in. 81/81 specs. Ponds and short rivers, tune if wanted. Not committed. |
 | T-056 | [x] | Water with a mix of sizes: a few big lakes and long rivers, ponds and streams | codex:gpt-6.3-astra/high | https://trello.com/c/94lW47gK | 81/81; Astra: PARTIAL, straight-run rule now skips big lakes. Big lakes are noisy ovals on basins. Not tried in game or committed. |
+| T-057 | [!] | Four views: five trees and granite boulder | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
+| T-058 | [!] | Four views: new trees, rocks, landmarks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
+| T-059 | [!] | Four views: new structures and props | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
+| T-060 | [!] | Four views: young tree stages and badlands trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
+| T-061 | [!] | Four views: wetland, coast and snow trees, landmarks and props | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
+| T-062 | [x] | Four views: third batch, coast, snow, badlands and variants | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | AncientOak and WeepingWillow accepted; 14 concepts wait for Tripo credits. |
+| T-063 | [x] | Ground material concepts: now, A, A+B, A+B+C | codex:gpt-6.2-sol/medium | https://trello.com/c/KdSrfkfB | Painterly picked; Claude built it into M_Terrain (D43), awaiting a verdict in game. |
+| T-064 | [x] | Name magic numbers in Codex C++: world generation | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
+| T-065 | [x] | Name magic numbers in Codex C++: player, camera, UI, game mode | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
+| T-066 | [x] | Name magic numbers in Codex C++: sky, wind, snow, editor setup | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
