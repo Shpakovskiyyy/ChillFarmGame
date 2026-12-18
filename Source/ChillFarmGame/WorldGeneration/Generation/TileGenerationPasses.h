@@ -201,17 +201,48 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
 	float LakeStretch = 1.24f;
 
+	// Long valley lakes follow a winding channel instead of a single bend.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1"))
+	float ValleyLakeStretch = 1.78f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "1", ClampMax = "2"))
+	float ValleyLakeBends = 1.5f;
+
+	// Broad lakes have several bays separated by connected peninsulas.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "3", ClampMax = "5"))
+	int32 LakeBayCount = 3;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float LakeBayDepth = 0.40f;
+
+	// Angular shift in radians, crowding the bays on one bank and opening out the other.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float LakeBaySkew = 0.27f;
+
+	// Bend the centre line by this fraction of the short radius.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0", ClampMax = "0.6"))
+	float LakeBend = 0.46f;
+
+	// Move width out of the middle into the two arms, then favour one arm over the other.
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0", ClampMax = "0.3"))
+	float LakeWaist = 0.18f;
+
+	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0", ClampMax = "0.25"))
+	float LakeAsymmetry = 0.14f;
+
+	// Broad coves in map space. The warp is measured in lake radii.
 	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
-	float ShoreFrequency = 2.f;
+	float ShoreFrequency = 1.65f;
 
 	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
-	float ShoreRoughness = 0.48f;
+	float ShoreRoughness = 0.14f;
 
-	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
-	float ShoreDetailFrequency = 3.f;
+	// Width of the graded bank in tiles and the run for each level of rise.
+	UPROPERTY(EditAnywhere, Category = "Banks", meta = (ClampMin = "0"))
+	int32 LakeBankWidth = 6;
 
-	UPROPERTY(EditAnywhere, Category = "Lakes", meta = (ClampMin = "0"))
-	float ShoreDetailAmount = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Banks", meta = (ClampMin = "1"))
+	int32 LakeBankRun = 2;
 
 	// Main rivers per million tiles of catchment with a minimum stream length.
 	UPROPERTY(EditAnywhere, Category = "Rivers", meta = (ClampMin = "0"))

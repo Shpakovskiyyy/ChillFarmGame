@@ -216,6 +216,57 @@ int32 ULakesAndRiversPass::PickBankDrop(const FTileGenerationContext& Context, i
 
 namespace
 {
+	enum class ELakeShape : uint8
+	{
+		Valley,
+		Bent,
+		Bays,
+		Count
+	};
+
+	// Walk the shape cycle in either direction. Only accepted lakes advance it,
+	// so rejecting a basin cannot give the next lake the previous one's outline.
+	ELakeShape PickLakeShape(uint32 Seed, int32 LakeIndex)
+	{
+		constexpr uint32 Count = static_cast<uint32>(ELakeShape::Count);
+		const uint32 Step = (Seed & 1u) ? Count - 1 : 1;
+		return static_cast<ELakeShape>((Seed % Count + Step * LakeIndex) % Count);
+	}
+
+	const FIntPoint BankOffsets[] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 },
+		{ -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
+
+	// Expand by complete rings, including the diagonals. Reuse the open water mask
+	// for the visited tiles, then leave only the lake marked for channel routing.
+	void CollectLakeBanks(FTileGenerationContext& Context, const TArray<int32>& Lake,
+		TBitArray<>& OpenLake, int32 Width, int32 Run)
+	{
+		const auto& Layout = Context.GetLayout();
+		auto Front = Lake;
+		TArray<int32> Next;
+		const int32 First = Context.LakeBanks.Num();
+		for (int32 Ring = 0; Ring < Width && !Front.IsEmpty(); ++Ring)
+		{
+			Next.Reset();
+			for (const int32 Index : Front)
+			{
+				const auto Tile = Layout.ToTile(Index);
+				for (const auto& Offset : BankOffsets)
+				{
+					const auto Point = Tile + Offset;
+					if (!Layout.Contains(Point)) continue;
+					const int32 I = Layout.ToIndex(Point);
+					if (OpenLake[I]) continue;
+					OpenLake[I] = true;
+					Next.Add(I);
+					Context.LakeBanks.Add({ I, Lake[0], Ring / Run });
+				}
+			}
+			Swap(Front, Next);
+		}
+		for (int32 I = First; I < Context.LakeBanks.Num(); ++I) OpenLake[Context.LakeBanks[I].Index] = false;
+	}
+
 	// Adding water is safe when all the remaining land touching that tile can still
 	// walk around it. Count runs on the eight-neighbour ring, including the map edge.
 	bool CanFlood(const FTileGridLayout& Layout, const TArray<bool>& Wet, int32 Index,
@@ -223,8 +274,7 @@ namespace
 	{
 		if (Profile.RiverAmount <= 0.f) return false;
 		const auto Tile = Layout.ToTile(Index);
-		const FIntPoint Ring[] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 },
-			{ -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
+		const auto& Ring = BankOffsets;
 		if (Profile.bKeepLandConnected)
 		{
 			int32 Runs = 0;
@@ -381,6 +431,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	Body.Init(INDEX_NONE, NumTiles);
 	auto& NeverAbove = Context.WaterNeverAbove;
 	NeverAbove.Reset();
+	Context.LakeBanks.Reset();
 
 	// Seas from the Terrain pass: level with their lowest bank or one below it.
 	TMap<int32, uint8> SeaLevels;
@@ -501,8 +552,8 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		if (Basin.bLarge)
 		{
 			// Anchor a broad hollow in the basin, near its centre and below its spill level.
-			// The long axis follows the basin. Sample one shore radius per direction
-			// so a high tile inside cannot leave a dry strip all the way to the bank.
+			// The long axis follows the basin. Warp in map space so opposite shores
+			// can develop different coves without projecting noise out along rays.
 			auto Centre = FVector2D::ZeroVector;
 			for (const int32 Index : Group) Centre += FVector2D(Layout.ToTile(Index));
 			Centre /= Group.Num();
@@ -520,7 +571,44 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			const auto Along = FVector2D(FMath::Cos(Angle), FMath::Sin(Angle));
 			const auto Radius = FMath::Clamp(FMath::Sqrt(Group.Num() / UE_PI), MinLakeRadius, MaxLakeRadius);
 			const auto Origin = Layout.ToTile(Start);
+			const auto Kind = PickLakeShape(Context.Seed, LargeLakes.Num());
+			constexpr uint32 LakeShapeSalt = 0x3764B513u;
+			auto Shape = Context.MakeStream(LakeShapeSalt ^ static_cast<uint32>(Start));
+			const auto Phase = Shape.FRandRange(-UE_PI, UE_PI);
+			const auto Bias = Shape.FRandRange(-LakeAsymmetry, LakeAsymmetry);
 			const auto Shore = BasinOffset + FVector2D(Origin) * (ShoreFrequency / Radius);
+			const auto bValley = Kind == ELakeShape::Valley;
+			const auto Stretch = bValley ? ValleyLakeStretch : LakeStretch;
+			const auto Bends = bValley ? ValleyLakeBends : 1.f;
+			const auto Waist = bValley ? 0.f : LakeWaist;
+			const auto InsideShore = [&](FVector2D P)
+			{
+				const auto Sample = Shore + P * ShoreFrequency;
+				P.X += ShoreRoughness * FMath::PerlinNoise2D(Sample);
+				P.Y += ShoreRoughness * FMath::PerlinNoise2D(Sample + BasinOffset);
+				const auto U = FVector2D::DotProduct(P, Along);
+				const auto V = FVector2D::CrossProduct(P, Along);
+				if (Kind == ELakeShape::Bays)
+				{
+					// Vary the spacing along the shore as well as the reach of each bay.
+					// Normalise by the mean squared radius before the angular shift.
+					const auto Theta = FMath::Atan2(V, U);
+					const auto Bearing = Theta + LakeBaySkew * FMath::Cos(Theta);
+					const auto Reach = 1.0 + LakeBayDepth * FMath::Cos(LakeBayCount * Bearing + Phase)
+						+ Bias * FMath::Cos(2.0 * Theta);
+					const auto MeanSquare = 1.0 + 0.5 * (FMath::Square(LakeBayDepth) + FMath::Square(Bias));
+					return P.SizeSquared() * MeanSquare <= FMath::Square(Reach);
+				}
+
+				// Bend the inlet and redistribute width without changing the target area.
+				// Over a unit disc the mean of X squared is 1/4 and the odd sine averages to zero.
+				const auto X = U / Stretch;
+				if (FMath::Abs(X) > 1.0) return false;
+				const auto Bend = LakeBend * FMath::Cos(UE_DOUBLE_PI * Bends * X + Phase);
+				const auto Width = 1.0 + Waist * (4.0 * X * X - 1.0)
+					+ Bias * FMath::Sin(2.0 * UE_DOUBLE_PI * X);
+				return X * X + FMath::Square((V * Stretch - Bend) / Width) <= 1.0;
+			};
 			Group.Reset();
 			Group.Add(Start);
 			OpenLake[Start] = true;
@@ -533,14 +621,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 					if (!Layout.Contains(Next)) continue;
 					const int32 Index = Layout.ToIndex(Next);
 					if (OpenLake[Index] || Wet[Index] || Map.Primary(Index) != Map.Primary(Start)) continue;
-					const auto P = FVector2D(Next - Origin) / Radius;
-					const auto X = FVector2D::DotProduct(P, Along);
-					const auto Y = FVector2D::CrossProduct(P, Along);
-					const auto Distance = FVector2D(X / LakeStretch, Y * LakeStretch).Size();
-					const auto Point = Shore + P * (ShoreFrequency / Distance);
-					const auto Noise = FMath::PerlinNoise2D(Point)
-						+ ShoreDetailAmount * FMath::PerlinNoise2D(Point * ShoreDetailFrequency);
-					if (Distance > 1.0 + ShoreRoughness * Noise) continue;
+					if (!InsideShore(FVector2D(Next - Origin) / Radius)) continue;
 					Group.Add(Index);
 					OpenLake[Index] = true;
 				}
@@ -576,8 +657,28 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			Body[Index] = Start;
 		}
 		Group.SetNum(Kept, EAllowShrinking::No);
+		if (Basin.bLarge)
+		{
+			// A rounded end can still rasterise to a single projecting tile. Peel
+			// those tips back towards the anchor, keeping every through connection.
+			for (int32 I = Kept - 1; I > 0; --I)
+			{
+				const int32 Index = Group[I];
+				const auto Tile = Layout.ToTile(Index);
+				int32 Neighbours = 0;
+				for (const auto& Step : FTileGrid::GetCardinalOffsets())
+				{
+					const auto Next = Tile + Step;
+					if (Layout.Contains(Next) && Body[Layout.ToIndex(Next)] == Start) ++Neighbours;
+				}
+				if (Neighbours > 1) continue;
+				Wet[Index] = false;
+				Body[Index] = INDEX_NONE;
+				Group.RemoveAt(I, 1, EAllowShrinking::No);
+			}
+		}
 		const int32 Minimum = Basin.bLarge ? MinLargeLakeSize : MinLakeSize;
-		if (Kept < Minimum || (Basin.bLarge && Kept > MaxLargeLakeSize))
+		if (Group.Num() < Minimum || (Basin.bLarge && Group.Num() > MaxLargeLakeSize))
 		{
 			for (const int32 Index : Group)
 			{
@@ -592,6 +693,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		{
 			LargeLakes.Add(Start);
 			for (const int32 Index : Group) OpenLake[Index] = true;
+			CollectLakeBanks(Context, Group, OpenLake, LakeBankWidth, FMath::Max(1, LakeBankRun));
 		}
 		if (Spacing > 0) Shores.Add(Start);
 
@@ -1010,7 +1112,21 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 		int32 Changed = 0;
 		for (;;)
 		{
+			// A merge can raise the bank and a tributary can lower the lake. Recheck
+			// the short list against the actual surface before settling the steps.
+			for (const auto& Bank : Context.LakeBanks)
+			{
+				if (IsWater[Bank.Index]) continue;
+				const int32 Limit = Levels[Bank.Body] + Bank.MaxRise;
+				if (Levels[Bank.Index] <= Limit) continue;
+				Levels[Bank.Index] = static_cast<uint8>(Limit);
+				++Changed;
+			}
 			Changed += TileAlgorithms::ClampLevelsWithWater(Levels, Layout.Size, Largest, WaterRules);
+			if (Context.LakeBanks.ContainsByPredicate([&](const auto& Bank)
+			{
+				return !IsWater[Bank.Index] && Levels[Bank.Index] > Levels[Bank.Body] + Bank.MaxRise;
+			})) continue;
 			if (Smallest == Largest) return Changed;
 
 			// The common clamp has already settled all edges allowing Largest.

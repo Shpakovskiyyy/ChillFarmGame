@@ -50,6 +50,15 @@ struct FTileGenerationContext
 	TArray<int32> WaterBody;
 	TArray<TPair<int32, int32>> WaterNeverAbove;
 
+	// Sparse limits for Terraces. A bank follows its lake even if an incoming river lowers it.
+	struct FLakeBank
+	{
+		int32 Index;
+		int32 Body;
+		int32 MaxRise;
+	};
+	TArray<FLakeBank> LakeBanks;
+
 	// Accepted springs and their downstream paths, before widening.
 	TArray<TArray<int32>> Rivers;
 
