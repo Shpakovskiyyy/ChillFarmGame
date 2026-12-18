@@ -229,8 +229,10 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-175 | [x] | Aurora strength | qwen | https://trello.com/c/ds7lJTcX | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
 | QWEN-176 | [x] | List of names as a sentence | qwen | https://trello.com/c/ctZEHqSC | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
 | QWEN-177 | [x] | Short number text | qwen | https://trello.com/c/Lzbk4khG | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
-| QWEN-178 | [ ] | How long ago text | qwen | https://trello.com/c/TC6zMH3G | Written 2026-12-17; not built, approval withdrawn 2026-12-18 |
+| QWEN-178 | [x] | How long ago text | qwen | https://trello.com/c/TC6zMH3G | Applied 2026-12-18, uncommitted; both targets built, spec passed. |
 | QWEN-179 | [ ] | Star rating text | qwen | https://trello.com/c/vEtkIG5c | Written 2026-12-17; not built, approval withdrawn 2026-12-18 |
+| QWEN-180 | [ ] | Name the magic numbers: farmer, crop, tree and sky rules | qwen | https://trello.com/c/6tQTczWA | Written and approved 2026-12-18; restyle only, existing specs must pass. |
+| QWEN-181 | [ ] | Name the magic numbers: farming rules | qwen | https://trello.com/c/3SeBquWl | Written and approved 2026-12-18; restyle only, existing specs must pass. |
 | T-045 | [x] | World asset list: what to generate to fill the world | codex:gpt-6.3-astra/medium + qwen + claude | https://trello.com/c/ipSxEmEy | Docs/AssetList.md: 185 families. First wave approved; concepts in T-046..048. |
 | T-046 | [!] | First-wave concepts: trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 10 subjects, meadow/pine palette. |
 | T-047 | [!] | First-wave concepts: farm and village structures | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 9 subjects. Sheet ready, awaiting your verdict. |

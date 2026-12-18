@@ -14,7 +14,7 @@ namespace WoolRegrowthSpecPrivate
 	constexpr float FractionTolerance = 0.001f;
 
 	// Equality with a tolerance for floats; TestEq needs exact ==.
-	bool TestNear(FAutomationTestBase& Test, const FString& What, float Actual, float Expected)
+	bool WoolRegrowthTestNear(FAutomationTestBase& Test, const FString& What, float Actual, float Expected)
 	{
 		if (FMath::IsNearlyEqual(Actual, Expected, FractionTolerance)) return true;
 		Test.AddError(FString::Printf(TEXT("%s: Expected %f, got %f"), *What, Expected, Actual));
@@ -33,19 +33,19 @@ void FWoolRegrowthSpec::Define()
 	{
 		It("reaches 1 after the fed regrowth time and clamps both ends", [this]()
 		{
-			TestNear(*this, TEXT("Half of 6 fed"), WoolRegrowth::Fraction(3, true), 0.5f);
-			TestNear(*this, TEXT("6 fed"), WoolRegrowth::Fraction(6, true), 1.f);
-			TestNear(*this, TEXT("12 fed"), WoolRegrowth::Fraction(12, true), 1.f);
-			TestNear(*this, TEXT("Negative counts as 0"), WoolRegrowth::Fraction(-2, true), 0.f);
+			WoolRegrowthTestNear(*this, TEXT("Half of 6 fed"), WoolRegrowth::Fraction(3, true), 0.5f);
+			WoolRegrowthTestNear(*this, TEXT("6 fed"), WoolRegrowth::Fraction(6, true), 1.f);
+			WoolRegrowthTestNear(*this, TEXT("12 fed"), WoolRegrowth::Fraction(12, true), 1.f);
+			WoolRegrowthTestNear(*this, TEXT("Negative counts as 0"), WoolRegrowth::Fraction(-2, true), 0.f);
 		});
 
 		It("takes 9 days when hungry", [this]()
 		{
-			TestNear(*this, TEXT("3 of 9 hungry"), WoolRegrowth::Fraction(3, false), 0.3333f);
-			TestNear(*this, TEXT("6 of 9 hungry"), WoolRegrowth::Fraction(6, false), 0.6667f);
-			TestNear(*this, TEXT("9 hungry"), WoolRegrowth::Fraction(9, false), 1.f);
-			TestNear(*this, TEXT("12 hungry"), WoolRegrowth::Fraction(12, false), 1.f);
-			TestNear(*this, TEXT("Negative hungry"), WoolRegrowth::Fraction(-2, false), 0.f);
+			WoolRegrowthTestNear(*this, TEXT("3 of 9 hungry"), WoolRegrowth::Fraction(3, false), 0.3333f);
+			WoolRegrowthTestNear(*this, TEXT("6 of 9 hungry"), WoolRegrowth::Fraction(6, false), 0.6667f);
+			WoolRegrowthTestNear(*this, TEXT("9 hungry"), WoolRegrowth::Fraction(9, false), 1.f);
+			WoolRegrowthTestNear(*this, TEXT("12 hungry"), WoolRegrowth::Fraction(12, false), 1.f);
+			WoolRegrowthTestNear(*this, TEXT("Negative hungry"), WoolRegrowth::Fraction(-2, false), 0.f);
 		});
 	});
 

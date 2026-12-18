@@ -14,7 +14,7 @@ namespace ThunderDelaySpecPrivate
 	// Float results are compared with this tolerance instead of exact equality.
 	constexpr float ThunderDelayTolerance = 0.001f;
 
-	bool TestEqFloat(FAutomationTestBase& Test, const TCHAR* What, float InActual, float InExpected)
+	bool ThunderDelayTestEqFloat(FAutomationTestBase& Test, const TCHAR* What, float InActual, float InExpected)
 	{
 		if (FMath::Abs(InActual - InExpected) <= ThunderDelayTolerance) return true;
 		Test.AddError(FString::Printf(TEXT("%s: Expected %f, got %f"), What, InExpected, InActual));
@@ -33,14 +33,14 @@ void FThunderDelaySpec::Define()
 	{
 		It("is the distance over the speed of sound", [this]()
 		{
-			TestEqFloat(*this, TEXT("0 metres"), ThunderDelay::Seconds(0.f), 0.f);
-			TestEqFloat(*this, TEXT("343 metres"), ThunderDelay::Seconds(343.f), 1.f);
-			TestEqFloat(*this, TEXT("686 metres"), ThunderDelay::Seconds(686.f), 2.f);
+			ThunderDelayTestEqFloat(*this, TEXT("0 metres"), ThunderDelay::Seconds(0.f), 0.f);
+			ThunderDelayTestEqFloat(*this, TEXT("343 metres"), ThunderDelay::Seconds(343.f), 1.f);
+			ThunderDelayTestEqFloat(*this, TEXT("686 metres"), ThunderDelay::Seconds(686.f), 2.f);
 		});
 
 		It("counts negative metres as 0", [this]()
 		{
-			TestEqFloat(*this, TEXT("-10 metres"), ThunderDelay::Seconds(-10.f), 0.f);
+			ThunderDelayTestEqFloat(*this, TEXT("-10 metres"), ThunderDelay::Seconds(-10.f), 0.f);
 		});
 	});
 
