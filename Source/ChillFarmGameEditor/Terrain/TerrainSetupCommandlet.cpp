@@ -1,5 +1,6 @@
 #include "TerrainSetupCommandlet.h"
 
+#include "GroundPaintShader.h"
 #include "MaterialSetupUtils.h"
 #include "PuddleShader.h"
 #include "SeeThroughSetup.h"
@@ -14,6 +15,7 @@
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialParameterCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCFGTerrainSetup, Log, All);
@@ -80,16 +82,29 @@ return Color;
 		return Mask;
 	}
 
-	// Vertex colour -> puddles -> base colour. Everything else stays at the defaults, like M_TileColor.
+	// DeleteAllMaterialExpressions removes from the list it walks, so about half the nodes stay.
+	void ClearGraph(UMaterial& InMaterial)
+	{
+		while (!InMaterial.GetExpressions().IsEmpty())
+		{
+			UMaterialEditingLibrary::DeleteMaterialExpression(&InMaterial, InMaterial.GetExpressions()[0]);
+		}
+	}
+
+	// Vertex colour -> brush paint -> puddles -> base colour. Everything else stays at the defaults, like M_TileColor.
 	void BuildGraph(UMaterial& InMaterial, UMaterialParameterCollection& InSky, UMaterialParameterCollection& InWorld)
 	{
 		InMaterial.PreEditChange(nullptr);
-		UMaterialEditingLibrary::DeleteAllMaterialExpressions(&InMaterial);
+		ClearGraph(InMaterial);
 
 		constexpr int32 X = -400;
 		constexpr int32 Y = 0;
 		constexpr int32 PuddleInputColumnOffsetX = 400;
 		constexpr int32 TerrainWorldPositionOffsetY = 150;
+		constexpr int32 PaintOffsetX = 300;
+		constexpr int32 PaintOffsetY = 150;
+		constexpr int32 PaintNormalOffsetX = 600;
+		constexpr int32 PaintNormalOffsetY = 100;
 		constexpr int32 PuddleUvOffsetX = 700;
 		constexpr int32 PuddleUvOffsetY = 270;
 		constexpr int32 PuddleCapacityOffsetY = 230;
@@ -107,9 +122,23 @@ return Color;
 		// The first output of the vertex colour node is its RGB.
 		auto* Color = UMaterialEditingLibrary::CreateMaterialExpression(
 			&InMaterial, UMaterialExpressionVertexColor::StaticClass(), X - PuddleInputColumnOffsetX, Y);
-		AddCustomInput(*Custom, TEXT("Base"), *Color);
-		AddCustomInput(*Custom, TEXT("P"),
-			*AddWorldPosition(InMaterial, X - PuddleInputColumnOffsetX, Y + TerrainWorldPositionOffsetY));
+		auto* Position = AddWorldPosition(InMaterial, X - PuddleInputColumnOffsetX, Y + TerrainWorldPositionOffsetY);
+
+		auto* Paint = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionCustom::StaticClass(), X - PaintOffsetX, Y - PaintOffsetY));
+		Paint->Desc = TEXT("CFG Ground Paint");
+		Paint->Code = GroundPaintCode;
+		Paint->OutputType = CMOT_Float3;
+		Paint->Inputs.Reset();
+		AddCustomInput(*Paint, TEXT("Base"), *Color);
+		AddCustomInput(*Paint, TEXT("P"), *Position);
+		AddCustomInput(*Paint, TEXT("N"), *UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionVertexNormalWS::StaticClass(),
+			X - PaintNormalOffsetX, Y - PaintNormalOffsetY));
+		Paint->PostEditChange();
+
+		AddCustomInput(*Custom, TEXT("Base"), *Paint);
+		AddCustomInput(*Custom, TEXT("P"), *Position);
 
 		auto* Puddles = CastChecked<UMaterialExpressionTextureCoordinate>(
 			UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTextureCoordinate::StaticClass(),
@@ -140,7 +169,7 @@ return Color;
 	void BuildWaterGraph(UMaterial& InMaterial)
 	{
 		InMaterial.PreEditChange(nullptr);
-		UMaterialEditingLibrary::DeleteAllMaterialExpressions(&InMaterial);
+		ClearGraph(InMaterial);
 
 		constexpr int32 X = -400;
 		constexpr int32 Y = 0;
