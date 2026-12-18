@@ -11,12 +11,12 @@ using namespace TileTestUtils;
 
 namespace DewSpecPrivate
 {
-	constexpr float Tolerance = 0.001f;
+	constexpr float DewTolerance = 0.001f;
 
-	// Float equality within Tolerance, printable on failure.
+	// Float equality within DewTolerance, printable on failure.
 	bool TestFloatEq(FAutomationTestBase& Test, const FString& What, float InActual, float InExpected)
 	{
-		if (FMath::IsNearlyEqual(InActual, InExpected, Tolerance)) return true;
+		if (FMath::IsNearlyEqual(InActual, InExpected, DewTolerance)) return true;
 		Test.AddError(FString::Printf(TEXT("%s: Expected %f, got %f"), *What, InExpected, InActual));
 		return false;
 	}

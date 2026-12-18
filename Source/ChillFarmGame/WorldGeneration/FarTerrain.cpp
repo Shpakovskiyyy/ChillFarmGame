@@ -63,7 +63,7 @@ namespace FarTerrain
 			LevelAt(X, Y - Step) - LevelAt(X, Y + Step), Run).GetSafeNormal();
 		Vertex.UV0 = FVector2D(X, Y);
 		const auto& Tile = At(X, Y);
-		const auto& Colors = Tile.HasFlag(ETileFlags::Watered) ? Palette.WateredTypes : Palette.Types;
+		const auto& Colors = Tile.IsWet() ? Palette.WateredTypes : Palette.Types;
 		auto Color = !Tile.IsGenerated() ? Palette.Cliff : Tile.IsWater() ? Palette.WaterBed
 			: Colors[static_cast<int32>(Tile.Type)];
 		if (Level > TileTerrain::MountainColorStartLevel)

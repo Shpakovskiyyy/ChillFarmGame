@@ -69,7 +69,7 @@ void FSoilWaterFieldSpec::Define()
 		It("is set by a mutation", [this]()
 		{
 			const auto Farm = FSoilWaterFieldFarm({ TEXT("GG") });
-			Farm.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(static_cast<uint8>(40)), MakeGameplayContext());
+			Farm.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(static_cast<uint8>(40)), SoilWaterFieldSpecPrivate::MakeGameplayContext());
 			TestEq(*this, TEXT("Water"), Farm.Tiles->GetGrid().GetTile(FIntPoint(0, 0)).Water, static_cast<uint8>(40));
 		});
 	});
@@ -132,7 +132,7 @@ void FSoilWaterFieldSpec::Define()
 		It("keeps a saved Water level through save and load", [this]()
 		{
 			const auto Played = FSoilWaterFieldFarm({ TEXT("GGG") });
-			Played.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(static_cast<uint8>(40)), MakeGameplayContext());
+			Played.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(static_cast<uint8>(40)), SoilWaterFieldSpecPrivate::MakeGameplayContext());
 
 			auto* Save = NewObject<UFarmSaveGame>();
 			Played.Save->Capture(*Save);

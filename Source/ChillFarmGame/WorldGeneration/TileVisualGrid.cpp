@@ -452,7 +452,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 			auto Key = Data.IsSlope()
 				? FTileNeighborResolver::Resolve(Data.Type, AllTileNeighborsMask)
 				: FTileNeighborResolver::Resolve(Data.Type, FTileNeighborResolver::ComputeSameTypeMask(InGrid, Tile));
-			Key.bWatered = Data.HasFlag(ETileFlags::Watered);
+			Key.bWatered = Data.IsWet();
 
 			auto* Group = &TilesByKey;
 			if (Data.IsSlope())

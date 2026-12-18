@@ -48,7 +48,7 @@ namespace TileInfo
 
 		if (InTile.Type == ETileType::Farmland)
 		{
-			Description.Lines.Add(InTile.HasFlag(ETileFlags::Watered)
+			Description.Lines.Add(InTile.IsWet()
 				? LOCTEXT("Watered", "Watered today")
 				: LOCTEXT("Dry", "Dry: needs water today"));
 		}

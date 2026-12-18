@@ -11,11 +11,11 @@ using namespace TileTestUtils;
 
 namespace LeafFallSpecPrivate
 {
-	constexpr float Tolerance = 0.001f;
+	constexpr float LeafFallTolerance = 0.001f;
 
 	bool Near(float InActual, float InExpected)
 	{
-		return FMath::IsNearlyEqual(InActual, InExpected, Tolerance);
+		return FMath::IsNearlyEqual(InActual, InExpected, LeafFallTolerance);
 	}
 }
 

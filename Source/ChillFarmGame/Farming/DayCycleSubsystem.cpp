@@ -106,7 +106,7 @@ void UDayCycleSubsystem::StartNextDay()
 		const auto AllTiles = Grid.GetTiles();
 		for (int32 Index = 0; Index < AllTiles.Num(); ++Index)
 		{
-			if (AllTiles[Index].HasFlag(ETileFlags::Watered)) Watered.Add(Grid.GetLayout().ToTile(Index));
+			if (AllTiles[Index].IsWet()) Watered.Add(Grid.GetLayout().ToTile(Index));
 		}
 
 		FTileChangeContext Context;

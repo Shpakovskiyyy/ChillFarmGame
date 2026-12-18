@@ -12,7 +12,7 @@ using namespace TileTestUtils;
 namespace TrellisSpecPrivate
 {
 	// (DaysPlanted, MatureDays, RegrowDays) -> expected harvests, counted by hand.
-	const TArray<TTuple<int32, int32, int32, int32>> Cases = {
+	const TArray<TTuple<int32, int32, int32, int32>> TrellisCases = {
 		{ 9, 10, 3, 0 },   // the day before maturity
 		{ 10, 10, 3, 1 },  // maturity: the first harvest
 		{ 12, 10, 3, 1 },  // two days after maturity, not yet a full regrow
@@ -33,7 +33,7 @@ void FTrellisSpec::Define()
 	{
 		It("gives no harvest before maturity and one more every regrow days", [this]()
 		{
-			for (const TTuple<int32, int32, int32, int32>& Case : Cases)
+			for (const TTuple<int32, int32, int32, int32>& Case : TrellisCases)
 			{
 				const auto& [Planted, Mature, Regrow, Expected] = Case;
 				TestEq(*this,

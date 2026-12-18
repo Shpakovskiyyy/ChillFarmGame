@@ -270,7 +270,7 @@ namespace TileTerrainPrivate
 
 	int32 MakeColorKey(const FTileData& InTile)
 	{
-		return static_cast<int32>(InTile.Type) * ColorKeysPerTileType + (InTile.HasFlag(ETileFlags::Watered) ? 1 : 0);
+		return static_cast<int32>(InTile.Type) * ColorKeysPerTileType + (InTile.IsWet() ? 1 : 0);
 	}
 
 	// The types around a (wobbled) point and their weights, which add up to 1. Each of the four tiles
