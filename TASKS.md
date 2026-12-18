@@ -229,7 +229,7 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-175 | [x] | Aurora strength | qwen | https://trello.com/c/ds7lJTcX | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
 | QWEN-176 | [x] | List of names as a sentence | qwen | https://trello.com/c/ctZEHqSC | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
 | QWEN-177 | [x] | Short number text | qwen | https://trello.com/c/Lzbk4khG | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
-| QWEN-178 | [x] | How long ago text | qwen | https://trello.com/c/TC6zMH3G | Applied 2026-12-18, uncommitted; both targets built, spec passed. |
+| QWEN-178 | [x] | How long ago text | qwen | https://trello.com/c/TC6zMH3G | Applied 2026-12-18, committed f295831; both targets built, spec passed. |
 | QWEN-179 | [ ] | Star rating text | qwen | https://trello.com/c/vEtkIG5c | Written 2026-12-17; not built, approval withdrawn 2026-12-18 |
 | QWEN-180 | [ ] | Name the magic numbers: farmer, crop, tree and sky rules | qwen | https://trello.com/c/6tQTczWA | Written and approved 2026-12-18; restyle only, existing specs must pass. |
 | QWEN-181 | [ ] | Name the magic numbers: farming rules | qwen | https://trello.com/c/3SeBquWl | Written and approved 2026-12-18; restyle only, existing specs must pass. |
