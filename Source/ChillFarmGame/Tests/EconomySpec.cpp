@@ -9,7 +9,11 @@
 #include "CropType.h"
 #include "FarmerComponent.h"
 #include "FarmSaveGame.h"
+#include "FarmerTestWorld.h"
+#include "FarmSaveSubsystem.h"
+#include "FarmStation.h"
 #include "ShippingSubsystem.h"
+#include "TileWorldSubsystem.h"
 
 #include "Kismet/GameplayStatics.h"
 
@@ -118,6 +122,97 @@ void FEconomySpec::Define()
 
 			Farmer->RestoreFrom(FSavedFarmer());
 			TestEq(*this, TEXT("Forgotten"), Farmer->GetAccounts().Ledger.TotalBetween(1, 10), 0);
+		});
+	});
+
+	Describe("The market", [this]()
+	{
+		It("pays what the bin and the wheel showed", [this]()
+		{
+			const auto* Crop = MakeCrop(25);
+			auto* Farmer = NewObject<UFarmerComponent>();
+			auto* Shipping = NewObject<UShippingSubsystem>();
+			FStationContext Context;
+			Context.Farmer = Farmer;
+			Context.Shipping = Shipping;
+
+			// 10 in the bin already: the next 20 are worth 24 and 23 each.
+			Shipping->Ship(EItemKind::Produce, Crop, 10);
+			Farmer->AddItem(EItemKind::Produce, Crop, 20);
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
+			TestTrue(TEXT("Worth"), Options.Num() == 2 && Options[0].Money == 470 && Options[1].Money == 470);
+			TestTrue(TEXT("Shipped"), FarmStations::Do(Options[0], Context));
+			TestEq(*this, TEXT("Bin value"), Shipping->GetBinValue(), 720);
+
+			const int32 Before = Farmer->GetMoney();
+			Farmer->RunNight(1, Shipping);
+			TestEq(*this, TEXT("Paid"), Farmer->GetMoney(), Before + 720);
+			TestTrue(TEXT("Said"), HasLine(Farmer->GetLastNight().GetLines(), TEXT("720g")));
+			TestEq(*this, TEXT("Remembered, less a day"), Shipping->GetRecentlySold().Count(EItemKind::Produce, Crop), 20);
+		});
+
+		It("recovers on quiet nights", [this]()
+		{
+			const auto* Crop = MakeCrop(25);
+			auto* Farmer = NewObject<UFarmerComponent>();
+			auto* Shipping = NewObject<UShippingSubsystem>();
+			// More than one stack of it.
+			Shipping->Ship(EItemKind::Produce, Crop, 130);
+			Farmer->RunNight(1, Shipping);
+			TestEq(*this, TEXT("Half price"), Shipping->GetShipValue(Crop, 1), 13);
+
+			for (int32 Day = 2; Day <= 12; ++Day) Farmer->RunNight(Day, Shipping);
+			TestEq(*this, TEXT("Almost"), Shipping->GetRecentlySold().Count(EItemKind::Produce, Crop), 10);
+			Farmer->RunNight(13, Shipping);
+			TestTrue(TEXT("Forgotten"), Shipping->GetRecentlySold().IsEmpty());
+			TestEq(*this, TEXT("Full price"), Shipping->GetShipValue(Crop, 1), 25);
+		});
+
+		It("keeps a price of its own for each crop", [this]()
+		{
+			const auto* Carrot = MakeCrop(25);
+			const auto* Bean = MakeCrop(40);
+			auto* Shipping = NewObject<UShippingSubsystem>();
+			Shipping->Ship(EItemKind::Produce, Carrot, 50);
+			Shipping->SellAll();
+			TestEq(*this, TEXT("Bean"), Shipping->GetShipValue(Bean, 1), 40);
+			TestEq(*this, TEXT("Carrot"), Shipping->GetShipValue(Carrot, 1), 19);
+		});
+
+		It("remembers across a save and load, and forgets with an older save", [this]()
+		{
+			// A crop the save can find again: the placeholder, 25g.
+			const auto* Crop = GetDefault<UCropType>();
+			FFarmerTestWorld Test;
+			Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MakeGrid({ TEXT("GG") }));
+			const auto* SaveSystem = Test.World->GetSubsystem<UFarmSaveSubsystem>();
+			auto* Shipping = Test.World->GetSubsystem<UShippingSubsystem>();
+			Shipping->Ship(EItemKind::Produce, Crop, 30);
+			Test.Farmer->RunNight(1, Shipping);
+			Shipping->Ship(EItemKind::Produce, Crop, 4);
+
+			auto* Save = NewObject<UFarmSaveGame>();
+			SaveSystem->Capture(*Save);
+			TArray<uint8> Bytes;
+			UGameplayStatics::SaveGameToMemory(Save, Bytes);
+			const auto* Loaded = Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+			if (!TestNotNull(TEXT("Read back"), Loaded)) return;
+
+			FFarmerTestWorld Fresh;
+			Fresh.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MakeGrid({ TEXT("GG") }));
+			auto* FreshShipping = Fresh.World->GetSubsystem<UShippingSubsystem>();
+			TestTrue(TEXT("Applied"), Fresh.World->GetSubsystem<UFarmSaveSubsystem>()->Apply(*Loaded));
+			TestEq(*this, TEXT("Remembered"), FreshShipping->GetRecentlySold().Count(EItemKind::Produce, Crop), 20);
+			TestEq(*this, TEXT("Same value"), FreshShipping->GetBinValue(), Shipping->GetBinValue());
+			Fresh.Farmer->RunNight(2, FreshShipping);
+			Fresh.Farmer->RunNight(3, FreshShipping);
+			TestEq(*this, TEXT("Recovers"), FreshShipping->GetRecentlySold().Count(EItemKind::Produce, Crop), 4);
+
+			auto* Older = NewObject<UFarmSaveGame>();
+			SaveSystem->Capture(*Older);
+			Older->RecentlySold.Reset();
+			TestTrue(TEXT("Older applied"), Fresh.World->GetSubsystem<UFarmSaveSubsystem>()->Apply(*Older));
+			TestTrue(TEXT("Full prices"), FreshShipping->GetRecentlySold().IsEmpty());
 		});
 	});
 }

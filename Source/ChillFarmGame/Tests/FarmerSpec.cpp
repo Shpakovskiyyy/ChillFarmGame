@@ -407,7 +407,9 @@ void FFarmerSpec::Define()
 			TestTrue(TEXT("Ship it"), FarmStations::Do(Options[1], Context));
 			const auto Payout = Shipping->SellAll();
 			TestTrue(TEXT("One line"), Payout.Sold.Num() == 1 && Payout.Sold[0].Count == 120);
-			TestEqual(TEXT("Paid for all"), Payout.Total, 120 * Carrot->SellPrice);
+			// 195 for the first unit of each ten up to 100, then half price (13): 2,210, not 25 for each.
+			TestEqual(TEXT("Paid for all, the market paying less and less"), Payout.Total, 2210);
+			TestEqual(TEXT("As the wheel said"), Options[1].Money, Payout.Total);
 		});
 
 		It("sells seeds at the stall while the money lasts", [this]()

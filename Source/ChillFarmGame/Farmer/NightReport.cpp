@@ -9,11 +9,9 @@
 TArray<FText> FNightReport::GetLines() const
 {
 	TArray<FText> Lines;
-	for (const auto& Stack : Payout.Sold)
+	for (const auto& Sold : Payout.Sold)
 	{
-		if (!Stack.Crop) continue;
-		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), Stack.Crop->DisplayName,
-			FText::AsNumber(UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count)));
+		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Sold.Count), Sold.Crop->DisplayName, FText::AsNumber(Sold.Gold)));
 	}
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 

@@ -45,7 +45,7 @@ namespace FarmStationPrivate
 			if (Options.ContainsByPredicate([&Stack](const FStationOption& InOption) { return InOption.Crop == Stack.Crop; })) continue;
 
 			const int32 Count = Farmer->GetInventory().Count(Stack.Kind, Stack.Crop);
-			const int32 Value = UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Count;
+			const int32 Value = InContext.Shipping ? InContext.Shipping->GetShipValue(Stack.Crop, Count) : 0;
 			Options[0].Count += Count;
 			Options[0].Money += Value;
 

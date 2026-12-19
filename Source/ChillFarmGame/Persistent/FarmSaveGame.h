@@ -244,4 +244,8 @@ public:
 	// What is in the shipping bin, not sold yet.
 	UPROPERTY()
 	TArray<FSavedItemStack> ShippingBin;
+
+	// The produce the market remembers buying. Empty in saves made before prices moved: full prices.
+	UPROPERTY()
+	TArray<FSavedItemStack> RecentlySold;
 };

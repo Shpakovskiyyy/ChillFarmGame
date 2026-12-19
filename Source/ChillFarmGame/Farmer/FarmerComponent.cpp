@@ -114,7 +114,12 @@ bool UFarmerComponent::TrySpend(int32 InAmount)
 void UFarmerComponent::RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping)
 {
 	LastNight = FNightReport();
-	if (InShipping) LastNight.Payout = InShipping->SellAll();
+	if (InShipping)
+	{
+		LastNight.Payout = InShipping->SellAll();
+		// After the sale, so the prices shown in the day are the ones paid in its night.
+		InShipping->RecoverMarket();
+	}
 
 	const auto Night = Accounts.RunNight(InDay, LastNight.Payout.Total);
 	LastNight.NewMilestones = Night.NewMilestones;

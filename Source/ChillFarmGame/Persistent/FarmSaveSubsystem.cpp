@@ -224,6 +224,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	if (const auto* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
 	{
 		FarmSave::SaveItems(Shipping->GetBin(), OutSave.ShippingBin);
+		FarmSave::SaveItems(Shipping->GetRecentlySold(), OutSave.RecentlySold);
 	}
 
 	const auto* DayCycle = Days.Get();
@@ -358,7 +359,9 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	{
 		FFarmInventory Bin;
 		FarmSave::LoadItems(InSave.ShippingBin, Bin);
-		Shipping->Restore(Bin);
+		FFarmInventory RecentlySold;
+		FarmSave::LoadItems(InSave.RecentlySold, RecentlySold);
+		Shipping->Restore(Bin, RecentlySold);
 	}
 
 	if (OutReport) *OutReport = Report;
