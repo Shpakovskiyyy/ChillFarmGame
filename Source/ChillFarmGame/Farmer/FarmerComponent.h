@@ -99,7 +99,7 @@ public:
 	int32 Repay(int32 InAmount) { return Accounts.Repay(InAmount); }
 
 	// The night of InDay, the day that is ending. The money first: the shipping bin's payout goes into the wallet
-	// and the earnings ledger. Then the farmer: the day's effects end, the can is filled and they wake with the
+	// and the earnings ledger, savings earn interest and a season's last night takes its tax. Then the farmer: the day's effects end, the can is filled and they wake with the
 	// energy their bedtime gives (Stamina::GetMorningStamina). The bedtime is a clock hour; at DayEndHour the
 	// clock ran out on them and they wake up tired. Bound to the day cycle's OnNight at BeginPlay; tests call it
 	// directly.

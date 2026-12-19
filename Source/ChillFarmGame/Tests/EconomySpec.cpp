@@ -366,6 +366,71 @@ void FEconomySpec::Define()
 			TestEq(*this, TEXT("Debt"), Farmer->GetAccounts().Debt, 0);
 		});
 	});
+
+	Describe("The season tax", [this]()
+	{
+		It("ends the season as the plan works it out", [this]()
+		{
+			const auto* Crop = MakeCrop(25);
+			FSavedFarmer Saved;
+			Saved.Money = 500;
+			Saved.Savings = 2000;
+			Saved.Earnings.Add({ 5, 2000 });
+			auto* Shipping = NewObject<UShippingSubsystem>();
+			Shipping->Ship(EItemKind::Produce, Crop, 30);
+
+			FStationContext Context;
+			Context.Farmer = NewObject<UFarmerComponent>();
+			Context.Farmer->RestoreFrom(Saved);
+			Context.Shipping = Shipping;
+			Context.DayCycle = NewObject<UDayCycleSubsystem>();
+			Context.DayCycle->RestoreTime(27, 0.f);
+			TestFalse(TEXT("No warning the day before"), HasLine(FarmStations::Describe(EFarmStationKind::Bed, Context).Lines, TEXT("tax")));
+			Context.DayCycle->RestoreTime(28, 0.f);
+			TestTrue(TEXT("Warned on the last day"), HasLine(FarmStations::Describe(EFarmStationKind::Bed, Context).Lines, TEXT("172g of tax")));
+
+			Context.Farmer->RunNight(28, Shipping);
+			const auto& Night = Context.Farmer->GetLastNight();
+			TestEq(*this, TEXT("Sold"), Night.Payout.Total, 720);
+			TestEq(*this, TEXT("Interest"), Night.Interest, 20);
+			TestEq(*this, TEXT("Tax"), Night.TaxPaid, 172);
+			TestTrue(TEXT("Said"), HasLine(Night.GetLines(), TEXT("Season tax: 172g")));
+			TestEq(*this, TEXT("Wallet"), Context.Farmer->GetMoney(), 1048);
+			TestEq(*this, TEXT("Savings"), Context.Farmer->GetAccounts().Savings, 2020);
+			TestEq(*this, TEXT("No milestone"), Night.NewMilestones, 0);
+			TestEq(*this, TEXT("Market"), Shipping->GetRecentlySold().Count(EItemKind::Produce, Crop), 20);
+
+			Context.Farmer->RunNight(29, Shipping);
+			TestEq(*this, TEXT("Nothing the next night"), Night.TaxDue, 0);
+		});
+
+		It("forgives what the farmer does not have", [this]()
+		{
+			FSavedFarmer Saved;
+			Saved.Money = 150;
+			Saved.Earnings.Add({ 30, 6000 });
+			auto* Farmer = NewObject<UFarmerComponent>();
+			Farmer->RestoreFrom(Saved);
+			Farmer->RunNight(56, nullptr);
+			TestEq(*this, TEXT("Left"), Farmer->GetMoney(), 100);
+			TestEq(*this, TEXT("No debt"), Farmer->GetAccounts().Debt, 0);
+			TestTrue(TEXT("Said"), HasLine(Farmer->GetLastNight().GetLines(), TEXT("50g of 600g")));
+		});
+
+		It("shows this season's income and tax at the bank", [this]()
+		{
+			FSavedFarmer Saved;
+			Saved.Earnings = { { 28, 9000 }, { 29, 1500 } };
+			FStationContext Context;
+			Context.Farmer = NewObject<UFarmerComponent>();
+			Context.Farmer->RestoreFrom(Saved);
+			Context.DayCycle = NewObject<UDayCycleSubsystem>();
+			Context.DayCycle->RestoreTime(30, 0.f);
+			const auto Lines = FarmStations::Describe(EFarmStationKind::Bank, Context).Lines;
+			TestTrue(TEXT("Income"), HasLine(Lines, TEXT("Earned this season: 1,500g")));
+			TestTrue(TEXT("Tax"), HasLine(Lines, TEXT("tax so far: 50g")));
+		});
+	});
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -17,6 +17,10 @@ struct CHILLFARMGAME_API FNightReport
 	// What the savings earned.
 	int32 Interest = 0;
 
+	// The season's tax, on its last night only: what was asked and what was paid. The difference is forgiven.
+	int32 TaxDue = 0;
+	int32 TaxPaid = 0;
+
 	// The summary's lines, in the order the night did them.
 	TArray<FText> GetLines() const;
 };

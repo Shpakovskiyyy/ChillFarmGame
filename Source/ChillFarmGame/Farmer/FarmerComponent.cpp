@@ -11,6 +11,7 @@
 #include "FarmerTags.h"
 #include "FarmSaveGame.h"
 #include "ShippingSubsystem.h"
+#include "SeasonEnd.h"
 #include "Sprint.h"
 #include "Stamina.h"
 #include "ToolUpgrade.h"
@@ -125,6 +126,11 @@ void UFarmerComponent::RunAccountsNight(int32 InDay, UShippingSubsystem* InShipp
 	LastNight.Interest = Night.Interest;
 	LastNight.NewMilestones = Night.NewMilestones;
 	LastNight.TotalEarned = Accounts.Ledger.TotalBetween(1, InDay);
+
+	// After the payout, so the last day's sale counts too.
+	if (SeasonEnd::DaysLeft(InDay) > 0) return;
+	LastNight.TaxDue = Accounts.GetTaxSoFar(InDay);
+	LastNight.TaxPaid = Accounts.PayTax(InDay);
 }
 
 void UFarmerComponent::RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour)

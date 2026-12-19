@@ -347,6 +347,8 @@ namespace FarmStations
 				if (!Farmer) break;
 				Description.Lines.Add(FText::Format(LOCTEXT("BankSavings", "Savings: {0}"), Money(Farmer->GetAccounts().Savings)));
 				Description.Lines.Add(FText::Format(LOCTEXT("BankDebt", "Debt: {0}"), Money(Farmer->GetAccounts().Debt)));
+				Description.Lines.Add(FText::Format(LOCTEXT("BankIncome", "Earned this season: {0}"), Money(Farmer->GetAccounts().GetSeasonIncome(GetDay(InContext)))));
+				Description.Lines.Add(FText::Format(LOCTEXT("BankTax", "Season tax so far: {0}"), Money(Farmer->GetAccounts().GetTaxSoFar(GetDay(InContext)))));
 				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
@@ -362,6 +364,14 @@ namespace FarmStations
 					Description.Lines.Add(XpLeft > 0
 						? FText::Format(LOCTEXT("BedLevel", "Level {0}, {1} experience to the next"), Level, FText::AsNumber(XpLeft))
 						: FText::Format(LOCTEXT("BedMaxLevel", "Level {0}"), Level));
+				}
+				if (Farmer && SeasonEnd::DaysLeft(GetDay(InContext)) == 0)
+				{
+					// The night sells the bin before it takes the tax.
+					const int32 Tax = Farmer->GetAccounts().GetTaxSoFar(GetDay(InContext), InContext.Shipping ? InContext.Shipping->GetBinValue() : 0);
+					Description.Lines.Add(Tax > 0
+						? FText::Format(LOCTEXT("BedTax", "The season ends tonight: {0} of tax"), Money(Tax))
+						: LOCTEXT("BedNoTax", "The season ends tonight: no tax this time"));
 				}
 				// The forecast lives on the bed: it is what the farmer weighs before ending the day.
 				if (InContext.Weather && InContext.Weather->HasSeed())
