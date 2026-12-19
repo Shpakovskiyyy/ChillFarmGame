@@ -342,13 +342,13 @@ void FFarmerSpec::Define()
 
 			auto* Farmer = NewObject<UFarmerComponent>();
 			const int32 Before = Farmer->GetMoney();
-			Farmer->RunNight(Shipping);
+			Farmer->RunNight(1, Shipping);
 			TestEqual(TEXT("Paid"), Farmer->GetMoney(), Before + 90);
 			TestEqual(TEXT("Payout total"), Farmer->GetLastNightPayout().Total, 90);
 			TestEqual(TEXT("Sold stacks"), Farmer->GetLastNightPayout().Sold.Num(), 1);
 			TestTrue(TEXT("Bin empty"), Shipping->GetBin().IsEmpty());
 
-			Farmer->RunNight(Shipping);
+			Farmer->RunNight(1, Shipping);
 			TestEqual(TEXT("Nothing the next night"), Farmer->GetLastNightPayout().Total, 0);
 		});
 

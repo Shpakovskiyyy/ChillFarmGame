@@ -22,4 +22,10 @@ namespace Milestones
 		}
 		return 0;
 	}
+
+	int32 GetThreshold(int32 InMilestone)
+	{
+		const TConstArrayView<int32> All = Thresholds;
+		return All.IsValidIndex(InMilestone - 1) ? All[InMilestone - 1] : 0;
+	}
 }

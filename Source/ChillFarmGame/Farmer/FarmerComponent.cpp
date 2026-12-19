@@ -10,6 +10,7 @@
 #include "FarmerRules.h"
 #include "FarmerTags.h"
 #include "FarmSaveGame.h"
+#include "ShippingSubsystem.h"
 #include "Sprint.h"
 #include "Stamina.h"
 #include "ToolUpgrade.h"
@@ -110,10 +111,19 @@ bool UFarmerComponent::TrySpend(int32 InAmount)
 	return InAmount == 0 || Accounts.Wallet.Spend(InAmount);
 }
 
-void UFarmerComponent::RunNight(UShippingSubsystem* InShipping, float InBedHour)
+void UFarmerComponent::RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping)
 {
-	LastNightPayout = InShipping ? InShipping->SellAll() : FShippingPayout();
-	AddMoney(LastNightPayout.Total);
+	LastNight = FNightReport();
+	if (InShipping) LastNight.Payout = InShipping->SellAll();
+
+	const auto Night = Accounts.RunNight(InDay, LastNight.Payout.Total);
+	LastNight.NewMilestones = Night.NewMilestones;
+	LastNight.TotalEarned = Accounts.Ledger.TotalBetween(1, InDay);
+}
+
+void UFarmerComponent::RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour)
+{
+	RunAccountsNight(InDay, InShipping);
 
 	// The clock jumps over the night and the effects' timers do not, so they are ended here.
 	RemoveEffects();
@@ -385,6 +395,10 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 		}
 	}
 	OutSaved.Money = GetMoney();
+	OutSaved.Earnings.Reset();
+	for (const auto& Pair : Accounts.Ledger.Totals) OutSaved.Earnings.Add({ Pair.Key, Pair.Value });
+	// The same ledger always gives the same save.
+	OutSaved.Earnings.Sort([](const FSavedEarning& A, const FSavedEarning& B) { return A.Day < B.Day; });
 	OutSaved.Xp = Xp;
 	OutSaved.HoeLevel = HoeLevel;
 	OutSaved.HoeDurability = HoeWear.Durability;
@@ -415,6 +429,9 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 	if (auto* AbilitySystem = GetAbilitySystem()) AbilitySystem->SetNumericAttributeBase(UFarmerAttributeSet::GetEnergyAttribute(), InSaved.Energy);
 	// Saves from before money existed keep the starting money.
 	if (InSaved.Money >= 0) Accounts.Wallet.Gold = FMath::Min(InSaved.Money, FWallet::GoldCap);
+	// Always replaced, also by nothing: an older save loaded mid-play must not keep today's.
+	Accounts.Ledger = FEarningsLedger();
+	for (const auto& Earning : InSaved.Earnings) Accounts.Ledger.Add(Earning.Day, Earning.Amount);
 
 	// Saves from before tools had a state get a whole hoe and a full can.
 	Xp = FMath::Max(0, InSaved.Xp);
@@ -436,5 +453,5 @@ void UFarmerComponent::HandleNight(int32 InDay)
 	// morning: a full night.
 	const auto* World = GetWorld();
 	const auto* DayCycle = World ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-	RunNight(World ? World->GetSubsystem<UShippingSubsystem>() : nullptr, FarmCalendar::ToClockHour(DayCycle ? DayCycle->GetTimeOfDay01() : 0.f));
+	RunNight(InDay, World ? World->GetSubsystem<UShippingSubsystem>() : nullptr, FarmCalendar::ToClockHour(DayCycle ? DayCycle->GetTimeOfDay01() : 0.f));
 }

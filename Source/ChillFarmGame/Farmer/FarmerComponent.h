@@ -8,7 +8,7 @@
 #include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "FarmTool.h"
-#include "ShippingSubsystem.h"
+#include "NightReport.h"
 #include "TileFarming.h"
 #include "ToolWear.h"
 
@@ -93,12 +93,14 @@ public:
 	// Takes the money, or nothing when there is not enough. Something free is always affordable.
 	bool TrySpend(int32 InAmount);
 
-	// The night: the shipping bin's payout goes into the wallet, the day's effects end, the can is filled and
-	// the farmer wakes with the energy their bedtime gives (Stamina::GetMorningStamina). The bedtime is a clock
-	// hour; at DayEndHour the clock ran out on them and they wake up tired. Bound to the day cycle's OnNight
-	// at BeginPlay; tests call it directly.
-	void RunNight(UShippingSubsystem* InShipping, float InBedHour = 22.f);
-	const FShippingPayout& GetLastNightPayout() const { return LastNightPayout; }
+	// The night of InDay, the day that is ending. The money first: the shipping bin's payout goes into the wallet
+	// and the earnings ledger. Then the farmer: the day's effects end, the can is filled and they wake with the
+	// energy their bedtime gives (Stamina::GetMorningStamina). The bedtime is a clock hour; at DayEndHour the
+	// clock ran out on them and they wake up tired. Bound to the day cycle's OnNight at BeginPlay; tests call it
+	// directly.
+	void RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour = 22.f);
+	const FNightReport& GetLastNight() const { return LastNight; }
+	const FShippingPayout& GetLastNightPayout() const { return LastNight.Payout; }
 
 	// Energy.
 	float GetEnergy() const;
@@ -180,6 +182,8 @@ private:
 	void UpdateLoad();
 
 	void HandleNight(int32 InDay);
+	// The night's money, in its fixed order.
+	void RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping);
 	// A seed slot whose seeds ran out falls back to the hand.
 	void ValidateSelection();
 
@@ -216,5 +220,5 @@ private:
 	FSpeedSource SprintSpeed;
 	FSpeedSource LoadSpeed;
 
-	FShippingPayout LastNightPayout;
+	FNightReport LastNight;
 };
