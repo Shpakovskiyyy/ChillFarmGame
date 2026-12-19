@@ -3,6 +3,10 @@
 #include "TileGrid.h"
 #include "TileReachability.h"
 
+#include "Async/ParallelFor.h"
+
+#include <atomic>
+
 
 int32 FTileFarmSiteMap::CountGood(const FFarmSiteSettings& InSettings) const
 {
@@ -22,30 +26,41 @@ void TileFarmSites::ComputeDistanceField(const FTileGrid& InGrid, TFunctionRef<b
 	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
 	OutDistances.Init(INDEX_NONE, NumTiles);
+	if (NumTiles == 0) return;
 
-	TArray<int32> Queue;
-	for (int32 Index = 0; Index < NumTiles; ++Index)
+	// Nothing blocks the steps, so they split into steps along the row and steps between rows: first
+	// the nearest source in each tile's own row, then the best row to come from.
+	const int32 Width = Layout.Size.X;
+	const int32 Height = Layout.Size.Y;
+	const int32 Far = Width + Height;
+	const auto Tiles = InGrid.GetTiles();
+	std::atomic<bool> bAnySource = false;
+	ParallelFor(TEXT("DistanceRows"), Height, 16, [&](int32 Y)
 	{
-		if (!InIsSource(InGrid.GetTiles()[Index])) continue;
-		OutDistances[Index] = 0;
-		Queue.Add(Index);
-	}
-
-	// Every source starts at once, so the first time a tile is reached is from its nearest source.
-	for (int32 Head = 0; Head < Queue.Num(); ++Head)
-	{
-		const auto Tile = Layout.ToTile(Queue[Head]);
-		const int32 Next = OutDistances[Queue[Head]] + 1;
-		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+		auto* Row = &OutDistances[Y * Width];
+		int32 Steps = Far;
+		for (int32 X = 0; X < Width; ++X)
 		{
-			const auto Neighbor = Tile + Offset;
-			if (!Layout.Contains(Neighbor)) continue;
-			const int32 NeighborIndex = Layout.ToIndex(Neighbor);
-			if (OutDistances[NeighborIndex] != INDEX_NONE) continue;
-			OutDistances[NeighborIndex] = Next;
-			Queue.Add(NeighborIndex);
+			Steps = InIsSource(Tiles[Y * Width + X]) ? 0 : FMath::Min(Steps + 1, Far);
+			Row[X] = Steps;
 		}
+		if (Steps < Far) bAnySource = true;
+		for (int32 X = Width - 2; X >= 0; --X) Row[X] = FMath::Min(Row[X], Row[X + 1] + 1);
+	});
+	if (!bAnySource)
+	{
+		OutDistances.Init(INDEX_NONE, NumTiles);
+		return;
 	}
+
+	const auto RelaxRow = [&OutDistances, Width](int32 Y, int32 FromY)
+	{
+		auto* Row = &OutDistances[Y * Width];
+		const auto* From = &OutDistances[FromY * Width];
+		for (int32 X = 0; X < Width; ++X) Row[X] = FMath::Min(Row[X], From[X] + 1);
+	};
+	for (int32 Y = 1; Y < Height; ++Y) RelaxRow(Y, Y - 1);
+	for (int32 Y = Height - 2; Y >= 0; --Y) RelaxRow(Y, Y + 1);
 }
 
 bool TileFarmSites::IsFlatLand(const FTileData& InTile)

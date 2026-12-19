@@ -2,6 +2,8 @@
 
 #include "TileGridLayout.h"
 
+#include "Async/ParallelFor.h"
+
 
 namespace RegionRules
 {
@@ -261,7 +263,8 @@ namespace RegionRules
 				+ 6.f * FMath::Sin(Y * 0.043f + P[2]));
 		}
 
-		for (int32 Y = 0; Y < Size.Y; ++Y)
+		// Rows on several cores: a tile reads only the finished field and writes only its own weights.
+		ParallelFor(TEXT("RegionWeights"), Size.Y, 16, [&](int32 Y)
 		{
 			for (int32 X = 0; X < Size.X; ++X)
 			{
@@ -280,7 +283,7 @@ namespace RegionRules
 				if (Second == 0.f) Pair.Secondary = Pair.Primary;
 				Pair.Blend = Second / (First + Second);
 			}
-		}
+		});
 		return Map;
 	}
 

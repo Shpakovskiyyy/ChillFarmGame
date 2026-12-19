@@ -179,6 +179,12 @@ void ATileWorldGenerator::GenerateWorld()
 	RegionalFarm.Reset();
 	const auto PassList = MakePassList(CVarWorldRegions.GetValueOnGameThread() != 0);
 #if !UE_BUILD_SHIPPING
+	// Try another map size in a standalone game without resaving the level.
+	int32 WantedSize = 0;
+	if (World->IsGameWorld() && FParse::Value(FCommandLine::Get(), TEXT("CFGWorldSize="), WantedSize))
+	{
+		GridSizeX = GridSizeY = FMath::Clamp(WantedSize, 64, 2048);
+	}
 	// Reproduce a regional map in a standalone game without resaving the level.
 	if (World->IsGameWorld() && CVarWorldRegions.GetValueOnGameThread() != 0)
 	{
@@ -189,6 +195,7 @@ void ATileWorldGenerator::GenerateWorld()
 	if (World->IsGameWorld() && !IsRunningCommandlet() && !GIsAutomationTesting)
 	{
 		GenerationStart = StartTime;
+		LoadStep = ELoadStep::Generating;
 		Runner = MakeShared<FTileGenerationRunner>(MakeLayout(), WorldSeed);
 		if (!Runner->Start(PassList, BiomeDataSet, DefaultTileGenerationRuleSet, FarmSiteSettings, ChosenFarmSite))
 		{
@@ -233,7 +240,9 @@ void ATileWorldGenerator::GenerateWorld()
 		};
 	}
 
-	if (TileGeneration::RunPasses(PassList, Context)) PublishWorld(Context, StartTime);
+	if (!TileGeneration::RunPasses(PassList, Context) || !PublishTiles(Context)) return;
+	if (Visuals) Visuals->RebuildAll(*TileWorld, ChunkSize, Context.Regions.IsEnabled());
+	FinishPublishing(StartTime);
 }
 
 void ATileWorldGenerator::UpdateProgress() const
@@ -254,14 +263,53 @@ bool ATileWorldGenerator::TickGeneration(float DeltaTime)
 		return false;
 	}
 
-	UpdateProgress();
-	if (!Runner->IsReady()) return true;
+	// A loading screen at 30 frames a second; whatever is left of the frame goes into the work.
+	constexpr auto WorkMsPerFrame = 25.0;
+	// The ground normally settles within a few frames. Better to start with a chunk missing than never.
+	constexpr auto MaxSettleSeconds = 15.0;
 
-	// Keep the result alive through publication, even if a listener starts another run.
-	GenerationTicker.Reset();
-	const auto Finished = Runner;
-	if (auto* Context = Finished->TakeResult()) PublishWorld(*Context, GenerationStart);
-	if (Runner == Finished) StopGeneration();
+	// Keeps the result alive through publication, even if a listener starts another run.
+	const auto Current = Runner;
+	auto* Visuals = FindVisualGrid();
+	if (LoadStep == ELoadStep::Generating)
+	{
+		UpdateProgress();
+		if (!Current->IsReady()) return true;
+
+		auto* Context = Current->TakeResult();
+		const auto bPublished = Context && PublishTiles(*Context);
+		if (Runner != Current) return false;
+		if (!bPublished)
+		{
+			StopGeneration();
+			return false;
+		}
+		if (Visuals) Visuals->BeginRebuild(*World->GetSubsystem<UTileWorldSubsystem>(), ChunkSize, Context->Regions.IsEnabled(), FindStartFocus());
+		LoadStep = ELoadStep::Drawing;
+		return true;
+	}
+
+	if (LoadStep == ELoadStep::Drawing)
+	{
+		auto Fraction = 1.f;
+		const auto bDrawn = !Visuals || Visuals->ContinueRebuild(WorkMsPerFrame, Fraction);
+		if (Progress) Progress->SetProgress(NAME_None, Fraction);
+		++Published.NumFrames;
+		if (!bDrawn) return true;
+
+		// The player appears now, and a loaded save may put them somewhere else.
+		if (Visuals) Visuals->SetLoadingBudget(WorkMsPerFrame);
+		SettleDeadline = FPlatformTime::Seconds() + MaxSettleSeconds;
+		LoadStep = ELoadStep::Settling;
+		FinishPublishing(GenerationStart);
+		return Runner == Current;
+	}
+
+	const auto bInTime = FPlatformTime::Seconds() < SettleDeadline;
+	const auto bSettled = !Visuals || Visuals->IsSettled();
+	if (!bSettled && bInTime) return true;
+	if (!bSettled) UE_LOG(LogTileWorldGenerator, Warning, TEXT("'%s': The ground around the player is not complete yet, starting anyway"), *GetNameSafe(this));
+	StopGeneration();
 	return false;
 }
 
@@ -276,6 +324,7 @@ void ATileWorldGenerator::StopGeneration()
 	if (Progress && ProgressViewport.IsValid()) ProgressViewport->RemoveViewportWidgetContent(Progress.ToSharedRef());
 	Progress.Reset();
 	ProgressViewport.Reset();
+	if (IsValid(VisualGrid.Get())) VisualGrid->SetLoadingBudget({});
 
 	auto* World = GetWorld();
 	if (bPausedForGeneration && World && !World->bIsTearingDown)
@@ -288,6 +337,14 @@ void ATileWorldGenerator::StopGeneration()
 void ATileWorldGenerator::Destroyed()
 {
 	// The game mode can start generation before this actor gets its own BeginPlay (and hence EndPlay).
+	// Removed while drawing in a world that goes on: finish the map now, or the grid would wait for it forever.
+	const auto* World = GetWorld();
+	auto* Visuals = IsValid(VisualGrid.Get()) ? VisualGrid.Get() : nullptr;
+	float Fraction;
+	if (Runner && LoadStep == ELoadStep::Drawing && Visuals && World && !World->bIsTearingDown)
+	{
+		Visuals->ContinueRebuild(UE_DOUBLE_BIG_NUMBER, Fraction);
+	}
 	if (Runner) StopGeneration();
 	Super::Destroyed();
 }
@@ -298,14 +355,18 @@ void ATileWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void ATileWorldGenerator::PublishWorld(FTileGenerationContext& Context, double StartTime)
+bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 {
 	auto* World = GetWorld();
 	auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
-	if (!TileWorld || World->bIsTearingDown || IsActorBeingDestroyed()) return;
+	if (!TileWorld || World->bIsTearingDown || IsActorBeingDestroyed()) return false;
 
-	const auto Size = Context.Grid.GetSize();
-	ProtectOldFarm(*World, Size);
+	Published = FPublished();
+	Published.Size = Context.Grid.GetSize();
+	Published.Seed = Context.Seed;
+	Published.Start = FPlatformTime::Seconds();
+	ProtectOldFarm(*World, Published.Size);
+	const auto TilesStart = FPlatformTime::Seconds();
 	if (Context.Regions.IsEnabled()) RegionalFarm = Context.ChosenFarmSite;
 	if (!Context.FarmSites.IsEmpty())
 	{
@@ -326,20 +387,37 @@ void ATileWorldGenerator::PublishWorld(FTileGenerationContext& Context, double S
 		TileWorld->SetGrid(MoveTemp(Context.Grid));
 	}
 
+	const auto ResourcesStart = FPlatformTime::Seconds();
 	// After SetGrid: a new map clears the resources of the old one first.
 	if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>())
 	{
 		ResourceWorld->SetGeneratedResources(Context.Resources);
 	}
+	const auto End = FPlatformTime::Seconds();
+	Published.SaveCheckMs = (TilesStart - Published.Start) * 1000.0;
+	Published.TilesMs = (ResourcesStart - TilesStart) * 1000.0;
+	Published.ResourcesMs = (End - ResourcesStart) * 1000.0;
+	return true;
+}
 
-	if (auto* Visuals = FindVisualGrid())
-	{
-		TRACE_CPUPROFILER_EVENT_SCOPE(ATileVisualGrid::RebuildAll);
-		Visuals->RebuildAll(*TileWorld, ChunkSize, Context.Regions.IsEnabled());
-	}
+TOptional<FVector> ATileWorldGenerator::FindStartFocus() const
+{
+	const auto* World = GetWorld();
+	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	FTileFarmSite Farm;
+	if (!TileWorld || !FindChosenFarmSite(TileWorld->GetGrid(), Farm)) return {};
+	return TileWorld->GetLayout().TileCenter(Farm.GetCenter(), Farm.Level);
+}
 
+void ATileWorldGenerator::FinishPublishing(double InGenerationStart)
+{
+	const auto Now = FPlatformTime::Seconds();
+	const auto TotalMs = (Now - Published.Start) * 1000.0;
+	const auto DataMs = Published.SaveCheckMs + Published.TilesMs + Published.ResourcesMs;
+	UE_LOG(LogTileWorldGenerator, Display, TEXT("Published in %.1f ms: save check %.1f, tiles %.1f, resources %.1f, visuals %.1f over %d frames"),
+		TotalMs, Published.SaveCheckMs, Published.TilesMs, Published.ResourcesMs, TotalMs - DataMs, Published.NumFrames);
 	UE_LOG(LogTileWorldGenerator, Display, TEXT("World generated in %.3f s (%d x %d tiles, seed %d)"),
-		FPlatformTime::Seconds() - StartTime, Size.X, Size.Y, Context.Seed);
+		Now - InGenerationStart, Published.Size.X, Published.Size.Y, Published.Seed);
 
 	// Marks the end of generation in a CSV profile. The nightly perf test starts its frame capture on it
 	// (-csvStartOnEvent=WorldGenerated), so the frames it measures are the generated world being played.

@@ -7,6 +7,7 @@
 
 #include "GameFramework/Actor.h"
 #include "Containers/Ticker.h"
+#include "Tasks/Task.h"
 #include "TileVisualGrid.generated.h"
 
 class ANavMeshBoundsVolume;
@@ -17,6 +18,7 @@ class FTileGrid;
 class UTileWorldSubsystem;
 class UTilesVisualDataSet;
 struct FStreamableHandle;
+struct FTileChunkMesh;
 
 
 // Draws the tile map of the world's UTileWorldSubsystem.
@@ -30,6 +32,10 @@ struct FStreamableHandle;
 // frame as the focus moves, and chunks beyond StreamRadius * UnloadMargin are dropped. The chunk under
 // the player and its neighbours are always built at once, so the player never stands where there is
 // no ground. Regional maps fill the rest with distant terrain without collision or navigation.
+//
+// The meshes of the smooth terrain are computed on worker threads from a copy of the tiles around the
+// chunk (TileChunkMesh); the frame's budget goes into their components. A chunk whose tiles change in a
+// game keeps its old ground until the new one is ready.
 UCLASS()
 class CHILLFARMGAME_API ATileVisualGrid : public AActor
 {
@@ -45,7 +51,37 @@ public:
 	// around the focus (all of them when streaming is off).
 	void RebuildAll(UTileWorldSubsystem& InTileWorld, int32 InChunkSize, bool bInRegions = false);
 
-	// Rebuilds the given chunks only.
+	// RebuildAll in steps, for a loading screen: BeginRebuild starts it, then ContinueRebuild is called
+	// every frame and works for about InBudgetMs. It returns true once everything in range is drawn;
+	// OutFraction is how far it got. InFocus is where the player is about to appear, when known.
+	void BeginRebuild(UTileWorldSubsystem& InTileWorld, int32 InChunkSize, bool bInRegions, const TOptional<FVector>& InFocus);
+	bool ContinueRebuild(double InBudgetMs, float& OutFraction);
+
+	// Streaming may take this long per frame instead of BuildBudgetMs while a loading screen hides the
+	// world. Unset goes back to playing.
+	void SetLoadingBudget(const TOptional<double>& InBudgetMs) { LoadingBudgetMs = InBudgetMs; }
+
+	// Where the player is about to appear: the focus until there is a pawn.
+	void SetStartFocus(const FVector& InLocation) { StartFocus = InLocation; }
+
+	// One frame of streaming: shows finished chunks, starts missing ones and drops far ones. Runs by
+	// itself every frame once a map is drawn.
+	void UpdateStreaming();
+
+	// True when every chunk in range of the focus is drawn as its tiles are now, and the ground under the
+	// focus can be stood on.
+	bool IsSettled() const;
+
+	// True when every chunk right around a point is drawn and has its collision.
+	bool IsSolidAround(const FVector& InPoint) const;
+
+	// True while meshes are being computed on workers.
+	bool IsComputing() const { return !MeshesInWork.IsEmpty(); }
+
+	// The smooth ground of a chunk, null when it is not drawn.
+	UProceduralMeshComponent* FindTerrain(const FIntPoint& InChunk) const;
+
+	// Rebuilds the given chunks only. In a game this happens over the next few frames.
 	void RebuildChunks(const TSet<FIntPoint>& InChunks);
 
 	void ClearAllChunks();
@@ -81,12 +117,35 @@ private:
 	// Distance in the XY plane from a point to a chunk's area.
 	double GetChunkDistance(const FTileGrid& InGrid, const FIntPoint& InChunk, const FVector& InPoint) const;
 
-	// Builds missing chunks near the focus and drops far ones. bBuildAll builds every missing chunk
-	// in range now instead of within the frame's budget.
-	void UpdateStreaming(bool bBuildAll);
+	// Chunks in range of a point that are not drawn, nearest first, with their distance.
+	TArray<TPair<double, FIntPoint>> FindMissingChunks(const FTileGrid& InGrid, const FVector& InFocus) const;
+
+	// Chunks this near to the focus are built at once: someone may stand on them.
+	double GetMustBuildDistance(const FTileGrid& InGrid) const;
+
+	// Drawn chunks near the focus whose collision is still cooking on a worker get it now.
+	void CookCollisionAround(const FTileGrid& InGrid, const FVector& InFocus);
+
+	// The smooth terrain's part of UpdateStreaming. Returns how many chunks were shown.
+	int32 ShowFinishedChunks(const FTileGrid& InGrid, const FVector& InFocus, const TArray<TPair<double, FIntPoint>>& InMissing,
+		double InStart, double InBudgetMs, FBox& OutDirtyArea);
+
+	// Starts computing a chunk's mesh on a worker.
+	void StartMesh(const FTileGrid& InGrid, const FIntPoint& InChunk, const FTileTerrainPalette& InPalette, UE::Tasks::ETaskPriority InPriority);
+
+	// Takes a mesh from StartMesh, waiting for it if needed, and shows it. Returns false when only the
+	// colours changed, so the navigation has nothing new to read.
+	bool ShowMesh(const FTileGrid& InGrid, const FIntPoint& InChunk, bool bInCollisionLater);
+
+	// True when changes to tiles are redrawn through StartMesh.
+	bool RedrawsInBackground() const;
+
+	void FinishRebuild(const FTileGrid& InGrid);
 
 	void MarkFarPatches(const FIntPoint& InChunk);
-	void UpdateFarTerrain(const FTileGrid& InGrid, bool bBuildAll);
+
+	// Redraws the dirty patches, for about InBudgetMs. False when some are left.
+	bool UpdateFarTerrain(const FTileGrid& InGrid, double InBudgetMs = UE_DOUBLE_BIG_NUMBER);
 
 	// Streaming runs on the core ticker, every frame in the editor and in a game alike: an actor in
 	// an editor world does not tick, and the editor camera must drive the chunks too.
@@ -95,12 +154,15 @@ private:
 	// Logs what the drawn chunks cost: components, instances and how long a build took.
 	void LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds) const;
 
+	// The chunk's smooth ground as one procedural mesh, instead of tile, slope and cliff pieces, and its
+	// water blockers. Returns false when the chunk was already drawn with this shape and only took the
+	// new colours.
 	// bInCollisionLater: the smooth terrain's collision may be cooked on a worker and arrive a few frames
 	// later. Only for chunks away from the focus, never for one something may be standing on.
-	void BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk, bool bInCollisionLater = false);
+	bool ApplyMesh(const FTileGrid& InGrid, const FIntPoint& InChunk, FTileChunkMesh&& InMesh, bool bInCollisionLater);
 
-	// The chunk's smooth ground as one procedural mesh (TileTerrain), instead of tile, slope and cliff pieces.
-	void BuildChunkTerrain(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd, bool bInCollisionLater);
+	// Builds a chunk on this thread, whichever way the ground is drawn.
+	void BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk);
 
 	// The terrain's colours, read from the tile materials' colour parameter (UTerrainSettings::ColorParameter).
 	FTileTerrainPalette MakeTerrainPalette() const;
@@ -114,6 +176,9 @@ private:
 	UHierarchicalInstancedStaticMeshComponent* CreateChunkComponent(const FString& InBaseName, UStaticMesh* InMesh, UMaterialInterface* InMaterial);
 	void DestroyChunk(const FIntPoint& InChunk);
 	FBox GetChunkBounds(const FTileGrid& InGrid, const FIntPoint& InChunk) const;
+
+	// The tiles of a chunk: [first, end).
+	TPair<FIntPoint, FIntPoint> GetChunkTiles(const FTileGrid& InGrid, const FIntPoint& InChunk) const;
 
 	void HandleTilesChanged(TConstArrayView<FIntPoint> InTiles);
 	void HandleWorldCleared();
@@ -143,7 +208,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Streaming", meta = (ClampMin = "1"))
 	float UnloadMargin = 1.3f;
 
-	// Time per frame spent building chunks, in milliseconds. At least one missing chunk is built per frame.
+	// Time per frame spent on showing and dropping chunks, in milliseconds. One finished chunk is always
+	// let through, so this is a target, not a limit.
 	UPROPERTY(EditAnywhere, Category = "Streaming", meta = (ClampMin = "0.1"))
 	float BuildBudgetMs = 4.f;
 
@@ -156,6 +222,35 @@ private:
 
 	TSet<FIntPoint> DirtyFarPatches;
 	bool bRegions = false;
+
+	// Meshes being computed, of chunks not drawn yet and of drawn ones whose tiles changed. Each task
+	// owns its input, so forgetting one is all it takes to cancel it.
+	struct FMeshInWork
+	{
+		UE::Tasks::TTask<TSharedPtr<FTileChunkMesh>> Task;
+
+		// The tiles changed after the copy was made: compute it again once this one is shown.
+		bool bOutdated = false;
+	};
+	TMap<FIntPoint, FMeshInWork> MeshesInWork;
+
+	// From BeginRebuild to the last ContinueRebuild: the chunks to draw, nearest first, and how many are.
+	struct FRebuild
+	{
+		TArray<FIntPoint> Chunks;
+		int32 NumDone = 0;
+		int32 NumStarted = 0;
+		int32 NumFarPatches = 0;
+		double Start = 0.0;
+		double LongestStepMs = 0.0;
+		FVector Focus = FVector::ZeroVector;
+		FTileTerrainPalette Palette;
+	};
+	TOptional<FRebuild> Rebuild;
+
+	// Where the player is about to appear; used until there is a pawn.
+	TOptional<FVector> StartFocus;
+	TOptional<double> LoadingBudgetMs;
 
 	// Terrain whose collision is still being cooked (bInCollisionLater). Once it is in, the navigation
 	// is told to read the component again.

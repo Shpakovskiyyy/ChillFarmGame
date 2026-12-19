@@ -28,6 +28,7 @@ namespace
 	int32 LabelAreas(const FTileGrid& InGrid, TArray<int32>& OutLabels, ConnectedType&& Connected)
 	{
 		const auto& Layout = InGrid.GetLayout();
+		const auto Tiles = InGrid.GetTiles();
 		OutLabels.Init(INDEX_NONE, Layout.NumTiles());
 
 		int32 NumLabels = 0;
@@ -45,7 +46,7 @@ namespace
 			for (int32 Head = 0; Head < Queue.Num(); ++Head)
 			{
 				const auto Tile = Layout.ToTile(Queue[Head]);
-				const auto& Data = InGrid.GetTile(Tile);
+				const auto& Data = Tiles[Queue[Head]];
 
 				for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 				{
@@ -53,7 +54,7 @@ namespace
 					if (!Layout.Contains(Next)) continue;
 
 					const int32 NextIndex = Layout.ToIndex(Next);
-					if (OutLabels[NextIndex] != INDEX_NONE || !Connected(Data, InGrid.GetTile(Next), Offset)) continue;
+					if (OutLabels[NextIndex] != INDEX_NONE || !Connected(Data, Tiles[NextIndex], Offset)) continue;
 
 					OutLabels[NextIndex] = Label;
 					Queue.Add(NextIndex);
@@ -66,7 +67,12 @@ namespace
 
 int32 TileReachability::ComputeWalkRegions(const FTileGrid& InGrid, TArray<int32>& OutRegions)
 {
-	return LabelAreas(InGrid, OutRegions, &TileReachability::CanStep);
+	return LabelAreas(InGrid, OutRegions, [](const FTileData& From, const FTileData& To, const FIntPoint& Offset)
+	{
+		// Most steps are between flat tiles, where only the levels matter.
+		if (From.IsSlope() || To.IsSlope()) return CanStep(From, To, Offset);
+		return From.Height == To.Height && IsWalkable(From) && IsWalkable(To);
+	});
 }
 
 int32 TileReachability::ComputeLandIslands(const FTileGrid& InGrid, TArray<int32>& OutIslands)

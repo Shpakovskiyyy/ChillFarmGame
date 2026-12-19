@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ETileType.h"
+#include "TileGridLayout.h"
 #include "TileTerrain.generated.h"
 
 class FTileGrid;
@@ -159,10 +160,34 @@ namespace TileTerrain
 	// World Z of the terrain at a world XY, on the same triangles the mesh draws.
 	CHILLFARMGAME_API double GetSurfaceZ(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InWorldXY);
 
+	// The terrain's heights over some tiles, worked out once for the many points that stand on them.
+	// GetSurfaceZ blurs the terrain anew for every point.
+	class CHILLFARMGAME_API FSurfacePatch
+	{
+	public:
+		FSurfacePatch() = default;
+		FSurfacePatch(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FIntRect& InTiles);
+
+	public:
+		bool Contains(const FIntPoint& InTile) const { return Tiles.Contains(InTile); }
+
+		// The same as GetSurfaceZ. The point must be on one of the patch's tiles.
+		double GetZ(const FVector2D& InWorldXY) const;
+
+	private:
+		FTileGridLayout Layout;
+		FIntRect Tiles = FIntRect(0, 0, 0, 0);
+		int32 Subdivisions = 1;
+		TArray<double> Levels;
+	};
+
 	// The tile whose type colours the ground at a point given in tiles: the type that weighs most
 	// around the wobbled point, the tiles' weights rounding their squares off (see GatherColorKeys).
 	// Returns the tile of that type that weighs most there.
 	CHILLFARMGAME_API FIntPoint GetColorTile(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InTilePoint);
+
+	// How many tiles past a chunk BuildChunk reads at most, for a copy of just the tiles it needs.
+	CHILLFARMGAME_API int32 GetChunkMargin(const FTileTerrainShape& InShape, float InWaterBankMaxDistance);
 
 	// The ground of the tiles in [InFirst, InEnd), with skirts down to level 0 along the map's edges,
 	// and the water over and around them. The water's bank distances are read up to InWaterBankMaxDistance

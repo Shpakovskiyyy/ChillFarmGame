@@ -171,6 +171,65 @@ void FTileAlgorithmsSpec::Define()
 			TestTrue(TEXT("Same result"), Levels == Plain);
 		});
 
+		It("matches repeated relaxing on random land, rivers and lakes", [this]()
+		{
+			auto Stream = FRandomStream(20261219);
+			for (int32 Run = 0; Run < 200; ++Run)
+			{
+				const auto Size = FIntPoint(Stream.RandRange(1, 12), Stream.RandRange(1, 12));
+				const int32 NumTiles = Size.X * Size.Y;
+				const int32 MaxStep = Run % 10 ? Stream.RandRange(1, 4) : MAX_uint8;
+				TArray<uint8> Levels;
+				TArray<bool> IsWater;
+				TArray<int32> Body;
+				for (int32 Index = 0; Index < NumTiles; ++Index)
+				{
+					Levels.Add(static_cast<uint8>(Stream.RandRange(0, 20)));
+					IsWater.Add(Stream.RandRange(0, 2) == 0);
+					Body.Add(IsWater[Index] && Stream.RandRange(0, 1) ? Stream.RandRange(0, 1) : INDEX_NONE);
+				}
+				TArray<TPair<int32, int32>> Flow;
+				for (int32 Count = Stream.RandRange(0, 10); Count > 0; --Count)
+				{
+					Flow.Emplace(Stream.RandRange(0, NumTiles - 1), Stream.RandRange(0, NumTiles - 1));
+				}
+
+				// Apply every rule over and over until nothing moves: slow but obviously right.
+				auto Expected = Levels;
+				auto bMoved = true;
+				const auto Lower = [&Expected, &bMoved](int32 To, int32 Limit)
+				{
+					if (Expected[To] <= Limit) return;
+					Expected[To] = static_cast<uint8>(Limit);
+					bMoved = true;
+				};
+				while (bMoved)
+				{
+					bMoved = false;
+					for (int32 From = 0; From < NumTiles; ++From)
+					{
+						for (int32 To = 0; To < NumTiles; ++To)
+						{
+							if (FMath::Abs(From % Size.X - To % Size.X) + FMath::Abs(From / Size.X - To / Size.X) != 1) continue;
+							const auto bLevel = IsWater[To] && (!IsWater[From] || (Body[From] != INDEX_NONE && Body[From] == Body[To]));
+							Lower(To, Expected[From] + (bLevel ? 0 : MaxStep));
+						}
+					}
+					for (const auto& [From, To] : Flow) Lower(To, Expected[From]);
+				}
+
+				int32 ExpectedChanges = 0;
+				for (int32 Index = 0; Index < NumTiles; ++Index)
+				{
+					if (Expected[Index] != Levels[Index]) ++ExpectedChanges;
+				}
+				const TileAlgorithms::FWaterLevelRules Rules{ IsWater, Body, Flow };
+				const int32 Changes = TileAlgorithms::ClampLevelsWithWater(Levels, Size, static_cast<uint8>(MaxStep), Rules);
+				if (!TestTrue(FString::Printf(TEXT("Run %d: levels match"), Run), Levels == Expected)) return;
+				if (!TestEq(*this, FString::Printf(TEXT("Run %d: change count"), Run), Changes, ExpectedChanges)) return;
+			}
+		});
+
 		It("brings water down with a bank that is cut", [this]()
 		{
 			// Land 3, water 3, land 3, then land 1: the clamp cuts the right bank to 2, so the water must follow.

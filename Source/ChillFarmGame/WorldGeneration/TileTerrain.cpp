@@ -143,6 +143,30 @@ namespace TileTerrainPrivate
 
 	int32 GetSubdivisions(const FTileTerrainShape& InShape) { return FMath::Clamp(InShape.Subdivisions, 1, 8); }
 
+	// The cell of samples a world point is in, and where in it.
+	struct FSurfaceCell
+	{
+		FIntPoint Cell;
+		double U = 0.0;
+		double V = 0.0;
+
+		FSurfaceCell(const FTileGridLayout& InLayout, int32 InSubdivisions, const FVector2D& InWorldXY)
+		{
+			const auto Samples = (InWorldXY - FVector2D(InLayout.Origin.X, InLayout.Origin.Y)) / InLayout.TileSize * InSubdivisions;
+			Cell = FIntPoint(FMath::FloorToInt32(Samples.X), FMath::FloorToInt32(Samples.Y));
+			U = Samples.X - Cell.X;
+			V = Samples.Y - Cell.Y;
+		}
+
+		// The level there, on the two triangles of BuildChunk's cells: (0,0) (0,1) (1,0) and (1,0) (0,1) (1,1).
+		double Interpolate(double InL00, double InL10, double InL01, double InL11) const
+		{
+			return U + V <= 1.0
+				? InL00 + U * (InL10 - InL00) + V * (InL01 - InL00)
+				: InL11 + (1.0 - U) * (InL01 - InL11) + (1.0 - V) * (InL10 - InL11);
+		}
+	};
+
 	// Normalised Gaussian weights from -Radius to Radius, in samples.
 	TArray<double> MakeKernel(const FTileTerrainShape& InShape)
 	{
@@ -525,22 +549,42 @@ double TileTerrain::GetSurfaceZ(const FTileGrid& InGrid, const FTileTerrainShape
 	using namespace TileTerrainPrivate;
 
 	const auto& Layout = InGrid.GetLayout();
-	const int32 Subdivisions = GetSubdivisions(InShape);
-	const auto Samples = (InWorldXY - FVector2D(Layout.Origin.X, Layout.Origin.Y)) / Layout.TileSize * Subdivisions;
-	const auto Cell = FIntPoint(FMath::FloorToInt32(Samples.X), FMath::FloorToInt32(Samples.Y));
-	const auto U = Samples.X - Cell.X;
-	const auto V = Samples.Y - Cell.Y;
-
+	const FSurfaceCell At(Layout, GetSubdivisions(InShape), InWorldXY);
 	TArray<double> Levels;
-	ComputeLevels(InGrid, InShape, Cell, Cell + FIntPoint(1, 1), Levels);
+	ComputeLevels(InGrid, InShape, At.Cell, At.Cell + FIntPoint(1, 1), Levels);
 	if (Levels.Num() != 4) return Layout.Origin.Z;
-	const double L00 = Levels[0], L10 = Levels[1], L01 = Levels[2], L11 = Levels[3];
+	return Layout.Origin.Z + At.Interpolate(Levels[0], Levels[1], Levels[2], Levels[3]) * Layout.LevelHeight;
+}
 
-	// The two triangles of BuildChunk's cells: (0,0) (0,1) (1,0) and (1,0) (0,1) (1,1).
-	const auto Level = U + V <= 1.0
-		? L00 + U * (L10 - L00) + V * (L01 - L00)
-		: L11 + (1.0 - U) * (L01 - L11) + (1.0 - V) * (L10 - L11);
-	return Layout.Origin.Z + Level * Layout.LevelHeight;
+TileTerrain::FSurfacePatch::FSurfacePatch(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FIntRect& InTiles)
+	: Layout(InGrid.GetLayout())
+	, Tiles(InTiles)
+	, Subdivisions(TileTerrainPrivate::GetSubdivisions(InShape))
+{
+	ComputeLevels(InGrid, InShape, Tiles.Min * Subdivisions, Tiles.Max * Subdivisions, Levels);
+}
+
+double TileTerrain::FSurfacePatch::GetZ(const FVector2D& InWorldXY) const
+{
+	const TileTerrainPrivate::FSurfaceCell At(Layout, Subdivisions, InWorldXY);
+	const auto First = At.Cell - Tiles.Min * Subdivisions;
+	const auto Cells = Tiles.Size() * Subdivisions;
+	if (!ensure(First.X >= 0 && First.Y >= 0 && First.X < Cells.X && First.Y < Cells.Y)) return Layout.Origin.Z;
+
+	const int32 Row = Cells.X + 1;
+	const int32 Index = First.X + First.Y * Row;
+	if (!Levels.IsValidIndex(Index + Row + 1)) return Layout.Origin.Z;
+	return Layout.Origin.Z + At.Interpolate(Levels[Index], Levels[Index + 1], Levels[Index + Row], Levels[Index + Row + 1]) * Layout.LevelHeight;
+}
+
+int32 TileTerrain::GetChunkMargin(const FTileTerrainShape& InShape, float InWaterBankMaxDistance)
+{
+	// MountainNormal compares tiles 3 past a lattice of 4.
+	constexpr int32 MountainReach = 8;
+	// The blur, the wobble, and whole steps for the normals' extra sample, rounding and a flaring ramp.
+	const int32 HeightReach = FMath::CeilToInt32(3.f * InShape.Softness + InShape.EdgeWobble) + 5;
+	const int32 BankReach = FMath::CeilToInt32(FMath::Max(0.f, InWaterBankMaxDistance)) + 2;
+	return FMath::Max3(MountainReach, HeightReach, BankReach);
 }
 
 void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FTileTerrainPalette& InPalette,

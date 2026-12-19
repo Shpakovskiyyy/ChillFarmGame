@@ -42,8 +42,20 @@ namespace PCGWorldFillNodesPrivate
 		virtual bool ExecuteInternal(FPCGContext* Context) const override;
 	};
 
+	// Where scattering has got to: it takes longer than PCG's share of a frame.
+	struct FDecorationPointsContext : public FPCGContext
+	{
+		TArray<WorldFillRules::FDecorationInstance> Instances;
+		TileTerrain::FSurfacePatch Surface;
+		int32 NextInput = 0;
+		int32 NextPoint = 0;
+	};
+
 	class FDecorationPointsElement : public FLiveWorldElement
 	{
+	public:
+		virtual FPCGContext* CreateContext() override { return new FDecorationPointsContext(); }
+
 	protected:
 		virtual bool ExecuteInternal(FPCGContext* Context) const override;
 	};
@@ -70,6 +82,14 @@ namespace PCGWorldFillNodesPrivate
 	int32 PointSeed(const FIntPoint& InTile, int32 InIndex = 0)
 	{
 		return static_cast<int32>(HashCombineFast(GetTypeHash(InTile), static_cast<uint32>(InIndex)));
+	}
+
+	// The rows of a cell whose heights are worked out together: a few, so that one strip fits in a frame.
+	FIntRect SurfaceStrip(const FIntRect& InCellTiles, int32 InTileY)
+	{
+		constexpr int32 StripRows = 4;
+		const int32 First = InCellTiles.Min.Y + (InTileY - InCellTiles.Min.Y) / StripRows * StripRows;
+		return FIntRect(InCellTiles.Min.X, First, InCellTiles.Max.X, FMath::Min(First + StripRows, InCellTiles.Max.Y));
 	}
 
 	// One resource as the spawner sees it.
@@ -320,9 +340,16 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 	const auto bSmoothTerrain = UTerrainSettings::UseSmoothTerrain();
 	const auto& TerrainShape = GetDefault<UTerrainSettings>()->Shape;
 
-	TArray<WorldFillRules::FDecorationInstance> Instances;
-	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel))
+	const auto CellTiles = WorldFillRules::TilesInBox(Layout, PCGWorldFill::GetBounds(*Context));
+
+	auto& Work = *static_cast<FDecorationPointsContext*>(Context);
+	auto& Instances = Work.Instances;
+	// The ground may have changed since the last slice.
+	Work.Surface = {};
+	const auto Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
+	for (; Work.NextInput < Inputs.Num(); ++Work.NextInput, Work.NextPoint = 0)
 	{
+		const auto& Input = Inputs[Work.NextInput];
 		const auto* Points = Cast<UPCGBasePointData>(Input.Data);
 		if (!Points) continue;
 
@@ -342,8 +369,9 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 		const auto* RoadAttribute = Find(WorldFillAttributes::RoadDistance);
 
 		const auto Entries = Points->GetConstMetadataEntryValueRange();
-		for (int32 Index = 0; Index < Points->GetNumPoints(); ++Index)
+		while (Work.NextPoint < Points->GetNumPoints())
 		{
+			const int32 Index = Work.NextPoint++;
 			const FIntPoint Tile(TileXAttribute->GetValueFromItemKey(Entries[Index]), TileYAttribute->GetValueFromItemKey(Entries[Index]));
 			if (!Grid.Contains(Tile)) continue;
 
@@ -365,17 +393,28 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 
 			// The smooth terrain rounds the tile's rim, so anything off its centre stands on the terrain
 			// rather than on the tile's flat level.
-			if (!bSmoothTerrain) continue;
-
-			for (int32 New = FirstNew; New < Instances.Num(); ++New)
+			if (bSmoothTerrain && Instances.Num() > FirstNew)
 			{
-				auto Location = Instances[New].Transform.GetLocation();
-				Location.Z = TileTerrain::GetSurfaceZ(Grid, TerrainShape, FVector2D(Location));
-				Instances[New].Transform.SetLocation(Location);
+				const auto bInCell = CellTiles.Contains(Tile);
+				if (bInCell && !Work.Surface.Contains(Tile)) Work.Surface = TileTerrain::FSurfacePatch(Grid, TerrainShape, SurfaceStrip(CellTiles, Tile.Y));
+				for (int32 New = FirstNew; New < Instances.Num(); ++New)
+				{
+					auto Location = Instances[New].Transform.GetLocation();
+					Location.Z = bInCell ? Work.Surface.GetZ(FVector2D(Location)) : TileTerrain::GetSurfaceZ(Grid, TerrainShape, FVector2D(Location));
+					Instances[New].Transform.SetLocation(Location);
+				}
 			}
+
+			// PCG calls again, next frame if need be, until this returns true.
+			if (Context->ShouldStop()) return false;
 		}
 	}
 
+	// The set may have been edited between slices.
+	Instances.RemoveAll([Set](const auto& Instance)
+	{
+		return !Set->Layers.IsValidIndex(Instance.Layer) || !Set->Layers[Instance.Layer].Meshes.IsValidIndex(Instance.Mesh);
+	});
 	auto* Data = PCGWorldFill::NewPoints(*Context, Instances.Num());
 	auto* MeshAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Mesh);
 	auto* LayerAttribute = PCGWorldFill::MakeAttribute<FName>(*Data, WorldFillAttributes::Layer);

@@ -3,6 +3,7 @@
 
 #include "Generation/TileGenerationPasses.h"
 
+#include "Generation/ParallelTiles.h"
 #include "Generation/TileGenerationContext.h"
 #include "RoadWidth.h"
 #include "TileFarmSites.h"
@@ -179,11 +180,11 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 	// the plots of the connected sites so roads end beside them, not on them.
 	TArray<float> Costs;
 	Costs.SetNumUninitialized(NumTiles);
-	for (int32 Index = 0; Index < NumTiles; ++Index)
+	ParallelTiles::ForEach(TEXT("RoadCosts"), Layout, [&](int32 Index)
 	{
 		const auto Tile = Layout.ToTile(Index);
 		Costs[Index] = Grid.HasNeighborOfType(Tile, ETileType::Water) ? -1.f : GetStepCost(Grid.GetTiles()[Index]);
-	}
+	});
 	for (int32 SiteIndex = 0; SiteIndex < SiteMap.Sites.Num(); ++SiteIndex)
 	{
 		const auto& Site = SiteMap.Sites[SiteIndex];

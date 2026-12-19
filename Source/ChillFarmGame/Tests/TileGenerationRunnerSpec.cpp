@@ -5,6 +5,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "FarmSaveSubsystem.h"
+#include "RegionRules.h"
 #include "TileGenerationRunner.h"
 #include "Generation/TileGenerationPass.h"
 #include "HAL/PlatformProcess.h"
@@ -87,6 +89,74 @@ void FTileGenerationRunnerSpec::Define()
 				TestNull(TEXT("Only one result"), Runner.TakeResult());
 			});
 		}
+
+		// Saves depend on the map a seed gives. This is the whole pipeline a game runs, regions and
+		// villages included, against the map it gave before generation was last touched for speed.
+		It("keeps the regional map of seed 5, on the worker and off it", [this]()
+		{
+			constexpr uint32 ExpectedHash = 0x7037c822;
+			const auto Data = MakeTestWorldData();
+			auto Passes = MakeDefaultPasses(8, true);
+			auto* Type = NewObject<UResourceTypeData>();
+			// The id seeds the placement. Without one it is the object's name, which counts up with every spec run.
+			Type->Id = TEXT("ResourceTypeData_2");
+			Type->Density.Add(EBiomeType::Plains, 0.3f);
+			Type->Density.Add(EBiomeType::Forest, 0.5f);
+			Passes.Resources->ResourceSet = NewObject<UResourceSet>();
+			Passes.Resources->ResourceSet->Types.Add(Type);
+			auto* Regions = NewObject<URegionLayoutPass>();
+			Regions->Profiles = RegionRules::BuiltInProfiles();
+			TArray<const UTileGenerationPass*> List{ Regions };
+			List.Append(Passes.List());
+
+			const auto Layout = MakeLayout(512, 512);
+			FTileGrid Whole(Layout);
+			FTileGenerationContext Context(Whole, 5);
+			Context.Biomes = Data.Biomes;
+			Context.DefaultRuleSet = Data.DefaultRules;
+			Context.FarmSiteSettings = MakeTestSiteSettings();
+			if (!TestTrue(TEXT("RunPasses"), TileGeneration::RunPasses(List, Context))) return;
+
+			// Recording every change runs the passes on one core.
+			FTileGrid Recorded(Layout);
+			FTileGenerationContext Recording(Recorded, 5);
+			Recording.Biomes = Data.Biomes;
+			Recording.DefaultRuleSet = Data.DefaultRules;
+			Recording.FarmSiteSettings = MakeTestSiteSettings();
+			int32 NumChanges = 0;
+			Recording.OnChange = [&NumChanges](const FTileChange&) { ++NumChanges; };
+			if (!TestTrue(TEXT("RunPasses on one core"), TileGeneration::RunPasses(List, Recording))) return;
+			TestTrue(TEXT("Changes recorded"), NumChanges > Layout.NumTiles());
+			TestEq(*this, TEXT("Map on one core"), UFarmSaveSubsystem::HashTiles(Recorded.GetTiles()), ExpectedHash);
+
+			FTileGenerationRunner Runner(Layout, 5);
+			const auto bStarted = Runner.Start(List, Data.Biomes, Data.DefaultRules, MakeTestSiteSettings(), FIntPoint::NoneValue);
+			if (!TestTrue(TEXT("Started"), bStarted)) return;
+			const auto Deadline = FPlatformTime::Seconds() + 60.0;
+			while (!Runner.IsReady() && FPlatformTime::Seconds() < Deadline) FPlatformProcess::SleepNoStats(0.001f);
+			const auto* Result = Runner.TakeResult();
+			if (!TestNotNull(TEXT("Finished"), Result)) return;
+
+			TSet<ERegionId> Used;
+			for (const auto& Pair : Context.Regions.Tiles) Used.Add(Pair.Primary);
+			AddInfo(FString::Printf(TEXT("%d regions, %d rivers, %d villages, %d resources, map %08x"), Used.Num(),
+				Context.Rivers.Num(), Context.Villages.Num(), Context.Resources.Num(), UFarmSaveSubsystem::HashTiles(Whole.GetTiles())));
+			TestTrue(TEXT("More than the meadow"), Used.Num() > 1);
+			TestFalse(TEXT("Placed resources"), Context.Resources.IsEmpty());
+
+			TestEq(*this, TEXT("Map without the worker"), UFarmSaveSubsystem::HashTiles(Whole.GetTiles()), ExpectedHash);
+			TestEq(*this, TEXT("Map from the worker"), UFarmSaveSubsystem::HashTiles(Result->Grid.GetTiles()), ExpectedHash);
+			TestEq(*this, TEXT("Chosen farm"), Result->ChosenFarmSite, Context.ChosenFarmSite);
+			TestTrue(TEXT("Same villages"), Result->Villages == Context.Villages);
+			if (!TestEqual(TEXT("Resource count"), Result->Resources.Num(), Context.Resources.Num())) return;
+			auto bMatch = true;
+			for (int32 Index = 0; Index < Context.Resources.Num(); ++Index)
+			{
+				bMatch &= Result->Resources[Index].Tile == Context.Resources[Index].Tile;
+				bMatch &= Result->Resources[Index].Seed == Context.Resources[Index].Seed;
+			}
+			TestTrue(TEXT("Same resources"), bMatch);
+		});
 
 		It("discards the result when cancelled during generation", [this]()
 		{

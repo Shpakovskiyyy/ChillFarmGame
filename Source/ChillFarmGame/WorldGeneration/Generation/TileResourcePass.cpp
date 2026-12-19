@@ -3,6 +3,7 @@
 
 #include "Generation/TileGenerationPasses.h"
 
+#include "Generation/ParallelTiles.h"
 #include "Generation/TileGenerationContext.h"
 #include "ResourceRules.h"
 #include "ResourceType.h"
@@ -194,7 +195,7 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 	TArray<FTileResource> Placed;
 	TArray<int32> ResourceAt;
 	ResourceAt.Init(INDEX_NONE, NumTiles);
-	TArray<TPair<uint32, int32>> Candidates;
+	using FCandidate = TPair<uint32, int32>;
 	TBitArray<> OwnType;
 
 	for (UResourceTypeData* Type : ResourceSet->Types)
@@ -205,19 +206,18 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 		const uint32 TypeSalt = FCrc::StrCrc32(*IdText);
 		const auto ClumpOffset = FVector2D(ToUnit(HashTile(PassSeed, TypeSalt, -1)) * 1000.f, ToUnit(HashTile(PassSeed, TypeSalt, -2)) * 1000.f);
 
-		Candidates.Reset();
-		for (int32 Index = 0; Index < NumTiles; ++Index)
+		auto Candidates = ParallelTiles::Collect<FCandidate>(TEXT("ResourcePlaces"), Layout, [&](int32 Index, TArray<FCandidate>& OutCandidates)
 		{
 			const auto& Tile = Grid.GetTiles()[Index];
-			if (ResourceAt[Index] != INDEX_NONE || Reserved[Index] || !CanHoldResource(Tile)) continue;
-			if (!Type->AllowedTiles.Contains(Tile.Type)) continue;
-			if (Tile.Fertility < Type->MinFertility || Tile.Fertility > Type->MaxFertility) continue;
-			if (Tile.Moisture < Type->MinMoisture || Tile.Moisture > Type->MaxMoisture) continue;
-			if (!IsDistanceInRange(WaterDistance[Index], Type->MinWaterDistance, Type->MaxWaterDistance)) continue;
-			if (!IsDistanceInRange(RoadDistance[Index], Type->MinRoadDistance, 0)) continue;
+			if (ResourceAt[Index] != INDEX_NONE || Reserved[Index] || !CanHoldResource(Tile)) return;
+			if (!Type->AllowedTiles.Contains(Tile.Type)) return;
+			if (Tile.Fertility < Type->MinFertility || Tile.Fertility > Type->MaxFertility) return;
+			if (Tile.Moisture < Type->MinMoisture || Tile.Moisture > Type->MaxMoisture) return;
+			if (!IsDistanceInRange(WaterDistance[Index], Type->MinWaterDistance, Type->MaxWaterDistance)) return;
+			if (!IsDistanceInRange(RoadDistance[Index], Type->MinRoadDistance, 0)) return;
 
 			auto Chance = Type->GetDensity(Tile.Biome);
-			if (Chance <= 0.f) continue;
+			if (Chance <= 0.f) return;
 
 			const FIntPoint TileCoords = Layout.ToTile(Index);
 			if (Type->Clumping > 0.f)
@@ -225,11 +225,11 @@ void UResourcePass::Execute(FTileGenerationContext& Context) const
 				const auto Noise = ClumpNoise(FVector2D(TileCoords.X * Type->ClumpScale + ClumpOffset.X, TileCoords.Y * Type->ClumpScale + ClumpOffset.Y));
 				Chance *= FMath::Lerp(1.f, FMath::SmoothStep(0.45f, 0.55f, Noise) * 2.f, Type->Clumping);
 			}
-			if (ToUnit(HashTile(PassSeed, TypeSalt, Index)) >= Chance) continue;
-			if (Type->bAvoidCliffEdges && IsCliffTop(Grid, TileCoords)) continue;
+			if (ToUnit(HashTile(PassSeed, TypeSalt, Index)) >= Chance) return;
+			if (Type->bAvoidCliffEdges && IsCliffTop(Grid, TileCoords)) return;
 
-			Candidates.Emplace(HashTile(PassSeed, TypeSalt ^ 0x9E3779B9u, Index), Index);
-		}
+			OutCandidates.Emplace(HashTile(PassSeed, TypeSalt ^ 0x9E3779B9u, Index), Index);
+		});
 
 		// A random order, so spacing keeps a random subset instead of favouring the first rows.
 		Candidates.Sort([](const TPair<uint32, int32>& A, const TPair<uint32, int32>& B)

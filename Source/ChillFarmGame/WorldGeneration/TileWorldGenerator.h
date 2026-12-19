@@ -84,7 +84,15 @@ private:
 	bool TickGeneration(float DeltaTime);
 	void UpdateProgress() const;
 	void StopGeneration();
-	void PublishWorld(FTileGenerationContext& Context, double StartTime);
+
+	// Hands the finished map to the world's subsystems. False when the world is going away.
+	bool PublishTiles(FTileGenerationContext& Context);
+
+	// Where the player is about to appear, when the map decides it: a chosen farm.
+	TOptional<FVector> FindStartFocus() const;
+
+	// After the map is drawn: logs the times and tells everyone.
+	void FinishPublishing(double InGenerationStart);
 
 	// A level stores its own copy of the pass list, so a pass added to the default pipeline after the
 	// level was saved would be missing there and silently never run. Puts every such pass back, right
@@ -160,4 +168,27 @@ private:
 	TWeakObjectPtr<UGameViewportClient> ProgressViewport;
 	double GenerationStart = 0.0;
 	bool bPausedForGeneration = false;
+
+	// What a game does behind the loading screen, one after the other and a little every frame.
+	enum class ELoadStep : uint8
+	{
+		Generating,	// the passes run on a worker
+		Drawing,	// the chunks around the start are built
+		Settling,	// the player is there; wait until the ground where they stand is complete
+	};
+	ELoadStep LoadStep = ELoadStep::Generating;
+	double SettleDeadline = 0.0;
+
+	// The map being published and how long that has taken, for the log.
+	struct FPublished
+	{
+		FIntPoint Size = FIntPoint::ZeroValue;
+		int32 Seed = 0;
+		double Start = 0.0;
+		double SaveCheckMs = 0.0;
+		double TilesMs = 0.0;
+		double ResourcesMs = 0.0;
+		int32 NumFrames = 0;
+	};
+	FPublished Published;
 };
