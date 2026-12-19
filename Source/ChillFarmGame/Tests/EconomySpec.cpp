@@ -306,6 +306,66 @@ void FEconomySpec::Define()
 			TestTrue(TEXT("Open on the sale day"), Stall.GetOptions(Crop, 7, 10.f)[0].bEnabled);
 		});
 	});
+
+	Describe("The bank", [this]()
+	{
+		It("keeps savings, with interest, across nights and a load", [this]()
+		{
+			FStationContext Context;
+			Context.Farmer = NewObject<UFarmerComponent>();
+			Context.Farmer->AddMoney(1900);
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::Bank, {}, Context);
+			TestEq(*this, TEXT("Choices"), Options.Num(), 7);
+			TestTrue(TEXT("A tap saves 100"), Options[0].Verb == EStationVerb::Deposit && Options[0].Money == 100 && Options[0].bEnabled);
+			TestTrue(TEXT("Nothing to take out or pay back"), !Options[2].bEnabled && !Options[3].bEnabled && !Options[6].bEnabled);
+
+			TestTrue(TEXT("Deposit all"), FarmStations::Do(Options[1], Context));
+			Context.Farmer->RunNight(1, nullptr);
+			TestEq(*this, TEXT("Interest"), Context.Farmer->GetLastNight().Interest, 20);
+			TestTrue(TEXT("Said"), HasLine(Context.Farmer->GetLastNight().GetLines(), TEXT("Savings earned 20g")));
+
+			auto* Loaded = NewObject<UFarmerComponent>();
+			Loaded->RestoreFrom(RoundTrip(*Context.Farmer));
+			TestEq(*this, TEXT("Wallet"), Loaded->GetMoney(), 0);
+			TestEq(*this, TEXT("Savings"), Loaded->GetAccounts().Savings, 2020);
+			TestTrue(TEXT("On the panel"), HasLine(FarmStations::Describe(EFarmStationKind::Bank, Context).Lines, TEXT("2,020g")));
+
+			Context.Farmer = Loaded;
+			TestTrue(TEXT("Withdraw all"), FarmStations::Do(FarmStations::GetOptions(EFarmStationKind::Bank, {}, Context)[3], Context));
+			TestEq(*this, TEXT("Back in the wallet"), Loaded->GetMoney(), 2020);
+		});
+
+		It("lends once, and is paid back", [this]()
+		{
+			FStationContext Context;
+			Context.Farmer = NewObject<UFarmerComponent>();
+			TestTrue(TEXT("Borrow 1,000"), FarmStations::Do(FarmStations::GetOptions(EFarmStationKind::Bank, {}, Context)[4], Context));
+			TestEq(*this, TEXT("Wallet"), Context.Farmer->GetMoney(), 1100);
+			TestEq(*this, TEXT("Debt"), Context.Farmer->GetAccounts().Debt, 1100);
+
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::Bank, {}, Context);
+			TestFalse(TEXT("No second loan"), Options[4].bEnabled || Options[5].bEnabled);
+			TestFalse(TEXT("Not behind the wheel's back either"), Context.Farmer->Borrow(1000));
+
+			auto* Loaded = NewObject<UFarmerComponent>();
+			Loaded->RestoreFrom(RoundTrip(*Context.Farmer));
+			TestEq(*this, TEXT("Debt after a load"), Loaded->GetAccounts().Debt, 1100);
+
+			TestTrue(TEXT("Repay"), FarmStations::Do(Options[6], Context));
+			TestEq(*this, TEXT("Debt paid"), Context.Farmer->GetAccounts().Debt, 0);
+			TestEq(*this, TEXT("From the wallet"), Context.Farmer->GetMoney(), 0);
+		});
+
+		It("has nothing on an older save, whatever there was before", [this]()
+		{
+			auto* Farmer = NewObject<UFarmerComponent>();
+			Farmer->Borrow(1000);
+			Farmer->Deposit(500);
+			Farmer->RestoreFrom(FSavedFarmer());
+			TestEq(*this, TEXT("Savings"), Farmer->GetAccounts().Savings, 0);
+			TestEq(*this, TEXT("Debt"), Farmer->GetAccounts().Debt, 0);
+		});
+	});
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -6,7 +6,9 @@
 #include "FarmerComponent.h"
 #include "Experience.h"
 #include "FarmCalendar.h"
+#include "Loan.h"
 #include "ProfitPerDay.h"
+#include "Savings.h"
 #include "SeasonEnd.h"
 #include "ShippingSubsystem.h"
 #include "ShopPrice.h"
@@ -223,6 +225,58 @@ namespace FarmStationPrivate
 			: LOCTEXT("TooPoorToRepair", "Not enough money to repair the hoe");
 		return { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan) };
 	}
+
+	FStationOption BankOption(EStationVerb InVerb, int32 InAmount, const FText& InLabel, bool bInEnabled, const FText& InDescription)
+	{
+		FStationOption Option;
+		Option.Verb = InVerb;
+		Option.Money = InAmount;
+		Option.Label = InLabel;
+		Option.Detail = InAmount > 0 ? Money(InAmount) : FText::GetEmpty();
+		Option.Description = InDescription;
+		Option.bEnabled = bInEnabled;
+		return Option;
+	}
+
+	TArray<FStationOption> BankOptions(const FStationContext& InContext)
+	{
+		const auto* Farmer = InContext.Farmer;
+		if (!Farmer) return {};
+
+		constexpr int32 SmallAmount = 100;
+		const auto& Accounts = Farmer->GetAccounts();
+		const int32 Gold = Accounts.Wallet.Gold;
+		const auto bInDebt = Accounts.Debt > 0;
+		TArray<FStationOption> Options;
+
+		// Savings first: a tap never takes a loan.
+		const auto SaveMore = bInDebt ? LOCTEXT("NoInterest", "Savings earn nothing while you have a debt")
+			: FText::Format(LOCTEXT("InterestDesc", "Savings earn {0}% a night, {1} at most"), FText::AsNumber(Savings::DailyInterestPercent), Money(Savings::DailyInterestCap));
+		const auto NotInWallet = LOCTEXT("NotInWallet", "You do not have that much");
+		const auto Deposit = LOCTEXT("Deposit", "Deposit");
+		Options.Add(BankOption(EStationVerb::Deposit, SmallAmount, Deposit, Gold >= SmallAmount, Gold >= SmallAmount ? SaveMore : NotInWallet));
+		Options.Add(BankOption(EStationVerb::Deposit, Gold, LOCTEXT("DepositAll", "Deposit all"), Gold > 0, Gold > 0 ? SaveMore : NotInWallet));
+
+		const auto TakeOut = LOCTEXT("WithdrawDesc", "Take it back, whenever you like");
+		const auto NotSaved = LOCTEXT("NotSaved", "Your savings are smaller than that");
+		const int32 Saved = Accounts.Savings;
+		Options.Add(BankOption(EStationVerb::Withdraw, SmallAmount, LOCTEXT("Withdraw", "Withdraw"), Saved >= SmallAmount, Saved >= SmallAmount ? TakeOut : NotSaved));
+		Options.Add(BankOption(EStationVerb::Withdraw, Saved, LOCTEXT("WithdrawAll", "Withdraw all"), Saved > 0, Saved > 0 ? TakeOut : LOCTEXT("NoSavings", "You have no savings")));
+
+		for (const int32 Amount : { 1000, Loan::MaxAmount })
+		{
+			int32 Owed = 0;
+			int32 Lent = 0;
+			Loan::Borrow(Owed, Lent, Amount);
+			Options.Add(BankOption(EStationVerb::Borrow, Amount, LOCTEXT("Borrow", "Borrow"), !bInDebt,
+				bInDebt ? LOCTEXT("OneLoan", "Pay back your debt first") : FText::Format(LOCTEXT("BorrowDesc", "You pay back {0}, whenever you like"), Money(Owed))));
+		}
+
+		const int32 Payable = FMath::Min(Accounts.Debt, Gold);
+		Options.Add(BankOption(EStationVerb::Repay, Payable, LOCTEXT("Repay", "Repay"), Payable > 0,
+			!bInDebt ? LOCTEXT("NoDebt", "You have no debt") : Payable > 0 ? LOCTEXT("RepayDesc", "Pay back all you can") : LOCTEXT("NothingToRepay", "You have no money to pay back with")));
+		return Options;
+	}
 }
 
 
@@ -236,6 +290,7 @@ namespace FarmStations
 			case EFarmStationKind::SeedStall:   return LOCTEXT("SeedStall", "Seed stall");
 			case EFarmStationKind::Bed:         return LOCTEXT("Bed", "Bed");
 			case EFarmStationKind::Workbench:   return LOCTEXT("Workbench", "Workbench");
+			case EFarmStationKind::Bank:        return LOCTEXT("Bank", "Bank");
 		}
 		return FText::GetEmpty();
 	}
@@ -249,6 +304,7 @@ namespace FarmStations
 			case EFarmStationKind::SeedStall:   return SeedStallOptions(InStallSeeds, InContext);
 			case EFarmStationKind::Bed:         return BedOptions(InContext);
 			case EFarmStationKind::Workbench:   return WorkbenchOptions(InContext);
+			case EFarmStationKind::Bank:        return BankOptions(InContext);
 		}
 		return {};
 	}
@@ -286,6 +342,11 @@ namespace FarmStations
 					Description.Lines.Add(FText::Format(LOCTEXT("HoeWear", "Hoe {0} / {1}"),
 						FText::AsNumber(Farmer->GetHoeWear().Durability), FText::AsNumber(Farmer->GetHoeWear().Max)));
 				}
+				break;
+			case EFarmStationKind::Bank:
+				if (!Farmer) break;
+				Description.Lines.Add(FText::Format(LOCTEXT("BankSavings", "Savings: {0}"), Money(Farmer->GetAccounts().Savings)));
+				Description.Lines.Add(FText::Format(LOCTEXT("BankDebt", "Debt: {0}"), Money(Farmer->GetAccounts().Debt)));
 				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
@@ -352,6 +413,10 @@ namespace FarmStations
 			}
 			case EStationVerb::Repair:  return Farmer->RepairHoe();
 			case EStationVerb::Upgrade: return Farmer->UpgradeTool(InOption.Tool);
+			case EStationVerb::Deposit:  return Farmer->Deposit(InOption.Money);
+			case EStationVerb::Withdraw: return Farmer->Withdraw(InOption.Money);
+			case EStationVerb::Borrow:   return Farmer->Borrow(InOption.Money);
+			case EStationVerb::Repay:    return Farmer->Repay(InOption.Money) > 0;
 		}
 		return false;
 	}
@@ -458,6 +523,10 @@ void AFarmStation::BuildLook()
 		case EFarmStationKind::Workbench:
 			Shape(Body, Cube, FVector(0.0, 0.0, 27.5), FVector(0.8, 0.5, 0.55), FLinearColor(0.5f, 0.36f, 0.2f));
 			Shape(Top, Cube, FVector(0.0, 0.0, 60.0), FVector(0.95, 0.65, 0.1), FLinearColor(0.35f, 0.37f, 0.4f));
+			break;
+		case EFarmStationKind::Bank:
+			Shape(Body, Cube, FVector(0.0, 0.0, 45.0), FVector(0.7, 0.55, 0.9), FLinearColor(0.52f, 0.53f, 0.56f));
+			Shape(Top, Cube, FVector(0.0, 0.0, 95.0), FVector(0.8, 0.65, 0.1), FLinearColor(0.85f, 0.62f, 0.15f));
 			break;
 	}
 }

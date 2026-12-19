@@ -92,6 +92,11 @@ public:
 	void AddMoney(int32 InAmount) { Accounts.Wallet.Earn(InAmount); }
 	// Takes the money, or nothing when there is not enough. Something free is always affordable.
 	bool TrySpend(int32 InAmount);
+	// The bank. Each does all of it or nothing; Repay pays what it can and returns that (FFarmAccounts).
+	bool Deposit(int32 InAmount) { return Accounts.Deposit(InAmount); }
+	bool Withdraw(int32 InAmount) { return Accounts.Withdraw(InAmount); }
+	bool Borrow(int32 InAmount) { return Accounts.Borrow(InAmount); }
+	int32 Repay(int32 InAmount) { return Accounts.Repay(InAmount); }
 
 	// The night of InDay, the day that is ending. The money first: the shipping bin's payout goes into the wallet
 	// and the earnings ledger. Then the farmer: the day's effects end, the can is filled and they wake with the

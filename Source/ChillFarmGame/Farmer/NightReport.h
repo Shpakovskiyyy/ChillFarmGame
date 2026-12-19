@@ -14,6 +14,9 @@ struct CHILLFARMGAME_API FNightReport
 	// How many earnings milestones tonight's payout reached.
 	int32 NewMilestones = 0;
 
+	// What the savings earned.
+	int32 Interest = 0;
+
 	// The summary's lines, in the order the night did them.
 	TArray<FText> GetLines() const;
 };

@@ -186,6 +186,14 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 			ShowMessage(FText::Format(LOCTEXT("Upgraded", "{0}: level {1}"), FarmTools::GetToolName(FFarmToolSlot::MakeTool(InOption.Tool)),
 				FText::AsNumber(Farmer->GetToolLevel(InOption.Tool))));
 			break;
+		case EStationVerb::Deposit:
+		case EStationVerb::Withdraw:
+			ShowMessage(FText::Format(LOCTEXT("SavingsNow", "Savings: {0}g"), FText::AsNumber(Farmer->GetAccounts().Savings)));
+			break;
+		case EStationVerb::Borrow:
+		case EStationVerb::Repay:
+			ShowMessage(FText::Format(LOCTEXT("DebtNow", "Debt: {0}g"), FText::AsNumber(Farmer->GetAccounts().Debt)));
+			break;
 	}
 	return true;
 }

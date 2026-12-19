@@ -31,6 +31,8 @@ enum class EFarmStationKind : uint8
 	Bed,
 	// Repairs the hoe and upgrades the tools for money.
 	Workbench,
+	// Keeps savings and lends money.
+	Bank,
 };
 
 
@@ -43,6 +45,10 @@ enum class EStationVerb : uint8
 	Sleep,
 	Repair,
 	Upgrade,
+	Deposit,
+	Withdraw,
+	Borrow,
+	Repay,
 };
 
 
@@ -54,7 +60,7 @@ struct FStationOption
 	int32 Count = 0;
 	// What Upgrade makes better.
 	EFarmTool Tool = EFarmTool::Hand;
-	// Total money it costs (Buy, Repair, Upgrade) or brings (Ship, ShipAll).
+	// Total money it costs (Buy, Repair, Upgrade), brings (Ship, ShipAll) or moves (the bank's).
 	int32 Money = 0;
 
 	FText Label;
@@ -95,7 +101,7 @@ namespace FarmStations
 }
 
 
-// A station standing on a tile: the shipping bin, the seed stall, the bed or the workbench.
+// A station standing on a tile: the shipping bin, the seed stall, the bed, the workbench or the bank.
 //
 // Placed by the game mode around the farm (see AChillFarmGameGameMode::SpawnStations) or by hand in a
 // level. The player taps the use button on it for its first choice or holds it for the wheel, like on

@@ -132,6 +132,13 @@ struct FSavedFarmer
 	UPROPERTY()
 	int32 Money = INDEX_NONE;
 
+	// 0 in saves made before there was a bank.
+	UPROPERTY()
+	int32 Savings = 0;
+
+	UPROPERTY()
+	int32 Debt = 0;
+
 	// Sorted by day. Empty in saves made before earnings were kept: the milestones then count from 0.
 	UPROPERTY()
 	TArray<FSavedEarning> Earnings;

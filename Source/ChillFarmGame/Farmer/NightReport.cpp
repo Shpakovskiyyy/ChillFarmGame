@@ -15,6 +15,8 @@ TArray<FText> FNightReport::GetLines() const
 	}
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 
+	if (Interest > 0) Lines.Add(FText::Format(LOCTEXT("Interest", "Savings earned {0}g"), FText::AsNumber(Interest)));
+
 	const int32 Reached = Milestones::GetReached(TotalEarned);
 	for (int32 Milestone = Reached - NewMilestones + 1; Milestone <= Reached; ++Milestone)
 	{

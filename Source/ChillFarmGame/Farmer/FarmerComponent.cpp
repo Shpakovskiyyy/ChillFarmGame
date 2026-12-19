@@ -122,6 +122,7 @@ void UFarmerComponent::RunAccountsNight(int32 InDay, UShippingSubsystem* InShipp
 	}
 
 	const auto Night = Accounts.RunNight(InDay, LastNight.Payout.Total);
+	LastNight.Interest = Night.Interest;
 	LastNight.NewMilestones = Night.NewMilestones;
 	LastNight.TotalEarned = Accounts.Ledger.TotalBetween(1, InDay);
 }
@@ -400,6 +401,8 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 		}
 	}
 	OutSaved.Money = GetMoney();
+	OutSaved.Savings = Accounts.Savings;
+	OutSaved.Debt = Accounts.Debt;
 	OutSaved.Earnings.Reset();
 	for (const auto& Pair : Accounts.Ledger.Totals) OutSaved.Earnings.Add({ Pair.Key, Pair.Value });
 	// The same ledger always gives the same save.
@@ -435,6 +438,8 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 	// Saves from before money existed keep the starting money.
 	if (InSaved.Money >= 0) Accounts.Wallet.Gold = FMath::Min(InSaved.Money, FWallet::GoldCap);
 	// Always replaced, also by nothing: an older save loaded mid-play must not keep today's.
+	Accounts.Savings = FMath::Clamp(InSaved.Savings, 0, FWallet::GoldCap);
+	Accounts.Debt = FMath::Max(0, InSaved.Debt);
 	Accounts.Ledger = FEarningsLedger();
 	for (const auto& Earning : InSaved.Earnings) Accounts.Ledger.Add(Earning.Day, Earning.Amount);
 
