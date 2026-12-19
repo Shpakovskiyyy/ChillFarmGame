@@ -2,15 +2,24 @@
 
 #include "CoreMinimal.h"
 
+#include "ShopHours.generated.h"
+
 // When a village shop is open. Pure rules on the day number and the clock hour, so nothing is saved
 // and every load gives the same answer.
+USTRUCT(BlueprintType)
 struct CHILLFARMGAME_API FShopHours
 {
+	GENERATED_BODY()
+
 	// Clock hours 6..26, as in FarmCalendar. The shop is open from Open (included) to Close (excluded).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hours", meta = (ClampMin = "6", ClampMax = "26"))
 	float Open = 9.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hours", meta = (ClampMin = "6", ClampMax = "26"))
 	float Close = 17.f;
 
 	// Weekday index (0..6, day 1 is weekday 0) the shop is closed. -1 never closes.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hours", meta = (ClampMin = "-1", ClampMax = "6"))
 	int32 ClosedWeekday = 6;
 };
 

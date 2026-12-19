@@ -7,6 +7,7 @@
 
 #include "TileTestUtils.h"
 #include "CropType.h"
+#include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "FarmSaveGame.h"
 #include "FarmerTestWorld.h"
@@ -32,6 +33,26 @@ namespace EconomySpecPrivate
 	{
 		return InLines.ContainsByPredicate([&InPart](const FText& InLine) { return InLine.ToString().Contains(InPart); });
 	}
+
+	// A seed stall on any day at any hour, and a farmer with 100g.
+	struct FStall
+	{
+		FStationContext Context;
+
+		FStall()
+		{
+			Context.Farmer = NewObject<UFarmerComponent>();
+			Context.DayCycle = NewObject<UDayCycleSubsystem>();
+		}
+
+		TArray<FStationOption> GetOptions(const UCropType* InCrop, int32 InDay, float InHour = 12.f) const
+		{
+			const auto DayPart = (InHour - FarmCalendar::DayStartHour) / (FarmCalendar::DayEndHour - FarmCalendar::DayStartHour);
+			Context.DayCycle->RestoreTime(InDay, DayPart * UDayCycleSubsystem::GetDayLengthSeconds());
+			const TArray<const UCropType*> Seeds = { InCrop };
+			return FarmStations::GetOptions(EFarmStationKind::SeedStall, Seeds, Context);
+		}
+	};
 
 	// A farm save with this farmer in it, written and read back like a slot.
 	FSavedFarmer RoundTrip(const UFarmerComponent& InFarmer)
@@ -213,6 +234,76 @@ void FEconomySpec::Define()
 			Older->RecentlySold.Reset();
 			TestTrue(TEXT("Older applied"), Fresh.World->GetSubsystem<UFarmSaveSubsystem>()->Apply(*Older));
 			TestTrue(TEXT("Full prices"), FreshShipping->GetRecentlySold().IsEmpty());
+		});
+	});
+
+	Describe("The seed stall", [this]()
+	{
+		It("has a sale every seventh day", [this]()
+		{
+			const FStall Stall;
+			const auto* Crop = MakeCrop(25);
+			TestEq(*this, TEXT("Day 6"), Stall.GetOptions(Crop, 6)[0].Money, 10);
+			const auto Options = Stall.GetOptions(Crop, 7);
+			TestTrue(TEXT("Day 7"), Options.Num() == 2 && Options[0].Money == 8 && Options[1].Money == 40);
+			TestTrue(TEXT("Says so"), HasLine(FarmStations::Describe(EFarmStationKind::SeedStall, Stall.Context).Lines, TEXT("20% off")));
+			TestTrue(TEXT("Buys"), FarmStations::Do(Options[0], Stall.Context));
+			TestEq(*this, TEXT("Paid"), Stall.Context.Farmer->GetMoney(), 92);
+		});
+
+		It("sells a crop only in its seasons", [this]()
+		{
+			const FStall Stall;
+			auto* Crop = MakeCrop(25);
+			Crop->Seasons = { EFarmSeason::Summer };
+			const auto Spring = Stall.GetOptions(Crop, 1);
+			TestTrue(TEXT("Nothing in spring, and it says why"), Spring.Num() == 1 && !Spring[0].bEnabled && !Spring[0].Description.IsEmpty());
+			TestFalse(TEXT("Nothing to buy"), FarmStations::Do(Spring[0], Stall.Context));
+			TestEq(*this, TEXT("Summer"), Stall.GetOptions(Crop, 29).Num(), 2);
+		});
+
+		It("warns only about seeds that cannot ripen in time", [this]()
+		{
+			const FStall Stall;
+			auto* Crop = MakeCrop(25);
+			Crop->Seasons = { EFarmSeason::Spring };
+			const auto Warns = [&Stall, Crop](int32 InDay) { return Stall.GetOptions(Crop, InDay)[0].Description.ToString().Contains(TEXT("Not ripe")); };
+			// Four nights: those of days 25 to 28 are enough.
+			TestFalse(TEXT("Day 25"), Warns(25));
+			TestTrue(TEXT("Day 26"), Warns(26));
+			TestTrue(TEXT("It can still be bought"), Stall.GetOptions(Crop, 26)[0].bEnabled);
+			Crop->Seasons.Add(EFarmSeason::Summer);
+			TestFalse(TEXT("It grows on in summer"), Warns(26));
+			Crop->Seasons.Reset();
+			TestFalse(TEXT("It grows all year"), Warns(26));
+		});
+
+		It("shows gold a day, except for crops that grow again", [this]()
+		{
+			const FStall Stall;
+			auto* Crop = MakeCrop(25);
+			Crop->HarvestYield = 2;
+			// 2 x 25 - 10 over 4 nights.
+			TestTrue(TEXT("Once"), Stall.GetOptions(Crop, 1)[0].Description.ToString().Contains(TEXT("about 10g a day")));
+			Crop->RegrowStage = 1;
+			TestFalse(TEXT("Again and again"), Stall.GetOptions(Crop, 1)[0].Description.ToString().Contains(TEXT("a day")));
+		});
+
+		It("keeps a shop's hours, and the farm's own stall has none", [this]()
+		{
+			FStall Stall;
+			const auto* Crop = MakeCrop(25);
+			TestTrue(TEXT("The farm's stall at 18:00"), Stall.GetOptions(Crop, 1, 18.f)[0].bEnabled);
+
+			Stall.Context.Hours = FShopHours();
+			Stall.Context.Hours->ClosedWeekday = 2;
+			TestTrue(TEXT("Open at 10:00"), Stall.GetOptions(Crop, 1, 10.f)[0].bEnabled);
+			const auto Evening = Stall.GetOptions(Crop, 1, 18.f);
+			TestTrue(TEXT("Closed at 18:00"), Evening.Num() == 1 && !Evening[0].bEnabled);
+			TestTrue(TEXT("Opens tomorrow"), Evening[0].Description.ToString().Contains(TEXT("day 2 at 9:00")));
+			TestTrue(TEXT("Opens later today"), Stall.GetOptions(Crop, 1, 7.f)[0].Description.ToString().Contains(TEXT("opens at 9:00")));
+			TestFalse(TEXT("Closed all of day 3"), Stall.GetOptions(Crop, 3, 10.f)[0].bEnabled);
+			TestTrue(TEXT("Open on the sale day"), Stall.GetOptions(Crop, 7, 10.f)[0].bEnabled);
 		});
 	});
 }

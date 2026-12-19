@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 
 #include "FarmTool.h"
+#include "ShopHours.h"
 #include "TileInfo.h"
 
 #include "FarmStation.generated.h"
@@ -72,6 +73,9 @@ struct FStationContext
 
 	// For the bed's forecast; none in a world without weather.
 	const UWeatherSubsystem* Weather = nullptr;
+
+	// When the shop is open. Unset: always.
+	TOptional<FShopHours> Hours;
 };
 
 
@@ -110,7 +114,7 @@ public:
 	EFarmStationKind GetKind() const { return Kind; }
 	void SetKind(EFarmStationKind InKind);
 
-	// What the seed stall sells. Empty: the placeholder crop.
+	// What the seed stall sells over the year; the season decides what is there today. Empty: the placeholder crop.
 	TArray<const UCropType*> GetStallSeeds() const;
 
 	FStationContext MakeContext(UFarmerComponent* InFarmer) const;
@@ -128,6 +132,14 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (EditCondition = "Kind == EFarmStationKind::SeedStall"))
 	TArray<TObjectPtr<UCropType>> StallSeeds;
+
+	// Off for the farm's own stall, which never closes. A village shop keeps hours.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (EditCondition = "Kind == EFarmStationKind::SeedStall"))
+	bool bKeepsHours = false;
+
+	// Never closed on weekday 6: that is the sale day (ShopSale).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (EditCondition = "Kind == EFarmStationKind::SeedStall && bKeepsHours"))
+	FShopHours Hours;
 
 	// Stands on the top of the tile; the shapes are placed relative to it.
 	UPROPERTY(VisibleAnywhere, Category = "Station")
