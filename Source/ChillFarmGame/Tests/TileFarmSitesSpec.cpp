@@ -93,6 +93,37 @@ void FTileFarmSitesSpec::Define()
 			}
 		});
 
+		It("matches the brute force answer on random maps", [this]()
+		{
+			auto Stream = FRandomStream(20261219);
+			for (int32 Run = 0; Run < 100; ++Run)
+			{
+				const auto Size = FIntPoint(Stream.RandRange(1, 24), Stream.RandRange(1, 24));
+				auto Grid = FTileGrid(MakeLayout(Size.X, Size.Y));
+				TArray<FIntPoint> Sources;
+				for (int32 Count = Stream.RandRange(1, 4); Count > 0; --Count)
+				{
+					Sources.Emplace(Stream.RandRange(0, Size.X - 1), Stream.RandRange(0, Size.Y - 1));
+					Grid.ApplyMutation(Sources.Last(), FTileMutation().SetType(ETileType::Road));
+				}
+				TArray<int32> Distances;
+				TileFarmSites::ComputeDistanceField(Grid, [](const FTileData& Tile) { return Tile.Type == ETileType::Road; }, Distances);
+
+				auto bSame = true;
+				for (int32 Index = 0; Index < Distances.Num(); ++Index)
+				{
+					const auto Tile = Grid.GetLayout().ToTile(Index);
+					int32 Nearest = MAX_int32;
+					for (const auto& Source : Sources)
+					{
+						Nearest = FMath::Min(Nearest, FMath::Abs(Source.X - Tile.X) + FMath::Abs(Source.Y - Tile.Y));
+					}
+					bSame &= Distances[Index] == Nearest;
+				}
+				if (!TestTrue(FString::Printf(TEXT("Run %d"), Run), bSame)) return;
+			}
+		});
+
 		It("gives every tile INDEX_NONE when there is no source", [this]()
 		{
 			const auto Grid = MakeGrid({ TEXT("GGG"), TEXT("GGG") });

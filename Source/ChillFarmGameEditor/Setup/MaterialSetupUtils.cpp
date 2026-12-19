@@ -104,7 +104,9 @@ void MaterialSetup::AddCustomInput(UMaterialExpressionCustom& InCustom, FName In
 
 UMaterialExpression* MaterialSetup::AddWorldPosition(UMaterial& InMaterial, int32 InX, int32 InY)
 {
-	auto* World = CastChecked<UMaterialExpressionWorldPosition>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionWorldPosition::StaticClass(), InX - 300, InY));
+	constexpr int32 WorldPositionToTruncateSpacingX = 300;
+	auto* World = CastChecked<UMaterialExpressionWorldPosition>(UMaterialEditingLibrary::CreateMaterialExpression(
+		&InMaterial, UMaterialExpressionWorldPosition::StaticClass(), InX - WorldPositionToTruncateSpacingX, InY));
 	World->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
 	// The map is about 1 km across, well inside float precision.
 	auto* Truncate = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTruncateLWC::StaticClass(), InX, InY);

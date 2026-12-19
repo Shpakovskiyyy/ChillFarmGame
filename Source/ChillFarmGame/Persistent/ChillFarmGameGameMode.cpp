@@ -79,7 +79,9 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	// continues where they saved. Stations come after the load, so they see the loaded tiles.
 	FTransform SavedPlayer;
 	auto* Save = GetWorld()->GetSubsystem<UFarmSaveSubsystem>();
-	if (Save && Save->LoadOnStart(SavedPlayer))
+	// New Game from the main menu starts a fresh farm; the old save stays until the first autosave.
+	const auto bNewGame = UGameplayStatics::HasOption(OptionsString, TEXT("NewGame"));
+	if (Save && !bNewGame && Save->LoadOnStart(SavedPlayer))
 	{
 		if (bHasHome) SpawnStations(Home);
 		RestartPlayerAtTransform(Controller, SavedPlayer);
@@ -156,13 +158,16 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	};
 
 	// In a row three tiles behind the home tile, then the nearest good spot to that, ring by ring.
+	constexpr int32 StationRowOffsetTiles = -3;
+	constexpr int32 StationSideOffsetTiles = 2;
+	constexpr int32 StationSearchRadiusTiles = 6;
 	struct FPlan { EFarmStationKind Kind; FIntPoint Offset; };
 	const FPlan Plans[] = {
-		{ EFarmStationKind::Bed,         FIntPoint(0, -3) },
-		{ EFarmStationKind::ShippingBin, FIntPoint(2, -3) },
-		{ EFarmStationKind::SeedStall,   FIntPoint(-2, -3) },
+		{ EFarmStationKind::Bed,         FIntPoint(0, StationRowOffsetTiles) },
+		{ EFarmStationKind::ShippingBin, FIntPoint(StationSideOffsetTiles, StationRowOffsetTiles) },
+		{ EFarmStationKind::SeedStall,   FIntPoint(-StationSideOffsetTiles, StationRowOffsetTiles) },
 		// Last, so it never moves the others on a farm that had only those.
-		{ EFarmStationKind::Workbench,   FIntPoint(4, -3) },
+		{ EFarmStationKind::Workbench,   FIntPoint(2 * StationSideOffsetTiles, StationRowOffsetTiles) },
 	};
 	TSet<FIntPoint> Taken;
 	TArray<FIntPoint> Occupy;
@@ -170,7 +175,7 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	{
 		const auto Wanted = InHome + Plan.Offset;
 		TOptional<FIntPoint> Spot;
-		for (int32 Ring = 0; Ring <= 6 && !Spot.IsSet(); ++Ring)
+		for (int32 Ring = 0; Ring <= StationSearchRadiusTiles && !Spot.IsSet(); ++Ring)
 		{
 			for (int32 Y = -Ring; Y <= Ring && !Spot.IsSet(); ++Y)
 			{

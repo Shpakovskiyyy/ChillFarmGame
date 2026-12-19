@@ -18,7 +18,11 @@ int32 UAimDotWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Allott
 		LayerId, InWidgetStyle, bParentEnabled);
 
 	// A dark rim against the sky, a white centre against the ground.
-	static const FSlateRoundedBoxBrush Dot(FLinearColor::White, 4.f, FLinearColor(0.f, 0.f, 0.f, 0.75f), 1.5f);
+	constexpr float DotCornerRadiusSlateUnits = 4.f;
+	constexpr float DotOutlineOpacity = 0.75f;
+	constexpr float DotOutlineWidthSlateUnits = 1.5f;
+	static const FSlateRoundedBoxBrush Dot(FLinearColor::White, DotCornerRadiusSlateUnits,
+		FLinearColor(0.f, 0.f, 0.f, DotOutlineOpacity), DotOutlineWidthSlateUnits);
 	const auto Size = FVector2f(8.f);
 	const auto At = (FVector2f(AllottedGeometry.GetLocalSize()) - Size) * 0.5f;
 	FSlateDrawElement::MakeBox(OutDrawElements, Layer + 1,

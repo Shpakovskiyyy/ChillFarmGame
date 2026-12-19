@@ -14,7 +14,8 @@ namespace CameraRigRules
 
 	float StepZoom(float InDistance, float InNotches, const FCameraRigTuning& InTuning)
 	{
-		const auto Step = FMath::Max(InTuning.ZoomStep, 1.001f);
+		constexpr float MinZoomStepMultiplier = 1.001f;
+		const auto Step = FMath::Max(InTuning.ZoomStep, MinZoomStepMultiplier);
 		return ClampDistance(InDistance * FMath::Pow(Step, -InNotches), InTuning);
 	}
 
@@ -32,7 +33,9 @@ namespace CameraRigRules
 
 	float ClampLookPitch(float InPitch)
 	{
-		return FMath::Clamp(InPitch, -60.f, 35.f);
+		constexpr float MinLookPitchDegrees = -60.f;
+		constexpr float MaxLookPitchDegrees = 35.f;
+		return FMath::Clamp(InPitch, MinLookPitchDegrees, MaxLookPitchDegrees);
 	}
 
 	FShoulderCameraPose PoseForDistance(float InDistance, const FCameraRigTuning& InTuning, float InLookPitch)
@@ -53,7 +56,9 @@ namespace CameraRigRules
 	{
 		if (InDistance >= InTuning.MinDistance) return false;
 		// Allow a little room for the exponential ease, which only approaches its target.
-		const auto Notches = bInShoulder ? 1.5f : 0.25f;
+		constexpr float ShoulderInputExitNotches = 1.5f;
+		constexpr float ShoulderInputEnterNotches = 0.25f;
+		const auto Notches = bInShoulder ? ShoulderInputExitNotches : ShoulderInputEnterNotches;
 		return InDistance <= StepZoom(InTuning.ShoulderDistance, -Notches, InTuning);
 	}
 
@@ -71,7 +76,8 @@ namespace CameraRigRules
 
 	float StepYaw(float InTargetYaw, int32 InSteps, const FCameraRigTuning& InTuning)
 	{
-		const auto Step = FMath::Clamp(InTuning.YawStep, 1.f, 180.f);
+		constexpr float MaxYawStepDegrees = 180.f;
+		const auto Step = FMath::Clamp(InTuning.YawStep, 1.f, MaxYawStepDegrees);
 		const auto Snapped = FMath::RoundToFloat(InTargetYaw / Step) * Step;
 		return FRotator::NormalizeAxis(Snapped + Step * InSteps);
 	}

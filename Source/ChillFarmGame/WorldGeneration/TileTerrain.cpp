@@ -21,9 +21,14 @@ namespace TileTerrainPrivate
 
 	uint32 HashCell(int32 InX, int32 InY, uint32 InSalt)
 	{
-		uint32 Hash = static_cast<uint32>(InX) * 0x8da6b343u ^ static_cast<uint32>(InY) * 0xd8163841u ^ InSalt * 0xcb1ab31fu;
+		constexpr uint32 CellHashXMultiplier = 0x8da6b343u;
+		constexpr uint32 CellHashYMultiplier = 0xd8163841u;
+		constexpr uint32 CellHashSaltMultiplier = 0xcb1ab31fu;
+		constexpr uint32 CellHashMixMultiplier = 0x5bd1e995u;
+		uint32 Hash = static_cast<uint32>(InX) * CellHashXMultiplier ^ static_cast<uint32>(InY) * CellHashYMultiplier
+			^ InSalt * CellHashSaltMultiplier;
 		Hash ^= Hash >> 13;
-		Hash *= 0x5bd1e995u;
+		Hash *= CellHashMixMultiplier;
 		Hash ^= Hash >> 15;
 		return Hash;
 	}
@@ -42,7 +47,9 @@ namespace TileTerrainPrivate
 
 		const auto Corner = [InSalt](int32 InX, int32 InY)
 		{
-			return static_cast<double>(HashCell(InX, InY, InSalt) & 0xFFFFFFu) / 16777215.0 * 2.0 - 1.0;
+			constexpr uint32 NoiseHashMask = 0xFFFFFFu;
+			constexpr double MaxMaskedNoiseHash = 16777215.0;
+			return static_cast<double>(HashCell(InX, InY, InSalt) & NoiseHashMask) / MaxMaskedNoiseHash * 2.0 - 1.0;
 		};
 		const auto North = FMath::Lerp(Corner(X, Y), Corner(X + 1, Y), U);
 		const auto South = FMath::Lerp(Corner(X, Y + 1), Corner(X + 1, Y + 1), U);
@@ -52,7 +59,8 @@ namespace TileTerrainPrivate
 	FVector2D Wobble(const FTileTerrainShape& InShape, const FVector2D& InTilePoint)
 	{
 		if (InShape.EdgeWobble <= 0.f) return InTilePoint;
-		const auto Noise = InTilePoint / FMath::Max(InShape.WobbleScale, 0.01f);
+		constexpr float MinWobbleScaleTiles = 0.01f;
+		const auto Noise = InTilePoint / FMath::Max(InShape.WobbleScale, MinWobbleScaleTiles);
 		return InTilePoint + FVector2D(ValueNoise(Noise, WobbleSaltX), ValueNoise(Noise, WobbleSaltY)) * InShape.EdgeWobble;
 	}
 
@@ -128,8 +136,13 @@ namespace TileTerrainPrivate
 	void SharpFields(const FTileGrid& InGrid, const FTileTerrainShape& InShape, int32 InSubdivisions, const FVector2D& InTilePoint, double& OutLevel, double& OutRamp)
 	{
 		const auto Centre = Wobble(InShape, InTilePoint);
-		const auto Offset = 0.25 / InSubdivisions;
-		const FVector2D Offsets[4] = { FVector2D(-Offset, -Offset), FVector2D(Offset, -Offset), FVector2D(-Offset, Offset), FVector2D(Offset, Offset) };
+		constexpr double HalfSamplingSquareInSamples = 0.25;
+		const auto Offset = HalfSamplingSquareInSamples / InSubdivisions;
+		constexpr int32 SharpFieldSampleCount = 4;
+		const FVector2D Offsets[SharpFieldSampleCount] = {
+			FVector2D(-Offset, -Offset), FVector2D(Offset, -Offset),
+			FVector2D(-Offset, Offset), FVector2D(Offset, Offset)
+		};
 		OutLevel = 0.0;
 		OutRamp = 0.0;
 		for (const auto& Each : Offsets)
@@ -141,15 +154,44 @@ namespace TileTerrainPrivate
 		}
 	}
 
-	int32 GetSubdivisions(const FTileTerrainShape& InShape) { return FMath::Clamp(InShape.Subdivisions, 1, 8); }
+	int32 GetSubdivisions(const FTileTerrainShape& InShape)
+	{
+		return FMath::Clamp(InShape.Subdivisions, 1, TileTerrain::MaxTerrainSubdivisions);
+	}
+
+	// The cell of samples a world point is in, and where in it.
+	struct FSurfaceCell
+	{
+		FIntPoint Cell;
+		double U = 0.0;
+		double V = 0.0;
+
+		FSurfaceCell(const FTileGridLayout& InLayout, int32 InSubdivisions, const FVector2D& InWorldXY)
+		{
+			const auto Samples = (InWorldXY - FVector2D(InLayout.Origin.X, InLayout.Origin.Y)) / InLayout.TileSize * InSubdivisions;
+			Cell = FIntPoint(FMath::FloorToInt32(Samples.X), FMath::FloorToInt32(Samples.Y));
+			U = Samples.X - Cell.X;
+			V = Samples.Y - Cell.Y;
+		}
+
+		// The level there, on the two triangles of BuildChunk's cells: (0,0) (0,1) (1,0) and (1,0) (0,1) (1,1).
+		double Interpolate(double InL00, double InL10, double InL01, double InL11) const
+		{
+			return U + V <= 1.0
+				? InL00 + U * (InL10 - InL00) + V * (InL01 - InL00)
+				: InL11 + (1.0 - U) * (InL01 - InL11) + (1.0 - V) * (InL10 - InL11);
+		}
+	};
 
 	// Normalised Gaussian weights from -Radius to Radius, in samples.
 	TArray<double> MakeKernel(const FTileTerrainShape& InShape)
 	{
+		constexpr double MinBlurSigmaSamples = 1e-3;
+		constexpr double KernelRadiusInSigmas = 3.0;
 		const auto Sigma = static_cast<double>(InShape.Softness) * GetSubdivisions(InShape);
-		if (Sigma < 1e-3) return { 1.0 };
+		if (Sigma < MinBlurSigmaSamples) return { 1.0 };
 
-		const int32 Radius = FMath::CeilToInt32(3.0 * Sigma);
+		const int32 Radius = FMath::CeilToInt32(KernelRadiusInSigmas * Sigma);
 		TArray<double> Weights;
 		Weights.SetNum(2 * Radius + 1);
 		auto Sum = 0.0;
@@ -168,8 +210,9 @@ namespace TileTerrainPrivate
 	double RoundShare(double InShare, double InRoundness)
 	{
 		// Fully covered or fully clear stays exactly 1 or 0, whatever rounding the blur's sum left.
-		if (InShare >= 1.0 - 1e-9) return 1.0;
-		if (InShare <= 1e-9) return 0.0;
+		constexpr double ShareRoundingTolerance = 1e-9;
+		if (InShare >= 1.0 - ShareRoundingTolerance) return 1.0;
+		if (InShare <= ShareRoundingTolerance) return 0.0;
 		if (InRoundness <= 0.0) return InShare >= 0.5 ? 1.0 : 0.0;
 		return FMath::SmoothStep(0.5 - InRoundness, 0.5 + InRoundness, InShare);
 	}
@@ -206,7 +249,8 @@ namespace TileTerrainPrivate
 	{
 		const auto Centre = FIntPoint(FMath::FloorToInt32(InTilePoint.X), FMath::FloorToInt32(InTilePoint.Y));
 		const int32 Reach = FMath::CeilToInt32(WaterReach);
-		auto Best = WaterReach + 1e-9;
+		constexpr double WaterDistanceToleranceTiles = 1e-9;
+		auto Best = WaterReach + WaterDistanceToleranceTiles;
 		TOptional<int32> Level;
 		for (int32 DY = -Reach - 1; DY <= Reach; ++DY)
 		{
@@ -220,8 +264,9 @@ namespace TileTerrainPrivate
 				const auto OutY = FMath::Max3(Tile.Y - InTilePoint.Y, 0.0, InTilePoint.Y - (Tile.Y + 1));
 				const auto Distance = FMath::Sqrt(OutX * OutX + OutY * OutY);
 				// The nearest water; on a tie (a point on both), the lower one, the same from every side.
-				if (!(Distance < Best - 1e-9)
-					&& !(Distance < Best + 1e-9 && Level.IsSet() && Data->Height < Level.GetValue()))
+				if (!(Distance < Best - WaterDistanceToleranceTiles)
+					&& !(Distance < Best + WaterDistanceToleranceTiles && Level.IsSet()
+						&& Data->Height < Level.GetValue()))
 				{
 					continue;
 				}
@@ -244,13 +289,20 @@ namespace TileTerrainPrivate
 		double TileWeight = 0.0;
 	};
 
-	int32 MakeColorKey(const FTileData& InTile) { return static_cast<int32>(InTile.Type) * 2 + (InTile.HasFlag(ETileFlags::Watered) ? 1 : 0); }
+	constexpr int32 ColorKeysPerTileType = 2;
+	constexpr int32 MaxAdjacentColorKeys = 4;
+
+	int32 MakeColorKey(const FTileData& InTile)
+	{
+		return static_cast<int32>(InTile.Type) * ColorKeysPerTileType + (InTile.IsWet() ? 1 : 0);
+	}
 
 	// The types around a (wobbled) point and their weights, which add up to 1. Each of the four tiles
 	// whose centres surround the point weighs from 1 at its own centre to 0 at its neighbours', along a
 	// smoothstep each way. So a tile's middle is always its own type, a lone tile reads as a rounded
 	// square, a diagonal stair of tiles as one gently waving border, and the inside corner of an L as a curve.
-	int32 GatherColorKeys(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InTilePoint, FColorKey (&OutKeys)[4])
+	int32 GatherColorKeys(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InTilePoint,
+		FColorKey (&OutKeys)[MaxAdjacentColorKeys])
 	{
 		const auto Point = Wobble(InShape, InTilePoint) - FVector2D(0.5, 0.5);
 		const auto Size = InGrid.GetSize();
@@ -286,19 +338,20 @@ namespace TileTerrainPrivate
 	}
 
 	// The heaviest of the gathered types; the first one on a tie.
-	int32 FindHeaviest(const FColorKey (&InKeys)[4], int32 InNum)
+	int32 FindHeaviest(const FColorKey (&InKeys)[MaxAdjacentColorKeys], int32 InNum)
 	{
+		constexpr double ColorWeightTieTolerance = 1e-12;
 		int32 Best = 0;
 		for (int32 Index = 1; Index < InNum; ++Index)
 		{
-			if (InKeys[Index].Weight > InKeys[Best].Weight + 1e-12) Best = Index;
+			if (InKeys[Index].Weight > InKeys[Best].Weight + ColorWeightTieTolerance) Best = Index;
 		}
 		return Best;
 	}
 
 	FLinearColor GetKeyColor(const FTileTerrainPalette& InPalette, int32 InKey)
 	{
-		const int32 Type = InKey / 2;
+		const int32 Type = InKey / ColorKeysPerTileType;
 		if (Type == static_cast<int32>(ETileType::Water)) return InPalette.WaterBed;
 		if (Type < 0 || Type >= UE_ARRAY_COUNT(InPalette.Types)) return InPalette.Cliff;
 		return (InKey & 1) ? InPalette.WateredTypes[Type] : InPalette.Types[Type];
@@ -309,12 +362,16 @@ namespace TileTerrainPrivate
 	// border itself is a short blend instead of the mesh's stair steps.
 	FLinearColor GetGroundColor(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FTileTerrainPalette& InPalette, const FVector2D& InTilePoint)
 	{
-		FColorKey Keys[4];
+		FColorKey Keys[MaxAdjacentColorKeys];
 		const int32 Num = GatherColorKeys(InGrid, InShape, InTilePoint, Keys);
 		if (Num == 0) return InPalette.Cliff;
 
 		const auto Softness = FMath::Clamp(static_cast<double>(InShape.ColorSoftness), 0.0, 1.0);
-		if (Num == 1 || Softness <= 1e-3) return GetKeyColor(InPalette, Keys[FindHeaviest(Keys, Num)].Key);
+		constexpr double HardColorEdgeMaxSoftness = 1e-3;
+		if (Num == 1 || Softness <= HardColorEdgeMaxSoftness)
+		{
+			return GetKeyColor(InPalette, Keys[FindHeaviest(Keys, Num)].Key);
+		}
 
 		const auto Power = 1.0 / Softness;
 		auto Sum = FLinearColor::Transparent;
@@ -332,6 +389,14 @@ namespace TileTerrainPrivate
 	// a horizontal cliff stripe on every metre of an otherwise continuous hillside.
 	FVector MountainNormal(const FTileGrid& Grid, const FVector2D& Point, const FVector& Normal, double Level)
 	{
+		constexpr int32 GradientReachTiles = 3;
+		constexpr double GradientSpanTiles = 2.0 * GradientReachTiles;
+		constexpr int32 MountainNormalGridStepTiles = 4;
+		constexpr double MountainNormalSampleSpacingTiles = static_cast<double>(MountainNormalGridStepTiles);
+		constexpr double BroadNormalMaxWeight = 0.93;
+		constexpr double BroadNormalStartLevel = 3.0;
+		constexpr double BroadNormalFullLevel = 6.0;
+
 		const auto& Layout = Grid.GetLayout();
 		const auto At = [&](int32 X, int32 Y)
 		{
@@ -341,17 +406,19 @@ namespace TileTerrainPrivate
 		};
 		const auto Gradient = [&](int32 X, int32 Y)
 		{
-			return FVector(At(X - 3, Y) - At(X + 3, Y), At(X, Y - 3) - At(X, Y + 3),
-				6.0 * Layout.TileSize / Layout.LevelHeight);
+			return FVector(At(X - GradientReachTiles, Y) - At(X + GradientReachTiles, Y),
+				At(X, Y - GradientReachTiles) - At(X, Y + GradientReachTiles),
+				GradientSpanTiles * Layout.TileSize / Layout.LevelHeight);
 		};
-		const int32 X = FMath::FloorToInt32(Point.X / 4.0) * 4;
-		const int32 Y = FMath::FloorToInt32(Point.Y / 4.0) * 4;
-		const auto U = (Point.X - X) / 4.0;
-		const auto V = (Point.Y - Y) / 4.0;
-		const auto North = FMath::Lerp(Gradient(X, Y), Gradient(X + 4, Y), U);
-		const auto South = FMath::Lerp(Gradient(X, Y + 4), Gradient(X + 4, Y + 4), U);
+		const int32 X = FMath::FloorToInt32(Point.X / MountainNormalSampleSpacingTiles) * MountainNormalGridStepTiles;
+		const int32 Y = FMath::FloorToInt32(Point.Y / MountainNormalSampleSpacingTiles) * MountainNormalGridStepTiles;
+		const auto U = (Point.X - X) / MountainNormalSampleSpacingTiles;
+		const auto V = (Point.Y - Y) / MountainNormalSampleSpacingTiles;
+		const auto North = FMath::Lerp(Gradient(X, Y), Gradient(X + MountainNormalGridStepTiles, Y), U);
+		const auto South = FMath::Lerp(Gradient(X, Y + MountainNormalGridStepTiles),
+			Gradient(X + MountainNormalGridStepTiles, Y + MountainNormalGridStepTiles), U);
 		const auto Broad = FMath::Lerp(North, South, V).GetSafeNormal();
-		const auto Blend = 0.93 * FMath::SmoothStep(3.0, 6.0, Level);
+		const auto Blend = BroadNormalMaxWeight * FMath::SmoothStep(BroadNormalStartLevel, BroadNormalFullLevel, Level);
 		return FMath::Lerp(Normal, Broad, Blend).GetSafeNormal();
 	}
 
@@ -381,31 +448,56 @@ TOptional<int32> TileTerrain::WaterLevelAt(const FTileGrid& InGrid, const FVecto
 
 float TileTerrain::SnowCover(const FVector2D& InPoint, double InLevel, double InNormalZ)
 {
+	constexpr double SnowDriftBiasLevels = 6.0;
+	constexpr double BroadDriftAmplitudeLevels = 8.0;
+	constexpr double BroadDriftFrequencyPerTile = 0.045;
+	constexpr double FineDriftAmplitudeLevels = 4.0;
+	constexpr double FineDriftFrequencyPerTile = 0.17;
+	constexpr double SteepSnowLineRiseLevels = 10.0;
+	constexpr double SnowFadeLevels = 2.0;
+	constexpr double SnowStartNormalZ = 0.28;
+	constexpr double SnowFullNormalZ = 0.66;
+
 	if (InLevel <= RegionRules::SnowLine) return 0.f;
-	const auto Drift = 6.0 + 8.0 * FMath::PerlinNoise2D(InPoint * 0.045)
-		+ 4.0 * FMath::PerlinNoise2D(InPoint * 0.17);
-	const auto Limit = RegionRules::SnowLine + FMath::Max(0.0, Drift) + 10.0 * (1.0 - InNormalZ);
-	return static_cast<float>(FMath::SmoothStep(Limit, Limit + 2.0, InLevel)
-		* FMath::SmoothStep(0.28, 0.66, InNormalZ));
+	const auto Drift = SnowDriftBiasLevels
+		+ BroadDriftAmplitudeLevels * FMath::PerlinNoise2D(InPoint * BroadDriftFrequencyPerTile)
+		+ FineDriftAmplitudeLevels * FMath::PerlinNoise2D(InPoint * FineDriftFrequencyPerTile);
+	const auto Limit = RegionRules::SnowLine + FMath::Max(0.0, Drift) + SteepSnowLineRiseLevels * (1.0 - InNormalZ);
+	return static_cast<float>(FMath::SmoothStep(Limit, Limit + SnowFadeLevels, InLevel)
+		* FMath::SmoothStep(SnowStartNormalZ, SnowFullNormalZ, InNormalZ));
 }
 
 FLinearColor TileTerrain::MountainColor(const FTileTerrainPalette& InPalette, const FLinearColor& InGround,
 	const FVector2D& InPoint, double InLevel, double InNormalZ)
 {
+	constexpr double RockBlendStartNormalZ = 0.38;
+	constexpr double RockBlendFullNormalZ = 0.94;
+	constexpr FLinearColor MountainFaceTint(0.32f, 0.43f, 0.61f);
+
 	const auto& Rock = InPalette.Types[static_cast<int32>(ETileType::Rock)];
-	const auto Exposure = static_cast<float>(FMath::SmoothStep(0.38, 0.94, InNormalZ));
-	const auto Face = FMath::Lerp(InPalette.Cliff, Rock, Exposure)
-		* FLinearColor(0.32f, 0.43f, 0.61f);
+	const auto Exposure = static_cast<float>(FMath::SmoothStep(RockBlendStartNormalZ, RockBlendFullNormalZ, InNormalZ));
+	const auto Face = FMath::Lerp(InPalette.Cliff, Rock, Exposure) * MountainFaceTint;
 	if (InLevel <= RegionRules::TreeLine)
 	{
 		// Darken the grass under the pine belt, which remains visible past the last streamed tree.
+		constexpr FLinearColor PineBeltTint(0.18f, 0.36f, 0.49f);
+		constexpr double PineCoverStartLevel = 3.0;
+		constexpr double PineCoverFullLevel = 8.0;
+		constexpr double PineTintMaxWeight = 0.92;
+		constexpr double TreeLineFadeLevels = 8.0;
+		constexpr double TreeLineNoiseAmplitudeLevels = 6.0;
+		constexpr double TreeLineNoiseFrequencyPerTile = 0.06;
+		constexpr double BareRockFullNormalZ = 0.48;
+		constexpr double BareRockFadeEndNormalZ = 0.83;
+
 		const auto& Grass = InPalette.Types[static_cast<int32>(ETileType::Grass)];
-		const auto Pines = Grass * FLinearColor(0.18f, 0.36f, 0.49f);
-		const auto Cover = FMath::SmoothStep(3.0, 8.0, InLevel);
-		const auto Forest = FMath::Lerp(InGround, Pines, static_cast<float>(Cover * 0.92));
-		const auto Edge = RegionRules::TreeLine - 8.0 + 6.0 * FMath::PerlinNoise2D(InPoint * 0.06);
+		const auto Pines = Grass * PineBeltTint;
+		const auto Cover = FMath::SmoothStep(PineCoverStartLevel, PineCoverFullLevel, InLevel);
+		const auto Forest = FMath::Lerp(InGround, Pines, static_cast<float>(Cover * PineTintMaxWeight));
+		const auto Edge = RegionRules::TreeLine - TreeLineFadeLevels
+			+ TreeLineNoiseAmplitudeLevels * FMath::PerlinNoise2D(InPoint * TreeLineNoiseFrequencyPerTile);
 		const auto Bare = FMath::Max(FMath::SmoothStep(Edge, static_cast<double>(RegionRules::TreeLine), InLevel),
-			Cover * (1.0 - FMath::SmoothStep(0.48, 0.83, InNormalZ)));
+			Cover * (1.0 - FMath::SmoothStep(BareRockFullNormalZ, BareRockFadeEndNormalZ, InNormalZ)));
 		return FMath::Lerp(Forest, Face, static_cast<float>(Bare));
 	}
 	return FMath::Lerp(Face, FLinearColor::White, SnowCover(InPoint, InLevel, InNormalZ));
@@ -424,7 +516,7 @@ FIntPoint TileTerrain::GetColorTile(const FTileGrid& InGrid, const FTileTerrainS
 {
 	using namespace TileTerrainPrivate;
 
-	FColorKey Keys[4];
+	FColorKey Keys[MaxAdjacentColorKeys];
 	const int32 Num = GatherColorKeys(InGrid, InShape, InTilePoint, Keys);
 	if (Num > 0) return Keys[FindHeaviest(Keys, Num)].Tile;
 
@@ -486,7 +578,8 @@ void TileTerrain::ComputeLevels(const FTileGrid& InGrid, const FTileTerrainShape
 	// The first sum is the lowest whole level: a level at or below the window's lowest ground covers
 	// every sample (its rounded share is exactly 1), so any window that reaches lower adds the same.
 	OutLevels.Init(static_cast<double>(Lowest), OutSize.X * OutSize.Y);
-	const auto Roundness = FMath::Clamp(static_cast<double>(InShape.BankRoundness), 0.0, 0.5);
+	constexpr double MaxBankRoundness = 0.5;
+	const auto Roundness = FMath::Clamp(static_cast<double>(InShape.BankRoundness), 0.0, MaxBankRoundness);
 	TArray<double> Above, AboveBlurred;
 	Above.SetNumUninitialized(SharpLevels.Num());
 	for (int32 Level = Lowest + 1; Level <= Highest; ++Level)
@@ -504,12 +597,14 @@ void TileTerrain::ComputeLevels(const FTileGrid& InGrid, const FTileTerrainShape
 
 	// Fade out the last shelves as the slope reaches bare rock. Reuse the ramp field
 	// so both ramps and alpine faces keep the plain blurred height.
-	if (MaxLevel > RegionRules::TreeLine - 4)
+	constexpr int32 AlpineShelfFadeLevels = 4;
+	constexpr double AlpineShelfFadeRangeLevels = static_cast<double>(AlpineShelfFadeLevels);
+	if (MaxLevel > RegionRules::TreeLine - AlpineShelfFadeLevels)
 	{
 		const double Line = RegionRules::TreeLine;
 		for (int32 Index = 0; Index < Ramps.Num(); ++Index)
 		{
-			const auto Bare = FMath::SmoothStep(Line - 4.0, Line, Blurred[Index]);
+			const auto Bare = FMath::SmoothStep(Line - AlpineShelfFadeRangeLevels, Line, Blurred[Index]);
 			Ramps[Index] = FMath::Max(Ramps[Index], Bare / RampKeep);
 		}
 	}
@@ -525,22 +620,43 @@ double TileTerrain::GetSurfaceZ(const FTileGrid& InGrid, const FTileTerrainShape
 	using namespace TileTerrainPrivate;
 
 	const auto& Layout = InGrid.GetLayout();
-	const int32 Subdivisions = GetSubdivisions(InShape);
-	const auto Samples = (InWorldXY - FVector2D(Layout.Origin.X, Layout.Origin.Y)) / Layout.TileSize * Subdivisions;
-	const auto Cell = FIntPoint(FMath::FloorToInt32(Samples.X), FMath::FloorToInt32(Samples.Y));
-	const auto U = Samples.X - Cell.X;
-	const auto V = Samples.Y - Cell.Y;
-
+	const FSurfaceCell At(Layout, GetSubdivisions(InShape), InWorldXY);
 	TArray<double> Levels;
-	ComputeLevels(InGrid, InShape, Cell, Cell + FIntPoint(1, 1), Levels);
-	if (Levels.Num() != 4) return Layout.Origin.Z;
-	const double L00 = Levels[0], L10 = Levels[1], L01 = Levels[2], L11 = Levels[3];
+	ComputeLevels(InGrid, InShape, At.Cell, At.Cell + FIntPoint(1, 1), Levels);
+	constexpr int32 SurfaceCellCornerCount = 4;
+	if (Levels.Num() != SurfaceCellCornerCount) return Layout.Origin.Z;
+	return Layout.Origin.Z + At.Interpolate(Levels[0], Levels[1], Levels[2], Levels[3]) * Layout.LevelHeight;
+}
 
-	// The two triangles of BuildChunk's cells: (0,0) (0,1) (1,0) and (1,0) (0,1) (1,1).
-	const auto Level = U + V <= 1.0
-		? L00 + U * (L10 - L00) + V * (L01 - L00)
-		: L11 + (1.0 - U) * (L01 - L11) + (1.0 - V) * (L10 - L11);
-	return Layout.Origin.Z + Level * Layout.LevelHeight;
+TileTerrain::FSurfacePatch::FSurfacePatch(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FIntRect& InTiles)
+	: Layout(InGrid.GetLayout())
+	, Tiles(InTiles)
+	, Subdivisions(TileTerrainPrivate::GetSubdivisions(InShape))
+{
+	ComputeLevels(InGrid, InShape, Tiles.Min * Subdivisions, Tiles.Max * Subdivisions, Levels);
+}
+
+double TileTerrain::FSurfacePatch::GetZ(const FVector2D& InWorldXY) const
+{
+	const TileTerrainPrivate::FSurfaceCell At(Layout, Subdivisions, InWorldXY);
+	const auto First = At.Cell - Tiles.Min * Subdivisions;
+	const auto Cells = Tiles.Size() * Subdivisions;
+	if (!ensure(First.X >= 0 && First.Y >= 0 && First.X < Cells.X && First.Y < Cells.Y)) return Layout.Origin.Z;
+
+	const int32 Row = Cells.X + 1;
+	const int32 Index = First.X + First.Y * Row;
+	if (!Levels.IsValidIndex(Index + Row + 1)) return Layout.Origin.Z;
+	return Layout.Origin.Z + At.Interpolate(Levels[Index], Levels[Index + 1], Levels[Index + Row], Levels[Index + Row + 1]) * Layout.LevelHeight;
+}
+
+int32 TileTerrain::GetChunkMargin(const FTileTerrainShape& InShape, float InWaterBankMaxDistance)
+{
+	// MountainNormal compares tiles 3 past a lattice of 4.
+	constexpr int32 MountainReach = 8;
+	// The blur, the wobble, and whole steps for the normals' extra sample, rounding and a flaring ramp.
+	const int32 HeightReach = FMath::CeilToInt32(3.f * InShape.Softness + InShape.EdgeWobble) + 5;
+	const int32 BankReach = FMath::CeilToInt32(FMath::Max(0.f, InWaterBankMaxDistance)) + 2;
+	return FMath::Max3(MountainReach, HeightReach, BankReach);
 }
 
 void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FTileTerrainPalette& InPalette,
@@ -588,7 +704,7 @@ void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& I
 			const auto SlopeY = (Level(X, Y + 1) - Level(X, Y - 1)) * Layout.LevelHeight / (2.0 * Spacing);
 			auto Normal = FVector(-SlopeX, -SlopeY, 1.0).GetSafeNormal();
 			const auto Point = FVector2D(X, Y) / Subdivisions;
-			const auto bMountain = InPalette.bRegions && Level(X, Y) > 3.0;
+			const auto bMountain = InPalette.bRegions && Level(X, Y) > static_cast<double>(MountainColorStartLevel);
 			if (bMountain) Normal = MountainNormal(InGrid, Point, Normal, Level(X, Y));
 			SampleNormals[SampleIndex(X, Y)] = Normal;
 			const auto Color = GetGroundColor(InGrid, InShape, InPalette, Point);
@@ -612,7 +728,7 @@ void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& I
 	OutGround.UV0.Reserve(NumTiles * VerticesPerTile);
 	OutGround.UV1.Reserve(NumTiles * VerticesPerTile);
 	OutGround.Colors.Reserve(NumTiles * VerticesPerTile);
-	OutGround.Triangles.Reserve(NumTiles * Subdivisions * Subdivisions * 6);
+	OutGround.Triangles.Reserve(NumTiles * Subdivisions * Subdivisions * IndicesPerTerrainQuad);
 
 	for (int32 TileY = InFirst.Y; TileY < InEnd.Y; ++TileY)
 	{
@@ -652,7 +768,9 @@ void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& I
 	}
 
 	// Skirts down below level 0 along the map's edges, so a raised map does not show its underside.
-	const auto BottomZ = Layout.Origin.Z - 0.5 * Layout.LevelHeight;
+	constexpr double SkirtDepthBelowOriginLevels = 0.5;
+	const auto BottomZ = Layout.Origin.Z - SkirtDepthBelowOriginLevels * Layout.LevelHeight;
+	constexpr int32 SkirtVerticesPerSample = 2;
 	const auto AddSkirt = [&](const FIntPoint& InStart, const FIntPoint& InStep, int32 InCount, const FVector& InOutward)
 	{
 		const int32 Base = OutGround.Positions.Num();
@@ -671,7 +789,7 @@ void TileTerrain::BuildChunk(const FTileGrid& InGrid, const FTileTerrainShape& I
 		}
 		for (int32 Step = 0; Step < InCount; ++Step)
 		{
-			const int32 Top0 = Base + Step * 2;
+			const int32 Top0 = Base + Step * SkirtVerticesPerSample;
 			AddQuad(OutGround.Triangles, Top0, Top0 + 2, Top0 + 3, Top0 + 1, OutGround.Positions, InOutward);
 		}
 	};

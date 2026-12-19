@@ -82,7 +82,7 @@ namespace TileInspector
 			{
 				TArray<FText> Names;
 				if (InTile.HasFlag(ETileFlags::Occupied)) Names.Add(LOCTEXT("Occupied", "Occupied"));
-				if (InTile.HasFlag(ETileFlags::Watered)) Names.Add(LOCTEXT("Watered", "Watered"));
+				if (InTile.IsWet()) Names.Add(LOCTEXT("Watered", "Watered"));
 				return Names.IsEmpty() ? LOCTEXT("NoFlags", "None") : FText::Join(LOCTEXT("FlagSeparator", ", "), Names);
 			}
 			default:

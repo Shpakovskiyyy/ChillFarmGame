@@ -299,6 +299,8 @@ private:
 	bool IsWheelOpen() const { return OpenWheel != EOpenWheel::None; }
 
 private:
+	static inline constexpr int32 WheelViewportZOrder = 10;
+
 	FVector CachedDestination;
 	float FollowTime; // For how long it has been pressed
 

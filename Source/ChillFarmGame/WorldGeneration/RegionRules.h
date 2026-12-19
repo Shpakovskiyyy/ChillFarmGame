@@ -6,45 +6,110 @@
 struct FTileGridLayout;
 
 
-// The layout, relief and drainage are functions of the seed and settings alone. All distances are
-// in tiles (one metre on the game map). No part of the layout goes into the saved tiles.
+// Generation-only region weights and pure terrain samplers. Distances are in tiles.
 namespace RegionRules
 {
-	constexpr uint32 LayoutSalt = 0xD431EAAEu;
-	constexpr int32 TreeLine = 29;
-	constexpr int32 SnowLine = 48;
+	inline constexpr uint32 LayoutSalt = 0xD431EAAEu;
+	inline constexpr int32 TreeLine = 29;
+	inline constexpr int32 SnowLine = 48;
 
-	struct FWaterTile
+	// Each side of the divide has an ordered list of regions, starting at zero along
+	// the range. Store the warped borders by row and column, independent of tile count.
+	struct FBand
 	{
-		int32 Index;
-		int32 Body;
-		uint8 Level;
-
-		bool operator==(const FWaterTile& Other) const = default;
+		ERegionId Id;
+		float Start;
 	};
 
-	struct FMap
+	struct CHILLFARMGAME_API FField
 	{
-		FRegionSettings Meadow;
-		FRegionSettings Mountains;
+		FIntPoint Size = FIntPoint::ZeroValue;
+		int32 Turn = 0;
+		TArray<FBand> Valley;
+		TArray<FBand> Upland;
+		TArray<float> Divide;
+		TArray<FVector2f> Offsets;
 
-		// Complementary weights, so only one float per tile is needed.
-		TArray<float> MountainWeight;
-		TArray<uint8> Levels;
-		TArray<FWaterTile> Water;
-		// Directed level constraints. A junction has more than one incoming stream.
-		TArray<TPair<int32, int32>> Flow;
-
-		bool IsEnabled() const { return !MountainWeight.IsEmpty(); }
-		float MeadowWeight(int32 InIndex) const { return 1.f - MountainWeight[InIndex]; }
+		// X runs downhill, Y along the range. Tile rotates both axes into grid coordinates.
+		FIntPoint Tile(int32 X, int32 Y) const;
+		void ForEachWeight(int32 X, int32 Y, TFunctionRef<void(ERegionId, float)> Visit) const;
 	};
 
-	CHILLFARMGAME_API FRegionSettings Meadow();
-	CHILLFARMGAME_API FRegionSettings Mountains();
+	// Dither categorical choices with the strongest pair. Keep every contribution for
+	// continuous settings so the third region never drops out at a junction.
+	struct FTileBlend
+	{
+		ERegionId Primary = ERegionId::Meadow;
+		ERegionId Secondary = ERegionId::Meadow;
+		float Blend = 0.f;
+		float Weights[static_cast<int32>(ERegionId::Count)] = {};
 
-	// Signed distance across a warped cell edge, positive towards the mountains.
-	CHILLFARMGAME_API float MountainWeight(float InDistance);
+		float Weight(ERegionId Id) const { return Weights[static_cast<int32>(Id)]; }
+		bool operator==(const FTileBlend& Other) const = default;
+	};
+
+	struct CHILLFARMGAME_API FMap
+	{
+		FMap();
+
+		FField Field;
+		TArray<FRegionSettings> Profiles;
+		TArray<FTileBlend> Tiles;
+
+		bool IsEnabled() const { return !Tiles.IsEmpty(); }
+		const FRegionSettings& Profile(ERegionId Id) const { return Profiles[static_cast<int32>(Id)]; }
+		ERegionId Primary(int32 Index) const { return Tiles.IsEmpty() ? ERegionId::Meadow : Tiles[Index].Primary; }
+		const FRegionSettings& At(int32 Index) const { return Profile(Primary(Index)); }
+
+		template <typename T>
+		float Blend(int32 Index, T FRegionSettings::*Setting) const
+		{
+			if (Tiles.IsEmpty() || Tiles[Index].Blend == 0.f) return static_cast<float>(At(Index).*Setting);
+			float Value = 0.f;
+			for (int32 I = 0; I < Profiles.Num(); ++I) Value += Tiles[Index].Weights[I] * (Profiles[I].*Setting);
+			return Value;
+		}
+	};
+
+	CHILLFARMGAME_API TArray<FRegionSettings> BuiltInProfiles();
 
 	CHILLFARMGAME_API FMap Generate(const FTileGridLayout& InLayout, FRandomStream Stream,
-		const FRegionSettings& InMeadow, const FRegionSettings& InMountains);
+		TArray<FRegionSettings> Profiles);
+
+	struct FRidge
+	{
+		FVector2f Start;
+		FVector2f Delta;
+		float InverseLengthSquared;
+		float Width;
+		float Strength;
+
+		float Relief(const FVector2f& Point) const;
+	};
+
+	struct FCrest
+	{
+		FVector2f Start;
+		FVector2f Axis;
+		float Length;
+		float Peak;
+		float Fall;
+		float Grade;
+
+		float Relief(const FVector2f& Point) const;
+	};
+
+	// Built once by Terrain Noise, independent of water and of the layout stream.
+	struct CHILLFARMGAME_API FRelief
+	{
+		FRelief(const FField& Field, FRandomStream Stream, const FRegionReliefSettings& InSettings);
+		float SampleAt(const FField& Field, int32 X, int32 Y) const;
+
+	private:
+		FRegionReliefSettings Settings;
+		static inline constexpr int32 ReliefPhaseCount = 6;
+		float Phase[ReliefPhaseCount];
+		TArray<FRidge> Ridges;
+		TArray<FCrest> Crests;
+	};
 }

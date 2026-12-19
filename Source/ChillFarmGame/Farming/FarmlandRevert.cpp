@@ -126,7 +126,7 @@ int32 UFarmlandRevertSubsystem::ProcessOvernight()
 		if (Tile.Type != ETileType::Farmland) continue;
 
 		const FIntPoint Point = Grid.GetLayout().ToTile(Index);
-		const bool bCared = Tile.HasFlag(ETileFlags::Watered) || (CropWorld && CropWorld->HasCrop(Point));
+		const bool bCared = Tile.IsWet() || (CropWorld && CropWorld->HasCrop(Point));
 		if (bCared)
 		{
 			Tracked.Remove(Point);

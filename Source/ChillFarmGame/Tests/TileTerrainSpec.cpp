@@ -128,6 +128,26 @@ void FTileTerrainSpec::Define()
 			TestEqual(TEXT("A quarter tile outside it"), TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(6.25 * Layout.TileSize, Y)), Layout.LevelToZ(2), 1e-6);
 		});
 
+		It("gives the same heights from a patch as point by point", [this]()
+		{
+			const auto Grid = MakePlateau();
+			const auto& Layout = Grid.GetLayout();
+			FTileTerrainShape Shape;
+			for (const auto& Tiles : { FIntRect(0, 0, 9, 9), FIntRect(2, 3, 9, 5), FIntRect(6, 6, 7, 7) })
+			{
+				const TileTerrain::FSurfacePatch Patch(Grid, Shape, Tiles);
+				TestFalse(TEXT("Not the tile past its end"), Patch.Contains(Tiles.Max));
+				for (auto Y = Tiles.Min.Y + 0.03; Y < Tiles.Max.Y; Y += 0.31)
+				{
+					for (auto X = Tiles.Min.X + 0.03; X < Tiles.Max.X; X += 0.31)
+					{
+						const auto Point = FVector2D(Layout.Origin) + FVector2D(X, Y) * Layout.TileSize;
+						TestEqual(*FString::Printf(TEXT("At %.2f, %.2f"), X, Y), Patch.GetZ(Point), TileTerrain::GetSurfaceZ(Grid, Shape, Point), 1e-6);
+					}
+				}
+			}
+		});
+
 		It("follows a slope from its low corners to its high ones", [this]()
 		{
 			auto Grid = MakeGrid({ TEXT("GGGGG"), TEXT("GGGGG"), TEXT("GGGGG") });

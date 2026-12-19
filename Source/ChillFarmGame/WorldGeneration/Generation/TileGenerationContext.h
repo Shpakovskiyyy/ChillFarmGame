@@ -30,10 +30,10 @@ struct FTileGenerationContext
 	FTileGrid& Grid;
 	const int32 Seed;
 
-	// Empty on the original pipeline. Only the regional layout pass populates it.
+	// One neutral profile until a layout supplies region weights and their profiles.
 	RegionRules::FMap Regions;
 
-	// Continuous 0..1 values per tile, written by the terrain pass and read by later passes.
+	// Continuous noise per tile. Relief can raise height above the usual 0..1 range.
 	// They are generation-only intermediate data and are not stored in FTileData.
 	TArray<float> HeightField;
 	TArray<float> MoistureField;
@@ -50,11 +50,31 @@ struct FTileGenerationContext
 	TArray<int32> WaterBody;
 	TArray<TPair<int32, int32>> WaterNeverAbove;
 
+	// Sparse limits for Terraces. A bank follows its lake even if an incoming river lowers it.
+	struct FLakeBank
+	{
+		int32 Index;
+		int32 Body;
+		int32 MaxRise;
+	};
+	TArray<FLakeBank> LakeBanks;
+
+	// Accepted springs and their downstream paths, before widening.
+	TArray<TArray<int32>> Rivers;
+
+	// The first routes are independent main stems. Later paths may share their lower reaches.
+	int32 MainRiverCount = 0;
+
 	// What a farm site is, for the passes that lay roads to sites and check them.
 	FFarmSiteSettings FarmSiteSettings;
+	static inline constexpr int32 MinFarmPlotSideTiles = 2;
 
 	// Written by the Farm Sites pass: the sites of the finished map, best first.
 	TArray<FTileFarmSite> FarmSites;
+
+	// Written by the Villages pass: the picked village tiles, best first. Derived from the finished
+	// map, never saved: it is worked out again from the seed every time.
+	TArray<FIntPoint> Villages;
 
 	// North-west tile of the plot picked as the farm (FIntPoint::NoneValue when none). Kept clear like
 	// the good sites, whatever its score.
@@ -84,7 +104,9 @@ struct FTileGenerationContext
 	// numbers and adding or removing a pass does not reshuffle the others.
 	FRandomStream MakeStream(uint32 InSalt) const
 	{
-		const uint32 Mixed = static_cast<uint32>(Seed) * 2654435761u ^ (InSalt + 0x9E3779B9u);
+		constexpr uint32 SeedHashMultiplier = 2654435761u;
+		constexpr uint32 SaltHashOffset = 0x9E3779B9u;
+		const uint32 Mixed = static_cast<uint32>(Seed) * SeedHashMultiplier ^ (InSalt + SaltHashOffset);
 		return FRandomStream(static_cast<int32>(Mixed));
 	}
 

@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "FarmCalendar.h"
+#include "SoilWater.h"
 #include "CropType.generated.h"
 
 
@@ -96,4 +97,8 @@ public:
 	// The seasons the crop grows in. Empty means all year. Out of season a watered crop only waits.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	TArray<EFarmSeason> Seasons;
+
+	// The water level the crop wants in the soil.
+	UPROPERTY(EditAnywhere, Category = "Crop")
+	FSoilWaterRange WaterRange;
 };

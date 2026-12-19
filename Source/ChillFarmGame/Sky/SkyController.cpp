@@ -393,8 +393,13 @@ void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMin
 {
 	using namespace SkyControllerPrivate;
 
+	constexpr float FlashCutoff = 0.01f;
+	constexpr float SecondsPerMinute = 60.f;
+	constexpr float MinStrikeGapMultiplier = 0.3f;
+	constexpr float MaxStrikeGapMultiplier = 1.7f;
+
 	Flash *= FMath::Exp(-FlashFadePerSecond * InDeltaSeconds);
-	if (Flash < 0.01f) Flash = 0.f;
+	if (Flash < FlashCutoff) Flash = 0.f;
 
 	if (ThunderSeconds >= 0.f)
 	{
@@ -410,14 +415,17 @@ void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMin
 
 	// Lightning is only for the eye and the ear, so plain random timing is fine here: unlike the
 	// weather, it does not have to repeat after a load.
-	const auto MeanGap = 60.f / InStrikesPerMinute;
-	if (NextStrikeSeconds <= 0.f) NextStrikeSeconds = FMath::FRandRange(0.3f, 1.7f) * MeanGap;
+	const auto MeanGap = SecondsPerMinute / InStrikesPerMinute;
+	if (NextStrikeSeconds <= 0.f)
+	{
+		NextStrikeSeconds = FMath::FRandRange(MinStrikeGapMultiplier, MaxStrikeGapMultiplier) * MeanGap;
+	}
 	NextStrikeSeconds -= InDeltaSeconds;
 	if (!(NextStrikeSeconds <= 0.f)) return;
 
 	Flash = 1.f;
 	ThunderSeconds = FMath::FRandRange(ThunderDelayMin, ThunderDelayMax);
-	NextStrikeSeconds = FMath::FRandRange(0.3f, 1.7f) * MeanGap;
+	NextStrikeSeconds = FMath::FRandRange(MinStrikeGapMultiplier, MaxStrikeGapMultiplier) * MeanGap;
 }
 
 float ASkyController::GetRainSlant(const FWindState& InWind) const
@@ -456,7 +464,8 @@ void ASkyController::ApplyLights(const FSkyTime& InTime, const FSkyLookSample& I
 
 		// The dome draws the sky's own haze: fogged as well, its colours would wash out to the fog colour.
 		// Everything nearer keeps its fog (the toon material replaces it on the ground anyway).
-		const float Cutoff = 0.5f * DomeRadius;
+		constexpr float FogCutoffDomeRadiusShare = 0.5f;
+		const float Cutoff = FogCutoffDomeRadiusShare * DomeRadius;
 		if (!FMath::IsNearlyEqual(HeightFog->FogCutoffDistance, Cutoff)) HeightFog->SetFogCutoffDistance(Cutoff);
 	}
 

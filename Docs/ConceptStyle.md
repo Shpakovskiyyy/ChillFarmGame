@@ -31,6 +31,26 @@ Pulled from the reference screenshots (sRGB). Concepts, placeholder colours and 
 
 No red or orange vegetation: grass, shrubs and leaves stay olive, sage and straw.
 
+## Meadow valley and pine mountains
+
+The two locations picked from the region concepts (`Art/Generated/T-037/scenes/meadow_valley.png`, `pine_mountains.png`). The shapes stay chunky and flat-toned, but the colours are fresher than the dry limestone palette above, and saturated greens are fine here. The farm, the village and their people use this palette while they sit in the meadow. First version, 2026-12-14, sampled from those two images.
+
+| Use | Dark | Mid | Light |
+|---|---|---|---|
+| Meadow grass and leaf crowns | `#326938` | `#7AA426` | `#B0C83B` |
+| Conifer foliage | `#1C4235` | `#3B5E46` | `#6C8C4F` |
+| Trunks and timber | `#4A3424` | `#83683C` | `#B08A55` |
+| Granite | `#677B84` | `#8E9088` | `#B0AD9C`, top `#D1CFB1` |
+| Moss | `#506D32` | `#73943A` | `#A0C74C` |
+| Paths and soil | `#625D38`, soil `#6B4428` | `#B98A55` | `#D3B38B` |
+| Water | `#22749C` | `#2E8FA6` | `#5CB4BD` |
+| Accents (small amounts) | roof and awning red `#A8492F` | rust cloth `#C0602C` | cream `#EFE6CF` |
+
+- **Broadleaf trees:** a thick flared trunk with a few big limbs, the crown made of rounded leaf clumps with scalloped edges, lighter on top.
+- **Conifers:** drooping tiers of pointed fronds, narrow overall, dark trunk showing at the base.
+- **Granite:** angular grey blocks with broad flat faces and chamfered edges; moss or grass only on top.
+- **Buildings:** warm timber and cream plaster on a low grey stone base, red-brown roofs.
+
 ## Shapes
 
 - **Umbrella pine** (the main tree): a tall trunk, slightly crooked, bare for the lower half or more, forking into three or four branches. Each branch ends in a cluster of thick, flat-bottomed pads with spiky edges; together they form a wide, high crown with gaps of sky between clusters. Dark undersides, lighter tops. Trunk red-brown, darker on one side, a dead twig or two. 3 to 5 m.

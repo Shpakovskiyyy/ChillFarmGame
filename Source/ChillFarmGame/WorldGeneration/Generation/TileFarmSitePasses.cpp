@@ -3,7 +3,9 @@
 
 #include "Generation/TileGenerationPasses.h"
 
+#include "Generation/ParallelTiles.h"
 #include "Generation/TileGenerationContext.h"
+#include "RoadWidth.h"
 #include "TileFarmSites.h"
 #include "TileReachability.h"
 
@@ -126,6 +128,27 @@ namespace
 		TArray<int32> Touched;
 		TArray<FOpenNode> Open;
 	};
+
+	// True when the tile may join the band: a kept road tile touches it, and every kept road tile that
+	// touches it can be stepped to. The Costs field carries no height or slope, so without this a widened
+	// band would stand across a cliff face; requiring at least one road neighbour also drops islands,
+	// since Widen makes tiles like (+1,+1) whose only neighbours are other widened tiles. CanStep is
+	// symmetric, so one direction covers both.
+	bool CanJoinRoadBand(const FTileGrid& InGrid, const FTileGridLayout& InLayout, int32 InIndex, const TSet<int32>& InKeptRoads)
+	{
+		const auto From = InLayout.ToTile(InIndex);
+		bool bAny = false;
+		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+		{
+			const auto To = From + Offset;
+			if (!InLayout.Contains(To)) continue;
+			const int32 ToIndex = InLayout.ToIndex(To);
+			if (!InKeptRoads.Contains(ToIndex)) continue;
+			bAny = true;
+			if (!TileReachability::CanStep(InGrid.GetTiles()[InIndex], InGrid.GetTiles()[ToIndex], Offset)) return false;
+		}
+		return bAny;
+	}
 }
 
 
@@ -137,7 +160,9 @@ float URoadPass::GetStepCost(const FTileData& InTile) const
 
 	const auto* Type = TypeCost.Find(InTile.Type);
 	const auto* Biome = BiomeCost.Find(InTile.Biome);
-	auto Cost = FMath::Max(0.1f, Type ? *Type : 1.f) * FMath::Max(0.1f, Biome ? *Biome : 1.f);
+	constexpr float MinRoadCostFactor = 0.1f;
+	auto Cost = FMath::Max(MinRoadCostFactor, Type ? *Type : 1.f)
+		* FMath::Max(MinRoadCostFactor, Biome ? *Biome : 1.f);
 	if (InTile.IsSlope()) Cost += FMath::Max(0.f, SlopeCost);
 	return Cost;
 }
@@ -157,11 +182,11 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 	// the plots of the connected sites so roads end beside them, not on them.
 	TArray<float> Costs;
 	Costs.SetNumUninitialized(NumTiles);
-	for (int32 Index = 0; Index < NumTiles; ++Index)
+	ParallelTiles::ForEach(TEXT("RoadCosts"), Layout, [&](int32 Index)
 	{
 		const auto Tile = Layout.ToTile(Index);
 		Costs[Index] = Grid.HasNeighborOfType(Tile, ETileType::Water) ? -1.f : GetStepCost(Grid.GetTiles()[Index]);
-	}
+	});
 	for (int32 SiteIndex = 0; SiteIndex < SiteMap.Sites.Num(); ++SiteIndex)
 	{
 		const auto& Site = SiteMap.Sites[SiteIndex];
@@ -305,7 +330,36 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 			Reason = TEXT("Road to the map edge");
 		}
 
-		for (const int32 Index : Path)
+		// The path becomes a band MainRoadWidth tiles wide. Costs already says no to water-neighbours,
+		// unwalkable, occupied tiles and the connected sites' plots; a widened tile still needs a CanStep
+		// link to the band, because Costs carries no height or slope.
+		TArray<FIntPoint> PathTiles;
+		PathTiles.Reserve(Path.Num());
+		for (const int32 Index : Path) PathTiles.Add(Layout.ToTile(Index));
+		const TSet<FIntPoint> Wide = RoadWidth::Widen(PathTiles, MainRoadWidth, Layout.Size);
+
+		TArray<int32> WideIndices;
+		WideIndices.Reserve(Wide.Num());
+		for (const FIntPoint& Tile : Wide) WideIndices.Add(Layout.ToIndex(Tile));
+		// TSet order is unspecified; mutation order is change history and save content, so sort it.
+		WideIndices.Sort();
+
+		// The path is a road in any case: the search only emitted tiles with Costs >= 0 and CanStep links.
+		TSet<int32> KeptRoads;
+		for (const int32 Index : Path) KeptRoads.Add(Index);
+
+		TArray<int32> Apply;
+		Apply.Append(Path);
+		for (const int32 Index : WideIndices)
+		{
+			if (KeptRoads.Contains(Index)) continue;
+			if (Costs[Index] < 0.f) continue;
+			if (!CanJoinRoadBand(Grid, Layout, Index, KeptRoads)) continue;
+			KeptRoads.Add(Index);
+			Apply.Add(Index);
+		}
+
+		for (const int32 Index : Apply)
 		{
 			Context.Mutate(Layout.ToTile(Index), FTileMutation().SetType(ETileType::Road).SetFertility(0), Reason);
 			AddToNetwork(Index);
@@ -325,8 +379,43 @@ void UFarmSitePass::Execute(FTileGenerationContext& Context) const
 	const int32 NumGood = SiteMap.CountGood(Context.FarmSiteSettings);
 	Context.FarmSites = MoveTemp(SiteMap.Sites);
 
-	if (NumGood >= MinGoodSites) return;
+	if (NumGood < MinGoodSites)
+	{
+		UE_LOG(LogTileFarmSites, Warning, TEXT("Seed %d: only %d good farm sites (score %d or more), ")
+			TEXT("fewer than the %d a map should have. %d sites in all"),
+			Context.Seed, NumGood, Context.FarmSiteSettings.GoodScore, MinGoodSites, Context.FarmSites.Num());
+	}
 
-	UE_LOG(LogTileFarmSites, Warning, TEXT("Seed %d: only %d good farm sites (score %d or more), fewer than the %d a map should have. %d sites in all"),
-		Context.Seed, NumGood, Context.FarmSiteSettings.GoodScore, MinGoodSites, Context.FarmSites.Num());
+	if (!Context.Regions.Profiles.ContainsByPredicate([](const FRegionSettings& Profile)
+	{
+		return Profile.bPreferFarm;
+	})) return;
+
+	const auto IsPreferredPlot = [&Context, this](const FIntPoint& Min)
+	{
+		const int32 Size = FMath::Max(FTileGenerationContext::MinFarmPlotSideTiles, Context.FarmSiteSettings.PlotSize);
+		const auto* First = Context.Grid.FindTile(Min);
+		if (!First || !Context.Grid.Contains(Min + FIntPoint(Size - 1, Size - 1))) return false;
+		for (int32 Y = Min.Y; Y < Min.Y + Size; ++Y)
+		{
+			for (int32 X = Min.X; X < Min.X + Size; ++X)
+			{
+				const auto Tile = FIntPoint(X, Y);
+				const auto& Data = Context.Grid.GetTile(Tile);
+				const int32 Index = Context.ToIndex(Tile);
+				if (Context.Regions.Blend(Index, &FRegionSettings::bPreferFarm) < MinFarmWeight) return false;
+				if (!TileFarmSites::IsFlatLand(Data) || Data.Height != First->Height) return false;
+			}
+		}
+		return true;
+	};
+
+	if (IsPreferredPlot(Context.ChosenFarmSite)) return;
+	Context.ChosenFarmSite = FIntPoint::NoneValue;
+	for (const auto& Site : Context.FarmSites)
+	{
+		if (!IsPreferredPlot(Site.Min)) continue;
+		Context.ChosenFarmSite = Site.Min;
+		return;
+	}
 }

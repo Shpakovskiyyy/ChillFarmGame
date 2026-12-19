@@ -1,5 +1,5 @@
 // Specs for saving and loading the farm: what a save holds, putting it back on a fresh or a played
-// map, refusing saves from another map, and the round trip through the save game serializer.
+// map, refusing saves from another seed (a changed generator: see FarmSaveMigrationSpec), and the round trip through the save game serializer.
 // No world needed: subsystems are created on their own and bound to each other by hand.
 
 #include "Misc/AutomationTest.h"
@@ -83,6 +83,7 @@ void FFarmSaveSpec::Define()
 			{
 				TestEq(*this, TEXT("Where"), Save->Tiles[0].Coordinates, FIntPoint(0, 0));
 				TestTrue(TEXT("Tile as it is now"), Save->Tiles[0].Tile == Farm.Tile(FIntPoint(0, 0)));
+				TestEq(*this, TEXT("Surface as generated"), Save->Tiles[0].Generated.Type, ETileType::Grass);
 			}
 			TestEq(*this, TEXT("Map size"), Save->MapSize, FIntPoint(3, 1));
 			TestEq(*this, TEXT("Map hash"), Save->MapHash, UFarmSaveSubsystem::HashTiles(MakeGrid({ TEXT("GGG") }).GetTiles()));
@@ -196,7 +197,9 @@ void FFarmSaveSpec::Define()
 		{
 			const auto Other = FSaveTestFarm({ TEXT("GGW") });
 			Other.Play(FIntPoint(0, 0), TileFarming::MakeTill());
-			const auto* OtherSave = Other.Capture();
+			auto* OtherSave = Other.Capture();
+			// Farms without a generator have seed 0. The same seed would be a changed generator (FarmSaveMigrationSpec).
+			OtherSave->WorldSeed = 7;
 
 			const auto Farm = FSaveTestFarm({ TEXT("GGG") });
 			Farm.Play(FIntPoint(1, 0), TileFarming::MakeTill());

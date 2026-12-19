@@ -31,6 +31,11 @@ public:
 
 	TConstArrayView<FTileData> GetTiles() const { return Tiles; }
 
+	// A copy of the tiles in [InFirst, InEnd), cut off at the map's edges, under the same coordinates and
+	// with the whole map's layout. Work on another thread reads it while the game goes on changing the
+	// map. Reading a tile of the map outside the window asserts; GetTiles returns the window's tiles only.
+	FTileGrid CopyWindow(const FIntPoint& InFirst, const FIntPoint& InEnd) const;
+
 	// Applies the mutation and returns the fields that changed (None when nothing did).
 	// OutBefore receives the tile as it was, which callers use to describe the change.
 	ETileField ApplyMutation(const FIntPoint& InTile, const FTileMutation& InMutation, FTileData* OutBefore = nullptr);
@@ -43,6 +48,12 @@ public:
 	static const FIntPoint (&GetCardinalOffsets())[4];
 
 private:
+	int32 ToIndex(const FIntPoint& InTile) const;
+
 	FTileGridLayout Layout;
 	TArray<FTileData> Tiles;
+
+	// The tiles held: the whole map, except in a copy made by CopyWindow.
+	FIntPoint WindowFirst = FIntPoint::ZeroValue;
+	FIntPoint WindowSize = FIntPoint::ZeroValue;
 };

@@ -1,12 +1,31 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/ParallelFor.h"
+#include "Containers/StaticArray.h"
 
 
 // Grid algorithms that only need plain arrays. Kept free of engine types beyond containers so
 // they can be unit tested and reused by any pass.
 namespace TileAlgorithms
 {
+	// Fewer rows than this are not worth another core.
+	inline constexpr int32 MinParallelRows = 16;
+	inline constexpr int32 NumLevels = 256;
+
+	// The four direct neighbours of a tile, INDEX_NONE outside the map.
+	FORCEINLINE TStaticArray<int32, 4> GetNeighbors(int32 InIndex, const FIntPoint& InSize)
+	{
+		const int32 X = InIndex % InSize.X;
+		const int32 Last = InSize.X * (InSize.Y - 1);
+		TStaticArray<int32, 4> Neighbors;
+		Neighbors[0] = X > 0 ? InIndex - 1 : INDEX_NONE;
+		Neighbors[1] = X < InSize.X - 1 ? InIndex + 1 : INDEX_NONE;
+		Neighbors[2] = InIndex >= InSize.X ? InIndex - InSize.X : INDEX_NONE;
+		Neighbors[3] = InIndex < Last ? InIndex + InSize.X : INDEX_NONE;
+		return Neighbors;
+	}
+
 	// Lowers levels until no two direct (4-way) neighbours differ by more than MaxStep.
 	//
 	// Only lowers, never raises: water and valleys stay where they are and peaks are cut down into
@@ -75,73 +94,79 @@ namespace TileAlgorithms
 			return 0;
 		}
 
-		const FIntPoint Offsets[] = { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) };
-		const auto Neighbor = [&InSize](int32 Index, const FIntPoint& Offset)
+		// Label the areas on the levels as they are now. Only the tiles of small areas are kept, one area
+		// after the other in SmallTiles: a map has many thousands of them.
+		struct FSmallArea
 		{
-			const int32 X = Index % InSize.X + Offset.X;
-			const int32 Y = Index / InSize.X + Offset.Y;
-			return (X >= 0 && Y >= 0 && X < InSize.X && Y < InSize.Y) ? X + Y * InSize.X : INDEX_NONE;
+			int32 Label;
+			int32 First;
+			int32 Num;
 		};
-
-		// Label the areas on the levels as they are now.
 		TArray<int32> Labels;
 		Labels.Init(INDEX_NONE, NumTiles);
-		TArray<TArray<int32>> Areas;
+		TArray<int32> SmallTiles;
+		TArray<FSmallArea> SmallAreas;
+		int32 NumLabels = 0;
 		for (int32 Start = 0; Start < NumTiles; ++Start)
 		{
 			if (!InIsArea[Start] || Labels[Start] != INDEX_NONE) continue;
 
-			const int32 Label = Areas.Num();
-			TArray<int32>& Tiles = Areas.AddDefaulted_GetRef();
+			const int32 Label = NumLabels++;
+			const int32 First = SmallTiles.Num();
+			const uint8 Level = InOutLevels[Start];
 			Labels[Start] = Label;
-			Tiles.Add(Start);
-			for (int32 Head = 0; Head < Tiles.Num(); ++Head)
+			SmallTiles.Add(Start);
+			for (int32 Head = First; Head < SmallTiles.Num(); ++Head)
 			{
-				for (const FIntPoint& Offset : Offsets)
+				for (const int32 Next : GetNeighbors(SmallTiles[Head], InSize))
 				{
-					const int32 Next = Neighbor(Tiles[Head], Offset);
-					if (Next == INDEX_NONE || !InIsArea[Next] || Labels[Next] != INDEX_NONE
-						|| InOutLevels[Next] != InOutLevels[Start])
-					{
-						continue;
-					}
+					if (Next == INDEX_NONE || !InIsArea[Next] || Labels[Next] != INDEX_NONE) continue;
+					if (InOutLevels[Next] != Level) continue;
 					Labels[Next] = Label;
-					Tiles.Add(Next);
+					SmallTiles.Add(Next);
 				}
+			}
+
+			const int32 Num = SmallTiles.Num() - First;
+			if (Num < InMinSize)
+			{
+				SmallAreas.Add({ Label, First, Num });
+			}
+			else
+			{
+				SmallTiles.SetNum(First, EAllowShrinking::No);
 			}
 		}
 
 		int32 Changed = 0;
-		TMap<uint8, int32> Around;
-		for (int32 Label = 0; Label < Areas.Num(); ++Label)
+		int32 Counts[NumLevels] = {};
+		TArray<uint8> Around;
+		for (const FSmallArea& Area : SmallAreas)
 		{
-			const TArray<int32>& Tiles = Areas[Label];
-			if (Tiles.Num() >= InMinSize) continue;
+			const TArrayView<const int32> Tiles(&SmallTiles[Area.First], Area.Num);
 
 			// Levels of the area tiles that touch this one from outside.
 			Around.Reset();
 			for (const int32 Tile : Tiles)
 			{
-				for (const FIntPoint& Offset : Offsets)
+				for (const int32 Next : GetNeighbors(Tile, InSize))
 				{
-					const int32 Next = Neighbor(Tile, Offset);
-					if (Next != INDEX_NONE && InIsArea[Next] && Labels[Next] != Label)
-					{
-						++Around.FindOrAdd(InOutLevels[Next]);
-					}
+					if (Next == INDEX_NONE || !InIsArea[Next] || Labels[Next] == Area.Label) continue;
+					if (Counts[InOutLevels[Next]]++ == 0) Around.Add(InOutLevels[Next]);
 				}
 			}
 			if (Around.IsEmpty()) continue;
 
 			uint8 Best = 0;
 			int32 BestCount = -1;
-			for (const TPair<uint8, int32>& Entry : Around)
+			for (const uint8 Level : Around)
 			{
-				if (Entry.Value > BestCount || (Entry.Value == BestCount && Entry.Key < Best))
+				if (Counts[Level] > BestCount || (Counts[Level] == BestCount && Level < Best))
 				{
-					Best = Entry.Key;
-					BestCount = Entry.Value;
+					Best = Level;
+					BestCount = Counts[Level];
 				}
+				Counts[Level] = 0;
 			}
 
 			for (const int32 Tile : Tiles)
@@ -208,10 +233,47 @@ namespace TileAlgorithms
 			}
 		}
 
+		const auto GetWeight = [&InRules, bHasWater, bHasBodies, InMaxStep](int32 InFrom, int32 InTo) -> int32
+		{
+			if (!bHasWater || !InRules.IsWater[InTo]) return InMaxStep;
+			if (!InRules.IsWater[InFrom]) return 0;
+			const bool bSameBody = bHasBodies && InRules.Body[InFrom] != INDEX_NONE && InRules.Body[InFrom] == InRules.Body[InTo];
+			return bSameBody ? 0 : InMaxStep;
+		};
+
+		// Only tiles that break a rule as the levels are now can lower anything, and then what they lowered.
+		// Usually that is a small part of the map, found row by row on several cores.
+		const auto Breaks = [&](int32 InIndex)
+		{
+			const int32 Level = InOutLevels[InIndex];
+			for (const int32 Next : GetNeighbors(InIndex, InSize))
+			{
+				if (Next == INDEX_NONE || InOutLevels[Next] <= Level) continue;
+				if (InOutLevels[Next] > Level + GetWeight(InIndex, Next)) return true;
+			}
+			for (int32 Edge = First[InIndex]; Edge < First[InIndex + 1]; ++Edge)
+			{
+				if (InOutLevels[Targets[Edge]] > Level) return true;
+			}
+			return false;
+		};
+		TArray<TArray<int32>> Starts;
+		Starts.SetNum(InSize.Y);
+		ParallelFor(TEXT("ClampLevels"), InSize.Y, MinParallelRows, [&](int32 Y)
+		{
+			for (int32 Index = Y * InSize.X; Index < (Y + 1) * InSize.X; ++Index)
+			{
+				if (Breaks(Index)) Starts[Y].Add(Index);
+			}
+		});
+
 		const TArray<uint8> Original(InOutLevels.GetData(), NumTiles);
 		TArray<TArray<int32>> Buckets;
 		Buckets.SetNum(256);
-		for (int32 Index = 0; Index < NumTiles; ++Index) Buckets[InOutLevels[Index]].Add(Index);
+		for (const TArray<int32>& Row : Starts)
+		{
+			for (const int32 Index : Row) Buckets[InOutLevels[Index]].Add(Index);
+		}
 
 		const auto Lower = [&InOutLevels, &Buckets](int32 InTarget, int32 InLimit)
 		{
@@ -228,22 +290,9 @@ namespace TileAlgorithms
 				const int32 Index = Buckets[Level][Head];
 				if (InOutLevels[Index] != Level) continue;
 
-				const int32 X = Index % InSize.X;
-				const int32 Y = Index / InSize.X;
-				const int32 Neighbors[] = {
-					X > 0 ? Index - 1 : INDEX_NONE, X < InSize.X - 1 ? Index + 1 : INDEX_NONE,
-					Y > 0 ? Index - InSize.X : INDEX_NONE, Y < InSize.Y - 1 ? Index + InSize.X : INDEX_NONE };
-				const bool bWater = bHasWater && InRules.IsWater[Index];
-				for (const int32 Next : Neighbors)
+				for (const int32 Next : GetNeighbors(Index, InSize))
 				{
-					if (Next == INDEX_NONE) continue;
-					int32 Weight = InMaxStep;
-					if (bHasWater && InRules.IsWater[Next])
-					{
-						const bool bSameBody = bWater && bHasBodies && InRules.Body[Index] != INDEX_NONE && InRules.Body[Index] == InRules.Body[Next];
-						if (!bWater || bSameBody) Weight = 0;
-					}
-					Lower(Next, Level + Weight);
+					if (Next != INDEX_NONE) Lower(Next, Level + GetWeight(Index, Next));
 				}
 				for (int32 Edge = First[Index]; Edge < First[Index + 1]; ++Edge) Lower(Targets[Edge], Level);
 			}

@@ -18,7 +18,7 @@ namespace TileFarming
 
 	bool CanWater(const FTileData& InTile)
 	{
-		return InTile.Type == ETileType::Farmland && !InTile.HasFlag(ETileFlags::Watered);
+		return InTile.Type == ETileType::Farmland && !InTile.IsWet();
 	}
 
 	FTileMutation MakeWater()
