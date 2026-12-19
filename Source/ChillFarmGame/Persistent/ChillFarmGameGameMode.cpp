@@ -79,7 +79,9 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	// continues where they saved. Stations come after the load, so they see the loaded tiles.
 	FTransform SavedPlayer;
 	auto* Save = GetWorld()->GetSubsystem<UFarmSaveSubsystem>();
-	if (Save && Save->LoadOnStart(SavedPlayer))
+	// New Game from the main menu starts a fresh farm; the old save stays until the first autosave.
+	const auto bNewGame = UGameplayStatics::HasOption(OptionsString, TEXT("NewGame"));
+	if (Save && !bNewGame && Save->LoadOnStart(SavedPlayer))
 	{
 		if (bHasHome) SpawnStations(Home);
 		RestartPlayerAtTransform(Controller, SavedPlayer);
