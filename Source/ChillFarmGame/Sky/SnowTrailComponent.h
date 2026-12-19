@@ -32,6 +32,8 @@ public:
 	TSoftObjectPtr<UMaterialInterface> UpdateMaterial;
 
 private:
+	static inline constexpr int32 TrailMaskCount = 2;
+
 	bool InitializeMasks();
 	void BindTerrain(bool bInRestore) const;
 
@@ -39,11 +41,11 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> Terrain;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextureRenderTarget2D> Masks[2];
+	TObjectPtr<UTextureRenderTarget2D> Masks[TrailMaskCount];
 
 	// One material per destination keeps its source texture fixed.
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> Updates[2];
+	TObjectPtr<UMaterialInstanceDynamic> Updates[TrailMaskCount];
 
 	TSharedPtr<FStreamableHandle> UpdateMaterialHandle;
 	TWeakObjectPtr<const ACharacter> PreviousFarmer;

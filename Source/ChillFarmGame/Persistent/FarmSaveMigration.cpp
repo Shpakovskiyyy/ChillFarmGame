@@ -44,7 +44,11 @@ namespace FarmSaveMigration
 		const auto bSurfaceChanged = bKnown ? Saved.Type != InSaved.Generated.Type : bField;
 		OutTile = Cleared;
 		if (bSurfaceChanged) OutTile.Type = Saved.Type;
-		if (bField) OutTile.Flags |= static_cast<uint8>(Saved.Flags & WateredBit);
+		if (bField)
+		{
+			OutTile.Flags |= static_cast<uint8>(Saved.Flags & WateredBit);
+			OutTile.Water = Saved.Water;
+		}
 		return ETileCarry::Redone;
 	}
 }

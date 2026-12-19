@@ -363,6 +363,22 @@ void FFarmSaveMigrationSpec::Define()
 			TestTrue(TEXT("As generated"), Result == Ground);
 		});
 
+		It("keeps the water of a field on new ground", [this]()
+		{
+			FSavedTile Saved;
+			Saved.Generated.Type = ETileType::Grass;
+			Saved.Tile.Type = ETileType::Farmland;
+			Saved.Tile.Flags = static_cast<uint8>(ETileFlags::Watered);
+			Saved.Tile.Water = 40;
+			FTileData Ground;
+			Ground.Type = ETileType::Dirt;
+
+			FTileData Result;
+			TestTrue(TEXT("Redone"), FarmSaveMigration::CarryTile(Saved, Ground, Result) == ETileCarry::Redone);
+			TestTrue(TEXT("Watered"), Result.HasFlag(ETileFlags::Watered));
+			TestEq(*this, TEXT("Water"), Result.Water, static_cast<uint8>(40));
+		});
+
 		It("keeps a field gone back to dirt as dirt, but takes the new surface where only a tree was cleared", [this]()
 		{
 			FTileData Ground;

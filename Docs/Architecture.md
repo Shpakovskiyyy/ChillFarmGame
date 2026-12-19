@@ -662,6 +662,14 @@ Each entry: what it was, what it is now, why, and what it costs.
 
 With regions off the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). `CFG.World.Regions 1` turns on the built-in profiles for the next generation. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
 
+### D43. The ground is painted with brush dabs in its material
+
+**Problem:** the smooth ground (D38) is one flat colour per tile type, which reads as unfinished. Flat 2D touches in concept art were rejected as old-looking; the painterly 3D look was picked (T-063, `Art/Generated/T-063/scenes/v2_painterly.png`).
+
+**Decision:** `M_Terrain` gets a `CFG Ground Paint` node between the vertex colour and the puddles: large warm and cool patches everywhere, then a look per surface, told apart by the vertex colour and normal: soft brush dabs on grass, small pebbles on bare earth (red beats green), and wavy layered strata with dark seams on walls. Dabs and pebbles fade out with distance. Leaf-like dabs on dirt and rock were rejected. No texture assets; tile colours still come from the tile materials. This replaces the "no detail on the ground" part of the earlier art direction. Puddles and snow lie on top. Ragged type borders and the grass lip over cliffs are not part of it: they need the mesh to carry more than one blended colour.
+
+**Cost:** nine cells per pixel on grass or earth, none on walls. `-run=TerrainSetup` rebuilds the graph and drops the snow layer, so `-run=SnowSetup` must follow it.
+
 ---
 
 ### D44. A save follows its seed when generation changes

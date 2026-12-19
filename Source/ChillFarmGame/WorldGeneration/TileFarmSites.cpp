@@ -1,5 +1,6 @@
 #include "TileFarmSites.h"
 
+#include "TileAlgorithms.h"
 #include "TileGrid.h"
 #include "TileReachability.h"
 
@@ -35,7 +36,7 @@ void TileFarmSites::ComputeDistanceField(const FTileGrid& InGrid, TFunctionRef<b
 	const int32 Far = Width + Height;
 	const auto Tiles = InGrid.GetTiles();
 	std::atomic<bool> bAnySource = false;
-	ParallelFor(TEXT("DistanceRows"), Height, 16, [&](int32 Y)
+	ParallelFor(TEXT("DistanceRows"), Height, TileAlgorithms::MinParallelRows, [&](int32 Y)
 	{
 		auto* Row = &OutDistances[Y * Width];
 		int32 Steps = Far;

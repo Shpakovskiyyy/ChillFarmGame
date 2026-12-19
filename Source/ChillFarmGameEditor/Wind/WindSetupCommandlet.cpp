@@ -237,7 +237,11 @@ return Offset;
 			Custom->Code.ReplaceInline(InOldDrift, InNewDrift, ESearchCase::CaseSensitive);
 			if (!bHasInput)
 			{
-				UMaterialExpression* Drift = AddCollectionParameter(InMaterial, InCollection, SkyParameters::WindDrift, Custom->MaterialExpressionEditorX - 300, Custom->MaterialExpressionEditorY + 400);
+				constexpr int32 CloudDriftInputOffsetX = 300;
+				constexpr int32 CloudDriftInputOffsetY = 400;
+				UMaterialExpression* Drift = AddCollectionParameter(InMaterial, InCollection, SkyParameters::WindDrift,
+					Custom->MaterialExpressionEditorX - CloudDriftInputOffsetX,
+					Custom->MaterialExpressionEditorY + CloudDriftInputOffsetY);
 				AddCustomInput(*Custom, SkyParameters::WindDrift, *Drift);
 			}
 			Custom->PostEditChange();
@@ -252,6 +256,9 @@ return Offset;
 	// Points the sway's bounds and up vector at the instance, not the whole ISM. True when it changed.
 	bool FixSwayInputs(UMaterial& InMaterial, UMaterialExpressionCustom& InCustom)
 	{
+		constexpr int32 ReplacementBoundsOffsetX = 550;
+		constexpr int32 ReplacementBoundsOffsetY = 40;
+
 		auto bChanged = false;
 		UMaterialExpression* OldBounds = nullptr;
 		UMaterialExpressionBounds* NewBounds = nullptr;
@@ -263,7 +270,12 @@ return Offset;
 				auto* Existing = Cast<UMaterialExpressionBounds>(Input.Input.Expression);
 				if (Existing && Existing->Type == MEILB_InstanceLocal) continue;
 				if (Input.Input.Expression) OldBounds = Input.Input.Expression;
-				if (!NewBounds) NewBounds = AddInstanceBounds(InMaterial, InCustom.MaterialExpressionEditorX - 550, InCustom.MaterialExpressionEditorY - 40);
+				if (!NewBounds)
+				{
+					NewBounds = AddInstanceBounds(InMaterial,
+						InCustom.MaterialExpressionEditorX - ReplacementBoundsOffsetX,
+						InCustom.MaterialExpressionEditorY - ReplacementBoundsOffsetY);
+				}
 				Input.Input.Connect(bMin ? UMaterialExpressionBounds::BoundsMinOutputIndex : UMaterialExpressionBounds::BoundsMaxOutputIndex, NewBounds);
 			}
 			else if (Input.InputName == TEXT("UpWorld"))
@@ -300,7 +312,11 @@ return Offset;
 			Custom->Code.ReplaceInline(OldSplashLine, NewSplashLines, ESearchCase::CaseSensitive);
 			if (!Custom->Inputs.ContainsByPredicate([](const FCustomInput& InInput) { return InInput.InputName == WorldParameters::Ground; }))
 			{
-				UMaterialExpression* Ground = AddCollectionParameter(InMaterial, InWorld, WorldParameters::Ground, Custom->MaterialExpressionEditorX - 300, Custom->MaterialExpressionEditorY + 480);
+				constexpr int32 SplashGroundInputOffsetX = 300;
+				constexpr int32 SplashGroundInputOffsetY = 480;
+				UMaterialExpression* Ground = AddCollectionParameter(InMaterial, InWorld, WorldParameters::Ground,
+					Custom->MaterialExpressionEditorX - SplashGroundInputOffsetX,
+					Custom->MaterialExpressionEditorY + SplashGroundInputOffsetY);
 				AddCustomInput(*Custom, WorldParameters::Ground, *Ground);
 			}
 			Custom->PostEditChange();
@@ -336,30 +352,50 @@ return Offset;
 		}
 
 		constexpr int32 X = -900;
-		auto* Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionCustom::StaticClass(), -350, 600));
+		constexpr int32 SwayNodeX = -350;
+		constexpr int32 SwayNodeY = 600;
+		constexpr int32 SwaySourceColumnOffsetX = 300;
+		constexpr int32 SwayWorldPositionY = 400;
+		constexpr int32 SwayLocalPositionY = 480;
+		constexpr int32 SwayBoundsY = 560;
+		constexpr int32 SwayUpVectorY = 700;
+		constexpr int32 SwayResponseY = 780;
+		constexpr int32 SwayCollectionInputSpacingY = 80;
+
+		auto* Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionCustom::StaticClass(), SwayNodeX, SwayNodeY));
 		Custom->Desc = SwayNodeDescription;
 		Custom->Code = SwayCode;
 		Custom->OutputType = CMOT_Float3;
 		Custom->Inputs.Reset();
 
-		auto* World = CastChecked<UMaterialExpressionWorldPosition>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionWorldPosition::StaticClass(), X - 300, 400));
+		auto* World = CastChecked<UMaterialExpressionWorldPosition>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionWorldPosition::StaticClass(),
+			X - SwaySourceColumnOffsetX, SwayWorldPositionY));
 		World->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
 		// The map is about 1 km across, well inside float precision; the Custom node takes plain floats.
-		auto* Truncate = UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTruncateLWC::StaticClass(), X, 400);
+		auto* Truncate = UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionTruncateLWC::StaticClass(), X, SwayWorldPositionY);
 		UMaterialEditingLibrary::ConnectMaterialExpressions(World, TEXT(""), Truncate, TEXT(""));
 
-		auto* Local = CastChecked<UMaterialExpressionLocalPosition>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionLocalPosition::StaticClass(), X, 480));
+		auto* Local = CastChecked<UMaterialExpressionLocalPosition>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionLocalPosition::StaticClass(), X, SwayLocalPositionY));
 		Local->IncludedOffsets = EPositionIncludedOffsets::ExcludeOffsets;
-		auto* Bounds = AddInstanceBounds(InMaterial, X, 560);
+		auto* Bounds = AddInstanceBounds(InMaterial, X, SwayBoundsY);
 
-		auto* Up = CastChecked<UMaterialExpressionConstant3Vector>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionConstant3Vector::StaticClass(), X - 300, 700));
+		auto* Up = CastChecked<UMaterialExpressionConstant3Vector>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionConstant3Vector::StaticClass(),
+			X - SwaySourceColumnOffsetX, SwayUpVectorY));
 		Up->Constant = FLinearColor(0.f, 0.f, 1.f);
-		auto* UpWorld = CastChecked<UMaterialExpressionTransform>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionTransform::StaticClass(), X, 700));
+		auto* UpWorld = CastChecked<UMaterialExpressionTransform>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionTransform::StaticClass(), X, SwayUpVectorY));
 		UpWorld->TransformSourceType = TRANSFORMSOURCE_Instance;
 		UpWorld->TransformType = TRANSFORM_World;
 		UpWorld->Input.Connect(0, Up);
 
-		auto* Response = CastChecked<UMaterialExpressionPerInstanceCustomData>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionPerInstanceCustomData::StaticClass(), X, 780));
+		auto* Response = CastChecked<UMaterialExpressionPerInstanceCustomData>(
+			UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial,
+				UMaterialExpressionPerInstanceCustomData::StaticClass(), X, SwayResponseY));
 		Response->DataIndex = 0;
 		Response->ConstDefaultValue = 0.f;
 
@@ -374,13 +410,13 @@ return Offset;
 		for (const auto Name : GetSkyWindNames())
 		{
 			AddCustomInput(*Custom, Name, *AddCollectionParameter(InMaterial, InSky, Name, X, Y));
-			Y += 80;
+			Y += SwayCollectionInputSpacingY;
 		}
 		for (const auto Name : GetWorldNames())
 		{
 			if (Name == WorldParameters::Ground) continue;
 			AddCustomInput(*Custom, Name, *AddCollectionParameter(InMaterial, InWorld, Name, X, Y));
-			Y += 80;
+			Y += SwayCollectionInputSpacingY;
 		}
 
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_WorldPositionOffset);

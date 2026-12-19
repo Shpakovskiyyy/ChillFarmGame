@@ -343,6 +343,141 @@ namespace RegionSpecPrivate
 		return Mix;
 	}
 
+	struct FLakeShore
+	{
+		int32 Area = 0;
+		int32 Shore = 0;
+		int32 Tips = 0;
+		int32 Steep = 0;
+		double Roughness = 0.0;
+		double Ellipse = 0.0;
+		double Elongation = 0.0;
+		int32 CapeDepth = 0;
+	};
+
+	// Check the local rise too, including a low spot behind the first bank.
+	bool IsSteepBank(const FTileGrid& Grid, const TMap<FIntPoint, int32>& Distance,
+		FIntPoint Point, int32 Ring, int32 Level)
+	{
+		const int32 Height = Grid.GetTile(Point).Height;
+		if (Height > Level + Ring / 2) return true;
+		for (int32 Y = -2; Y <= 2; ++Y)
+		{
+			for (int32 X = -2; X <= 2; ++X)
+			{
+				const auto Near = Point + FIntPoint(X, Y);
+				const auto* D = Distance.Find(Near);
+				if (!D || *D >= Ring || *D > 4) continue;
+				const auto& Lower = Grid.GetTile(Near);
+				if (!Lower.IsWater() && Height > Lower.Height + 1) return true;
+			}
+		}
+		return false;
+	}
+
+	// A straight shore bisects a disc centred on an exposed tile edge. Average the squared
+	// imbalance along the shore so small, sharp turns count more than a long gentle bend.
+	FLakeShore MeasureShore(const FTileGenerationContext& Context, int32 Body)
+	{
+		const auto& Layout = Context.GetLayout();
+		const auto InLake = [&](FIntPoint Tile)
+		{
+			return Layout.Contains(Tile) && Context.WaterBody[Layout.ToIndex(Tile)] == Body;
+		};
+		FLakeShore Result;
+		auto Min = Layout.ToTile(Body);
+		auto Max = Min;
+		auto Sum = FVector2D::ZeroVector;
+		auto XX = 0.0, YY = 0.0, XY = 0.0;
+		int32 Edges = 0;
+		constexpr int32 Probe = 10;
+		constexpr int32 BankWidth = 6;
+		TMap<FIntPoint, int32> Distance;
+		for (int32 I = 0; I < Context.WaterBody.Num(); ++I)
+		{
+			if (Context.WaterBody[I] != Body) continue;
+			++Result.Area;
+			const auto Tile = Layout.ToTile(I);
+			const auto P = FVector2D(Tile);
+			Sum += P;
+			XX += P.X * P.X;
+			YY += P.Y * P.Y;
+			XY += P.X * P.Y;
+			Min = Min.ComponentMin(Tile);
+			Max = Max.ComponentMax(Tile);
+			int32 Exposed = 0;
+			for (const auto& Step : FTileGrid::GetCardinalOffsets())
+			{
+				if (InLake(Tile + Step)) continue;
+				++Exposed;
+				int32 Balance = 0, Samples = 0;
+				for (int32 Y = -Probe; Y <= Probe; ++Y)
+				{
+					for (int32 X = -Probe; X <= Probe; ++X)
+					{
+						const auto D = FIntPoint(X, Y);
+						if ((D * 2 - Step).SizeSquared() > FMath::Square(2 * Probe)) continue;
+						Balance += InLake(Tile + D) ? 1 : -1;
+						++Samples;
+					}
+				}
+				Result.Roughness += FMath::Square(100.0 * Balance / Samples);
+			}
+			if (!Exposed) continue;
+			Edges += Exposed;
+			++Result.Shore;
+			if (Exposed == 3) ++Result.Tips;
+			for (int32 Y = -Probe; Y <= Probe; ++Y)
+			{
+				for (int32 X = -Probe; X <= Probe; ++X)
+				{
+					const auto Next = Tile + FIntPoint(X, Y);
+					if (!Layout.Contains(Next) || InLake(Next)) continue;
+					int32& D = Distance.FindOrAdd(Next, Probe);
+					D = FMath::Min(D, FMath::Max(FMath::Abs(X), FMath::Abs(Y)));
+				}
+			}
+		}
+		Result.Roughness /= FMath::Max(1, Edges);
+		Result.Ellipse = 4.0 * Result.Area / (UE_DOUBLE_PI * (Max.X - Min.X + 1) * (Max.Y - Min.Y + 1));
+
+		// Axis ratio from the two principal variances. Rotating a lake cannot make it a different shape.
+		XX -= Sum.X * Sum.X / Result.Area;
+		YY -= Sum.Y * Sum.Y / Result.Area;
+		XY -= Sum.X * Sum.Y / Result.Area;
+		const auto Gap = FVector2D(XX - YY, 2.0 * XY).Size();
+		Result.Elongation = FMath::Sqrt((XX + YY + Gap) / (XX + YY - Gap));
+
+		// A cape has dry ground well inside a chord between two arms of the same lake.
+		const auto ReachesLake = [&](FIntPoint Point, FIntPoint Step)
+		{
+			for (auto P = Point + Step; P.X >= Min.X && P.X <= Max.X && P.Y >= Min.Y && P.Y <= Max.Y; P += Step)
+			{
+				if (InLake(P)) return true;
+			}
+			return false;
+		};
+		const int32 Level = Context.Grid.GetTiles()[Body].Height;
+		for (const auto& Pair : Distance)
+		{
+			const auto& Land = Context.Grid.GetTile(Pair.Key);
+			if (Land.IsWater()) continue;
+			if (Pair.Value <= BankWidth && IsSteepBank(Context.Grid, Distance, Pair.Key, Pair.Value, Level))
+			{
+				++Result.Steep;
+			}
+			if (Pair.Value <= Result.CapeDepth) continue;
+			const FIntPoint Directions[] = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } };
+			for (const auto& Step : Directions)
+			{
+				if (!ReachesLake(Pair.Key, Step) || !ReachesLake(Pair.Key, FIntPoint::ZeroValue - Step)) continue;
+				Result.CapeDepth = Pair.Value;
+				break;
+			}
+		}
+		return Result;
+	}
+
 	FString WaterCounts(const FTileGenerationContext& Context)
 	{
 		FString Counts;
@@ -637,7 +772,7 @@ namespace RegionSpecPrivate
 		return Peaks;
 	}
 
-	bool WriteMap(const FTileGenerationContext& Context)
+	bool WriteMap(const FTileGenerationContext& Context, const TSet<int32>& LargeBodies)
 	{
 		const auto& Layout = Context.GetLayout();
 		const auto Tiles = Context.Grid.GetTiles();
@@ -713,9 +848,31 @@ namespace RegionSpecPrivate
 		const auto Directory = FPaths::ProjectSavedDir() / TEXT("Reports");
 		IFileManager::Get().MakeDirectory(*Directory, true);
 		const auto Path = Directory / (Layout.Size.X == 2048
-			? FString::Printf(TEXT("T056_regions_%d.png"), Context.Seed)
+			? FString::Printf(TEXT("T068_lakes_%d.png"), Context.Seed)
 			: FString::Printf(TEXT("Regions_%d_Seed%d.png"), Layout.Size.X, Context.Seed));
-		return FImageUtils::SaveImageByExtension(*Path, FImageView(Pixels.GetData(), Layout.Size.X, Layout.Size.Y));
+		if (!FImageUtils::SaveImageByExtension(*Path, FImageView(Pixels.GetData(), Layout.Size.X, Layout.Size.Y)))
+		{
+			return false;
+		}
+		if (Layout.Size.X != 2048) return true;
+
+		constexpr int32 Side = 400;
+		int32 Number = 0;
+		for (const int32 Body : LargeBodies)
+		{
+			const auto Centre = Layout.ToTile(Body);
+			const int32 Left = FMath::Clamp(Centre.X - Side / 2, 0, Layout.Size.X - Side);
+			const int32 Top = FMath::Clamp(Centre.Y - Side / 2, 0, Layout.Size.Y - Side);
+			TArray<FColor> Crop;
+			Crop.Reserve(Side * Side);
+			for (int32 Y = Top; Y < Top + Side; ++Y)
+			{
+				Crop.Append(Pixels.GetData() + Y * Layout.Size.X + Left, Side);
+			}
+			const auto File = Directory / FString::Printf(TEXT("T068_lakes_%d_%d.png"), Context.Seed, ++Number);
+			if (!FImageUtils::SaveImageByExtension(*File, FImageView(Crop.GetData(), Side, Side))) return false;
+		}
+		return true;
 	}
 }
 
@@ -921,7 +1078,6 @@ void FRegionSpec::Define()
 				Size, Seed, OffTime, OnTime, OnTime / FMath::Max(OffTime, 0.000001)));
 			const auto& Map = Context.Regions;
 			if (!TestEqual(TEXT("One pair per tile"), Map.Tiles.Num(), Total)) return;
-			TestTrue(TEXT("Saved hillshaded map"), WriteMap(Context));
 			TestTrue(TEXT("Strongest pair, unit weight sum, 300 to 600 m cells, 50 to 150 m blend"),
 				CheckBorders(Context));
 			AddInfo(TEXT("Meadow, mountains, autumn, badlands rivers/lakes") + WaterCounts(Context));
@@ -1119,12 +1275,35 @@ void FRegionSpec::Define()
 			TestTrue(TEXT("Rivers widen towards their outlets"), Network.Widened > 0);
 			TestTrue(TEXT("No uphill flow or water above land"), CheckWaterLevels(Context));
 			const auto Mix = MeasureMix(Context);
+			TestTrue(TEXT("Saved hillshaded map"), WriteMap(Context, Mix.LargeBodies));
 			AddInfo(Mix.Describe(Seed));
 			if (Size == 2048)
 			{
 				TestTrue(TEXT("Two to four large lakes in distinct regions"), Mix.Lakes.Count >= 2
 					&& Mix.Lakes.Count <= 4 && Mix.LakeRegions >= 2 && Mix.Lakes.Largest <= 15000);
 				TestTrue(TEXT("No long dry slivers inside large lakes"), Mix.LongestSliver < 8);
+				TArray<double> Elongations;
+				for (const int32 Body : Mix.LargeBodies)
+				{
+					const auto Shore = MeasureShore(Context, Body);
+					AddInfo(FString::Printf(TEXT("Seed %d lake %s area %d, tips %d/%d, roughness %.2f, ")
+						TEXT("ellipse %.3f, elongation %.3f, cape >= %d, steep %d"),
+						Seed, *Layout.ToTile(Body).ToString(), Shore.Area, Shore.Tips, Shore.Shore,
+						Shore.Roughness, Shore.Ellipse, Shore.Elongation, Shore.CapeDepth, Shore.Steep));
+					Elongations.Add(Shore.Elongation);
+					TestEqual(TEXT("No single-neighbour lake tips"), Shore.Tips, 0);
+					// The smoothest of the six T-056 shores measured 393.77.
+					TestTrue(TEXT("Smooth bends over ten tiles"), Shore.Roughness <= 150.0);
+					TestTrue(TEXT("Distinct from the bounding ellipse"), Shore.Ellipse <= 0.90);
+					TestTrue(TEXT("A cape at least eight tiles deep"), Shore.CapeDepth >= 8);
+					TestEqual(TEXT("Gentle banks for six tiles"), Shore.Steep, 0);
+				}
+				Elongations.Sort();
+				if (Elongations.Num() >= 2)
+				{
+					TestTrue(TEXT("Large lake axis ratios differ by at least 0.35 on the same map"),
+						Elongations.Last() - Elongations[0] >= 0.35);
+				}
 				TestTrue(TEXT("80 to 200 ponds of 16 to 600 tiles"), Mix.Ponds.Count >= 80
 					&& Mix.Ponds.Count <= 200 && Mix.Ponds.Smallest >= 16 && Mix.Ponds.Largest <= 600);
 				TestTrue(TEXT("Two to four independent main rivers of at least 900 tiles"), Mix.Mains.Count >= 2

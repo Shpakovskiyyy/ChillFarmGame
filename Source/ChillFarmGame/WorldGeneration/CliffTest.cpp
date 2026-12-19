@@ -14,9 +14,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogCliffTest, Log, All);
 
 namespace CliffTestPrivate
 {
+	constexpr int32 MinPlateauLevels = 2;
+	constexpr int32 MaxPlateauLevels = 14;
+
 	int32 ClampLevels(int32 InLevels)
 	{
-		return FMath::Clamp(InLevels, 2, 14);
+		return FMath::Clamp(InLevels, MinPlateauLevels, MaxPlateauLevels);
 	}
 }
 
@@ -36,7 +39,8 @@ TArray<CliffTest::FTile> CliffTest::MakeLayout(const FTileGridLayout& InMap, con
 	const int32 Left = FMath::Clamp(InPlayer.X - Summit / 2, 0, InMap.Size.X - Width);
 	const int32 Levels = CliffTestPrivate::ClampLevels(InLevels);
 	const int32 Middle = Levels / 2;
-	constexpr int32 FirstRamp = Approach + 2;
+	constexpr int32 RampSetbackTiles = 2;
+	constexpr int32 FirstRamp = Approach + RampSetbackTiles;
 	const auto Outward = TileData::MakeEdgeSlope(FIntPoint(0, Away));
 	const auto Inward = TileData::MakeEdgeSlope(FIntPoint(0, -Away));
 

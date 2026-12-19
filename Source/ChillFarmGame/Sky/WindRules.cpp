@@ -65,7 +65,9 @@ float WindRules::LeanFor(float InSpeed, const FWindTuning& InTuning)
 float WindRules::GetTreeBlend(float InHeightWorld)
 {
 	// Keep in step with SwayCode in WindSetupCommandlet.
-	return WindRulesPrivate::SmoothStep(180.f, 260.f, InHeightWorld);
+	constexpr float TreeBlendStartCm = 180.f;
+	constexpr float TreeBlendEndCm = 260.f;
+	return WindRulesPrivate::SmoothStep(TreeBlendStartCm, TreeBlendEndCm, InHeightWorld);
 }
 
 float WindRules::GetCrownWeight(const FVector3f& InLocalPos, const FVector3f& InBoundsMin, const FVector3f& InBoundsMax)
@@ -73,15 +75,22 @@ float WindRules::GetCrownWeight(const FVector3f& InLocalPos, const FVector3f& In
 	using namespace WindRulesPrivate;
 
 	// Keep in step with SwayCode in WindSetupCommandlet.
+	constexpr float AboveBaseStartHeightShare = 0.35f;
+	constexpr float AboveBaseFullHeightShare = 0.65f;
+	constexpr float OuterStartRadiusShare = 0.30f;
+	constexpr float OuterFullRadiusShare = 0.75f;
+	constexpr float UpperStartHeightShare = 0.75f;
+	constexpr float UpperFullHeightShare = 0.97f;
+
 	const auto Height = FMath::Max(InBoundsMax.Z - InBoundsMin.Z, 1.f);
 	const auto HeightShare = FMath::Clamp((InLocalPos.Z - InBoundsMin.Z) / Height, 0.f, 1.f);
 	const auto ExtentX = FMath::Max(FMath::Abs(InBoundsMin.X), FMath::Abs(InBoundsMax.X));
 	const auto ExtentY = FMath::Max(FMath::Abs(InBoundsMin.Y), FMath::Abs(InBoundsMax.Y));
 	const auto Radius = FMath::Max(FMath::Max(ExtentX, ExtentY), 1.f);
 	const auto RadiusShare = FVector2f(InLocalPos.X, InLocalPos.Y).Size() / Radius;
-	const auto AboveBase = SmoothStep(0.35f, 0.65f, HeightShare);
-	const auto Outer = SmoothStep(0.30f, 0.75f, RadiusShare);
-	const auto Upper = SmoothStep(0.75f, 0.97f, HeightShare);
+	const auto AboveBase = SmoothStep(AboveBaseStartHeightShare, AboveBaseFullHeightShare, HeightShare);
+	const auto Outer = SmoothStep(OuterStartRadiusShare, OuterFullRadiusShare, RadiusShare);
+	const auto Upper = SmoothStep(UpperStartHeightShare, UpperFullHeightShare, HeightShare);
 	return AboveBase * FMath::Lerp(Outer, 1.f, Upper);
 }
 
@@ -101,16 +110,22 @@ FWindTarget WindRules::MakeTarget(float InDayYaw, float InDayStrength, const FWe
 float WindRules::GetLull(double InSeconds, const FWindTuning& InTuning)
 {
 	using namespace WindRulesPrivate;
+	constexpr double LullPrimaryWeight = 0.6;
+	constexpr double LullSecondaryWeight = 0.4;
 	const auto Turns = InSeconds / FMath::Max(InTuning.LullSeconds, 1.f);
-	const auto Wave = 0.6 * FMath::Sin(UE_DOUBLE_TWO_PI * Turns) + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * LullSecondRatio * Turns + LullSecondPhase);
+	const auto Wave = LullPrimaryWeight * FMath::Sin(UE_DOUBLE_TWO_PI * Turns)
+		+ LullSecondaryWeight * FMath::Sin(UE_DOUBLE_TWO_PI * LullSecondRatio * Turns + LullSecondPhase);
 	return 1.f - InTuning.LullDepth * static_cast<float>(0.5 + 0.5 * Wave);
 }
 
 float WindRules::GetWander(double InSeconds, const FWindTuning& InTuning)
 {
 	using namespace WindRulesPrivate;
+	constexpr double WanderPrimaryWeight = 0.6;
+	constexpr double WanderSecondaryWeight = 0.4;
 	const auto Turns = InSeconds / FMath::Max(InTuning.WanderSeconds, 1.f);
-	const auto Wave = 0.6 * FMath::Sin(UE_DOUBLE_TWO_PI * Turns) + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * WanderSecondRatio * Turns + WanderSecondPhase);
+	const auto Wave = WanderPrimaryWeight * FMath::Sin(UE_DOUBLE_TWO_PI * Turns)
+		+ WanderSecondaryWeight * FMath::Sin(UE_DOUBLE_TWO_PI * WanderSecondRatio * Turns + WanderSecondPhase);
 	return InTuning.WanderDegrees * static_cast<float>(Wave);
 }
 
@@ -132,7 +147,8 @@ void WindRules::Advance(FWindState& InOutState, const FWindTarget& InTarget, con
 	else
 	{
 		// Frame-rate independent easing; the shortest way round for the direction.
-		const auto Alpha = 1.f - FMath::Exp(-Delta / FMath::Max(InTuning.EaseSeconds, 0.1f));
+		constexpr float MinWindEaseSeconds = 0.1f;
+		const auto Alpha = 1.f - FMath::Exp(-Delta / FMath::Max(InTuning.EaseSeconds, MinWindEaseSeconds));
 		InOutState.Yaw = FRotator::ClampAxis(InOutState.Yaw + FMath::FindDeltaAngleDegrees(InOutState.Yaw, Wanted) * Alpha);
 		InOutState.Speed = FMath::Lerp(InOutState.Speed, WantedSpeed, Alpha);
 	}
@@ -146,7 +162,10 @@ void WindRules::Advance(FWindState& InOutState, const FWindTarget& InTarget, con
 	const auto Gust = InOutState.GustOffset + Direction * (InTuning.GustSpeedPerWind * InOutState.Speed * Delta);
 	InOutState.GustOffset = FVector2D(Wrap(Gust.X, Period), Wrap(Gust.Y, Period));
 
-	const auto SwayHz = InTuning.SwayFrequency * (0.75f + 0.25f * InOutState.Speed);
+	constexpr float SwayFrequencyBaseScale = 0.75f;
+	constexpr float SwayFrequencyScalePerSpeed = 0.25f;
+	const auto SwayHz = InTuning.SwayFrequency
+		* (SwayFrequencyBaseScale + SwayFrequencyScalePerSpeed * InOutState.Speed);
 	InOutState.SwayPhase = static_cast<float>(Wrap(InOutState.SwayPhase + UE_TWO_PI * SwayHz * Delta, UE_DOUBLE_TWO_PI));
 	InOutState.FlutterPhase = static_cast<float>(Wrap(InOutState.FlutterPhase + UE_TWO_PI * InTuning.FlutterFrequency * Delta, UE_DOUBLE_TWO_PI));
 
@@ -291,6 +310,18 @@ FVector2f WindRules::GetCrownOffset(const FWindState& InState, const FWindTuning
 	float InGust, float InHeightWorld, float InResponse, float InWeight)
 {
 	// Keep in step with the crown path in WindSetupCommandlet's SwayCode.
+	constexpr float CrownClumpOffsetCm = 25.f;
+	constexpr float StormStartLean = 0.042f;
+	constexpr float StormFullLean = 0.072f;
+	constexpr float MaxCrownWobbleShare = 0.30f;
+	constexpr float CrownFlutterScale = 3.f;
+	constexpr float MaxCrownFlutterShare = 0.04f;
+	constexpr float CrownFlutterClumpPhaseScale = 2.f;
+	constexpr float CrownBendScale = 1.6f;
+	constexpr float CrownStormBendBoost = 1.5f;
+	constexpr float CrownOffsetCapCm = 35.f;
+	constexpr float MinCrownOffsetForCapCm = 0.0001f;
+
 	const auto R = FMath::Clamp(InResponse, 0.f, 1.f);
 	if (R <= 0.f || InWeight <= 0.f) return FVector2f::ZeroVector;
 
@@ -302,15 +333,17 @@ FVector2f WindRules::GetCrownOffset(const FWindState& InState, const FWindTuning
 
 	const auto Clump = FMath::Sin(FVector3f::DotProduct(InPoint, FVector3f(0.020f, 0.022f, 0.018f)));
 	const auto WaveNumber = UE_TWO_PI / FMath::Max(InTuning.SwayWavelength, 1.f);
-	const auto CrownWave = FMath::Sin(InState.SwayPhase - (FVector2f::DotProduct(Point, Dir) + 25.f * Clump) * WaveNumber);
+	const auto CrownWave = FMath::Sin(InState.SwayPhase
+		- (FVector2f::DotProduct(Point, Dir) + CrownClumpOffsetCm * Clump) * WaveNumber);
 	// Strong wind throws crowns harder: farther, with a deeper wobble. Nothing changes on a clear day.
-	const auto Storm = WindRulesPrivate::SmoothStep(0.042f, 0.072f, InState.Lean);
-	const auto Wobble = FMath::Min(FMath::Clamp(InTuning.SwayShare, 0.f, 1.f), 0.30f) * (1.f + Storm) * CrownWave;
-	const auto Fine = FMath::Min(FMath::Max(InTuning.FlutterAmount, 0.f) * 3.f, 0.04f) * (1.f + Storm)
-		* FMath::Sin(InState.FlutterPhase + 2.f * Clump);
+	const auto Storm = WindRulesPrivate::SmoothStep(StormStartLean, StormFullLean, InState.Lean);
+	const auto Wobble = FMath::Min(FMath::Clamp(InTuning.SwayShare, 0.f, 1.f), MaxCrownWobbleShare)
+		* (1.f + Storm) * CrownWave;
+	const auto Fine = FMath::Min(FMath::Max(InTuning.FlutterAmount, 0.f) * CrownFlutterScale, MaxCrownFlutterShare)
+		* (1.f + Storm) * FMath::Sin(InState.FlutterPhase + CrownFlutterClumpPhaseScale * Clump);
 	CrownBend += Dir * (GustLean * (Wobble + Fine));
 
-	const auto CrownOffset = CrownBend * (1.6f * (1.f + 1.5f * Storm) * InHeightWorld * R);
-	const auto Cap = 35.f * (1.f + Storm);
-	return CrownOffset * (InWeight * FMath::Min(1.f, Cap / FMath::Max(CrownOffset.Size(), 0.0001f)));
+	const auto CrownOffset = CrownBend * (CrownBendScale * (1.f + CrownStormBendBoost * Storm) * InHeightWorld * R);
+	const auto Cap = CrownOffsetCapCm * (1.f + Storm);
+	return CrownOffset * (InWeight * FMath::Min(1.f, Cap / FMath::Max(CrownOffset.Size(), MinCrownOffsetForCapCm)));
 }

@@ -81,7 +81,9 @@ namespace PlayerControlsDebugPrivate
 		const auto& Grid = InContext.Tiles->GetGrid();
 		const auto Ground = GroundPoint(Grid, InTile);
 		const auto HalfHeight = InContext.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-		InContext.Character->TeleportTo(Ground + FVector(0.0, 0.0, HalfHeight + 5.0), InContext.Character->GetActorRotation());
+		constexpr double DebugTeleportClearanceCm = 5.0;
+		InContext.Character->TeleportTo(Ground + FVector(0.0, 0.0, HalfHeight + DebugTeleportClearanceCm),
+			InContext.Character->GetActorRotation());
 	}
 
 	void Report(const TArray<FString>& InArgs, UWorld* InWorld)
@@ -146,7 +148,10 @@ namespace PlayerControlsDebugPrivate
 		const auto Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
 		const auto* Resources = InWorld->GetSubsystem<UResourceSubsystem>();
 		// Two flat tiles below a sharp step. Look slightly up so the socket would be below the bank.
-		for (int32 Radius = 0; Radius <= 64; ++Radius)
+		constexpr int32 CliffSearchRadiusTiles = 64;
+		constexpr int32 CliffTopOffsetTiles = 2;
+		constexpr float CliffLookPitchDegrees = 14.f;
+		for (int32 Radius = 0; Radius <= CliffSearchRadiusTiles; ++Radius)
 		{
 			for (int32 Y = -Radius; Y <= Radius; ++Y)
 			{
@@ -160,13 +165,14 @@ namespace PlayerControlsDebugPrivate
 					for (const auto& Step : FTileGrid::GetCardinalOffsets())
 					{
 						const auto* Foot = Grid.FindTile(Tile + Step);
-						const auto* High = Grid.FindTile(Tile + Step * 2);
+						const auto* High = Grid.FindTile(Tile + Step * CliffTopOffsetTiles);
 						if (!Foot || !High || Foot->Height != Low->Height || High->Height <= Low->Height) continue;
 						if (Foot->IsSlope() || High->IsSlope() || Foot->IsWater() || High->IsWater()) continue;
 						Teleport(Context, Tile);
 						const auto Yaw = FVector(-Step.X, -Step.Y, 0.0).Rotation().Yaw;
 						const auto Pitch = Context.Character->GetCameraComponent()->GetComponentRotation().Pitch;
-						Context.Character->LookOverShoulder(Yaw - Context.Character->GetCameraYaw(), 14.f - Pitch);
+						Context.Character->LookOverShoulder(Yaw - Context.Character->GetCameraYaw(),
+							CliffLookPitchDegrees - Pitch);
 						UE_LOG(LogCFGPlayerDebug, Display, TEXT("Cliff behind (%d, %d), levels %d to %d"),
 							Tile.X, Tile.Y, Low->Height, High->Height);
 						return;
@@ -181,7 +187,9 @@ namespace PlayerControlsDebugPrivate
 	{
 		FContext Context;
 		if (!GetContext(InWorld, Context) || InArgs.Num() < 2) return;
-		FVector2D Size(1280.0, 720.0);
+		constexpr double FallbackClickScreenWidthPx = 1280.0;
+		constexpr double FallbackClickScreenHeightPx = 720.0;
+		FVector2D Size(FallbackClickScreenWidthPx, FallbackClickScreenHeightPx);
 		if (const auto* Player = Context.Controller->GetLocalPlayer(); Player && Player->ViewportClient)
 		{
 			Player->ViewportClient->GetViewportSize(Size);
@@ -196,12 +204,16 @@ namespace PlayerControlsDebugPrivate
 		FContext Context;
 		if (!GetContext(InWorld, Context)) return;
 
-		const int32 Radius = InArgs.Num() > 0 ? FMath::Max(1, FCString::Atoi(*InArgs[0])) : 64;
+		constexpr int32 DefaultRampSearchRadiusTiles = 64;
+		const int32 Radius = InArgs.Num() > 0
+			? FMath::Max(1, FCString::Atoi(*InArgs[0])) : DefaultRampSearchRadiusTiles;
 		const auto& Grid = Context.Tiles->GetGrid();
 		const auto Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
 		const auto* Resources = InWorld->GetSubsystem<UResourceSubsystem>();
 
 		// Ramps that join flat ground below to flat ground a level up, with room to walk on both ends.
+		constexpr int32 RampApproachTiles = 3;
+		constexpr int32 RampExitTiles = 2;
 		TOptional<FIntPoint> Best;
 		auto BestUphill = FIntPoint::ZeroValue;
 		int64 BestDistance = MAX_int64;
@@ -221,8 +233,14 @@ namespace PlayerControlsDebugPrivate
 				if (Resources && Resources->HasResource(Tile)) continue;
 				const auto Uphill = TileData::GetSlopeFacing(Ramp->Slope);
 				auto bRoom = true;
-				for (int32 Step = 1; Step <= 3 && bRoom; ++Step) bRoom = IsFlatGround(Tile - Uphill * Step, Ramp->Height);
-				for (int32 Step = 1; Step <= 2 && bRoom; ++Step) bRoom = IsFlatGround(Tile + Uphill * Step, Ramp->Height + 1);
+				for (int32 Step = 1; Step <= RampApproachTiles && bRoom; ++Step)
+				{
+					bRoom = IsFlatGround(Tile - Uphill * Step, Ramp->Height);
+				}
+				for (int32 Step = 1; Step <= RampExitTiles && bRoom; ++Step)
+				{
+					bRoom = IsFlatGround(Tile + Uphill * Step, Ramp->Height + 1);
+				}
 				if (!bRoom) continue;
 				const int64 Distance = (Tile - Centre).SizeSquared();
 				if (!(Distance < BestDistance)) continue;
@@ -238,8 +256,8 @@ namespace PlayerControlsDebugPrivate
 			return;
 		}
 
-		const auto Start = *Best - BestUphill * 3;
-		RampTop = *Best + BestUphill * 2;
+		const auto Start = *Best - BestUphill * RampApproachTiles;
+		RampTop = *Best + BestUphill * RampExitTiles;
 		Teleport(Context, Start);
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Ramp (%d, %d) up towards (%d, %d): farmer put on (%d, %d) level %d, top (%d, %d) level %d"),
 			Best->X, Best->Y, BestUphill.X, BestUphill.Y, Start.X, Start.Y, Grid.GetTile(Start).Height, RampTop->X, RampTop->Y, Grid.GetTile(*RampTop).Height);
@@ -273,10 +291,13 @@ namespace PlayerControlsDebugPrivate
 		const auto* Resources = InWorld ? InWorld->GetSubsystem<UResourceSubsystem>() : nullptr;
 		if (!GetContext(InWorld, Context) || !Resources) return;
 
-		const int32 Radius = InArgs.Num() > 0 ? FMath::Max(1, FCString::Atoi(*InArgs[0])) : 48;
+		constexpr int32 DefaultTreeSearchRadiusTiles = 48;
+		const int32 Radius = InArgs.Num() > 0
+			? FMath::Max(1, FCString::Atoi(*InArgs[0])) : DefaultTreeSearchRadiusTiles;
 		const auto& Grid = Context.Tiles->GetGrid();
 		const auto Centre = Grid.GetLayout().WorldToTile(Context.Character->GetActorLocation());
 
+		constexpr int32 TreeCoverCheckDistanceTiles = 3;
 		// The camera sits back along its yaw: tiles between it and the farmer are the ones a step back.
 		const auto Back = -FRotator(0.f, Context.Character->GetCameraYaw(), 0.f).Vector();
 		// Trees only: bushes and rocks are too low to hide the farmer from this high up.
@@ -299,7 +320,7 @@ namespace PlayerControlsDebugPrivate
 				if (!Data || Data->IsSlope() || !TileReachability::IsWalkable(*Data) || Resources->HasResource(Tile)) continue;
 				// A canopy hides the farmer's middle when it stands 1 to 3 m towards the camera.
 				auto bHidden = false;
-				for (int32 Step = 1; Step <= 3 && !bHidden; ++Step)
+				for (int32 Step = 1; Step <= TreeCoverCheckDistanceTiles && !bHidden; ++Step)
 				{
 					const auto Toward = Layout.TileCenter(Tile) + Back * (Step * Layout.TileSize);
 					bHidden = IsTree(Layout.WorldToTile(Toward));

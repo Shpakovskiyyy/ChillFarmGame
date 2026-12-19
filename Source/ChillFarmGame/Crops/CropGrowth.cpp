@@ -24,9 +24,9 @@ namespace CropGrowth
 		return FMath::Max(1, Days);
 	}
 
-	bool GrowOvernight(FCropState& InOutState, const UCropType& InType, bool bInWatered)
+	bool GrowOvernight(FCropState& InOutState, const UCropType& InType, float InWaterFactor)
 	{
-		if (!bInWatered || IsRipe(InOutState, InType)) return false;
+		if (InWaterFactor < 1.f || IsRipe(InOutState, InType)) return false;
 
 		++InOutState.DaysInStage;
 		if (InOutState.DaysInStage < FMath::Max(1, InType.Stages[InOutState.Stage].Days)) return false;

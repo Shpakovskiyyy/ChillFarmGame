@@ -132,9 +132,24 @@ void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& 
 
 uint32 UFarmSaveSubsystem::HashTiles(TConstArrayView<FTileData> InTiles)
 {
-	// FTileData is seven single bytes with no padding (see the static_assert next to it), so the
-	// array can be hashed as raw memory.
-	return InTiles.IsEmpty() ? 0 : FCrc::MemCrc32(InTiles.GetData(), InTiles.Num() * sizeof(FTileData));
+	// FTileData grows fields over time (it has a Water byte now that older saves did not have), so
+	// the hash is built from the seven bytes a tile had before Water, per tile, in their declared
+	// order. Hashing the whole struct would give a save from an older build a different hash.
+	if (InTiles.IsEmpty()) return 0;
+
+	TArray<uint8> Bytes;
+	Bytes.Reserve(InTiles.Num() * 7);
+	for (const FTileData& Tile : InTiles)
+	{
+		Bytes.Add(static_cast<uint8>(Tile.Type));
+		Bytes.Add(static_cast<uint8>(Tile.Biome));
+		Bytes.Add(Tile.Height);
+		Bytes.Add(Tile.Slope);
+		Bytes.Add(Tile.Fertility);
+		Bytes.Add(Tile.Moisture);
+		Bytes.Add(Tile.Flags);
+	}
+	return FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
 }
 
 int32 UFarmSaveSubsystem::NumChangedTiles() const

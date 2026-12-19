@@ -42,16 +42,18 @@ FTransform TileCliffs::MakeWallTransform(const FTileGridLayout& InLayout, const 
 {
 	// Stop just under the tile's top surface, so the wall's top face never fights with the tile mesh.
 	constexpr double TopInset = 0.5;
+	constexpr double MinWallThicknessCm = 0.1;
+	constexpr double MinWallHeightCm = 0.1;
 
 	const auto Top = InLayout.LevelToZ(InFace.TopLevel) - TopInset;
 	const auto Bottom = InLayout.LevelToZ(InFace.BottomLevel);
-	const auto Thickness = FMath::Clamp(InThickness, 0.1, InLayout.TileSize * 0.5);
+	const auto Thickness = FMath::Clamp(InThickness, MinWallThicknessCm, InLayout.TileSize * 0.5);
 
 	const auto MeshSize = InMeshBounds.GetSize();
 	const FVector Scale(
 		InLayout.TileSize / FMath::Max(MeshSize.X, UE_KINDA_SMALL_NUMBER),
 		Thickness / FMath::Max(MeshSize.Y, UE_KINDA_SMALL_NUMBER),
-		FMath::Max(Top - Bottom, 0.1) / FMath::Max(MeshSize.Z, UE_KINDA_SMALL_NUMBER));
+		FMath::Max(Top - Bottom, MinWallHeightCm) / FMath::Max(MeshSize.Z, UE_KINDA_SMALL_NUMBER));
 
 	// Turn the mesh so its +Y (the thickness axis) points along the face direction.
 	const auto Direction = FVector2D(InFace.Direction.X, InFace.Direction.Y);

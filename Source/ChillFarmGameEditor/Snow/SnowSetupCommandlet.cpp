@@ -156,20 +156,31 @@ return float3(Mask, 0.0);
 		Material->PreEditChange(nullptr);
 		if (!Custom)
 		{
+			constexpr int32 TrailUpdateNodeX = -220;
+			constexpr int32 TrailUpdateInputColumnX = -560;
+			constexpr int32 TrailMaskInputY = 120;
+			constexpr int32 TrailStrokeInputY = 240;
+			constexpr int32 TrailUpdateSettingsInputY = 360;
+			constexpr int32 VectorParameterRgbaOutputIndex = 5;
+
 			Material->BlendMode = BLEND_Opaque;
 			Material->SetShadingModel(MSM_Unlit);
-			Custom = AddNode<UMaterialExpressionCustom>(*Material, -220, 0);
+			Custom = AddNode<UMaterialExpressionCustom>(*Material, TrailUpdateNodeX, 0);
 			Custom->Desc = TrailUpdateDescription;
 			Custom->OutputType = CMOT_Float3;
-			auto* Stroke = AddNode<UMaterialExpressionVectorParameter>(*Material, -560, 240);
+			auto* Stroke = AddNode<UMaterialExpressionVectorParameter>(*Material,
+				TrailUpdateInputColumnX, TrailStrokeInputY);
 			Stroke->ParameterName = TrailStrokeParameter;
-			auto* Update = AddNode<UMaterialExpressionVectorParameter>(*Material, -560, 360);
+			auto* Update = AddNode<UMaterialExpressionVectorParameter>(*Material,
+				TrailUpdateInputColumnX, TrailUpdateSettingsInputY);
 			Update->ParameterName = TrailUpdateParameter;
-			AddCustomInput(*Custom, TEXT("UV"), *AddNode<UMaterialExpressionTextureCoordinate>(*Material, -560, 0));
-			AddCustomInput(*Custom, TEXT("TrailMask"), *AddTrailMask(*Material, InMask, -560, 120));
+			AddCustomInput(*Custom, TEXT("UV"),
+				*AddNode<UMaterialExpressionTextureCoordinate>(*Material, TrailUpdateInputColumnX, 0));
+			AddCustomInput(*Custom, TEXT("TrailMask"),
+				*AddTrailMask(*Material, InMask, TrailUpdateInputColumnX, TrailMaskInputY));
 			// Vector parameters output RGB on pin 0. Both values use the RGBA pin.
-			AddCustomInput(*Custom, TEXT("Stroke"), *Stroke, 5);
-			AddCustomInput(*Custom, TEXT("Update"), *Update, 5);
+			AddCustomInput(*Custom, TEXT("Stroke"), *Stroke, VectorParameterRgbaOutputIndex);
+			AddCustomInput(*Custom, TEXT("Update"), *Update, VectorParameterRgbaOutputIndex);
 			UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_EmissiveColor);
 		}
 		Custom->Code = TrailUpdateCode;
@@ -190,13 +201,18 @@ return float3(Mask, 0.0);
 		auto* Custom = FindCustom(InMaterial, SnowNodeDescription);
 		if (Custom && Custom->Code == Code) return false;
 
+		constexpr int32 SnowNodeOffsetX = 350;
 		InMaterial.PreEditChange(nullptr);
 		if (!Custom)
 		{
+			constexpr int32 SnowPositionOffsetY = 300;
+			constexpr int32 SnowNormalOffsetY = 210;
+			constexpr int32 SnowCoverOffsetY = 120;
+
 			auto& BaseColor = InMaterial.GetEditorOnlyData()->BaseColor;
 			const int32 X = BaseColor.Expression->MaterialExpressionEditorX;
 			const int32 Y = BaseColor.Expression->MaterialExpressionEditorY;
-			Custom = AddNode<UMaterialExpressionCustom>(InMaterial, X + 350, Y);
+			Custom = AddNode<UMaterialExpressionCustom>(InMaterial, X + SnowNodeOffsetX, Y);
 			Custom->Desc = SnowNodeDescription;
 			Custom->OutputType = CMOT_Float3;
 			Custom->Inputs.Reset();
@@ -204,21 +220,26 @@ return float3(Mask, 0.0);
 			auto& Base = Custom->Inputs.AddDefaulted_GetRef();
 			Base.InputName = TEXT("Base");
 			Base.Input = BaseColor;
-			AddCustomInput(*Custom, TEXT("P"), *AddWorldPosition(InMaterial, X, Y - 300));
-			auto* Normal = AddNode<UMaterialExpressionPixelNormalWS>(InMaterial, X, Y - 210);
+			AddCustomInput(*Custom, TEXT("P"), *AddWorldPosition(InMaterial, X, Y - SnowPositionOffsetY));
+			auto* Normal = AddNode<UMaterialExpressionPixelNormalWS>(InMaterial, X, Y - SnowNormalOffsetY);
 			AddCustomInput(*Custom, TEXT("NormalWS"), *Normal);
 			AddCustomInput(*Custom, WorldParameters::Snow,
-				*AddCollectionParameter(InMaterial, InWorld, WorldParameters::Snow, X, Y - 120));
+				*AddCollectionParameter(InMaterial, InWorld, WorldParameters::Snow, X, Y - SnowCoverOffsetY));
 			UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_BaseColor);
 		}
 		const auto HasTrailMask = [](const FCustomInput& InInput) { return InInput.InputName == TEXT("TrailMask"); };
 		if (InTrailMask && !Custom->Inputs.ContainsByPredicate(HasTrailMask))
 		{
-			const int32 X = Custom->MaterialExpressionEditorX - 350;
+			constexpr int32 SnowTrailMaskOffsetY = 120;
+			constexpr int32 SnowTrailWindowOffsetY = 260;
+
+			const int32 X = Custom->MaterialExpressionEditorX - SnowNodeOffsetX;
 			const int32 Y = Custom->MaterialExpressionEditorY;
-			AddCustomInput(*Custom, TEXT("TrailMask"), *AddTrailMask(InMaterial, *InTrailMask, X, Y + 120));
+			AddCustomInput(*Custom, TEXT("TrailMask"),
+				*AddTrailMask(InMaterial, *InTrailMask, X, Y + SnowTrailMaskOffsetY));
 			AddCustomInput(*Custom, TEXT("TrailWindow"),
-				*AddCollectionParameter(InMaterial, InWorld, WorldParameters::SnowTrailWindow, X, Y + 260));
+				*AddCollectionParameter(InMaterial, InWorld, WorldParameters::SnowTrailWindow,
+					X, Y + SnowTrailWindowOffsetY));
 		}
 		Custom->Code = MoveTemp(Code);
 		Custom->PostEditChange();

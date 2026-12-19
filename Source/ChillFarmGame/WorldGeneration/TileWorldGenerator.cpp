@@ -28,6 +28,11 @@
 
 DEFINE_LOG_CATEGORY(LogTileWorldGenerator);
 
+namespace TileWorldGeneratorPrivate
+{
+	constexpr double MillisecondsPerSecond = 1000.0;
+}
+
 namespace
 {
 	TAutoConsoleVariable<int32> CVarWorldRegions(
@@ -214,7 +219,8 @@ void ATileWorldGenerator::GenerateWorld()
 		if (auto* Viewport = World->GetGameViewport())
 		{
 			ProgressViewport = Viewport;
-			Viewport->AddViewportWidgetContent(SAssignNew(Progress, SGenerationProgress), 1000);
+			constexpr int32 ProgressOverlayZOrder = 1000;
+			Viewport->AddViewportWidgetContent(SAssignNew(Progress, SGenerationProgress), ProgressOverlayZOrder);
 			UpdateProgress();
 		}
 		GenerationTicker = FTSTicker::GetCoreTicker().AddTicker(
@@ -394,9 +400,9 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 		ResourceWorld->SetGeneratedResources(Context.Resources);
 	}
 	const auto End = FPlatformTime::Seconds();
-	Published.SaveCheckMs = (TilesStart - Published.Start) * 1000.0;
-	Published.TilesMs = (ResourcesStart - TilesStart) * 1000.0;
-	Published.ResourcesMs = (End - ResourcesStart) * 1000.0;
+	Published.SaveCheckMs = (TilesStart - Published.Start) * TileWorldGeneratorPrivate::MillisecondsPerSecond;
+	Published.TilesMs = (ResourcesStart - TilesStart) * TileWorldGeneratorPrivate::MillisecondsPerSecond;
+	Published.ResourcesMs = (End - ResourcesStart) * TileWorldGeneratorPrivate::MillisecondsPerSecond;
 	return true;
 }
 
@@ -412,7 +418,7 @@ TOptional<FVector> ATileWorldGenerator::FindStartFocus() const
 void ATileWorldGenerator::FinishPublishing(double InGenerationStart)
 {
 	const auto Now = FPlatformTime::Seconds();
-	const auto TotalMs = (Now - Published.Start) * 1000.0;
+	const auto TotalMs = (Now - Published.Start) * TileWorldGeneratorPrivate::MillisecondsPerSecond;
 	const auto DataMs = Published.SaveCheckMs + Published.TilesMs + Published.ResourcesMs;
 	UE_LOG(LogTileWorldGenerator, Display, TEXT("Published in %.1f ms: save check %.1f, tiles %.1f, resources %.1f, visuals %.1f over %d frames"),
 		TotalMs, Published.SaveCheckMs, Published.TilesMs, Published.ResourcesMs, TotalMs - DataMs, Published.NumFrames);
@@ -454,7 +460,7 @@ bool ATileWorldGenerator::FindChosenFarmSite(const FTileGrid& InGrid, FTileFarmS
 	const auto Min = GetChosenFarmSite();
 	if (Min == FIntPoint::NoneValue) return false;
 
-	const int32 Size = FMath::Max(2, FarmSiteSettings.PlotSize);
+	const int32 Size = FMath::Max(FTileGenerationContext::MinFarmPlotSideTiles, FarmSiteSettings.PlotSize);
 	const auto* First = InGrid.FindTile(Min);
 	if (!First || !InGrid.Contains(Min + FIntPoint(Size - 1, Size - 1))) return false;
 

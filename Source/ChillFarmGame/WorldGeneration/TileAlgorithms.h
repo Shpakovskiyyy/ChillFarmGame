@@ -9,6 +9,10 @@
 // they can be unit tested and reused by any pass.
 namespace TileAlgorithms
 {
+	// Fewer rows than this are not worth another core.
+	inline constexpr int32 MinParallelRows = 16;
+	inline constexpr int32 NumLevels = 256;
+
 	// The four direct neighbours of a tile, INDEX_NONE outside the map.
 	FORCEINLINE TStaticArray<int32, 4> GetNeighbors(int32 InIndex, const FIntPoint& InSize)
 	{
@@ -135,7 +139,7 @@ namespace TileAlgorithms
 		}
 
 		int32 Changed = 0;
-		int32 Counts[256] = {};
+		int32 Counts[NumLevels] = {};
 		TArray<uint8> Around;
 		for (const FSmallArea& Area : SmallAreas)
 		{
@@ -255,7 +259,7 @@ namespace TileAlgorithms
 		};
 		TArray<TArray<int32>> Starts;
 		Starts.SetNum(InSize.Y);
-		ParallelFor(TEXT("ClampLevels"), InSize.Y, 16, [&](int32 Y)
+		ParallelFor(TEXT("ClampLevels"), InSize.Y, MinParallelRows, [&](int32 Y)
 		{
 			for (int32 Index = Y * InSize.X; Index < (Y + 1) * InSize.X; ++Index)
 			{

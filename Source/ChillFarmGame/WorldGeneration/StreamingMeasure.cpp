@@ -25,6 +25,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogCFGStreaming, Log, All);
 
 namespace StreamingMeasurePrivate
 {
+	constexpr double MillisecondsPerSecond = 1000.0;
+
 	// Frame times by the clock: the engine's own delta is clamped and smoothed.
 	struct FFrameClock
 	{
@@ -33,7 +35,7 @@ namespace StreamingMeasurePrivate
 		double NextMs()
 		{
 			const auto Now = FPlatformTime::Seconds();
-			const auto Elapsed = Last > 0.0 ? (Now - Last) * 1000.0 : 0.0;
+			const auto Elapsed = Last > 0.0 ? (Now - Last) * MillisecondsPerSecond : 0.0;
 			Last = Now;
 			return Elapsed;
 		}
@@ -89,12 +91,12 @@ namespace StreamingMeasurePrivate
 		const auto Ms = InOutRun.Clock.NextMs();
 		if (Ms <= 0.0) return true;
 		InOutRun.Frames.Add(Ms);
-		InOutRun.SecondsLeft -= Ms / 1000.0;
+		InOutRun.SecondsLeft -= Ms / MillisecondsPerSecond;
 
 		const auto& Grid = Tiles->GetGrid();
 		const auto& Layout = Grid.GetLayout();
 		const auto Margin = 10.0 * Layout.TileSize;
-		const auto Distance = InOutRun.Speed * Ms / 1000.0;
+		const auto Distance = InOutRun.Speed * Ms / MillisecondsPerSecond;
 		auto Point = FVector2D(Pawn->GetActorLocation()) + InOutRun.Direction * Distance;
 		for (int32 Axis = 0; Axis < 2; ++Axis)
 		{

@@ -31,11 +31,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogTileVisualGrid, Log, All);
 
 namespace TileVisualGridPrivate
 {
+	constexpr double MillisecondsPerSecond = 1000.0;
+
 	// Meshes computed at the same time while playing. Enough to keep ahead of a running farmer without
 	// taking the workers the frame itself needs.
 	constexpr int32 MaxMeshesInPlay = 3;
 
-	double MsSince(double InStart) { return (FPlatformTime::Seconds() - InStart) * 1000.0; }
+	double MsSince(double InStart) { return (FPlatformTime::Seconds() - InStart) * MillisecondsPerSecond; }
 
 	// A body exists before its ground is cooked, so look for the triangles themselves.
 	bool HasCollision(UProceduralMeshComponent& InTerrain)
@@ -46,7 +48,8 @@ namespace TileVisualGridPrivate
 	}
 
 	// While loading nothing else wants the workers.
-	int32 GetMaxMeshesInLoading() { return FMath::Max(2, FTaskGraphInterface::Get().GetNumWorkerThreads()); }
+	constexpr int32 MinMeshesInLoading = 2;
+	int32 GetMaxMeshesInLoading() { return FMath::Max(MinMeshesInLoading, FTaskGraphInterface::Get().GetNumWorkerThreads()); }
 }
 
 
@@ -206,14 +209,14 @@ void ATileVisualGrid::FinishRebuild(const FTileGrid& InGrid)
 			for (int32 Index = 0; Index < Component->GetNumSections(); ++Index)
 			{
 				const auto* Section = Component->GetProcMeshSection(Index);
-				Triangles += Section->ProcIndexBuffer.Num() / 3;
+				Triangles += Section->ProcIndexBuffer.Num() / FTileTerrainMesh::IndicesPerTriangle;
 				Bytes += Section->ProcVertexBuffer.GetAllocatedSize() + Section->ProcIndexBuffer.GetAllocatedSize();
 			}
 		}
 		UE_LOG(LogTileVisualGrid, Display, TEXT("Far terrain %dx%d: %d patches, %d triangles, %.2f MiB CPU mesh buffers"),
 			Layout.Size.X, Layout.Size.Y, FarPatches.Num(), Triangles, Bytes / 1048576.0);
 	}
-	LogDrawnChunks(bStreamChunks ? TEXT("around the focus") : TEXT("for the whole map"), Ms / 1000.0);
+	LogDrawnChunks(bStreamChunks ? TEXT("around the focus") : TEXT("for the whole map"), Ms / TileVisualGridPrivate::MillisecondsPerSecond);
 }
 
 bool ATileVisualGrid::TickStreaming(float DeltaSeconds)
@@ -294,7 +297,7 @@ void ATileVisualGrid::LogDrawnChunks(const TCHAR* InWhat, double InBuildSeconds)
 		{
 			if (const FProcMeshSection* Data = Chunk.Terrain->GetProcMeshSection(Section))
 			{
-				TerrainTriangles += Data->ProcIndexBuffer.Num() / 3;
+				TerrainTriangles += Data->ProcIndexBuffer.Num() / FTileTerrainMesh::IndicesPerTriangle;
 			}
 		}
 	}
@@ -726,6 +729,7 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 
 	// Slopes the visual set has a piece for, per shape. Edge, OuterCorner and InnerCorner.
 	constexpr int32 NumPieceShapes = 3;
+	constexpr int32 AllTileNeighborsMask = 0xFF;
 	const ETileSlopeShape PieceShapes[NumPieceShapes] = { ETileSlopeShape::Edge, ETileSlopeShape::OuterCorner, ETileSlopeShape::InnerCorner };
 	TMap<FTileVisualKey, TArray<FPlacedTile>> SlopePiecesByKey[NumPieceShapes];
 
@@ -739,9 +743,9 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 
 			// A slope is drawn with the plain centre piece's material: edge pieces would not line up with it.
 			auto Key = Data.IsSlope()
-				? FTileNeighborResolver::Resolve(Data.Type, 0xFF)
+				? FTileNeighborResolver::Resolve(Data.Type, AllTileNeighborsMask)
 				: FTileNeighborResolver::Resolve(Data.Type, FTileNeighborResolver::ComputeSameTypeMask(InGrid, Tile));
-			Key.bWatered = Data.HasFlag(ETileFlags::Watered);
+			Key.bWatered = Data.IsWet();
 
 			auto* Group = &TilesByKey;
 			if (Data.IsSlope())
@@ -935,7 +939,8 @@ FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
 	ReadColor(TilesVisualSet->GetCliffMaterial(), Palette.Cliff);
 
 	// Only the shore's slope under the water shows: wet, darker sand.
-	Palette.WaterBed = Palette.Types[static_cast<int32>(ETileType::Sand)] * 0.7f;
+	constexpr float WaterBedSandTintScale = 0.7f;
+	Palette.WaterBed = Palette.Types[static_cast<int32>(ETileType::Sand)] * WaterBedSandTintScale;
 	Palette.WaterBed.A = 1.f;
 	return Palette;
 }
@@ -995,7 +1000,8 @@ bool ATileVisualGrid::ApplyMesh(const FTileGrid& InGrid, const FIntPoint& InChun
 	// Section 0 the ground, section 1 the water, which may be empty. Setting a section copies it and cooks
 	// the collision of all of them. So make room first, while there is nothing to cook, move the big
 	// ground in without a copy, and let the water's section cook it.
-	const int32 NumTriangles = (InMesh.Ground.ProcIndexBuffer.Num() + InMesh.Water.ProcIndexBuffer.Num()) / 3;
+	const int32 NumIndices = InMesh.Ground.ProcIndexBuffer.Num() + InMesh.Water.ProcIndexBuffer.Num();
+	const int32 NumTriangles = NumIndices / FTileTerrainMesh::IndicesPerTriangle;
 	Component->SetProcMeshSection(1, FProcMeshSection());
 	*Component->GetProcMeshSection(0) = MoveTemp(InMesh.Ground);
 	Component->SetProcMeshSection(1, InMesh.Water);
@@ -1060,7 +1066,7 @@ void ATileVisualGrid::BuildChunkWaterBlockers(const FTileGrid& InGrid, const FIn
 
 	Chunks.FindOrAdd(InChunk).WaterBlockers = Component;
 	UE_LOG(LogTileVisualGrid, Verbose, TEXT("Water blockers of chunk (%d, %d): %d boxes in %.1f ms"),
-		InChunk.X, InChunk.Y, Transforms.Num(), (FPlatformTime::Seconds() - Start) * 1000.0);
+		InChunk.X, InChunk.Y, Transforms.Num(), TileVisualGridPrivate::MsSince(Start));
 }
 
 void ATileVisualGrid::BuildChunkCliffs(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd)
@@ -1176,8 +1182,10 @@ void ATileVisualGrid::FitNavigationBounds(const FTileGrid& InGrid)
 	uint8 MaxLevel = 0;
 	for (const auto& Tile : InGrid.GetTiles()) MaxLevel = FMath::Max(MaxLevel, Tile.Height);
 	const auto& Layout = InGrid.GetLayout();
-	auto Wanted = Layout.GetWorldBounds(MaxLevel + 2);
-	Wanted.Min.Z = Layout.Origin.Z - 2.0 * Layout.LevelHeight;
+	constexpr int32 NavBoundsTopMarginLevels = 2;
+	constexpr double NavBoundsBottomMarginLevels = 2.0;
+	auto Wanted = Layout.GetWorldBounds(MaxLevel + NavBoundsTopMarginLevels);
+	Wanted.Min.Z = Layout.Origin.Z - NavBoundsBottomMarginLevels * Layout.LevelHeight;
 
 	// The volume's brush, unscaled, from its bounds now: the scale that makes it the wanted size.
 	const auto Current = Volume->GetComponentsBoundingBox(/*bNonColliding*/ true);

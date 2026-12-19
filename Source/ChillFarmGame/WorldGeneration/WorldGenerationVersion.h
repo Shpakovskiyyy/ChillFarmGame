@@ -14,5 +14,6 @@ namespace TileGeneration
 	//
 	// 0: saves made before the version existed.
 	// 1: one pipeline with optional regions and mixed water sizes (D42).
-	inline constexpr int32 WorldVersion = 1;
+	// 2: big lakes with varied outlines and graded banks.
+	inline constexpr int32 WorldVersion = 2;
 }

@@ -1,5 +1,6 @@
 #include "RegionRules.h"
 
+#include "TileAlgorithms.h"
 #include "TileGridLayout.h"
 
 #include "Async/ParallelFor.h"
@@ -7,6 +8,8 @@
 
 namespace RegionRules
 {
+	constexpr float ReliefReferenceWidthTiles = 1024.f;
+
 	FMap::FMap()
 	{
 		auto& Neutral = Profiles.AddDefaulted_GetRef();
@@ -20,7 +23,8 @@ namespace RegionRules
 		Neutral.Tilt = 0.f;
 		Neutral.DetailAmount = 0.f;
 		Neutral.TreeDensity = 1.f;
-		Neutral.TreeLine = Neutral.BroadleafLimit = Neutral.SnowLine = 255;
+		constexpr int32 NeutralElevationLimitLevels = 255;
+		Neutral.TreeLine = Neutral.BroadleafLimit = Neutral.SnowLine = NeutralElevationLimitLevels;
 		Neutral.MaxLakeSize = Neutral.MaxStraightRun = 0;
 		Neutral.bKeepLandConnected = false;
 	}
@@ -74,14 +78,16 @@ namespace RegionRules
 			auto Remaining = Share;
 			for (int32 I = 1; I < Bands.Num(); ++I)
 			{
-				const auto Next = Share * FMath::SmoothStep(-HalfBlend, HalfBlend, Along - Bands[I].Start);
+				const auto Next = Share * FMath::SmoothStep(-HalfBlend, HalfBlend,
+					Along - Bands[I].Start);
 				if (Remaining > Next) Visit(Bands[I - 1].Id, Remaining - Next);
 				if (Next <= 0.f) return;
 				Remaining = Next;
 			}
 			Visit(Bands.Last().Id, Remaining);
 		};
-		const auto Across = Upland.IsEmpty() ? 0.f : FMath::SmoothStep(-HalfBlend, HalfBlend, Divide[Y] - X);
+		const auto Across = Upland.IsEmpty() ? 0.f
+			: FMath::SmoothStep(-HalfBlend, HalfBlend, Divide[Y] - X);
 		AddSide(Valley, Y + Offsets[X].X, 1.f - Across);
 		AddSide(Upland, Y + Offsets[X].Y, Across);
 	}
@@ -105,6 +111,34 @@ namespace RegionRules
 	TArray<FRidge> MakeRidges(const FRandomStream& Stream, const FIntPoint& Size,
 		const FRegionReliefSettings& Settings)
 	{
+		constexpr float RidgeStartMinXTiles = 55.f;
+		constexpr float RidgeStartMaxXTiles = 185.f;
+		constexpr float RidgeStartYTiles = -50.f;
+		constexpr float RidgeRootJitterTiles = 48.f;
+		constexpr float RidgeRootMinXTiles = 70.f;
+		constexpr float RidgeRootMaxXTiles = 208.f;
+		constexpr float RidgeElbowMinXTiles = 255.f;
+		constexpr float RidgeElbowMaxXTiles = 330.f;
+		constexpr float RidgeElbowJitterTiles = 75.f;
+		constexpr float RidgeTipMinXTiles = 375.f;
+		constexpr float RidgeTipMaxXTiles = 487.f;
+		constexpr float RidgeTipJitterTiles = 55.f;
+		constexpr float RidgeSpineWidthTiles = 105.f;
+		constexpr float RidgeArmWidthTiles = 88.f;
+		constexpr float RidgeTipWidthTiles = 71.f;
+		constexpr float RidgeTipStrength = 0.91f;
+		constexpr float NegativeSpurSideChance = 0.5f;
+		constexpr float ElbowSpurMinOffsetXTiles = -95.f;
+		constexpr float ElbowSpurMaxOffsetXTiles = 100.f;
+		constexpr float ElbowSpurOffsetYTiles = 118.f;
+		constexpr float ElbowSpurWidthTiles = 68.f;
+		constexpr float ElbowSpurStrength = 0.82f;
+		constexpr float RootSpurMinXTiles = -62.f;
+		constexpr float RootSpurMaxXTiles = 8.f;
+		constexpr float RootSpurOffsetYTiles = 100.f;
+		constexpr float RootSpurWidthTiles = 95.f;
+		constexpr float RootSpurStrength = 0.92f;
+
 		TArray<FRidge> Ridges;
 		const auto Add = [&Ridges](FVector2f Start, FVector2f End, float Width, float Strength)
 		{
@@ -112,23 +146,25 @@ namespace RegionRules
 			Ridges.Add({ Start, Delta, 1.f / FMath::Max(1.f, Delta.SizeSquared()), Width, Strength });
 		};
 
-		const auto Scale = Size.X / 1024.f;
-		auto Last = FVector2f(Sample(Stream, 55.f, 185.f) * Scale, -50.f);
+		const auto Scale = Size.X / ReliefReferenceWidthTiles;
+		auto Last = FVector2f(Sample(Stream, RidgeStartMinXTiles, RidgeStartMaxXTiles) * Scale, RidgeStartYTiles);
 		const int32 Spacing = FMath::Max(1, FMath::RoundToInt32(Settings.RidgeSpacing));
 		for (int32 Row = 0; Row <= Size.Y + Spacing / 2; Row += Spacing)
 		{
-			const auto Y = Row + Sample(Stream, -48.f, 48.f);
-			const auto Root = FVector2f(Sample(Stream, 70.f, 208.f) * Scale, Y);
-			const auto ElbowX = Sample(Stream, 255.f, 330.f) * Scale;
-			const auto Elbow = FVector2f(ElbowX, Y + Sample(Stream, -75.f, 75.f));
-			const auto TipX = Sample(Stream, 375.f, 487.f) * Scale;
-			const auto Tip = FVector2f(TipX, Y + Sample(Stream, -55.f, 55.f));
-			Add(Last, Root, 105.f, 1.f);
-			Add(Root, Elbow, 88.f, 1.f);
-			Add(Elbow, Tip, 71.f, 0.91f);
-			const auto Side = Stream.FRand() < 0.5f ? -1.f : 1.f;
-			Add(Elbow, Elbow + FVector2f(Sample(Stream, -95.f, 100.f), Side * 118.f), 68.f, 0.82f);
-			Add(Root, FVector2f(Sample(Stream, -62.f, 8.f), Y - Side * 100.f), 95.f, 0.92f);
+			const auto Y = Row + Sample(Stream, -RidgeRootJitterTiles, RidgeRootJitterTiles);
+			const auto Root = FVector2f(Sample(Stream, RidgeRootMinXTiles, RidgeRootMaxXTiles) * Scale, Y);
+			const auto ElbowX = Sample(Stream, RidgeElbowMinXTiles, RidgeElbowMaxXTiles) * Scale;
+			const auto Elbow = FVector2f(ElbowX, Y + Sample(Stream, -RidgeElbowJitterTiles, RidgeElbowJitterTiles));
+			const auto TipX = Sample(Stream, RidgeTipMinXTiles, RidgeTipMaxXTiles) * Scale;
+			const auto Tip = FVector2f(TipX, Y + Sample(Stream, -RidgeTipJitterTiles, RidgeTipJitterTiles));
+			Add(Last, Root, RidgeSpineWidthTiles, 1.f);
+			Add(Root, Elbow, RidgeArmWidthTiles, 1.f);
+			Add(Elbow, Tip, RidgeTipWidthTiles, RidgeTipStrength);
+			const auto Side = Stream.FRand() < NegativeSpurSideChance ? -1.f : 1.f;
+			Add(Elbow, Elbow + FVector2f(Sample(Stream, ElbowSpurMinOffsetXTiles, ElbowSpurMaxOffsetXTiles),
+				Side * ElbowSpurOffsetYTiles), ElbowSpurWidthTiles, ElbowSpurStrength);
+			Add(Root, FVector2f(Sample(Stream, RootSpurMinXTiles, RootSpurMaxXTiles), Y - Side * RootSpurOffsetYTiles),
+				RootSpurWidthTiles, RootSpurStrength);
 			Last = Root;
 		}
 		return Ridges;
@@ -142,23 +178,45 @@ namespace RegionRules
 		const auto Across = (Offset - Axis * Along).SizeSquared() * Grade * Grade;
 		if (Across >= Height * Height) return 0.f;
 		const auto Remaining = Height - FMath::Sqrt(Across);
-		return Remaining * (0.32f + 0.68f * Remaining / Height);
+		constexpr float CrestFalloffLinearWeight = 0.32f;
+		constexpr float CrestFalloffQuadraticWeight = 0.68f;
+		return Remaining * (CrestFalloffLinearWeight + CrestFalloffQuadraticWeight * Remaining / Height);
 	}
 
 	// Stagger peaks along the spine. Valleys form between spurs before the flood runs.
 	TArray<FCrest> MakeCrests(const FRandomStream& Stream, const FIntPoint& Size,
 		const FRegionReliefSettings& Settings)
 	{
+		constexpr float PeakMinXTiles = 158.f;
+		constexpr float PeakMaxXTiles = 365.f;
+		constexpr float PeakMinSpanFraction = 0.32f;
+		constexpr float PeakMaxSpanFraction = 0.68f;
+		constexpr float SaddleMinSpanFraction = 0.37f;
+		constexpr float SaddleMaxSpanFraction = 0.63f;
+		constexpr float SaddleMinOffsetXTiles = -65.f;
+		constexpr float SaddleMaxOffsetXTiles = 35.f;
+		constexpr float ShoulderJitterYTiles = 86.f;
+		constexpr float ShoulderMinOffsetXTiles = 48.f;
+		constexpr float ShoulderMaxOffsetXTiles = 90.f;
+		constexpr float ShoulderMinLevel = 29.f;
+		constexpr float ShoulderMaxLevel = 48.f;
+		constexpr float ShoulderSpurOffsetXTiles = 89.f;
+		constexpr float ShoulderSpurYScale = 0.65f;
+		constexpr float ShoulderSpurEndLevel = 6.f;
+		constexpr float BackSpurOffsetXTiles = -154.f;
+		constexpr float BackSpurJitterYTiles = 98.f;
+		constexpr float BackSpurEndLevel = 18.f;
+
 		TArray<FCrest> Crests;
 		const int32 Count = FMath::Max(1, FMath::RoundToInt32(Size.Y / Settings.PeakSpacing));
 		const auto Span = static_cast<float>(Size.Y) / Count;
-		const auto Scale = Size.X / 1024.f;
+		const auto Scale = Size.X / ReliefReferenceWidthTiles;
 		auto Last = FVector2f::ZeroVector;
 		auto LastHeight = 0.f;
 		for (int32 I = 0; I < Count; ++I)
 		{
-			const auto X = Sample(Stream, 158.f, 365.f) * Scale;
-			const auto Y = (I + Sample(Stream, 0.32f, 0.68f)) * Span;
+			const auto X = Sample(Stream, PeakMinXTiles, PeakMaxXTiles) * Scale;
+			const auto Y = (I + Sample(Stream, PeakMinSpanFraction, PeakMaxSpanFraction)) * Span;
 			const auto Peak = FVector2f(X, Y);
 			const auto Height = Sample(Stream, Settings.MinPeak, Settings.MaxPeak);
 			const auto Add = [&](FVector2f Start, float Top, FVector2f End, float Bottom)
@@ -169,18 +227,22 @@ namespace RegionRules
 			};
 			if (I)
 			{
-				const auto Saddle = FMath::Lerp(Last, Peak, Sample(Stream, 0.37f, 0.63f))
-					+ FVector2f(Sample(Stream, -65.f, 35.f), 0.f);
+				const auto Saddle = FMath::Lerp(Last, Peak,
+					Sample(Stream, SaddleMinSpanFraction, SaddleMaxSpanFraction))
+					+ FVector2f(Sample(Stream, SaddleMinOffsetXTiles, SaddleMaxOffsetXTiles), 0.f);
 				const auto Pass = Sample(Stream, Settings.MinSaddle, Settings.MaxSaddle);
 				Add(Last, LastHeight, Saddle, Pass);
 				Add(Peak, Height, Saddle, Pass);
 			}
-			const auto Side = Sample(Stream, -86.f, 86.f);
-			const auto Shoulder = Peak + FVector2f(Sample(Stream, 48.f, 90.f), Side);
-			const auto Spur = Sample(Stream, 29.f, 48.f);
+			const auto Side = Sample(Stream, -ShoulderJitterYTiles, ShoulderJitterYTiles);
+			const auto Shoulder = Peak + FVector2f(
+				Sample(Stream, ShoulderMinOffsetXTiles, ShoulderMaxOffsetXTiles), Side);
+			const auto Spur = Sample(Stream, ShoulderMinLevel, ShoulderMaxLevel);
 			Add(Peak, Height, Shoulder, Spur);
-			Add(Shoulder, Spur, Shoulder + FVector2f(89.f, -0.65f * Side), 6.f);
-			Add(Peak, Height, Peak + FVector2f(-154.f * Scale, Sample(Stream, -98.f, 98.f)), 18.f);
+			Add(Shoulder, Spur, Shoulder + FVector2f(ShoulderSpurOffsetXTiles, -ShoulderSpurYScale * Side),
+				ShoulderSpurEndLevel);
+			Add(Peak, Height, Peak + FVector2f(BackSpurOffsetXTiles * Scale,
+				Sample(Stream, -BackSpurJitterYTiles, BackSpurJitterYTiles)), BackSpurEndLevel);
 			Last = Peak;
 			LastHeight = Height;
 		}
@@ -200,14 +262,23 @@ namespace RegionRules
 		auto& Field = Map.Field;
 		Field.Size = Size;
 		Field.Turn = Turn;
-		const auto bRange = FMath::Min(Size.X, Size.Y) >= 300
+		constexpr int32 MinMountainMapSideTiles = 300;
+		constexpr int32 MinFourRegionMapSideTiles = 1536;
+		const auto bRange = FMath::Min(Size.X, Size.Y) >= MinMountainMapSideTiles
 			&& Map.Profiles.IsValidIndex(static_cast<int32>(ERegionId::Mountains));
-		const auto bLarge = FMath::Min(Size.X, Size.Y) >= 1536;
+		const auto bLarge = FMath::Min(Size.X, Size.Y) >= MinFourRegionMapSideTiles;
 		// Draw both ends independently of the terrain stream. Leave a stretch of
 		// autumn facing the range between the two three-way junctions.
-		const auto Bands = FRandomStream(Stream.GetInitialSeed() ^ 0x42414E44);
-		const auto Dry = Sample(Bands, 0.565f, 0.735f);
-		const auto Autumn = Sample(Bands, 0.31f, FMath::Min(0.50f, Dry - 0.18f));
+		constexpr int32 RegionBandSalt = 0x42414E44;
+		constexpr float BadlandsStartMinFraction = 0.565f;
+		constexpr float BadlandsStartMaxFraction = 0.735f;
+		constexpr float AutumnStartMinFraction = 0.31f;
+		constexpr float AutumnStartMaxFraction = 0.50f;
+		constexpr float MinAutumnBadlandsGapFraction = 0.18f;
+		const auto Bands = FRandomStream(Stream.GetInitialSeed() ^ RegionBandSalt);
+		const auto Dry = Sample(Bands, BadlandsStartMinFraction, BadlandsStartMaxFraction);
+		const auto Autumn = Sample(Bands, AutumnStartMinFraction,
+			FMath::Min(AutumnStartMaxFraction, Dry - MinAutumnBadlandsGapFraction));
 		const auto DryStart = Size.Y * Dry;
 		Field.Valley.Add({ ERegionId::Meadow, 0.f });
 		if (bRange) Field.Upland.Add({ ERegionId::Mountains, 0.f });
@@ -218,53 +289,90 @@ namespace RegionRules
 		const auto bDryEnd = bLarge && Map.Profiles.IsValidIndex(static_cast<int32>(ERegionId::Badlands));
 		if (bDryEnd) Field.Upland.Add({ ERegionId::Badlands, DryStart });
 
-		float P[9];
+		constexpr int32 LayoutPhaseCount = 9;
+		float P[LayoutPhaseCount];
 		for (auto& Angle : P) Angle = Sample(Stream, 0.f, 2.f * UE_PI);
 
 		// Broad bends across each half of the map, with smaller, independent bends
 		// along them. Reduce the swing near the divide to keep the junctions apart.
-		const auto ValleyRate = Sample(Bands, 5.4f, 7.8f);
-		const auto UplandRate = Sample(Bands, 5.4f, 7.8f);
+		constexpr float BandBendMinRate = 5.4f;
+		constexpr float BandBendMaxRate = 7.8f;
+		constexpr float BandSwingBaseWeight = 0.28f;
+		constexpr float BandSwingEdgeWeight = 0.72f;
+		constexpr float BandSwingFadeStartFraction = 0.10f;
+		constexpr float BandSwingFadeEndFraction = 0.44f;
+		constexpr float BandBroadBendAmplitudeFraction = 0.084f;
+		constexpr float BandMidBendAmplitudeFraction = 0.022f;
+		constexpr float BandFineBendAmplitudeFraction = 0.008f;
+		constexpr float BandMidBendRate = 15.f;
+		constexpr float BandFineBendRate = 35.f;
+		const auto ValleyRate = Sample(Bands, BandBendMinRate, BandBendMaxRate);
+		const auto UplandRate = Sample(Bands, BandBendMinRate, BandBendMaxRate);
 		Field.Offsets.Reserve(Size.X);
 		for (int32 X = 0; X < Size.X; ++X)
 		{
 			const auto T = 2.f * X / Size.X - 1.f;
-			const auto Swing = 0.28f + 0.72f * FMath::SmoothStep(0.10f, 0.44f, FMath::Abs(T));
+			const auto Swing = BandSwingBaseWeight
+				+ BandSwingEdgeWeight * FMath::SmoothStep(BandSwingFadeStartFraction, BandSwingFadeEndFraction,
+					FMath::Abs(T));
 			const auto Offset = [&](float Rate, int32 Phase)
 			{
-				return Size.Y * Swing * (0.084f * FMath::Sin(T * Rate + P[Phase])
-					+ 0.022f * FMath::Sin(T * 15.f + P[Phase + 1])
-					+ 0.008f * FMath::Sin(T * 35.f + P[Phase + 2]));
+				return Size.Y * Swing * (BandBroadBendAmplitudeFraction * FMath::Sin(T * Rate + P[Phase])
+					+ BandMidBendAmplitudeFraction * FMath::Sin(T * BandMidBendRate + P[Phase + 1])
+					+ BandFineBendAmplitudeFraction * FMath::Sin(T * BandFineBendRate + P[Phase + 2]));
 			};
 			Field.Offsets.Emplace(Offset(ValleyRate, 3), Offset(UplandRate, 6));
 		}
 
-		const int32 Rows = FMath::Max(1, FMath::RoundToInt32(Size.Y / 512.f));
+		constexpr float DivideControlRowSpacingTiles = 512.f;
+		constexpr float DivideControlJitterTiles = 18.f;
+		constexpr float LargeDivideMinBendRatePerTile = 0.007f;
+		constexpr float LargeDivideMaxBendRatePerTile = 0.010f;
+		const int32 Rows = FMath::Max(1, FMath::RoundToInt32(Size.Y / DivideControlRowSpacingTiles));
 		TArray<float> Divides;
-		for (int32 Row = 0; Row < Rows; ++Row) Divides.Add(Size.X * 0.5f + Sample(Stream, -18.f, 18.f));
+		for (int32 Row = 0; Row < Rows; ++Row)
+		{
+			Divides.Add(Size.X * 0.5f + Sample(Stream, -DivideControlJitterTiles, DivideControlJitterTiles));
+		}
 
-		const auto Rate = Sample(Bands, 0.007f, 0.010f);
+		const auto Rate = Sample(Bands, LargeDivideMinBendRatePerTile, LargeDivideMaxBendRatePerTile);
 		Field.Divide.Reserve(Size.Y);
 		for (int32 Y = 0; Y < Size.Y; ++Y)
 		{
 			if (bLarge)
 			{
 				// Use the full 88 m available on either side of the central cells.
-				const auto Bend = Y * Rate + 0.8f * FMath::Sin(Y * 0.004f + P[1]);
-				Field.Divide.Add(Size.X * 0.5f + 68.f * FMath::Sin(Bend + P[0])
-					+ 14.f * FMath::Sin(Y * 0.019f + P[1]) + 5.f * FMath::Sin(Y * 0.043f + P[2]));
+				constexpr float LargeDividePhaseSway = 0.8f;
+				constexpr float LargeDividePhaseSwayRatePerTile = 0.004f;
+				constexpr float LargeDivideBroadBendTiles = 68.f;
+				constexpr float LargeDivideMidBendTiles = 14.f;
+				constexpr float LargeDivideMidBendRatePerTile = 0.019f;
+				constexpr float LargeDivideFineBendTiles = 5.f;
+				constexpr float LargeDivideFineBendRatePerTile = 0.043f;
+				const auto Bend = Y * Rate
+					+ LargeDividePhaseSway * FMath::Sin(Y * LargeDividePhaseSwayRatePerTile + P[1]);
+				Field.Divide.Add(Size.X * 0.5f + LargeDivideBroadBendTiles * FMath::Sin(Bend + P[0])
+					+ LargeDivideMidBendTiles * FMath::Sin(Y * LargeDivideMidBendRatePerTile + P[1])
+					+ LargeDivideFineBendTiles * FMath::Sin(Y * LargeDivideFineBendRatePerTile + P[2]));
 				continue;
 			}
+			constexpr float SmallDivideBroadBendTiles = 47.f;
+			constexpr float SmallDivideBroadBendRatePerTile = 0.006f;
+			constexpr float SmallDivideMidBendTiles = 17.f;
+			constexpr float SmallDivideMidBendRatePerTile = 0.017f;
+			constexpr float SmallDivideFineBendTiles = 6.f;
+			constexpr float SmallDivideFineBendRatePerTile = 0.043f;
 			const auto Row = FMath::Clamp(Y * static_cast<float>(Rows) / Size.Y - 0.5f, 0.f, Rows - 1.f);
 			const int32 A = FMath::FloorToInt32(Row);
 			const int32 B = FMath::Min(A + 1, Rows - 1);
 			Field.Divide.Add(FMath::Lerp(Divides[A], Divides[B], FMath::SmoothStep(0.f, 1.f, Row - A))
-				+ 47.f * FMath::Sin(Y * 0.006f + P[0]) + 17.f * FMath::Sin(Y * 0.017f + P[1])
-				+ 6.f * FMath::Sin(Y * 0.043f + P[2]));
+				+ SmallDivideBroadBendTiles * FMath::Sin(Y * SmallDivideBroadBendRatePerTile + P[0])
+				+ SmallDivideMidBendTiles * FMath::Sin(Y * SmallDivideMidBendRatePerTile + P[1])
+				+ SmallDivideFineBendTiles * FMath::Sin(Y * SmallDivideFineBendRatePerTile + P[2]));
 		}
 
 		// Rows on several cores: a tile reads only the finished field and writes only its own weights.
-		ParallelFor(TEXT("RegionWeights"), Size.Y, 16, [&](int32 Y)
+		ParallelFor(TEXT("RegionWeights"), Size.Y, TileAlgorithms::MinParallelRows, [&](int32 Y)
 		{
 			for (int32 X = 0; X < Size.X; ++X)
 			{
@@ -298,12 +406,33 @@ namespace RegionRules
 
 	float FRelief::SampleAt(const FField& Field, int32 X, int32 Y) const
 	{
-		const auto U = X + 27.f * FMath::Sin(0.015f * Y + 0.005f * X + Phase[0])
-			+ 9.f * FMath::Sin(0.043f * Y - 0.021f * X + Phase[1])
-			+ 4.f * FMath::Sin(0.078f * X + 0.068f * Y + Phase[2]);
-		const auto V = Y + 29.f * FMath::Sin(0.016f * X - 0.005f * Y + Phase[3])
-			+ 11.f * FMath::Sin(0.024f * Y + 0.039f * X + Phase[4])
-			+ 4.f * FMath::Sin(0.067f * Y - 0.073f * X + Phase[5]);
+		constexpr float WarpXBroadAmplitudeTiles = 27.f;
+		constexpr float WarpXBroadRateYPerTile = 0.015f;
+		constexpr float WarpXBroadRateXPerTile = 0.005f;
+		constexpr float WarpXMidAmplitudeTiles = 9.f;
+		constexpr float WarpXMidRateYPerTile = 0.043f;
+		constexpr float WarpXMidRateXPerTile = 0.021f;
+		constexpr float WarpXFineAmplitudeTiles = 4.f;
+		constexpr float WarpXFineRateXPerTile = 0.078f;
+		constexpr float WarpXFineRateYPerTile = 0.068f;
+		constexpr float WarpYBroadAmplitudeTiles = 29.f;
+		constexpr float WarpYBroadRateXPerTile = 0.016f;
+		constexpr float WarpYBroadRateYPerTile = 0.005f;
+		constexpr float WarpYMidAmplitudeTiles = 11.f;
+		constexpr float WarpYMidRateYPerTile = 0.024f;
+		constexpr float WarpYMidRateXPerTile = 0.039f;
+		constexpr float WarpYFineAmplitudeTiles = 4.f;
+		constexpr float WarpYFineRateYPerTile = 0.067f;
+		constexpr float WarpYFineRateXPerTile = 0.073f;
+
+		const auto U = X
+			+ WarpXBroadAmplitudeTiles * FMath::Sin(WarpXBroadRateYPerTile * Y + WarpXBroadRateXPerTile * X + Phase[0])
+			+ WarpXMidAmplitudeTiles * FMath::Sin(WarpXMidRateYPerTile * Y - WarpXMidRateXPerTile * X + Phase[1])
+			+ WarpXFineAmplitudeTiles * FMath::Sin(WarpXFineRateXPerTile * X + WarpXFineRateYPerTile * Y + Phase[2]);
+		const auto V = Y
+			+ WarpYBroadAmplitudeTiles * FMath::Sin(WarpYBroadRateXPerTile * X - WarpYBroadRateYPerTile * Y + Phase[3])
+			+ WarpYMidAmplitudeTiles * FMath::Sin(WarpYMidRateYPerTile * Y + WarpYMidRateXPerTile * X + Phase[4])
+			+ WarpYFineAmplitudeTiles * FMath::Sin(WarpYFineRateYPerTile * Y - WarpYFineRateXPerTile * X + Phase[5]);
 		const auto Point = FVector2f(U, V);
 		auto RidgeHeight = 0.f;
 		for (const auto& Ridge : Ridges) RidgeHeight = FMath::Max(RidgeHeight, Ridge.Relief(Point));
@@ -311,10 +440,17 @@ namespace RegionRules
 		const auto Rock = FMath::Lerp(FVector2f(X, Y), Point, Settings.CrestWarp);
 		auto Alpine = 0.f;
 		for (const auto& Crest : Crests) Alpine = FMath::Max(Alpine, Crest.Relief(Rock));
-		const auto Folds = FMath::Sin(0.13f * U + 0.071f * V + Phase[0])
-			+ 0.6f * FMath::Sin(0.19f * V - 0.11f * U + Phase[2]);
+		constexpr float BroadFoldRateUPerTile = 0.13f;
+		constexpr float BroadFoldRateVPerTile = 0.071f;
+		constexpr float FineFoldWeight = 0.6f;
+		constexpr float FineFoldRateVPerTile = 0.19f;
+		constexpr float FineFoldRateUPerTile = 0.11f;
+		constexpr float FoldFadeStartLevel = 4.f;
+		constexpr float FoldFadeEndLevel = 35.f;
+		const auto Folds = FMath::Sin(BroadFoldRateUPerTile * U + BroadFoldRateVPerTile * V + Phase[0])
+			+ FineFoldWeight * FMath::Sin(FineFoldRateVPerTile * V - FineFoldRateUPerTile * U + Phase[2]);
 		const auto Relief = Settings.RidgeHeight * RidgeHeight + Alpine
-			+ Settings.FoldHeight * Folds * FMath::SmoothStep(4.f, 35.f, Alpine);
+			+ Settings.FoldHeight * Folds * FMath::SmoothStep(FoldFadeStartLevel, FoldFadeEndLevel, Alpine);
 
 		// The spurs die away before the far end of the range.
 		const auto Distance = Field.Upland.Num() > 1 ? Field.Upland[1].Start - Field.Offsets[X].Y - Y

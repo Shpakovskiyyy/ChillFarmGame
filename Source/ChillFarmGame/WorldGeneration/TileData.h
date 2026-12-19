@@ -78,6 +78,7 @@ enum class ETileField : uint8
 	Moisture	= 1 << 4,
 	Flags		= 1 << 5,
 	Slope		= 1 << 6,
+	Water		= 1 << 7,
 };
 ENUM_CLASS_FLAGS(ETileField)
 
@@ -85,7 +86,7 @@ ENUM_CLASS_FLAGS(ETileField)
 // Logical data of a single tile.
 //
 // Plain values only, on purpose: no UObject pointers and nothing that can be derived from other
-// tiles. That keeps a tile at seven bytes, lets the whole grid be copied, compared, hashed and saved
+// tiles. That keeps a tile at eight bytes, lets the whole grid be copied, compared, hashed and saved
 // as raw data, and lets generation code touch it without caring about the garbage collector.
 //
 // The fields are public, but a tile that belongs to a grid can only be reached as const:
@@ -125,16 +126,26 @@ struct FTileData
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tile")
 	uint8 Flags = 0;
 
+	// 0..100. How much water the tile holds right now. Not part of the saved map hash, so saves
+	// made before the field existed stay loadable.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tile")
+	uint8 Water = 0;
+
 	bool IsGenerated() const { return Type != ETileType::ETileType_MAX; }
 	bool IsWater() const { return Type == ETileType::Water; }
 	bool HasFlag(ETileFlags InFlag) const { return (Flags & static_cast<uint8>(InFlag)) != 0; }
 	bool IsSlope() const { return Slope != 0; }
 	bool HasRaisedCorner(ETileCorner InCorner) const { return (Slope & static_cast<uint8>(InCorner)) != 0; }
 
+	// True when the tile counts as wet. For now that is the daily Watered flag alone; the Water
+	// level does not feed into it yet.
+	bool IsWet() const { return HasFlag(ETileFlags::Watered); }
+
 	bool operator==(const FTileData& Other) const
 	{
 		return Type == Other.Type && Biome == Other.Biome && Height == Other.Height && Slope == Other.Slope
-			&& Fertility == Other.Fertility && Moisture == Other.Moisture && Flags == Other.Flags;
+			&& Fertility == Other.Fertility && Moisture == Other.Moisture && Flags == Other.Flags
+			&& Water == Other.Water;
 	}
 	bool operator!=(const FTileData& Other) const { return !(*this == Other); }
 };
@@ -153,10 +164,11 @@ struct FTileData
 	X(uint8,      Height) \
 	X(uint8,      Slope) \
 	X(uint8,      Fertility) \
-	X(uint8,      Moisture)
+	X(uint8,      Moisture) \
+	X(uint8,      Water)
 
 // Fails to compile when FTileData grows without this file being revisited.
-static_assert(sizeof(FTileData) == 7, "FTileData changed: update ETileField and CFG_FOREACH_TILE_VALUE_FIELD, then this assert.");
+static_assert(sizeof(FTileData) == 8, "FTileData changed: update ETileField and CFG_FOREACH_TILE_VALUE_FIELD, then this assert.");
 
 
 namespace TileData

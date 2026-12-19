@@ -1,4 +1,6 @@
-"""Runs a coding task on the local Ollama model: plan, draft, then build and test until it passes.
+"""Runs a coding task on the local Qwen model: plan, draft, then build and test until it passes.
+The model runs on llama-server (shipped with Ollama, started and stopped by this script); QWEN_BACKEND=ollama, or a
+llama-server that cannot start, uses the Ollama server instead.
 
     python .claude/scripts/qwen-task.py plan  QWEN-002           writes PLAN.md (and the acceptance spec), then stops
     python .claude/scripts/qwen-task.py build QWEN-002 [ID...]   drafts, builds, tests and fixes; several IDs run in turn
@@ -49,6 +51,22 @@ ENGINE = Path(r"W:\Binary Unreal Engine\UE_5.8\Engine")
 OLLAMA = "http://localhost:11434"
 MODEL = "qwen4:35b-a3b"
 CONTEXT = 65536
+# The model runs on llama-server (about 1.7x faster than Ollama on this PC: the busiest MoE experts are cached in VRAM).
+# QWEN_BACKEND=ollama forces the old path, and a llama-server that will not start or answer falls back to it.
+BACKEND = os.environ.get("QWEN_BACKEND", "llama")
+MODELS = Path(os.environ.get("OLLAMA_MODELS", r"W:\Ollama Models"))
+MODEL_MANIFEST = ("registry.ollama.ai", "library", "qwen4", "35b-a3b")
+LLAMA_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "lib" / "ollama"  # ships with Ollama
+LLAMA_PORT = 8089
+LLAMA = f"http://127.0.0.1:{LLAMA_PORT}"
+LLAMA_START_SECONDS = 600  # reading 36 GB from disk
+# All experts stay in RAM and a 3000 MiB cache of the busiest ones sits in VRAM (4000 left too little room for the 64k
+# context and slowed everything); batches of 2048 make reading the prompt about twice as fast.
+LLAMA_ARGS = ["-c", str(CONTEXT), "-np", "1", "-ngl", "99", "-ncmoe", "99", "--moe-cache-mib", "3000",
+              "--moe-cache-cpu-share", "0.5", "-ub", "2048", "-b", "2048"]
+# The chat template knows only these three levels; medium is the nearest to high, which is the template's own default.
+REASONING = {"low": "low", "medium": "high", "high": "high", "xhigh": "xhigh", "max": "xhigh"}
+SAMPLING = {"temperature": 1, "top_k": 20, "top_p": 0.95, "min_p": 0}  # the model's own settings in Ollama
 MAX_TURNS = 120
 CLAUDE = ["claude", "-p", "--model", "claude-sonnet-5-5", "--effort", "medium", "--tools", "Read,Grep,Glob",
           "--allowedTools", "Read,Grep,Glob", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]
@@ -178,10 +196,144 @@ def start_ollama():
         urllib.request.urlopen(OLLAMA + "/api/version", timeout=5)
     except OSError:
         try:
-            subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # The Ollama app keeps the model folder in its own settings, which a bare `ollama serve` does not read.
+            env = {"OLLAMA_MODELS": r"W:\Ollama Models", **os.environ}
+            subprocess.Popen(["ollama", "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(15)
         except OSError:
             pass
+
+
+llama_process = None
+
+
+def model_file():
+    """The model's GGUF inside Ollama's folder: the manifest names the blob."""
+    manifest = json.loads(MODELS.joinpath("manifests", *MODEL_MANIFEST).read_text(encoding="utf-8"))
+    layer = next(l for l in manifest["layers"] if l["mediaType"].endswith(".image.model"))
+    return MODELS / "blobs" / layer["digest"].replace(":", "-")
+
+
+def llama_ready():
+    try:
+        with urllib.request.urlopen(LLAMA + "/health", timeout=5) as response:
+            return json.load(response).get("status") == "ok"
+    except (OSError, ValueError):
+        return False
+
+
+def start_llama():
+    """True when llama-server answers. False means it cannot be used and the run falls back to Ollama."""
+    global llama_process
+    if llama_ready():
+        return True
+    try:
+        weights, program = model_file(), LLAMA_DIR / "llama-server.exe"
+        if not weights.is_file() or not program.is_file():
+            raise OSError(f"missing {weights if not weights.is_file() else program}")
+        LOGS.mkdir(parents=True, exist_ok=True)
+        # Ollama keeps the CUDA backend in a subfolder; without this llama-server runs on the CPU alone.
+        env = {**os.environ, "GGML_BACKEND_PATH": str(LLAMA_DIR / "cuda_v12" / "ggml-cuda.dll"),
+               "PATH": f"{LLAMA_DIR / 'cuda_v12'};{LLAMA_DIR};{os.environ.get('PATH', '')}"}
+        with open(LOGS / "llama-server.log", "w", encoding="utf-8") as log:
+            llama_process = subprocess.Popen([str(program), "-m", str(weights), "--host", "127.0.0.1", "--port", str(LLAMA_PORT),
+                                              *LLAMA_ARGS], env=env, stdout=subprocess.DEVNULL, stderr=log,
+                                             creationflags=subprocess.CREATE_NO_WINDOW)
+        (LOGS / "llama.pid").write_text(str(llama_process.pid))
+    except (OSError, StopIteration, ValueError, KeyError) as error:
+        print(f"llama-server cannot start: {error}", flush=True)
+        return False
+    print("starting llama-server (the model takes a minute or two to load)", flush=True)
+    deadline = time.time() + LLAMA_START_SECONDS
+    while time.time() < deadline and llama_process.poll() is None:
+        if llama_ready():
+            return True
+        time.sleep(5)
+    print(f"llama-server did not start (see {LOGS / 'llama-server.log'})", flush=True)
+    stop_llama()
+    return False
+
+
+def stop_llama():
+    """Stops the server this script started, or a leftover one from an earlier run, and frees its memory."""
+    global llama_process
+    pid_file = LOGS / "llama.pid"
+    pids = {llama_process.pid} if llama_process else set()
+    if pid_file.exists():
+        try:
+            pids.add(int(pid_file.read_text()))
+        except ValueError:
+            pass
+    for pid in pids:
+        # Only a process that really is llama-server: the number may have been reused since.
+        found = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+                               errors="replace").stdout
+        if "llama-server" in found:
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    llama_process = None
+    pid_file.unlink(missing_ok=True)
+
+
+atexit.register(stop_llama)
+
+
+def llama_messages(messages):
+    """The session as OpenAI-style messages: tool calls carry ids and string arguments, results point at their call."""
+    converted, pending = [], []
+    for message in messages:
+        if message["role"] == "assistant":
+            calls = []
+            for call in message.get("tool_calls") or []:
+                call_id = call.get("id") or f"call_{len(pending)}_{len(converted)}"
+                pending.append(call_id)
+                arguments = call["function"]["arguments"]
+                calls.append({"id": call_id, "type": "function", "function": {
+                    "name": call["function"]["name"],
+                    "arguments": arguments if isinstance(arguments, str) else json.dumps(arguments)}})
+            entry = {"role": "assistant", "content": message.get("content") or ""}
+            if calls:
+                entry["tool_calls"] = calls
+            converted.append(entry)
+        elif message["role"] == "tool":
+            converted.append({"role": "tool", "tool_call_id": pending.pop(0) if pending else "call_unknown",
+                              "content": message["content"]})
+        else:
+            converted.append({"role": message["role"], "content": message["content"]})
+    return converted
+
+
+def llama_ask(messages, think, tools, limit, timeout):
+    """One llama-server request, answered in the shape Ollama's /api/chat uses so the callers do not change."""
+    body = {"messages": llama_messages(messages), "max_tokens": limit, "stream": False, "reasoning_effort": REASONING[think],
+            **SAMPLING}
+    if tools:
+        body["tools"] = tools
+    request = urllib.request.Request(LLAMA + "/v1/chat/completions", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            answer = json.load(response)
+    except urllib.error.HTTPError as error:
+        refused = OSError(f"llama-server refused the request: {error.read().decode('utf-8', 'replace')[:400]}")
+        refused.code = error.code  # ask() lets a bad request through and falls back only when the server is gone
+        raise refused from error
+    choice = answer["choices"][0]
+    calls = []
+    for call in choice["message"].get("tool_calls") or []:
+        try:
+            arguments = json.loads(call["function"]["arguments"] or "{}")
+        except ValueError:
+            arguments = {"malformed_arguments": call["function"]["arguments"]}
+        calls.append({"id": call.get("id"), "function": {"name": call["function"]["name"], "arguments": arguments}})
+    message = {"role": "assistant", "content": choice["message"].get("content") or ""}
+    if choice["message"].get("reasoning_content"):
+        message["thinking"] = choice["message"]["reasoning_content"]
+    if calls:
+        message["tool_calls"] = calls
+    finish = choice.get("finish_reason")
+    return {"message": message, "prompt_eval_count": answer["usage"]["prompt_tokens"],
+            "eval_count": answer["usage"]["completion_tokens"],
+            "done_reason": "stop" if finish in ("stop", "tool_calls") else finish}
 
 
 def consult(task, question, review=False):
@@ -216,7 +368,10 @@ def consult(task, question, review=False):
 
 def unload():
     """Frees the model's memory: the compiler needs it."""
-    post("/api/generate", {"model": MODEL, "keep_alive": 0}, 120)
+    if BACKEND == "llama":
+        stop_llama()  # it starts again by itself at the next question
+    else:
+        post("/api/generate", {"model": MODEL, "keep_alive": 0}, 120)
 
 
 def tool(name, description, properties, required):
@@ -341,7 +496,27 @@ def trim(messages):
                 arguments["content"] = "(written; read the file if you need it)"
 
 
+def use_ollama(why):
+    global BACKEND
+    print(f"{why}: going on with Ollama", flush=True)
+    BACKEND = "ollama"
+    stop_llama()
+    start_ollama()
+
+
 def ask(messages, think, tools, limit, timeout):
+    if BACKEND == "llama":
+        if start_llama():
+            try:
+                return llama_ask(messages, think, tools, limit, timeout)
+            except OSError as error:
+                # A bad request (code 4xx) or an answer that took too long is the caller's to see; only a server that
+                # is gone or crashed sends the run to Ollama.
+                if getattr(error, "code", 500) < 500 or isinstance(error, TimeoutError):
+                    raise
+                use_ollama(f"llama-server failed ({error})")
+        else:
+            use_ollama("llama-server is not available")
     body = {"model": MODEL, "messages": messages, "stream": False, "think": think, "keep_alive": "10m",
             "options": {"num_ctx": CONTEXT, "num_predict": limit}}
     if tools:
@@ -427,11 +602,21 @@ def editor_running():
 
 def refresh_mirror(task):
     """The copy of the project with the sandbox on top. Binaries and Intermediate stay, so builds are incremental."""
-    for folder in ("Source", "Config", "Plugins"):
+    # Content/ChillFarmGame: specs such as the region ones load the project's own data assets.
+    for folder in ("Source", "Config", "Plugins", "Content/ChillFarmGame"):
         done = subprocess.run(["robocopy", str(REPO / folder), str(MIRROR / folder), "/MIR", "/XD", "Binaries",
-                               "Intermediate", "/NFL", "/NDL", "/NJH", "/NJS"], capture_output=True)
+                               "Intermediate", "/FP", "/NS", "/NC", "/NDL", "/NJH", "/NJS"], capture_output=True,
+                              text=True, errors="replace")
         if done.returncode >= 8:
             raise SystemExit(f"copying {folder} failed")
+        # A copied file keeps its old time, so UnrealHeaderTool takes the generated headers of the last task for
+        # current and the build fails on a header that went back to an older version: stamp what was copied.
+        for line in done.stdout.splitlines():
+            text = re.sub(r"\d+(?:\.\d+)?%.*$", "", line.strip())  # robocopy appends its progress
+            if text.lower().startswith(str(REPO / folder).lower()):  # robocopy prints the source path
+                copied = MIRROR / folder / text[len(str(REPO / folder)):].lstrip("\\/")
+                if copied.is_file():
+                    os.utime(copied)
     scripts = MIRROR / ".claude" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "ChillFarmGame.uproject", MIRROR)
@@ -827,11 +1012,21 @@ def main():
     LOGS.mkdir(parents=True, exist_ok=True)
     (LOGS / "run.lock").write_text(str(os.getpid()))
     atexit.register(release)
-    start_ollama()
-    try:
-        urllib.request.urlopen(OLLAMA + "/api/version", timeout=5)
-    except OSError:
-        raise SystemExit("Ollama is not running: start it first")
+    global BACKEND
+    if BACKEND == "llama":
+        stop_llama()  # a leftover server may hold the memory with the wrong settings
+        try:
+            model_file().stat()
+            (LLAMA_DIR / "llama-server.exe").stat()
+        except (OSError, StopIteration, ValueError, KeyError) as error:
+            print(f"llama-server cannot be used ({error}): using Ollama", flush=True)
+            BACKEND = "ollama"
+    if BACKEND != "llama":
+        start_ollama()
+        try:
+            urllib.request.urlopen(OLLAMA + "/api/version", timeout=5)
+        except OSError:
+            raise SystemExit("Ollama is not running: start it first")
     tasks = [] if queue else [Task(i) for i in arguments[1:]]
     keep_awake()
     for task in tasks:

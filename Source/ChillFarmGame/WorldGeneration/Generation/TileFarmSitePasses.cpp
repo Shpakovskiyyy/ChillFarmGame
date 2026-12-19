@@ -160,7 +160,9 @@ float URoadPass::GetStepCost(const FTileData& InTile) const
 
 	const auto* Type = TypeCost.Find(InTile.Type);
 	const auto* Biome = BiomeCost.Find(InTile.Biome);
-	auto Cost = FMath::Max(0.1f, Type ? *Type : 1.f) * FMath::Max(0.1f, Biome ? *Biome : 1.f);
+	constexpr float MinRoadCostFactor = 0.1f;
+	auto Cost = FMath::Max(MinRoadCostFactor, Type ? *Type : 1.f)
+		* FMath::Max(MinRoadCostFactor, Biome ? *Biome : 1.f);
 	if (InTile.IsSlope()) Cost += FMath::Max(0.f, SlopeCost);
 	return Cost;
 }
@@ -391,7 +393,7 @@ void UFarmSitePass::Execute(FTileGenerationContext& Context) const
 
 	const auto IsPreferredPlot = [&Context, this](const FIntPoint& Min)
 	{
-		const int32 Size = FMath::Max(2, Context.FarmSiteSettings.PlotSize);
+		const int32 Size = FMath::Max(FTileGenerationContext::MinFarmPlotSideTiles, Context.FarmSiteSettings.PlotSize);
 		const auto* First = Context.Grid.FindTile(Min);
 		if (!First || !Context.Grid.Contains(Min + FIntPoint(Size - 1, Size - 1))) return false;
 		for (int32 Y = Min.Y; Y < Min.Y + Size; ++Y)

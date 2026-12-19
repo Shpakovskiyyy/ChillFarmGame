@@ -54,7 +54,7 @@ void FWindGustSpec::Define()
 		It("are all zero below the dead wind, breeze alone at the dead wind, and reach storm last", [this]()
 		{
 			const FWindGustTuning Tuning;
-			const float Tolerance = 0.005f;
+			const float WindGustTolerance = 0.005f;
 
 			struct FCase { float Wind; float Breeze; float Windy; float Storm; };
 			const TArray<FCase> Cases = {
@@ -70,9 +70,9 @@ void FWindGustSpec::Define()
 			{
 				const FWindGustTierWeights Weights = WindGustRules::GetTierWeights(Case.Wind, Tuning);
 				const FString Where = FString::Printf(TEXT("w = %.2f"), Case.Wind);
-				TestTrue(FString::Printf(TEXT("%s breeze"), *Where), FMath::IsNearlyEqual(Weights.Breeze, Case.Breeze, Tolerance));
-				TestTrue(FString::Printf(TEXT("%s windy"), *Where), FMath::IsNearlyEqual(Weights.Windy, Case.Windy, Tolerance));
-				TestTrue(FString::Printf(TEXT("%s storm"), *Where), FMath::IsNearlyEqual(Weights.Storm, Case.Storm, Tolerance));
+				TestTrue(FString::Printf(TEXT("%s breeze"), *Where), FMath::IsNearlyEqual(Weights.Breeze, Case.Breeze, WindGustTolerance));
+				TestTrue(FString::Printf(TEXT("%s windy"), *Where), FMath::IsNearlyEqual(Weights.Windy, Case.Windy, WindGustTolerance));
+				TestTrue(FString::Printf(TEXT("%s storm"), *Where), FMath::IsNearlyEqual(Weights.Storm, Case.Storm, WindGustTolerance));
 			}
 		});
 

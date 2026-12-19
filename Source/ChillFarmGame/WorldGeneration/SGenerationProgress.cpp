@@ -11,28 +11,34 @@
 
 void SGenerationProgress::Construct(const FArguments& InArgs)
 {
+	constexpr FLinearColor PanelBackground(0.025f, 0.06f, 0.05f);
+	constexpr float PanelWidthSlateUnits = 360.f;
+	constexpr float LabelVerticalPaddingSlateUnits = 12.f;
+	constexpr int32 LabelFontSizePt = 16;
+	constexpr FLinearColor ProgressFill(0.5f, 0.85f, 0.38f);
+
 	ChildSlot
 	[
 		SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.025f, 0.06f, 0.05f))
+		.BorderBackgroundColor(PanelBackground)
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
 		[
 			SNew(SBox)
-			.WidthOverride(360.f)
+			.WidthOverride(PanelWidthSlateUnits)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 12.f)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, LabelVerticalPaddingSlateUnits)
 				[
 					SAssignNew(Step, STextBlock)
-					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", LabelFontSizePt))
 					.ColorAndOpacity(FLinearColor::White)
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SAssignNew(Bar, SProgressBar)
-					.FillColorAndOpacity(FLinearColor(0.5f, 0.85f, 0.38f))
+					.FillColorAndOpacity(ProgressFill)
 				]
 			]
 		]

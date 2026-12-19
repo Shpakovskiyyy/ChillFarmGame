@@ -3,19 +3,18 @@
 #include "CoreMinimal.h"
 #include "Async/ParallelFor.h"
 #include "Generation/TileGenerationContext.h"
+#include "TileAlgorithms.h"
 
 
 // Loops over the whole map on several cores, for work where every tile is decided by itself. Results
 // come out in tile order, so a map never depends on how the rows were shared out.
 namespace ParallelTiles
 {
-	constexpr int32 MinRows = 16;
-
 	// Visit(Index) for every tile. It may write only what belongs to that tile.
 	template <typename VisitType>
 	void ForEach(const TCHAR* InName, const FTileGridLayout& InLayout, const VisitType& InVisit)
 	{
-		ParallelFor(InName, InLayout.Size.Y, MinRows, [&InLayout, &InVisit](int32 Y)
+		ParallelFor(InName, InLayout.Size.Y, TileAlgorithms::MinParallelRows, [&InLayout, &InVisit](int32 Y)
 		{
 			const int32 First = Y * InLayout.Size.X;
 			for (int32 Index = First; Index < First + InLayout.Size.X; ++Index) InVisit(Index);
@@ -28,7 +27,7 @@ namespace ParallelTiles
 	{
 		TArray<TArray<ItemType>> Rows;
 		Rows.SetNum(InLayout.Size.Y);
-		ParallelFor(InName, InLayout.Size.Y, MinRows, [&InLayout, &InVisit, &Rows](int32 Y)
+		ParallelFor(InName, InLayout.Size.Y, TileAlgorithms::MinParallelRows, [&InLayout, &InVisit, &Rows](int32 Y)
 		{
 			const int32 First = Y * InLayout.Size.X;
 			for (int32 Index = First; Index < First + InLayout.Size.X; ++Index) InVisit(Index, Rows[Y]);

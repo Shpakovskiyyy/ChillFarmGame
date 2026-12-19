@@ -40,7 +40,9 @@ namespace TreePadSetupPrivate
 
 	bool IsCrownPad(ETreeFamily InFamily, const FBox3f& InTree, const FBox3f& InPart, int32 InPartCount)
 	{
-		if ((InFamily != ETreeFamily::Broadleaf && InFamily != ETreeFamily::UmbrellaPine) || InPartCount < 2)
+		constexpr int32 MinPartsForCrownPad = 2;
+		if ((InFamily != ETreeFamily::Broadleaf && InFamily != ETreeFamily::UmbrellaPine)
+			|| InPartCount < MinPartsForCrownPad)
 		{
 			return false;
 		}
@@ -54,11 +56,16 @@ namespace TreePadSetupPrivate
 		if (InFamily == ETreeFamily::UmbrellaPine)
 		{
 			// The umbrella pads sit above the tall branches and are much flatter.
-			return Bottom >= 0.6f * Height && Size.Z <= 0.75f * Width;
+			constexpr float PinePadMinBottomHeightShare = 0.6f;
+			constexpr float PinePadMaxHeightToWidth = 0.75f;
+			return Bottom >= PinePadMinBottomHeightShare * Height && Size.Z <= PinePadMaxHeightToWidth * Width;
 		}
 
 		// The broadleaf pads are rounded. The stem pieces are narrower or taller than they are wide.
-		return Bottom >= 0.25f * Height && Size.Z <= Width && FMath::Min(Size.X, Size.Y) >= 0.5f * Width;
+		constexpr float BroadleafPadMinBottomHeightShare = 0.25f;
+		constexpr float BroadleafPadMinNarrowToWideRatio = 0.5f;
+		return Bottom >= BroadleafPadMinBottomHeightShare * Height && Size.Z <= Width
+			&& FMath::Min(Size.X, Size.Y) >= BroadleafPadMinNarrowToWideRatio * Width;
 	}
 
 	int32 FindRoot(TArray<int32>& InParents, int32 InIndex)
@@ -232,7 +239,8 @@ namespace TreePadSetupPrivate
 		const auto bExpectPads = !InPads.IsEmpty();
 		if (bHasPad != bExpectPads || bHasWood != bInExpectWood) return false;
 		const auto Indices = InLOD.IndexBuffer.GetArrayView();
-		for (int32 Index = 0; Index < Indices.Num(); Index += 3)
+		constexpr int32 LODIndicesPerTriangle = 3;
+		for (int32 Index = 0; Index < Indices.Num(); Index += LODIndicesPerTriangle)
 		{
 			const int32 Pad = PadIndices[Indices[Index]];
 			if (Pad != PadIndices[Indices[Index + 1]] || Pad != PadIndices[Indices[Index + 2]]) return false;
