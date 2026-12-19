@@ -45,6 +45,9 @@ public:
 	// 0 at dawn, 1 at the end of the day.
 	float GetTimeOfDay01() const;
 
+	// Real seconds one day lasts (CFG.Farming.DayLengthSeconds). 0 when the clock is stopped.
+	static float GetDayLengthSeconds();
+
 	float GetSecondsIntoDay() const { return SecondsIntoDay; }
 
 	// Sets the clock from a save game. No night runs and OnDayStarted is not broadcast.

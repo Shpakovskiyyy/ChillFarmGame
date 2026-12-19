@@ -1,5 +1,5 @@
-// Specs for the farmer: the inventory, what each tool does, energy, the save of all that, and the
-// geometry of the radial menu. No world needed.
+// Specs for the farmer: the inventory, what each tool does, the save of that, money, and the geometry of the
+// radial menu. No world needed; energy, effects and farm actions are in FarmerAbilitySpec.
 
 #include "Misc/AutomationTest.h"
 
@@ -81,6 +81,21 @@ void FFarmerSpec::Define()
 			TestFalse(TEXT("From nothing"), Inventory.Remove(EItemKind::Seed, Carrot, 1));
 		});
 
+		It("splits an item into stacks of 99 and counts over them", [this]()
+		{
+			const auto* Carrot = NewObject<UCropType>();
+			FFarmInventory Inventory;
+			Inventory.Add(EItemKind::Seed, Carrot, 90);
+			TestEqual(TEXT("New count"), Inventory.Add(EItemKind::Seed, Carrot, 120), 210);
+			TestEqual(TEXT("99, 99 and 12"), Inventory.GetStacks().Num(), 3);
+			TestEqual(TEXT("One kind of seed"), Inventory.GetSeedCrops().Num(), 1);
+
+			TestFalse(TEXT("More than there are"), Inventory.Remove(EItemKind::Seed, Carrot, 211));
+			TestTrue(TEXT("Over two stacks"), Inventory.Remove(EItemKind::Seed, Carrot, 100));
+			TestEqual(TEXT("Left"), Inventory.Count(EItemKind::Seed, Carrot), 110);
+			TestEqual(TEXT("99 and 11"), Inventory.GetStacks().Num(), 2);
+		});
+
 		It("keeps seed crops in the order they were picked up", [this]()
 		{
 			const auto* A = NewObject<UCropType>();
@@ -160,36 +175,14 @@ void FFarmerSpec::Define()
 			TestTrue(TEXT("Cannot pick seeds it does not carry"), Farmer->GetSelectedSlot().Tool == EFarmTool::Hand);
 		});
 
-		It("spends energy per action and refuses when too tired", [this]()
-		{
-			auto* Farmer = NewObject<UFarmerComponent>();
-			Farmer->RefillEnergy();
-			const float Full = Farmer->GetEnergy();
-			const float TillCost = Farmer->GetEnergyCost(TileFarming::EFarmAction::Till);
-			TestTrue(TEXT("Tilling costs something"), TillCost > 0.f);
-
-			TestTrue(TEXT("Till"), Farmer->SpendEnergy(TileFarming::EFarmAction::Till));
-			TestEqual(TEXT("After one till"), Farmer->GetEnergy(), Full - TillCost);
-
-			while (Farmer->CanAfford(TileFarming::EFarmAction::Till)) Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
-			const float Left = Farmer->GetEnergy();
-			TestFalse(TEXT("Too tired"), Farmer->SpendEnergy(TileFarming::EFarmAction::Till));
-			TestEqual(TEXT("Nothing taken"), Farmer->GetEnergy(), Left);
-
-			Farmer->RefillEnergy();
-			TestEqual(TEXT("Refilled"), Farmer->GetEnergy(), Full);
-		});
-
-		It("saves and restores the inventory, energy and tool", [this]()
+		It("saves and restores the inventory and tool", [this]()
 		{
 			// The class default object resolves from its path, like a crop asset would.
 			const auto* Placeholder = GetDefault<UCropType>();
 			auto* Farmer = NewObject<UFarmerComponent>();
-			Farmer->RefillEnergy();
 			Farmer->AddItem(EItemKind::Seed, Placeholder, 7);
 			Farmer->AddItem(EItemKind::Produce, Placeholder, 3);
 			Farmer->SelectSlot(FFarmToolSlot::MakeSeeds(Placeholder));
-			Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
 
 			FSavedFarmer Saved;
 			Farmer->CaptureTo(Saved);
@@ -200,8 +193,44 @@ void FFarmerSpec::Define()
 			TestEqual(TEXT("Seeds"), Loaded->GetInventory().Count(EItemKind::Seed, Placeholder), 7);
 			TestEqual(TEXT("Produce"), Loaded->GetInventory().Count(EItemKind::Produce, Placeholder), 3);
 			TestEqual(TEXT("Only the saved stacks"), Loaded->GetInventory().GetStacks().Num(), 2);
-			TestEqual(TEXT("Energy"), Loaded->GetEnergy(), Farmer->GetEnergy());
 			TestTrue(TEXT("Tool"), Loaded->GetSelectedSlot() == FFarmToolSlot::MakeSeeds(Placeholder));
+		});
+
+		It("saves tools and experience, and older saves get whole tools", [this]()
+		{
+			auto* Farmer = NewObject<UFarmerComponent>();
+			Farmer->AddMoney(10000);
+			Farmer->UpgradeTool(EFarmTool::Hoe);
+			Farmer->UpgradeTool(EFarmTool::WateringCan);
+			Farmer->UseTool(TileFarming::EFarmAction::Till, 3);
+			Farmer->UseTool(TileFarming::EFarmAction::Water, 5);
+			TestFalse(TEXT("Not yet level 2"), Farmer->AddXp(99));
+			TestTrue(TEXT("Level 2"), Farmer->AddXp(1));
+
+			FSavedFarmer Saved;
+			Farmer->CaptureTo(Saved);
+			auto* Loaded = NewObject<UFarmerComponent>();
+			Loaded->RestoreFrom(Saved);
+			TestEqual(TEXT("Hoe level"), Loaded->GetToolLevel(EFarmTool::Hoe), 1);
+			TestEqual(TEXT("Can level"), Loaded->GetToolLevel(EFarmTool::WateringCan), 1);
+			TestEqual(TEXT("Hoe wear"), Loaded->GetHoeWear().Durability, 99);
+			// Upgrading does not fill it: 20 less 5.
+			TestEqual(TEXT("Water"), Loaded->GetCanWater(), 15);
+			TestEqual(TEXT("Level"), Loaded->GetLevel(), 2);
+
+			Loaded->RestoreFrom(FSavedFarmer());
+			TestEqual(TEXT("Old save: hoe level"), Loaded->GetToolLevel(EFarmTool::Hoe), 0);
+			TestEqual(TEXT("Old save: whole hoe"), Loaded->GetHoeWear().Durability, 100);
+			TestEqual(TEXT("Old save: full can"), Loaded->GetCanWater(), 20);
+			TestEqual(TEXT("Old save: level"), Loaded->GetLevel(), 1);
+		});
+
+		It("works an upgraded tool away from the farmer", [this]()
+		{
+			const FIntPoint At(5, 5);
+			TestTrue(TEXT("Right"), FarmActions::GetFacing(At, FIntPoint(7, 4), FVector::ZeroVector) == FIntPoint(1, 0));
+			TestTrue(TEXT("Up"), FarmActions::GetFacing(At, FIntPoint(5, 4), FVector::ZeroVector) == FIntPoint(0, -1));
+			TestTrue(TEXT("Own tile: where they look"), FarmActions::GetFacing(At, At, FVector(0.2, 0.9, 0.0)) == FIntPoint(0, 1));
 		});
 
 		It("drops saved items whose crop is gone", [this]()
@@ -313,13 +342,11 @@ void FFarmerSpec::Define()
 
 			auto* Farmer = NewObject<UFarmerComponent>();
 			const int32 Before = Farmer->GetMoney();
-			Farmer->SpendEnergy(TileFarming::EFarmAction::Till);
 			Farmer->RunNight(Shipping);
 			TestEqual(TEXT("Paid"), Farmer->GetMoney(), Before + 90);
 			TestEqual(TEXT("Payout total"), Farmer->GetLastNightPayout().Total, 90);
 			TestEqual(TEXT("Sold stacks"), Farmer->GetLastNightPayout().Sold.Num(), 1);
 			TestTrue(TEXT("Bin empty"), Shipping->GetBin().IsEmpty());
-			TestEqual(TEXT("Energy refilled"), Farmer->GetEnergy(), Farmer->GetMaxEnergy());
 
 			Farmer->RunNight(Shipping);
 			TestEqual(TEXT("Nothing the next night"), Farmer->GetLastNightPayout().Total, 0);
@@ -362,6 +389,24 @@ void FFarmerSpec::Define()
 			TestFalse(TEXT("A second time there is nothing"), FarmStations::Do(Options[1], Context));
 		});
 
+		It("ships a crop of several stacks as one", [this]()
+		{
+			auto* Carrot = NewObject<UCropType>();
+			auto* Farmer = NewObject<UFarmerComponent>();
+			auto* Shipping = NewObject<UShippingSubsystem>();
+			FStationContext Context;
+			Context.Farmer = Farmer;
+			Context.Shipping = Shipping;
+
+			Farmer->AddItem(EItemKind::Produce, Carrot, 120);
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::ShippingBin, {}, Context);
+			TestTrue(TEXT("Ship all and one crop"), Options.Num() == 2 && Options[0].Count == 120 && Options[1].Count == 120);
+			TestTrue(TEXT("Ship it"), FarmStations::Do(Options[1], Context));
+			const auto Payout = Shipping->SellAll();
+			TestTrue(TEXT("One line"), Payout.Sold.Num() == 1 && Payout.Sold[0].Count == 120);
+			TestEqual(TEXT("Paid for all"), Payout.Total, 120 * Carrot->SellPrice);
+		});
+
 		It("sells seeds at the stall while the money lasts", [this]()
 		{
 			auto* Crop = NewObject<UCropType>();
@@ -380,6 +425,26 @@ void FFarmerSpec::Define()
 			TestEqual(TEXT("Paid"), Farmer->GetMoney(), 60);
 			TestEqual(TEXT("Seed"), Farmer->GetInventory().Count(EItemKind::Seed, Crop), 1);
 			TestFalse(TEXT("Disabled choice does nothing"), FarmStations::Do(Options[1], Context));
+		});
+
+		It("repairs and upgrades at the workbench", [this]()
+		{
+			auto* Farmer = NewObject<UFarmerComponent>();
+			Farmer->AddMoney(500);
+			FStationContext Context;
+			Context.Farmer = Farmer;
+
+			auto Options = FarmStations::GetOptions(EFarmStationKind::Workbench, {}, Context);
+			TestEqual(TEXT("Repair, hoe, can"), Options.Num(), 3);
+			TestTrue(TEXT("Nothing to repair"), Options[0].Verb == EStationVerb::Repair && !Options[0].bEnabled);
+			TestTrue(TEXT("Upgrade the hoe"), Options[1].bEnabled && FarmStations::Do(Options[1], Context));
+			TestEqual(TEXT("Hoe level"), Farmer->GetToolLevel(EFarmTool::Hoe), 1);
+
+			Farmer->UseTool(TileFarming::EFarmAction::Till, 1);
+			Options = FarmStations::GetOptions(EFarmStationKind::Workbench, {}, Context);
+			TestTrue(TEXT("Repair"), Options[0].bEnabled && Options[0].Money == 10 && FarmStations::Do(Options[0], Context));
+			TestFalse(TEXT("Too little for the can"), Options[2].bEnabled);
+			TestEqual(TEXT("Paid"), Farmer->GetMoney(), 90);
 		});
 
 		It("ends the day in bed", [this]()

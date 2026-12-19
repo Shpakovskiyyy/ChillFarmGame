@@ -166,6 +166,8 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 		{ EFarmStationKind::Bed,         FIntPoint(0, StationRowOffsetTiles) },
 		{ EFarmStationKind::ShippingBin, FIntPoint(StationSideOffsetTiles, StationRowOffsetTiles) },
 		{ EFarmStationKind::SeedStall,   FIntPoint(-StationSideOffsetTiles, StationRowOffsetTiles) },
+		// Last, so it never moves the others on a farm that had only those.
+		{ EFarmStationKind::Workbench,   FIntPoint(2 * StationSideOffsetTiles, StationRowOffsetTiles) },
 	};
 	TSet<FIntPoint> Taken;
 	TArray<FIntPoint> Occupy;

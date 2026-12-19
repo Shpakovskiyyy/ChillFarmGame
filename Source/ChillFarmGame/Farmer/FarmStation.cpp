@@ -3,7 +3,9 @@
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
+#include "Experience.h"
 #include "ShippingSubsystem.h"
+#include "ToolUpgrade.h"
 #include "WeatherSubsystem.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -39,17 +41,21 @@ namespace FarmStationPrivate
 		{
 			if (Stack.Kind != EItemKind::Produce || !Stack.Crop) continue;
 
-			const int32 Value = UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count;
-			All.Count += Stack.Count;
-			All.Money += Value;
+			// One choice per crop, however many stacks of it there are. ShipAll's own entry has no crop.
+			if (Options.ContainsByPredicate([&Stack](const FStationOption& InOption) { return InOption.Crop == Stack.Crop; })) continue;
+
+			const int32 Count = Farmer->GetInventory().Count(Stack.Kind, Stack.Crop);
+			const int32 Value = UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Count;
+			Options[0].Count += Count;
+			Options[0].Money += Value;
 
 			auto& One = Options.AddDefaulted_GetRef();
 			One.Verb = EStationVerb::Ship;
 			One.Crop = Stack.Crop;
-			One.Count = Stack.Count;
+			One.Count = Count;
 			One.Money = Value;
 			One.Label = Stack.Crop->DisplayName;
-			One.Detail = FText::Format(LOCTEXT("ShipDetail", "x{0}, {1}"), FText::AsNumber(Stack.Count), Money(Value));
+			One.Detail = FText::Format(LOCTEXT("ShipDetail", "x{0}, {1}"), FText::AsNumber(Count), Money(Value));
 			One.Description = FText::Format(LOCTEXT("ShipDesc", "Ship every {0}: paid overnight"), Stack.Crop->DisplayName);
 		}
 		// The reference may have moved while stacks were added.
@@ -94,8 +100,48 @@ namespace FarmStationPrivate
 		Sleep.bEnabled = InContext.DayCycle != nullptr;
 		Sleep.Label = LOCTEXT("Sleep", "Sleep");
 		Sleep.Detail = InContext.DayCycle ? FText::Format(LOCTEXT("SleepDetail", "End day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())) : FText::GetEmpty();
-		Sleep.Description = LOCTEXT("SleepDesc", "Sells the bin, refills energy and saves");
+		Sleep.Description = LOCTEXT("SleepDesc", "Sells the bin, gives energy back and saves. After midnight it gives less");
 		return { Sleep };
+	}
+
+	FStationOption UpgradeOption(const UFarmerComponent& InFarmer, EFarmTool InTool)
+	{
+		FStationOption Option;
+		Option.Verb = EStationVerb::Upgrade;
+		Option.Tool = InTool;
+		Option.Money = InFarmer.GetUpgradeCost(InTool);
+		Option.Label = InTool == EFarmTool::Hoe ? LOCTEXT("UpgradeHoe", "Better hoe") : LOCTEXT("UpgradeCan", "Better can");
+		Option.bEnabled = Option.Money > 0 && InFarmer.GetMoney() >= Option.Money;
+		if (Option.Money <= 0)
+		{
+			Option.Description = LOCTEXT("BestTool", "Already the best there is");
+			return Option;
+		}
+
+		Option.Detail = Money(Option.Money);
+		const auto Tiles = FText::AsNumber(ToolUpgrade::GetTileCount(InFarmer.GetToolLevel(InTool) + 1));
+		Option.Description = !Option.bEnabled ? LOCTEXT("TooPoorToUpgrade", "Not enough money")
+			: InTool == EFarmTool::Hoe ? FText::Format(LOCTEXT("UpgradeHoeDesc", "Tills {0} tiles at once"), Tiles)
+			: FText::Format(LOCTEXT("UpgradeCanDesc", "Waters {0} tiles at once"), Tiles);
+		return Option;
+	}
+
+	TArray<FStationOption> WorkbenchOptions(const FStationContext& InContext)
+	{
+		const auto* Farmer = InContext.Farmer;
+		if (!Farmer) return {};
+
+		// The repair first: a tap never buys an upgrade.
+		FStationOption Repair;
+		Repair.Verb = EStationVerb::Repair;
+		Repair.Money = Farmer->GetHoeWear().RepairCost();
+		Repair.Label = LOCTEXT("Repair", "Repair hoe");
+		Repair.bEnabled = Repair.Money > 0 && Farmer->GetMoney() >= Repair.Money;
+		Repair.Detail = Repair.Money > 0 ? Money(Repair.Money) : FText::GetEmpty();
+		Repair.Description = Repair.Money <= 0 ? LOCTEXT("NothingToRepair", "The hoe is as good as new")
+			: Repair.bEnabled ? LOCTEXT("RepairDesc", "Makes the hoe as good as new")
+			: LOCTEXT("TooPoorToRepair", "Not enough money to repair the hoe");
+		return { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan) };
 	}
 }
 
@@ -109,6 +155,7 @@ namespace FarmStations
 			case EFarmStationKind::ShippingBin: return LOCTEXT("ShippingBin", "Shipping bin");
 			case EFarmStationKind::SeedStall:   return LOCTEXT("SeedStall", "Seed stall");
 			case EFarmStationKind::Bed:         return LOCTEXT("Bed", "Bed");
+			case EFarmStationKind::Workbench:   return LOCTEXT("Workbench", "Workbench");
 		}
 		return FText::GetEmpty();
 	}
@@ -121,6 +168,7 @@ namespace FarmStations
 			case EFarmStationKind::ShippingBin: return ShippingBinOptions(InContext);
 			case EFarmStationKind::SeedStall:   return SeedStallOptions(InStallSeeds, InContext);
 			case EFarmStationKind::Bed:         return BedOptions(InContext);
+			case EFarmStationKind::Workbench:   return WorkbenchOptions(InContext);
 		}
 		return {};
 	}
@@ -144,12 +192,27 @@ namespace FarmStations
 			}
 			case EFarmStationKind::SeedStall:
 				break;
+			case EFarmStationKind::Workbench:
+				if (Farmer)
+				{
+					Description.Lines.Add(FText::Format(LOCTEXT("HoeWear", "Hoe {0} / {1}"),
+						FText::AsNumber(Farmer->GetHoeWear().Durability), FText::AsNumber(Farmer->GetHoeWear().Max)));
+				}
+				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
 				if (Farmer)
 				{
 					Description.Lines.Add(FText::Format(LOCTEXT("BedEnergy", "Energy {0} / {1}"),
 						FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy())), FText::AsNumber(FMath::FloorToInt32(Farmer->GetMaxEnergy()))));
+				}
+				if (Farmer)
+				{
+					const int32 XpLeft = Experience::XpToNext(Farmer->GetXp());
+					const auto Level = FText::AsNumber(Farmer->GetLevel());
+					Description.Lines.Add(XpLeft > 0
+						? FText::Format(LOCTEXT("BedLevel", "Level {0}, {1} experience to the next"), Level, FText::AsNumber(XpLeft))
+						: FText::Format(LOCTEXT("BedMaxLevel", "Level {0}"), Level));
 				}
 				// The forecast lives on the bed: it is what the farmer weighs before ending the day.
 				if (InContext.Weather && InContext.Weather->HasSeed())
@@ -199,6 +262,8 @@ namespace FarmStations
 				InContext.DayCycle->StartNextDay();
 				return true;
 			}
+			case EStationVerb::Repair:  return Farmer->RepairHoe();
+			case EStationVerb::Upgrade: return Farmer->UpgradeTool(InOption.Tool);
 		}
 		return false;
 	}
@@ -298,6 +363,10 @@ void AFarmStation::BuildLook()
 		case EFarmStationKind::Bed:
 			Shape(Body, Cube, FVector(0.0, 0.0, 12.5), FVector(0.9, 0.6, 0.25), FLinearColor(0.25f, 0.42f, 0.72f));
 			Shape(Top, Cube, FVector(29.0, 0.0, 28.0), FVector(0.22, 0.45, 0.1), FLinearColor(0.95f, 0.93f, 0.88f));
+			break;
+		case EFarmStationKind::Workbench:
+			Shape(Body, Cube, FVector(0.0, 0.0, 27.5), FVector(0.8, 0.5, 0.55), FLinearColor(0.5f, 0.36f, 0.2f));
+			Shape(Top, Cube, FVector(0.0, 0.0, 60.0), FVector(0.95, 0.65, 0.1), FLinearColor(0.35f, 0.37f, 0.4f));
 			break;
 	}
 }

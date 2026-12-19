@@ -11,7 +11,7 @@
 // What one night's shipment brought.
 struct FShippingPayout
 {
-	// The items that were sold, one stack per crop.
+	// The items that were sold, one entry per crop however many stacks there were.
 	TArray<FItemStack> Sold;
 	int32 Total = 0;
 };

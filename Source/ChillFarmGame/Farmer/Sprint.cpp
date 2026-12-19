@@ -4,19 +4,12 @@ namespace Sprint
 {
 	FSprintResult Step(float InStamina, bool bInWantsSprint, float InDeltaSeconds)
 	{
-		const float Stamina = FMath::Clamp(InStamina, 0.f, MaxStamina);
 		FSprintResult Result;
+		Result.Stamina = FMath::Max(InStamina, 0.f);
+		if (!bInWantsSprint || Result.Stamina < MinSprintStamina) return Result;
 
-		if (bInWantsSprint && Stamina >= MinSprintStamina)
-		{
-			Result.Stamina = FMath::Max(0.f, Stamina - SprintDrainPerSecond * InDeltaSeconds);
-			Result.SpeedMultiplier = SprintSpeedMultiplier;
-		}
-		else
-		{
-			Result.Stamina = FMath::Min(MaxStamina, Stamina + RecoverPerSecond * InDeltaSeconds);
-			Result.SpeedMultiplier = 1.f;
-		}
+		Result.Stamina = FMath::Max(0.f, Result.Stamina - SprintDrainPerSecond * InDeltaSeconds);
+		Result.SpeedMultiplier = SprintSpeedMultiplier;
 		return Result;
 	}
 }

@@ -1,4 +1,4 @@
-// The sprinting rule: stamina cost, speed multiplier and recovery.
+// The sprinting rule: energy cost and speed multiplier.
 
 #include "Misc/AutomationTest.h"
 
@@ -37,52 +37,32 @@ void FSprintSpec::Define()
 {
 	Describe("Sprinting with enough stamina", [this]()
 	{
-		It("drains 5 stamina per second and gives the 1.6 multiplier", [this]()
+		It("drains half a point per second and gives the 1.6 multiplier", [this]()
 		{
-			CheckStep(*this, TEXT("50 sprint 1s"), 50.f, true, 1.f, 45.f, 1.6f);
+			CheckStep(*this, TEXT("50 sprint 1s"), 50.f, true, 1.f, 49.5f, 1.6f);
 			CheckStep(*this, TEXT("50 sprint 0s"), 50.f, true, 0.f, 50.f, 1.6f);
+			CheckStep(*this, TEXT("150 sprint 2s: no upper limit of its own"), 150.f, true, 2.f, 149.f, 1.6f);
 		});
 
-		It("drains exactly to the 10 stamina it needs and no lower", [this]()
+		It("starts at exactly 10 and never drains below 0", [this]()
 		{
-			CheckStep(*this, TEXT("10 sprint 2s"), 10.f, true, 2.f, 0.f, 1.6f);
-			CheckStep(*this, TEXT("10 sprint 5s drains no further"), 10.f, true, 5.f, 0.f, 1.6f);
-		});
-	});
-
-	Describe("Sprinting without enough stamina", [this]()
-	{
-		It("recovers instead and keeps the 1.0 multiplier", [this]()
-		{
-			CheckStep(*this, TEXT("9.9 sprint 1s"), 9.9f, true, 1.f, 11.9f, 1.f);
-			CheckStep(*this, TEXT("3 sprint 1s"), 3.f, true, 1.f, 5.f, 1.f);
-			CheckStep(*this, TEXT("0 sprint 1s"), 0.f, true, 1.f, 2.f, 1.f);
+			CheckStep(*this, TEXT("10 sprint 2s"), 10.f, true, 2.f, 9.f, 1.6f);
+			CheckStep(*this, TEXT("10 sprint 30s"), 10.f, true, 30.f, 0.f, 1.6f);
 		});
 	});
 
 	Describe("Not sprinting", [this]()
 	{
-		It("recovers 2 stamina per second", [this]()
+		It("keeps the stamina and the 1.0 multiplier when there is too little", [this]()
 		{
-			CheckStep(*this, TEXT("50 no sprint 5s"), 50.f, false, 5.f, 60.f, 1.f);
-			CheckStep(*this, TEXT("50 no sprint 0s"), 50.f, false, 0.f, 50.f, 1.f);
+			CheckStep(*this, TEXT("9.9 sprint 1s"), 9.9f, true, 1.f, 9.9f, 1.f);
+			CheckStep(*this, TEXT("0 sprint 1s"), 0.f, true, 1.f, 0.f, 1.f);
 		});
 
-		It("never recovers above 100", [this]()
+		It("does not give stamina back", [this]()
 		{
-			CheckStep(*this, TEXT("99 no sprint 2s"), 99.f, false, 2.f, 100.f, 1.f);
-			CheckStep(*this, TEXT("100 no sprint 5s"), 100.f, false, 5.f, 100.f, 1.f);
-		});
-	});
-
-	Describe("Input clamping", [this]()
-	{
-		It("treats negative stamina as 0 and stamina above 100 as 100", [this]()
-		{
-			CheckStep(*this, TEXT("-5 no sprint 1s"), -5.f, false, 1.f, 2.f, 1.f);
-			CheckStep(*this, TEXT("150 no sprint 1s"), 150.f, false, 1.f, 100.f, 1.f);
-			// Clamped to 100, which is enough to sprint, so it drains from there.
-			CheckStep(*this, TEXT("150 sprint 1s"), 150.f, true, 1.f, 95.f, 1.6f);
+			CheckStep(*this, TEXT("50 no sprint 5s"), 50.f, false, 5.f, 50.f, 1.f);
+			CheckStep(*this, TEXT("-5 counts as 0"), -5.f, false, 1.f, 0.f, 1.f);
 		});
 	});
 }

@@ -41,9 +41,12 @@ struct FFarmToolSlot
 // What each tool does. Pure, like TileFarming: they name the action, the caller does it.
 namespace FarmTools
 {
-	// The one action this tool can do: the hand harvests, the hoe tills, the can waters, seeds are
-	// planted. None when the tile does not allow it.
+	// The one action this tool can do: the hand harvests, the hoe tills, the can waters (or is filled, at
+	// a water tile), seeds are planted. None when the tile does not allow it.
 	CHILLFARMGAME_API TileFarming::EFarmAction ActionFor(EFarmTool InTool, const FTileData& InTile, const TileFarming::FFarmActionInput& InInput);
+
+	// The tool an action is done with.
+	CHILLFARMGAME_API EFarmTool ToolFor(TileFarming::EFarmAction InAction);
 
 	CHILLFARMGAME_API FText GetToolName(const FFarmToolSlot& InSlot);
 	CHILLFARMGAME_API FText GetToolDescription(EFarmTool InTool);

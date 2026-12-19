@@ -27,6 +27,8 @@
 #include "Navigation/PathFollowingComponent.h"
 #include "NavigationSystem.h"
 
+#include "AbilitySystemComponent.h"
+
 #include "AimDotWidget.h"
 #include "CFGCollision.h"
 #include "ChillFarmGameCharacter.h"
@@ -36,17 +38,18 @@
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
+#include "FarmActions.h"
+#include "FarmerAttributeSet.h"
 #include "FarmerComponent.h"
+#include "FarmerEffects.h"
 #include "FarmerHudWidget.h"
 #include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
 #include "ShippingSubsystem.h"
 #include "TileFarming.h"
 #include "TileInfo.h"
-#include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
-#include "WindSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "ChillFarmGamePlayerController"
 
@@ -62,10 +65,29 @@ AChillFarmGamePlayerController::AChillFarmGamePlayerController()
 	FollowTime = 0.f;
 
 	Farmer = CreateDefaultSubobject<UFarmerComponent>(TEXT("Farmer"));
+	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
+	FarmerAttributes = CreateDefaultSubobject<UFarmerAttributeSet>(TEXT("FarmerAttributes"));
 	ToolWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
 	TileWheelClass = TSoftClassPtr<URadialMenuWidget>(URadialMenuWidget::StaticClass());
 	HudClass = TSoftClassPtr<UFarmerHudWidget>(UFarmerHudWidget::StaticClass());
 	AimDotClass = TSoftClassPtr<UAimDotWidget>(UAimDotWidget::StaticClass());
+}
+
+UAbilitySystemComponent* AChillFarmGamePlayerController::GetAbilitySystemComponent() const
+{
+	return AbilitySystem;
+}
+
+void AChillFarmGamePlayerController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	AbilitySystem->InitAbilityActorInfo(this, GetPawn());
+}
+
+void AChillFarmGamePlayerController::OnUnPossess()
+{
+	Super::OnUnPossess();
+	AbilitySystem->InitAbilityActorInfo(this, nullptr);
 }
 
 void AChillFarmGamePlayerController::BeginPlay()
@@ -120,6 +142,11 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	}
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
+	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
+	{
+		Lines.Add(FText::Format(LOCTEXT("ShortNight", "A short night: energy {0}"), FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy()))));
+	}
+	if (Farmer->GetEffectHoursLeft(UFarmerEffect_Tired::StaticClass()) > 0.f) Lines.Add(LOCTEXT("WokeUpTired", "Up too late: tired until noon"));
 	Hud->ShowDaySummary(FText::Format(LOCTEXT("DayTitle", "Day {0}"), FText::AsNumber(InDay)), Lines);
 }
 
@@ -159,6 +186,13 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 			break;
 		case EStationVerb::Sleep:
 			// The morning's summary says the rest.
+			break;
+		case EStationVerb::Repair:
+			ShowMessage(LOCTEXT("Repaired", "The hoe is as good as new"));
+			break;
+		case EStationVerb::Upgrade:
+			ShowMessage(FText::Format(LOCTEXT("Upgraded", "{0}: level {1}"), FarmTools::GetToolName(FFarmToolSlot::MakeTool(InOption.Tool)),
+				FText::AsNumber(Farmer->GetToolLevel(InOption.Tool))));
 			break;
 	}
 	return true;
@@ -234,6 +268,11 @@ void AChillFarmGamePlayerController::CreateFallbackInput()
 		// A dead zone, or a drifting stick would count as held keys and cancel every click path.
 		AddModifier(FallbackMappingContext->MapKey(Action, EKeys::Gamepad_Left2D), NewObject<UInputModifierDeadZone>(FallbackMappingContext));
 	}
+	if (auto* Action = MakeAction(SprintAction, TEXT("IA_Sprint_Fallback"), EInputActionValueType::Boolean))
+	{
+		FallbackMappingContext->MapKey(Action, EKeys::LeftShift);
+		FallbackMappingContext->MapKey(Action, EKeys::Gamepad_LeftThumbstick);
+	}
 	if (auto* Action = MakeAction(CameraZoomAction, TEXT("IA_CameraZoom_Fallback"), EInputActionValueType::Axis1D))
 	{
 		FallbackMappingContext->MapKey(Action, EKeys::MouseWheelAxis);
@@ -300,6 +339,9 @@ void AChillFarmGamePlayerController::SetupInputComponent()
 		EnhancedInputComponent->BindAction( MoveAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnMove );
 		EnhancedInputComponent->BindAction( MoveAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnMoveCompleted );
 		EnhancedInputComponent->BindAction( MoveAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnMoveCompleted );
+		EnhancedInputComponent->BindAction( SprintAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnSprintStarted );
+		EnhancedInputComponent->BindAction( SprintAction, ETriggerEvent::Completed, this, &AChillFarmGamePlayerController::OnSprintCompleted );
+		EnhancedInputComponent->BindAction( SprintAction, ETriggerEvent::Canceled, this, &AChillFarmGamePlayerController::OnSprintCompleted );
 		EnhancedInputComponent->BindAction( CameraZoomAction, ETriggerEvent::Triggered, this, &AChillFarmGamePlayerController::OnCameraZoom );
 		EnhancedInputComponent->BindAction( CameraStepAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnCameraStep );
 		EnhancedInputComponent->BindAction( CameraDragAction, ETriggerEvent::Started, this, &AChillFarmGamePlayerController::OnCameraDragStarted );
@@ -323,6 +365,7 @@ void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 
 	CheckPathEnded();
+	UpdateSprint(DeltaTime);
 
 	// The keys go through the machine every frame, so releasing them is noticed as well as pressing.
 	ApplyMoveCommand(MoveMachine.OnKeys(IsWheelOpen() ? FVector2D::ZeroVector : MoveKeys));
@@ -492,6 +535,16 @@ void AChillFarmGamePlayerController::OnMove(const FInputActionValue& InValue)
 void AChillFarmGamePlayerController::OnMoveCompleted()
 {
 	MoveKeys = FVector2D::ZeroVector;
+}
+
+void AChillFarmGamePlayerController::UpdateSprint(float InDeltaSeconds)
+{
+	if (!Farmer || IsPaused()) return;
+
+	// Standing still with the key held costs nothing.
+	const APawn* ControlledPawn = GetPawn();
+	const auto bMoving = ControlledPawn && ControlledPawn->GetVelocity().SizeSquared2D() > FMath::Square(10.0);
+	Farmer->UpdateSprint(bSprintHeld && bMoving, InDeltaSeconds);
 }
 
 void AChillFarmGamePlayerController::OnCameraZoom(const FInputActionValue& InValue)
@@ -750,18 +803,6 @@ bool AChillFarmGamePlayerController::IsInReach(const FIntPoint& InTile) const
 	return FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y)) <= UseToolRange;
 }
 
-TileFarming::FFarmActionInput AChillFarmGamePlayerController::MakeActionInput(const FIntPoint& InTile, const FFarmToolSlot& InSlot) const
-{
-	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
-
-	TileFarming::FFarmActionInput Input;
-	Input.bHasCrop = Crops && Crops->HasCrop(InTile);
-	Input.bCropRipe = Crops && Crops->CanHarvest(InTile);
-	Input.bHasSeed = Crops && Farmer && InSlot.Tool == EFarmTool::Seeds && CropGrowth::IsPlantable(InSlot.Seed)
-		&& Farmer->GetInventory().Has(EItemKind::Seed, InSlot.Seed);
-	return Input;
-}
-
 void AChillFarmGamePlayerController::OnUseToolPressed()
 {
 	if (!CanAimAtWorld()) return;
@@ -811,7 +852,7 @@ void AChillFarmGamePlayerController::OnUseTool()
 	}
 
 	const auto Slot = Farmer->GetSelectedSlot();
-	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, MakeActionInput(Target, Slot));
+	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, FarmActions::MakeInput(*Farmer, Target, Slot));
 	if (Action == TileFarming::EFarmAction::None) return;
 
 	PerformFarmAction(Action, Target, Slot);
@@ -819,60 +860,40 @@ void AChillFarmGamePlayerController::OnUseTool()
 
 bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot)
 {
-	auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
-	auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
-	if (!Farmer || !TileWorld || !Crops || !TileWorld->HasTiles() || !IsInReach(InTile)) return false;
+	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+	if (!Farmer || !TileWorld || !TileWorld->HasTiles() || !IsInReach(InTile)) return false;
 
 	const auto* Tile = TileWorld->GetGrid().FindTile(InTile);
-	if (!Tile || !TileFarming::IsActionAllowed(InAction, *Tile, MakeActionInput(InTile, InSlot))) return false;
+	if (!Tile || !TileFarming::IsActionAllowed(InAction, *Tile, FarmActions::MakeInput(*Farmer, InTile, InSlot))) return false;
 
-	if (!Farmer->CanAfford(InAction))
+	// The ability checks this too; here it is for the message.
+	if (const auto Block = Farmer->GetActionBlock(InAction); Block != EFarmActionBlock::None)
 	{
-		ShowMessage(LOCTEXT("TooTired", "Too tired. Time to sleep."));
+		ShowMessage(DescribeBlock(Block));
 		return false;
 	}
 
-	const auto TileCenter = TileWorld->GetLayout().TileCenter(InTile, Tile->Height);
+	// In reach, so there is a pawn and it stands on the map.
+	FIntPoint Standing;
+	TileWorld->FindTileAt(GetPawn()->GetActorLocation(), &Standing);
+	const auto Facing = FarmActions::GetFacing(Standing, InTile, GetPawn()->GetActorForwardVector());
 
-	switch (InAction)
+	const auto Result = Farmer->DoFarmAction(InAction, InTile, InSlot, Facing);
+	if (Result.bDone && InAction == TileFarming::EFarmAction::Refill) ShowMessage(LOCTEXT("CanFilled", "The can is full"));
+	if (Result.Crop) ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Crop->DisplayName));
+	if (Result.bLevelUp) ShowMessage(FText::Format(LOCTEXT("LevelUp", "Level {0}!"), FText::AsNumber(Farmer->GetLevel())));
+	return Result.bDone;
+}
+
+FText AChillFarmGamePlayerController::DescribeBlock(EFarmActionBlock InBlock)
+{
+	switch (InBlock)
 	{
-		case TileFarming::EFarmAction::Harvest:
-		{
-			// The crop may be gone after the harvest; its type is an asset and stays.
-			const auto* Crop = Crops->FindCrop(InTile);
-			const auto* Type = Crop ? Crop->Type.Get() : nullptr;
-			const int32 Yield = Type ? Crops->Harvest(InTile) : 0;
-			if (Yield <= 0) return false;
-
-			Farmer->AddItem(EItemKind::Produce, Type, Yield);
-			ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Yield), Type->DisplayName));
-			UE_LOG(LogCFGPlayerController, Log, TEXT("Harvested %d x %s at (%d, %d)"), Yield, *Type->DisplayName.ToString(), InTile.X, InTile.Y);
-			break;
-		}
-		case TileFarming::EFarmAction::Plant:
-		{
-			if (!InSlot.Seed || !Crops->Plant(InTile, *InSlot.Seed)) return false;
-			Farmer->RemoveItem(EItemKind::Seed, InSlot.Seed, 1);
-			break;
-		}
-		default:
-		{
-			FTileMutation Mutation;
-			FTileChangeContext Context;
-			Context.Source = ETileMutationSource::Gameplay;
-			Context.Instigator = this;
-			if (!TileFarming::MakeActionMutation(InAction, Mutation, Context.Step)) return false;
-			if (TileWorld->MutateTile(InTile, Mutation, Context) == ETileField::None) return false;
-			break;
-		}
+		case EFarmActionBlock::ToolBroken: return LOCTEXT("ToolBroken", "The hoe is broken: repair it at the workbench");
+		case EFarmActionBlock::CanEmpty:   return LOCTEXT("CanEmpty", "The can is empty: fill it at any water");
+		case EFarmActionBlock::TooTired:   return LOCTEXT("TooTired", "Too tired. Time to sleep.");
+		default:                           return FText::GetEmpty();
 	}
-
-	Farmer->SpendEnergy(InAction);
-	if (auto* FarmerCharacter = Cast<AChillFarmGameCharacter>(GetPawn())) FarmerCharacter->PlayFarmAction(InAction);
-
-	// The swing stirs the plants around the tile for a moment.
-	if (auto* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->AddToolPuff(TileCenter);
-	return true;
 }
 
 void AChillFarmGamePlayerController::OnToolWheelOpened()
@@ -900,6 +921,8 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 		else
 		{
 			Entry.Label = FarmTools::GetToolName(Slot);
+			int32 Now = 0, Max = 0;
+			if (Farmer->GetToolMeter(Slot.Tool, Now, Max)) Entry.Detail = FText::Format(LOCTEXT("ToolMeter", "{0} / {1}"), FText::AsNumber(Now), FText::AsNumber(Max));
 		}
 	}
 	ToolWheel->SetEntries(Entries, ToolWheelSlots.IndexOfByKey(Farmer->GetSelectedSlot()));
@@ -972,7 +995,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	// carried seed that can be planted.
 	TArray<const UCropType*> Seeds;
 	for (const auto* Crop : Farmer->GetInventory().GetSeedCrops()) if (CropGrowth::IsPlantable(Crop)) Seeds.Add(Crop);
-	auto Input = MakeActionInput(Target, FFarmToolSlot());
+	auto Input = FarmActions::MakeInput(*Farmer, Target, FFarmToolSlot());
 	Input.bHasSeed = !Seeds.IsEmpty();
 
 	TileWheelTarget = Target;
@@ -984,6 +1007,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Harvest: TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hand) }); break;
 			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
 			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
+			case TileFarming::EFarmAction::Refill:  TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
 			case TileFarming::EFarmAction::Plant:
 				for (const UCropType* Seed : Seeds) TileWheelChoices.Add({ Action, FFarmToolSlot::MakeSeeds(Seed) });
 				break;
@@ -991,16 +1015,16 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		}
 	}
 
-	// Out of reach or too tired: the actions are still shown, greyed out, with the reason.
+	// Out of reach, too tired or the tool is not ready: the actions are still shown, greyed out, with the reason.
 	const auto bInReach = IsInReach(Target);
 	TArray<FRadialMenuEntry> Entries;
 	for (const auto& Choice : TileWheelChoices)
 	{
 		auto& Entry = Entries.AddDefaulted_GetRef();
-		const auto bAfford = Farmer->CanAfford(Choice.Action);
-		Entry.bEnabled = bInReach && bAfford;
+		const auto Block = Farmer->GetActionBlock(Choice.Action);
+		Entry.bEnabled = bInReach && Block == EFarmActionBlock::None;
 		Entry.Description = !bInReach ? LOCTEXT("OutOfReach", "Out of reach: walk closer")
-			: !bAfford ? LOCTEXT("TooTiredShort", "Too tired")
+			: Block != EFarmActionBlock::None ? DescribeBlock(Block)
 			: FarmTools::GetToolDescription(Choice.Slot.Tool);
 
 		const auto Cost = FText::Format(LOCTEXT("EnergyCost", "{0} energy"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetEnergyCost(Choice.Action))));
@@ -1009,6 +1033,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Harvest: Entry.Label = LOCTEXT("Harvest", "Harvest"); Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Refill:  Entry.Label = LOCTEXT("Refill", "Fill the can"); break;
 			case TileFarming::EFarmAction::Plant:
 				Entry.Label = FText::Format(LOCTEXT("PlantSeed", "Plant {0}"), Choice.Slot.Seed->DisplayName);
 				Entry.Detail = FText::Format(LOCTEXT("PlantDetail", "x{0}, {1}"),

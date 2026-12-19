@@ -9,6 +9,10 @@ namespace Experience
 	// The highest level a farmer can reach.
 	inline constexpr int32 MaxLevel = 10;
 
+	// What working one tile gives, and picking one crop.
+	inline constexpr int32 XpPerTile = 1;
+	inline constexpr int32 XpPerHarvest = 3;
+
 	// The level the total XP gives. Total XP needed for level L is 50 * L * (L - 1); negative XP
 	// counts as 0, so the level never drops below 1.
 	CHILLFARMGAME_API int32 LevelFor(int32 InXp);

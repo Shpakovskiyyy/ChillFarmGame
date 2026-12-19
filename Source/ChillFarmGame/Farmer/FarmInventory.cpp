@@ -1,38 +1,55 @@
 #include "FarmInventory.h"
 
 #include "CropType.h"
+#include "StorageStacks.h"
 
 
 int32 FFarmInventory::Count(EItemKind InKind, const UCropType* InCrop) const
 {
-	const auto* Stack = Stacks.FindByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
-	return Stack ? Stack->Count : 0;
+	int32 Total = 0;
+	for (const auto& Stack : Stacks) if (Stack.IsItem(InKind, InCrop)) Total += Stack.Count;
+	return Total;
 }
 
 int32 FFarmInventory::Add(EItemKind InKind, const UCropType* InCrop, int32 InCount)
 {
 	if (!InCrop || InCount < 1) return Count(InKind, InCrop);
 
-	auto* Stack = Stacks.FindByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
-	if (!Stack)
+	int32 Left = InCount;
+	for (auto& Stack : Stacks)
 	{
-		Stack = &Stacks.AddDefaulted_GetRef();
-		Stack->Kind = InKind;
-		Stack->Crop = InCrop;
+		if (!Stack.IsItem(InKind, InCrop)) continue;
+		const auto Added = StorageStacks::Add(Stack.Count, Left);
+		Stack.Count = Added.Count;
+		Left = Added.Leftover;
 	}
-	Stack->Count += InCount;
-	return Stack->Count;
+	while (Left > 0)
+	{
+		const auto Added = StorageStacks::Add(0, Left);
+		auto& Stack = Stacks.AddDefaulted_GetRef();
+		Stack.Kind = InKind;
+		Stack.Crop = InCrop;
+		Stack.Count = Added.Count;
+		Left = Added.Leftover;
+	}
+	return Count(InKind, InCrop);
 }
 
 bool FFarmInventory::Remove(EItemKind InKind, const UCropType* InCrop, int32 InCount)
 {
 	if (InCount < 1) return true;
 
-	const int32 Index = Stacks.IndexOfByPredicate([&](const FItemStack& S) { return S.IsItem(InKind, InCrop); });
-	if (Index == INDEX_NONE || Stacks[Index].Count < InCount) return false;
+	if (Count(InKind, InCrop) < InCount) return false;
 
-	Stacks[Index].Count -= InCount;
-	if (Stacks[Index].Count == 0) Stacks.RemoveAt(Index);
+	int32 Left = InCount;
+	for (int32 Index = Stacks.Num() - 1; Index >= 0 && Left > 0; --Index)
+	{
+		if (!Stacks[Index].IsItem(InKind, InCrop)) continue;
+		const int32 Taken = FMath::Min(Left, Stacks[Index].Count);
+		Stacks[Index].Count -= Taken;
+		Left -= Taken;
+		if (Stacks[Index].Count == 0) Stacks.RemoveAt(Index);
+	}
 	return true;
 }
 
@@ -41,7 +58,7 @@ TArray<const UCropType*> FFarmInventory::GetSeedCrops() const
 	TArray<const UCropType*> Crops;
 	for (const auto& Stack : Stacks)
 	{
-		if (Stack.Kind == EItemKind::Seed && Stack.Crop && Stack.Count > 0) Crops.Add(Stack.Crop);
+		if (Stack.Kind == EItemKind::Seed && Stack.Crop && Stack.Count > 0) Crops.AddUnique(Stack.Crop);
 	}
 	return Crops;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 
 #include "CameraRigRules.h"
@@ -12,6 +13,7 @@ class UCameraComponent;
 class UNavigationInvokerComponent;
 class USkeletalMeshComponent;
 class USpringArmComponent;
+struct FOnAttributeChangeData;
 
 namespace TileFarming { enum class EFarmAction : uint8; }
 
@@ -28,12 +30,15 @@ enum class EFarmerAnimStyle : uint8
 
 
 UCLASS(Blueprintable)
-class AChillFarmGameCharacter : public ACharacter
+class AChillFarmGameCharacter : public ACharacter, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
 public:
 	AChillFarmGameCharacter();
+
+	// The controller's: the body only wears it. Null while nobody controls it.
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	// Opens the backpack flap: 0 = closed, 1 = fully open (e.g. ease it over time when the inventory opens).
 	UFUNCTION(BlueprintCallable, Category = Backpack)
@@ -66,6 +71,12 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
+
+	// The walking speed is the one the pawn was made with times the farmer's MoveSpeedMultiplier.
+	void HandleMoveSpeedChanged(const FOnAttributeChangeData& InChange);
+	void ApplyMoveSpeed(float InMultiplier);
 
 	// Puts the arm where the eased distance and yaw say.
 	void ApplyCameraRig();
@@ -100,6 +111,9 @@ protected:
 	TSubclassOf<UAnimInstance> ClassicAnimClass;
 
 private:
+	// Taken from the movement component when the pawn is first possessed.
+	float BaseWalkSpeed = 0.f;
+
 	float TargetDistance = 0.f;
 	float CurrentDistance = 0.f;
 	float TargetYaw = 0.f;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
 #include "GameFramework/PlayerController.h"
 
 #include "FarmStation.h"
@@ -16,22 +17,28 @@ class UMaterialParameterCollection;
 class UNiagaraSystem;
 class UInputMappingContext;
 class UInputAction;
+class UFarmerAttributeSet;
 class UFarmerComponent;
 class UFarmerHudWidget;
 class URadialMenuWidget;
 struct FInputActionValue;
 struct FTileData;
 struct FStreamableHandle;
+enum class EFarmActionBlock : uint8;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogCFGPlayerController, Log, All);
 
+
 UCLASS()
-class AChillFarmGamePlayerController : public APlayerController
+class AChillFarmGamePlayerController : public APlayerController, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
 public:
 	UFarmerComponent* GetFarmer() const { return Farmer; }
+
+	// Energy, effects and farm actions. Here like the farmer, because pawns come and go; the pawn is its avatar.
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	// Does one farming action on a tile within reach, paying its energy: harvests into the inventory,
 	// plants a carried seed, tills or waters. False when the tile does not allow it, it is out of
@@ -80,6 +87,10 @@ protected:
 	/** Axis2D (X right, Y forward). Walks directly, relative to the camera; cancels a click path. Empty: WASD, made at runtime. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
 	UInputAction* MoveAction;
+
+	/** Held to sprint while walking, which uses energy. Empty: the left Shift and the left stick's button, made at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
+	UInputAction* SprintAction;
 
 	/** Axis1D, positive zooms in. Empty: the mouse wheel, made at runtime. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category=Input, meta=(AllowPrivateAccess = "true"))
@@ -194,8 +205,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farming")
 	TObjectPtr<UFarmerComponent> Farmer;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farming")
+	TObjectPtr<UAbilitySystemComponent> AbilitySystem;
+
+	// The ability system finds it here by itself: it looks for sets that belong to its actor.
+	UPROPERTY()
+	TObjectPtr<UFarmerAttributeSet> FarmerAttributes;
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void OnPossess(APawn* InPawn) override;
+	virtual void OnUnPossess() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
@@ -211,6 +231,9 @@ protected:
 	/** Movement keys and camera input. */
 	void OnMove(const FInputActionValue& InValue);
 	void OnMoveCompleted();
+	void OnSprintStarted() { bSprintHeld = true; }
+	void OnSprintCompleted() { bSprintHeld = false; }
+	void UpdateSprint(float InDeltaSeconds);
 	void OnCameraZoom(const FInputActionValue& InValue);
 	void OnCameraStep(const FInputActionValue& InValue);
 	void OnCameraDragStarted();
@@ -258,9 +281,10 @@ protected:
 	// The tile under the cursor, if there is one.
 	const FTileData* FindTileUnderCursor(FIntPoint& OutTile) const;
 	bool IsInReach(const FIntPoint& InTile) const;
-	TileFarming::FFarmActionInput MakeActionInput(const FIntPoint& InTile, const FFarmToolSlot& InSlot) const;
 
 	void ShowMessage(const FText& InMessage) const;
+	// What to tell the player about an action the farmer cannot do now.
+	static FText DescribeBlock(EFarmActionBlock InBlock);
 
 private:
 	// Actions and a mapping context for the inputs that have no asset assigned.
@@ -283,6 +307,7 @@ private:
 	// Click paths, held-click follows and the movement keys, and which of them is in charge.
 	PlayerMoveRules::FMoveMachine MoveMachine;
 	FVector2D MoveKeys = FVector2D::ZeroVector;
+	bool bSprintHeld = false;
 	bool bCameraDragging = false;
 	bool bAiming = false;
 	bool bMenuCursor = false;
