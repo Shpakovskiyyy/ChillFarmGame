@@ -92,6 +92,20 @@ bool UResourceSubsystem::AddResource(const FTileResource& InResource, const FTil
 	return true;
 }
 
+bool UResourceSubsystem::RestoreGenerated(const FIntPoint& InTile)
+{
+	const auto* Tiles = TileWorld.Get();
+	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
+	const auto* Resource = Generated.Find(InTile);
+	if (!Resource || !Tile || Resources.Contains(InTile)) return false;
+	if (!Tile->HasFlag(ETileFlags::Occupied) || !ResourceRules::CanStandOn(*Tile)) return false;
+
+	Resources.Add(InTile, *Resource);
+	const FIntPoint Changed[] = { InTile };
+	OnResourcesChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return true;
+}
+
 void UResourceSubsystem::RemoveAll()
 {
 	if (Resources.IsEmpty() && Generated.IsEmpty()) return;

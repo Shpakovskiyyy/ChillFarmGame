@@ -5,6 +5,9 @@
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "FarmlandRevert.h"
+#include "PathWearSubsystem.h"
+#include "PlaceableSubsystem.h"
+#include "ResourceSubsystem.h"
 #include "ShippingSubsystem.h"
 #include "FarmSaveGame.h"
 #include "FarmSaveMigration.h"
@@ -96,7 +99,10 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
 	auto* DayCycle = Collection.InitializeDependency<UDayCycleSubsystem>();
 	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem);
+	auto* ResourceWorld = Collection.InitializeDependency<UResourceSubsystem>();
+	auto* PlaceableWorld = Collection.InitializeDependency<UPlaceableSubsystem>();
+	auto* WearSystem = Collection.InitializeDependency<UPathWearSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem, ResourceWorld, PlaceableWorld, WearSystem);
 }
 
 void UFarmSaveSubsystem::Deinitialize()
@@ -114,12 +120,15 @@ void UFarmSaveSubsystem::Deinitialize()
 }
 
 void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
-	UFarmlandRevertSubsystem* InRevert)
+	UFarmlandRevertSubsystem* InRevert, UResourceSubsystem* InResources, UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
 	Days = InDays;
 	Revert = InRevert;
+	Resources = InResources;
+	Placeables = InPlaceables;
+	PathWear = InPathWear;
 
 	InTileWorld.OnTileChanged.AddUObject(this, &UFarmSaveSubsystem::HandleTileChanged);
 	InTileWorld.OnWorldRebuilt.AddUObject(this, &UFarmSaveSubsystem::HandleWorldRebuilt);
@@ -212,6 +221,11 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 		}
 	}
 
+	OutSave.Placeables.Reset();
+	OutSave.PathWear.Reset();
+	if (const auto* PlaceableWorld = Placeables.Get()) PlaceableWorld->CaptureTo(OutSave.Placeables);
+	if (const auto* WearSystem = PathWear.Get()) WearSystem->CaptureTo(OutSave.PathWear);
+
 	// The same state always gives the same save, whatever order the changes happened in.
 	auto ByCoordinates = [](const auto& A, const auto& B)
 	{
@@ -220,6 +234,8 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	OutSave.Tiles.Sort(ByCoordinates);
 	OutSave.Crops.Sort(ByCoordinates);
 	OutSave.Neglect.Sort(ByCoordinates);
+	OutSave.Placeables.Sort(ByCoordinates);
+	OutSave.PathWear.Sort(ByCoordinates);
 
 	if (const auto* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
 	{
@@ -267,6 +283,14 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 
 	// Crops first: the save says which crops stand, and none of today's may survive the load.
 	CropWorld->RemoveAll();
+
+	FTileChangeContext Context;
+	Context.Source = ETileMutationSource::SaveGame;
+	Context.Step = FarmSavePrivate::LoadStep;
+	Context.Instigator = this;
+
+	// The placed things too, so that what is Occupied below is only stations and resources.
+	if (auto* PlaceableWorld = Placeables.Get()) PlaceableWorld->RemoveAll(Context);
 
 	// Every tile ends up either as the save has it or as generation made it. One batch, so the visuals
 	// redraw each chunk once.
@@ -318,11 +342,18 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	Edits.Reserve(Targets.Num());
 	for (const auto& Target : Targets) Edits.Emplace(Target.Key, FTileMutation().SetAll(Target.Value));
 
-	FTileChangeContext Context;
-	Context.Source = ETileMutationSource::SaveGame;
-	Context.Step = FarmSavePrivate::LoadStep;
-	Context.Instigator = this;
 	Tiles->MutateTiles(Edits, Context);
+
+	// A tree cleared since this save was made stands again.
+	if (auto* ResourceWorld = Resources.Get())
+	{
+		for (const auto& Target : Targets) if (Target.Value.HasFlag(ETileFlags::Occupied)) ResourceWorld->RestoreGenerated(Target.Key);
+	}
+	if (auto* PlaceableWorld = Placeables.Get())
+	{
+		Report.ThingsReturned = PlaceableWorld->Restore(InSave.Placeables, bSameMap, Context, Report.ReturnedSeeds);
+	}
+	if (auto* WearSystem = PathWear.Get()) WearSystem->Restore(InSave.PathWear);
 
 	// The save replaces the neglect counts; a save without them starts every count at zero. A
 	// refused save never gets here, so its counts are left as they are.
@@ -468,9 +499,9 @@ void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot
 	if (!InReport.bMigrated) return;
 
 	UE_LOG(LogFarmSave, Warning,
-		TEXT("Generation changed since '%s' was saved (version %d, now %d). Tiles: %d kept, %d redone on new ground, %d dropped. %d crops came back as seeds."),
+		TEXT("Generation changed since '%s' was saved (version %d, now %d). Tiles: %d kept, %d redone on new ground, %d dropped. %d crops came back as seeds, %d placed things as items."),
 		*InSlot, InSave.GenerationVersion, TileGeneration::WorldVersion,
-		InReport.TilesKept, InReport.TilesRedone, InReport.TilesDropped, InReport.CropsReturned);
+		InReport.TilesKept, InReport.TilesRedone, InReport.TilesDropped, InReport.CropsReturned, InReport.ThingsReturned);
 
 	// Loading a kept slot again must not make a copy of the copy.
 	const auto Suffix = FString::Printf(TEXT("_Gen%d_%08x"), InSave.GenerationVersion, InSave.MapHash);
@@ -502,7 +533,7 @@ void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInv
 	Saved.Items.Append(Seeds);
 
 	const int32 Dropped = Farmer->RestoreFrom(Saved);
-	if (Dropped > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved item stacks were dropped: their crop asset no longer exists"), Dropped);
+	if (Dropped > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved item stacks were dropped: their crop or item type no longer exists"), Dropped);
 }
 
 UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const

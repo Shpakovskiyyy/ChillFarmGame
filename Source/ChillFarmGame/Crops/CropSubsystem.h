@@ -58,8 +58,12 @@ public:
 
 	// One night for every crop: the ones on watered tiles grow. Reads the tiles, does not change them.
 	// InDay is the day the night ends: a crop only grows in the seasons its type lists, and a crop
-	// out of season keeps its state, waiting. Returns how many crops changed stage.
-	int32 GrowOvernight(int32 InDay);
+	// out of season keeps its state, waiting. The crops on InSkipped lose the night. Returns how many crops
+	// changed stage.
+	int32 GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped = TSet<FIntPoint>());
+
+	// The crops this night would bring on: watered, in season and not ripe yet.
+	TArray<FIntPoint> GetGrowingTonight(int32 InDay) const;
 
 	// Puts back a crop from a save game: planted like Plant (empty farmland only), then set to the
 	// saved growth state, clamped to the type's stages in case the asset changed since.

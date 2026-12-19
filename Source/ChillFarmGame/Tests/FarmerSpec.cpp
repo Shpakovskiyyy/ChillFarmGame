@@ -155,9 +155,10 @@ void FFarmerSpec::Define()
 			Farmer->AddItem(EItemKind::Seed, Carrot, 2);
 
 			const auto Slots = Farmer->GetToolSlots();
-			TestEqual(TEXT("Slots"), Slots.Num(), 4);
-			TestTrue(TEXT("Hand, hoe, can"), Slots.Num() == 4 && Slots[0].Tool == EFarmTool::Hand && Slots[1].Tool == EFarmTool::Hoe && Slots[2].Tool == EFarmTool::WateringCan);
-			TestTrue(TEXT("Carrot seeds last"), Slots.Num() == 4 && Slots[3] == FFarmToolSlot::MakeSeeds(Carrot));
+			TestEqual(TEXT("Slots"), Slots.Num(), 6);
+			TestTrue(TEXT("Hand, hoe, can"), Slots.Num() == 6 && Slots[0].Tool == EFarmTool::Hand && Slots[1].Tool == EFarmTool::Hoe && Slots[2].Tool == EFarmTool::WateringCan);
+			TestTrue(TEXT("Axe, pickaxe"), Slots.Num() == 6 && Slots[3].Tool == EFarmTool::Axe && Slots[4].Tool == EFarmTool::Pickaxe);
+			TestTrue(TEXT("Carrot seeds last"), Slots.Num() == 6 && Slots[5] == FFarmToolSlot::MakeSeeds(Carrot));
 		});
 
 		It("goes back to the hand when the selected seeds run out", [this]()
@@ -435,7 +436,7 @@ void FFarmerSpec::Define()
 			Context.Farmer = Farmer;
 
 			auto Options = FarmStations::GetOptions(EFarmStationKind::Workbench, {}, Context);
-			TestEqual(TEXT("Repair, hoe, can"), Options.Num(), 3);
+			TestTrue(TEXT("Repair, hoe, can, then the recipes"), Options.Num() > 3 && Options[2].Verb == EStationVerb::Upgrade && Options[3].Verb == EStationVerb::Craft);
 			TestTrue(TEXT("Nothing to repair"), Options[0].Verb == EStationVerb::Repair && !Options[0].bEnabled);
 			TestTrue(TEXT("Upgrade the hoe"), Options[1].bEnabled && FarmStations::Do(Options[1], Context));
 			TestEqual(TEXT("Hoe level"), Farmer->GetToolLevel(EFarmTool::Hoe), 1);

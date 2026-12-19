@@ -7,6 +7,7 @@
 
 class UCropType;
 class UFarmerComponent;
+class UItemType;
 
 
 // What a farm action did.
@@ -17,6 +18,11 @@ struct FFarmActionResult
 	// For a harvest: what was picked and how much.
 	const UCropType* Crop = nullptr;
 	int32 Yield = 0;
+
+	// For a felled tree or a broken rock: what it gave, Yield of them.
+	const UItemType* Item = nullptr;
+	// For one that still stands: the hits it takes yet.
+	int32 HitsLeft = 0;
 
 	// How many tiles were worked: an upgraded tool does several at once.
 	int32 Tiles = 0;
@@ -51,7 +57,7 @@ namespace FarmActions
 	// Leaves out tiles that do not allow the action or lie at another height, and stops when the can runs out.
 	CHILLFARMGAME_API TArray<FIntPoint> GetTiles(const UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTarget, const FIntPoint& InFacing);
 
-	// Harvests into the inventory, plants a carried seed, tills, waters or fills the can. Not done, and
+	// Harvests into the inventory, plants a carried seed, tills, waters, fills the can or hits a tree or rock. Not done, and
 	// nothing changed, when the target does not allow it. InFacing is GetFacing's; none works only the target.
 	CHILLFARMGAME_API FFarmActionResult Execute(UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot,
 		const FIntPoint& InFacing = FIntPoint::ZeroValue);

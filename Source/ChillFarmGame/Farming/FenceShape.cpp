@@ -30,3 +30,10 @@ EFenceShape FenceShape::GetShape(uint8 InMask)
 		return EFenceShape::Cross;
 	}
 }
+
+int32 FenceShape::GetYaw(uint8 InMask)
+{
+	// Indexed by mask. Turning a quarter clockwise moves north to east, so each bit one up.
+	static constexpr int32 YawByMask[] = { 0, 0, 90, 0, 180, 0, 90, 0, 270, 270, 90, 270, 180, 180, 90, 0 };
+	return YawByMask[InMask & 0x0F];
+}

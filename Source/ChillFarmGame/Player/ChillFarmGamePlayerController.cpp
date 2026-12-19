@@ -43,6 +43,9 @@
 #include "FarmerComponent.h"
 #include "FarmerEffects.h"
 #include "FarmerHudWidget.h"
+#include "ItemRules.h"
+#include "ItemType.h"
+#include "PlaceableType.h"
 #include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
 #include "ShippingSubsystem.h"
@@ -136,12 +139,18 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	}
 	for (const auto& Stack : Payout.Sold)
 	{
-		if (!Stack.Crop) continue;
-		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), Stack.Crop->DisplayName,
-			FText::AsNumber(UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count)));
+		const auto Item = Stack.GetKey();
+		if (!Item.IsValid()) continue;
+		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), ItemRules::GetName(Item),
+			FText::AsNumber(UShippingSubsystem::GetSellPrice(Item) * Stack.Count)));
 	}
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
+	const auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	if (const int32 Visits = DayCycle ? DayCycle->GetBirdVisits() : 0; Visits > 0)
+	{
+		Lines.Add(FText::Format(LOCTEXT("BirdsVisited", "Birds visited {0} {0}|plural(one=crop,other=crops)"), Visits));
+	}
 	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
 	{
 		Lines.Add(FText::Format(LOCTEXT("ShortNight", "A short night: energy {0}"), FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy()))));
@@ -193,6 +202,9 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 		case EStationVerb::Upgrade:
 			ShowMessage(FText::Format(LOCTEXT("Upgraded", "{0}: level {1}"), FarmTools::GetToolName(FFarmToolSlot::MakeTool(InOption.Tool)),
 				FText::AsNumber(Farmer->GetToolLevel(InOption.Tool))));
+			break;
+		case EStationVerb::Craft:
+			ShowMessage(FText::Format(LOCTEXT("Crafted", "+{0} {1}"), FText::AsNumber(InOption.Count), InOption.Label));
 			break;
 	}
 	return true;
@@ -366,6 +378,8 @@ void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
 
 	CheckPathEnded();
 	UpdateSprint(DeltaTime);
+	UpdatePathSteps();
+	UpdatePlacingGhost();
 
 	// The keys go through the machine every frame, so releasing them is noticed as well as pressing.
 	ApplyMoveCommand(MoveMachine.OnKeys(IsWheelOpen() ? FVector2D::ZeroVector : MoveKeys));
@@ -841,6 +855,8 @@ void AChillFarmGamePlayerController::OnUseTool()
 		return;
 	}
 
+	if (TapThingUnderCursor()) return;
+
 	FIntPoint Target;
 	const auto* Tile = FindTileUnderCursor(Target);
 	if (!Tile) return;
@@ -852,6 +868,11 @@ void AChillFarmGamePlayerController::OnUseTool()
 	}
 
 	const auto Slot = Farmer->GetSelectedSlot();
+	if (Slot.Tool == EFarmTool::Placeable)
+	{
+		if (Slot.Item) PlaceFromHand(*Slot.Item, Target);
+		return;
+	}
 	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, FarmActions::MakeInput(*Farmer, Target, Slot));
 	if (Action == TileFarming::EFarmAction::None) return;
 
@@ -881,6 +902,8 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 	const auto Result = Farmer->DoFarmAction(InAction, InTile, InSlot, Facing);
 	if (Result.bDone && InAction == TileFarming::EFarmAction::Refill) ShowMessage(LOCTEXT("CanFilled", "The can is full"));
 	if (Result.Crop) ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Crop->DisplayName));
+	if (Result.Item) ShowMessage(FText::Format(LOCTEXT("Gathered", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Item->DisplayName));
+	if (Result.HitsLeft > 0) ShowMessage(FText::Format(LOCTEXT("HitsLeft", "{0} more {0}|plural(one=hit,other=hits)"), Result.HitsLeft));
 	if (Result.bLevelUp) ShowMessage(FText::Format(LOCTEXT("LevelUp", "Level {0}!"), FText::AsNumber(Farmer->GetLevel())));
 	return Result.bDone;
 }
@@ -922,6 +945,7 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 		{
 			Entry.Label = FarmTools::GetToolName(Slot);
 			int32 Now = 0, Max = 0;
+			if (Slot.Tool == EFarmTool::Placeable) Entry.Detail = FText::Format(LOCTEXT("PlaceableCount", "x{0}"), FText::AsNumber(Farmer->GetInventory().Count(FItemKey::OfGoods(Slot.Item))));
 			if (Farmer->GetToolMeter(Slot.Tool, Now, Max)) Entry.Detail = FText::Format(LOCTEXT("ToolMeter", "{0} / {1}"), FText::AsNumber(Now), FText::AsNumber(Max));
 		}
 	}
@@ -985,6 +1009,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		OpenStationWheel(*Station);
 		return;
 	}
+	ThingChoices.Reset();
+	if (OpenThingWheel()) return;
 
 	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
 	FIntPoint Target;
@@ -1008,6 +1034,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
 			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
 			case TileFarming::EFarmAction::Refill:  TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
+			case TileFarming::EFarmAction::Chop:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Axe) }); break;
+			case TileFarming::EFarmAction::Mine:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Pickaxe) }); break;
 			case TileFarming::EFarmAction::Plant:
 				for (const UCropType* Seed : Seeds) TileWheelChoices.Add({ Action, FFarmToolSlot::MakeSeeds(Seed) });
 				break;
@@ -1034,6 +1062,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Refill:  Entry.Label = LOCTEXT("Refill", "Fill the can"); break;
+			case TileFarming::EFarmAction::Chop:    Entry.Label = LOCTEXT("Chop", "Chop");       Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Mine:    Entry.Label = LOCTEXT("Mine", "Mine");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Plant:
 				Entry.Label = FText::Format(LOCTEXT("PlantSeed", "Plant {0}"), Choice.Slot.Seed->DisplayName);
 				Entry.Detail = FText::Format(LOCTEXT("PlantDetail", "x{0}, {1}"),
@@ -1080,6 +1110,10 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 	{
 		if (StationChoices.IsValidIndex(Chosen)) UseStation(*Station, StationChoices[Chosen]);
 	}
+	else if (ThingChoices.IsValidIndex(Chosen))
+	{
+		UseThing(TileWheelTarget, ThingChoices[Chosen]);
+	}
 	else if (TileWheelChoices.IsValidIndex(Chosen))
 	{
 		const auto Choice = TileWheelChoices[Chosen];
@@ -1087,6 +1121,7 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 	}
 	TileWheelChoices.Reset();
 	StationChoices.Reset();
+	ThingChoices.Reset();
 	WheelStation.Reset();
 }
 

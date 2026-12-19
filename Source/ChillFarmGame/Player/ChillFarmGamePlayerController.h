@@ -6,12 +6,14 @@
 
 #include "FarmStation.h"
 #include "FarmTool.h"
+#include "PlacedThings.h"
 #include "PlayerMoveRules.h"
 #include "TileFarming.h"
 
 #include "ChillFarmGamePlayerController.generated.h"
 
 class AChillFarmGameCharacter;
+class APlacingGhost;
 class UAimDotWidget;
 class UMaterialParameterCollection;
 class UNiagaraSystem;
@@ -276,6 +278,19 @@ protected:
 	bool UseStation(AFarmStation& InStation, const FStationOption& InOption);
 	void OpenStationWheel(AFarmStation& InStation);
 
+	// Placed things and worn paths (ChillFarmGamePlayerControllerPlacing.cpp).
+	bool FindThingUnderCursor(FIntPoint& OutTile) const;
+	bool FindStandingTile(FIntPoint& OutTile) const;
+	// Does what a tap does on the thing under the cursor. False when there is none, or it has nothing for a tap.
+	bool TapThingUnderCursor();
+	// Does one choice at a thing if it is in reach, and says what happened.
+	bool UseThing(const FIntPoint& InTile, const FThingOption& InOption);
+	// False when there is no thing under the cursor.
+	bool OpenThingWheel();
+	void PlaceFromHand(const UPlaceableType& InType, const FIntPoint& InTile);
+	void UpdatePlacingGhost();
+	void UpdatePathSteps();
+
 	void HandleDayStarted(int32 InDay);
 
 	// The tile under the cursor, if there is one.
@@ -337,6 +352,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<URadialMenuWidget> TileWheel;
 
+	UPROPERTY(Transient)
+	TObjectPtr<APlacingGhost> PlacingGhost;
+
+	// Where the farmer's last step was. Unset before the first.
+	TOptional<FIntPoint> LastSteppedTile;
+
 	// The slots the open tool wheel shows, in slice order.
 	TArray<FFarmToolSlot> ToolWheelSlots;
 
@@ -351,6 +372,8 @@ private:
 	// Set while the tile wheel shows a station's choices instead of a tile's.
 	TWeakObjectPtr<AFarmStation> WheelStation;
 	TArray<FStationOption> StationChoices;
+	// Filled while it shows a placed thing's, on TileWheelTarget.
+	TArray<FThingOption> ThingChoices;
 	FIntPoint TileWheelTarget = FIntPoint::ZeroValue;
 
 	enum class EOpenWheel : uint8 { None, Tools, Tile };

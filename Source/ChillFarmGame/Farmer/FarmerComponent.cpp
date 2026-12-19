@@ -10,6 +10,9 @@
 #include "FarmerRules.h"
 #include "FarmerTags.h"
 #include "FarmSaveGame.h"
+#include "ItemType.h"
+#include "PathSpeed.h"
+#include "PlaceableType.h"
 #include "Sprint.h"
 #include "Stamina.h"
 #include "ToolUpgrade.h"
@@ -81,16 +84,16 @@ void UFarmerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-int32 UFarmerComponent::AddItem(EItemKind InKind, const UCropType* InCrop, int32 InCount)
+int32 UFarmerComponent::AddItem(const FItemKey& InItem, int32 InCount)
 {
-	const int32 Count = Inventory.Add(InKind, InCrop, InCount);
+	const int32 Count = Inventory.Add(InItem, InCount);
 	UpdateLoad();
 	return Count;
 }
 
-bool UFarmerComponent::RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount)
+bool UFarmerComponent::RemoveItem(const FItemKey& InItem, int32 InCount)
 {
-	const auto bRemoved = Inventory.Remove(InKind, InCrop, InCount);
+	const auto bRemoved = Inventory.Remove(InItem, InCount);
 	if (!bRemoved) return false;
 
 	ValidateSelection();
@@ -140,7 +143,13 @@ TArray<FFarmToolSlot> UFarmerComponent::GetToolSlots() const
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Hand));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Hoe));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::WateringCan));
+	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Axe));
+	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Pickaxe));
 	for (const auto* Crop : Inventory.GetSeedCrops()) Slots.Add(FFarmToolSlot::MakeSeeds(Crop));
+	for (const auto* Item : Inventory.GetGoods())
+	{
+		if (const auto* Placeable = Cast<UPlaceableType>(Item)) Slots.Add(FFarmToolSlot::MakePlaceable(Placeable));
+	}
 	return Slots;
 }
 
@@ -152,9 +161,9 @@ void UFarmerComponent::SelectSlot(const FFarmToolSlot& InSlot)
 
 void UFarmerComponent::ValidateSelection()
 {
-	if (Selected.Tool != EFarmTool::Seeds || Inventory.Has(EItemKind::Seed, Selected.Seed)) return;
-
-	Selected = FFarmToolSlot::MakeTool(EFarmTool::Hand);
+	const auto bRanOut = (Selected.Tool == EFarmTool::Seeds && !Inventory.Has(EItemKind::Seed, Selected.Seed))
+		|| (Selected.Tool == EFarmTool::Placeable && !Inventory.Has(FItemKey::OfGoods(Selected.Item)));
+	if (bRanOut) Selected = FFarmToolSlot::MakeTool(EFarmTool::Hand);
 }
 
 int32 UFarmerComponent::GetToolLevel(EFarmTool InTool) const
@@ -199,6 +208,20 @@ int32 UFarmerComponent::GetCanCapacity() const
 int32 UFarmerComponent::RefillCan()
 {
 	return WateringCan::Refill(CanWater, FarmerComponentPrivate::GetCanTier(CanLevel));
+}
+
+int32 UFarmerComponent::AddCanWater(int32 InAmount)
+{
+	const int32 Added = FMath::Clamp(InAmount, 0, FMath::Max(0, GetCanCapacity() - CanWater));
+	CanWater += Added;
+	return Added;
+}
+
+int32 UFarmerComponent::AddGatherHit(const FIntPoint& InTile)
+{
+	if (InTile != GatherTile) GatherHits = 0;
+	GatherTile = InTile;
+	return ++GatherHits;
 }
 
 bool UFarmerComponent::GetToolMeter(EFarmTool InTool, int32& OutNow, int32& OutMax) const
@@ -275,6 +298,8 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 		case TileFarming::EFarmAction::Water:   Base = WaterCost;   break;
 		case TileFarming::EFarmAction::Plant:   Base = PlantCost;   break;
 		case TileFarming::EFarmAction::Harvest: Base = HarvestCost; break;
+		case TileFarming::EFarmAction::Chop:
+		case TileFarming::EFarmAction::Mine:    Base = GatherCost;  break;
 		default:                                break;
 	}
 
@@ -300,10 +325,19 @@ void UFarmerComponent::UpdateSprint(bool bInWantsSprint, float InDeltaSeconds)
 	SetSpeed(SprintSpeed, Step.SpeedMultiplier);
 }
 
+void UFarmerComponent::SetOnPath(bool bInOnPath)
+{
+	SetSpeed(PathSpeedSource, PathSpeed::Multiplier(bInOnPath, false));
+}
+
 float UFarmerComponent::GetCarriedLoad() const
 {
 	auto Load = 0.f;
-	for (const auto& Stack : Inventory.GetStacks()) Load += Stack.Count * (Stack.Kind == EItemKind::Seed ? SeedWeight : 1.f);
+	for (const auto& Stack : Inventory.GetStacks())
+	{
+		const auto Weight = Stack.Kind == EItemKind::Seed ? SeedWeight : Stack.Item ? Stack.Item->Weight : 1.f;
+		Load += Stack.Count * Weight;
+	}
 	return Load;
 }
 
@@ -394,6 +428,7 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 	OutSaved.CanWater = CanWater;
 	OutSaved.SelectedTool = Selected.Tool;
 	OutSaved.SelectedSeed = Selected.Seed ? FSoftObjectPath(Selected.Seed.Get()) : FSoftObjectPath();
+	OutSaved.SelectedItem = Selected.Item ? FSoftObjectPath(Selected.Item.Get()) : FSoftObjectPath();
 }
 
 int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
@@ -428,6 +463,7 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 
 	Selected.Tool = InSaved.SelectedTool;
 	Selected.Seed = InSaved.SelectedTool == EFarmTool::Seeds ? FarmSave::ResolveCrop(InSaved.SelectedSeed) : nullptr;
+	Selected.Item = InSaved.SelectedTool == EFarmTool::Placeable ? Cast<UPlaceableType>(FarmSave::ResolveItem(InSaved.SelectedItem)) : nullptr;
 	ValidateSelection();
 	return Dropped;
 }

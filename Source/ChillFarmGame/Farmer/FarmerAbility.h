@@ -144,3 +144,23 @@ class CHILLFARMGAME_API UFarmActionAbility_Refill : public UFarmActionAbility
 public:
 	UFarmActionAbility_Refill();
 };
+
+
+UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_Chop : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_Chop();
+};
+
+
+UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_Mine : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_Mine();
+};

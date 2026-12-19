@@ -97,6 +97,9 @@ UAnimSequenceBase* UFarmerAnimInstance::GetActionAnim(TileFarming::EFarmAction I
 		case TileFarming::EFarmAction::Till:    return TillAnim;
 		case TileFarming::EFarmAction::Plant:   return PlantAnim;
 		case TileFarming::EFarmAction::Water:   return WaterAnim;
+		// Until the axe and the pickaxe have their own.
+		case TileFarming::EFarmAction::Chop:
+		case TileFarming::EFarmAction::Mine:    return TillAnim;
 		default:                                return nullptr;
 	}
 }

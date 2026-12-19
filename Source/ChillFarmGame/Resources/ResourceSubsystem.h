@@ -60,6 +60,10 @@ public:
 	// Puts a resource on its tile and marks the tile Occupied (regrowth, a loaded save).
 	bool AddResource(const FTileResource& InResource, const FTileChangeContext& InContext);
 
+	// Puts back what generation had placed on this tile, after a load has made the tile Occupied again.
+	// False when there was nothing, or something stands there now.
+	bool RestoreGenerated(const FIntPoint& InTile);
+
 	// Removes every resource without touching tiles (the map is going away or being replaced).
 	void RemoveAll();
 

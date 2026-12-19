@@ -334,6 +334,8 @@ namespace TileFarming
 			case EFarmAction::Plant:   return TEXT("Plant");
 			case EFarmAction::Water:   return TEXT("Water");
 			case EFarmAction::Refill:  return TEXT("Refill");
+			case EFarmAction::Chop:    return TEXT("Chop");
+			case EFarmAction::Mine:    return TEXT("Mine");
 			default:                   return TEXT("None");
 		}
 	}

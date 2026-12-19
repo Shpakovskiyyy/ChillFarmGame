@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // Walking speed on paths. A pure rule: it reads the two booleans and returns a multiplier, it does
-// not touch the world. Nothing applies it yet.
+// not touch the world. UFarmerComponent::SetOnPath applies it; nothing gives boots yet.
 namespace PathSpeed
 {
 	// Walking speed with neither a path nor boots.

@@ -46,13 +46,15 @@ public:
 public:
 	// Inventory.
 	const FFarmInventory& GetInventory() const { return Inventory; }
-	int32 AddItem(EItemKind InKind, const UCropType* InCrop, int32 InCount);
-	bool RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount);
+	int32 AddItem(const FItemKey& InItem, int32 InCount);
+	int32 AddItem(EItemKind InKind, const UCropType* InCrop, int32 InCount) { return AddItem(FItemKey::OfCrop(InKind, InCrop), InCount); }
+	bool RemoveItem(const FItemKey& InItem, int32 InCount);
+	bool RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount) { return RemoveItem(FItemKey::OfCrop(InKind, InCrop), InCount); }
 
 	// What a new farm starts with. Done at BeginPlay; a loaded save replaces it.
 	void GiveStartingKit();
 
-	// Tools. The wheel shows the tools first, then one slot per carried seed.
+	// Tools. The wheel shows the tools first, then one slot per carried seed and per thing to place.
 	TArray<FFarmToolSlot> GetToolSlots() const;
 	const FFarmToolSlot& GetSelectedSlot() const { return Selected; }
 	void SelectSlot(const FFarmToolSlot& InSlot);
@@ -70,6 +72,8 @@ public:
 	int32 GetCanCapacity() const;
 	// Fills the can and returns the units added.
 	int32 RefillCan();
+	// Pours this much into the can, as far as it fits. Returns the units added.
+	int32 AddCanWater(int32 InAmount);
 	// The number the HUD shows with a tool: the hoe's wear or the can's water. False for other tools.
 	bool GetToolMeter(EFarmTool InTool, int32& OutNow, int32& OutMax) const;
 
@@ -78,6 +82,11 @@ public:
 	EFarmActionBlock GetActionBlock(TileFarming::EFarmAction InAction) const;
 	// What an action that was done on this many tiles takes from its tool. The ability's cost calls it.
 	void UseTool(TileFarming::EFarmAction InAction, int32 InTiles);
+
+	// Hits on the tree or rock being worked. Turning to another one starts over; nothing is saved. Returns the
+	// hits so far, this one included.
+	int32 AddGatherHit(const FIntPoint& InTile);
+	void ResetGatherHits() { GatherHits = 0; }
 
 	// Experience. Only grows; the level follows from it (Experience::LevelFor).
 	int32 GetXp() const { return Xp; }
@@ -113,6 +122,8 @@ public:
 	// energy for it and sets the speed (Sprint::Step).
 	void UpdateSprint(bool bInWantsSprint, float InDeltaSeconds);
 	bool IsSprinting() const { return SprintSpeed.Factor > 1.f; }
+	// Walking on a worn path is faster (PathSpeed).
+	void SetOnPath(bool bInOnPath);
 	// What the inventory weighs. Past half of CarryCapacity it slows the farmer down (CarryLoad::SpeedFor).
 	float GetCarriedLoad() const;
 
@@ -150,6 +161,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
 	float HarvestCost = 1.f;
 
+	// One hit with the axe or the pickaxe.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
+	float GatherCost = 2.f;
+
 	// The load the farmer carries at 0.7 of their speed; more than that halves it. Produce weighs 1.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Load", meta = (ClampMin = "1"))
 	float CarryCapacity = 100.f;
@@ -178,7 +193,7 @@ private:
 	void UpdateLoad();
 
 	void HandleNight(int32 InDay);
-	// A seed slot whose seeds ran out falls back to the hand.
+	// A slot of seeds or things to place that ran out falls back to the hand.
 	void ValidateSelection();
 
 	UAbilitySystemComponent* GetAbilitySystem() const;
@@ -213,6 +228,10 @@ private:
 
 	FSpeedSource SprintSpeed;
 	FSpeedSource LoadSpeed;
+	FSpeedSource PathSpeedSource;
+
+	FIntPoint GatherTile = FIntPoint::ZeroValue;
+	int32 GatherHits = 0;
 
 	FShippingPayout LastNightPayout;
 };

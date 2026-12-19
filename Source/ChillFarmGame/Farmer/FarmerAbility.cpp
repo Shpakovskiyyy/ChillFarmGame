@@ -22,6 +22,8 @@ namespace FarmerAbilityPrivate
 			case TileFarming::EFarmAction::Plant:   return UFarmActionAbility_Plant::StaticClass();
 			case TileFarming::EFarmAction::Harvest: return UFarmActionAbility_Harvest::StaticClass();
 			case TileFarming::EFarmAction::Refill:  return UFarmActionAbility_Refill::StaticClass();
+			case TileFarming::EFarmAction::Chop:    return UFarmActionAbility_Chop::StaticClass();
+			case TileFarming::EFarmAction::Mine:    return UFarmActionAbility_Mine::StaticClass();
 			default:                                return nullptr;
 		}
 	}
@@ -56,7 +58,8 @@ UFarmerComponent* UFarmerAbility::FindFarmer(const FGameplayAbilityActorInfo* In
 void UFarmActionAbility::GiveAll(UAbilitySystemComponent& InAbilitySystem)
 {
 	using TileFarming::EFarmAction;
-	for (const auto Each : { EFarmAction::Till, EFarmAction::Water, EFarmAction::Plant, EFarmAction::Harvest, EFarmAction::Refill })
+	for (const auto Each : { EFarmAction::Till, EFarmAction::Water, EFarmAction::Plant, EFarmAction::Harvest, EFarmAction::Refill,
+		EFarmAction::Chop, EFarmAction::Mine })
 	{
 		const auto Class = FarmerAbilityPrivate::GetAbilityClass(Each);
 		if (!InAbilitySystem.FindAbilitySpecFromClass(Class)) InAbilitySystem.GiveAbility(FGameplayAbilitySpec(Class));
@@ -185,4 +188,14 @@ UFarmActionAbility_Harvest::UFarmActionAbility_Harvest()
 UFarmActionAbility_Refill::UFarmActionAbility_Refill()
 {
 	SetAction(TileFarming::EFarmAction::Refill, FarmerTags::Ability_Farm_Refill);
+}
+
+UFarmActionAbility_Chop::UFarmActionAbility_Chop()
+{
+	SetAction(TileFarming::EFarmAction::Chop, FarmerTags::Ability_Farm_Chop);
+}
+
+UFarmActionAbility_Mine::UFarmActionAbility_Mine()
+{
+	SetAction(TileFarming::EFarmAction::Mine, FarmerTags::Ability_Farm_Mine);
 }

@@ -1,0 +1,68 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+#include "TileInfo.h"
+
+class UCropType;
+class UFarmerComponent;
+class UPlaceableSubsystem;
+class UPlaceableType;
+struct FPlacedThing;
+
+
+// What one choice at a placed thing does.
+enum class EThingVerb : uint8
+{
+	// Rain barrel into the watering can.
+	TakeWater,
+	TakeHoney,
+	TakePreserves,
+	// One of a crop into an empty jar.
+	FillJar,
+	AddWood,
+	// As much wood as fits and is carried.
+	FillFire,
+	// Eats cooked produce at a burning fire.
+	Cook,
+	// Takes the thing back into the backpack. Never done by a tap.
+	PickUp,
+};
+
+
+// One choice at a placed thing, ready to be shown on the wheel and done.
+struct FThingOption
+{
+	EThingVerb Verb = EThingVerb::PickUp;
+	const UCropType* Crop = nullptr;
+
+	FText Label;
+	FText Detail;
+	// What it does, or why it cannot be done now.
+	FText Description;
+	bool bEnabled = true;
+};
+
+
+// What the farmer does with placed things, like FarmStations for the stations: apart from the controller, so it
+// is tested without one. Reach is the controller's.
+namespace PlacedThings
+{
+	// The wheel's choices. Picking up is always the last one.
+	CHILLFARMGAME_API TArray<FThingOption> GetOptions(const FPlacedThing& InThing, const UFarmerComponent& InFarmer);
+
+	// What a tap does: the first choice that can be done. Without one, the first that cannot, to say why. A jar
+	// is filled by a tap only when there is one crop to choose. nullptr when the thing has nothing for a tap.
+	CHILLFARMGAME_API const FThingOption* FindTapOption(TConstArrayView<FThingOption> InOptions);
+
+	// The info panel above the wheel.
+	CHILLFARMGAME_API FTileDescription Describe(const FPlacedThing& InThing);
+
+	// Does the choice and says what happened. False when it cannot be done any more.
+	CHILLFARMGAME_API bool Do(const FThingOption& InOption, const FIntPoint& InTile, UPlaceableSubsystem& InPlaceables, UFarmerComponent& InFarmer,
+		FText& OutMessage);
+
+	// Puts one of a carried thing on the tile. False when it does not fit there or there is none.
+	CHILLFARMGAME_API bool Place(const UPlaceableType& InType, const FIntPoint& InTile, const FIntPoint& InFarmerTile,
+		UPlaceableSubsystem& InPlaceables, UFarmerComponent& InFarmer);
+}
