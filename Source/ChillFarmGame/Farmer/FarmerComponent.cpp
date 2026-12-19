@@ -48,7 +48,7 @@ namespace FarmerComponentPrivate
 UFarmerComponent::UFarmerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	Money = StartingMoney;
+	Accounts.Wallet.Gold = StartingMoney;
 	RefillCan();
 }
 
@@ -101,15 +101,13 @@ bool UFarmerComponent::RemoveItem(EItemKind InKind, const UCropType* InCrop, int
 void UFarmerComponent::GiveStartingKit()
 {
 	Inventory.Add(EItemKind::Seed, GetStartingSeedCrop(), StartingSeedCount);
-	Money = StartingMoney;
+	Accounts.Wallet.Gold = StartingMoney;
 	UpdateLoad();
 }
 
 bool UFarmerComponent::TrySpend(int32 InAmount)
 {
-	if (InAmount < 0 || Money < InAmount) return false;
-	Money -= InAmount;
-	return true;
+	return InAmount == 0 || Accounts.Wallet.Spend(InAmount);
 }
 
 void UFarmerComponent::RunNight(UShippingSubsystem* InShipping, float InBedHour)
@@ -386,7 +384,7 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 			Effect.HoursLeft = FarmerRules::SecondsToHours(Active->GetTimeRemaining(Now), UDayCycleSubsystem::GetDayLengthSeconds());
 		}
 	}
-	OutSaved.Money = Money;
+	OutSaved.Money = GetMoney();
 	OutSaved.Xp = Xp;
 	OutSaved.HoeLevel = HoeLevel;
 	OutSaved.HoeDurability = HoeWear.Durability;
@@ -416,7 +414,7 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 	}
 	if (auto* AbilitySystem = GetAbilitySystem()) AbilitySystem->SetNumericAttributeBase(UFarmerAttributeSet::GetEnergyAttribute(), InSaved.Energy);
 	// Saves from before money existed keep the starting money.
-	if (InSaved.Money >= 0) Money = InSaved.Money;
+	if (InSaved.Money >= 0) Accounts.Wallet.Gold = FMath::Min(InSaved.Money, FWallet::GoldCap);
 
 	// Saves from before tools had a state get a whole hoe and a full can.
 	Xp = FMath::Max(0, InSaved.Xp);

@@ -4,7 +4,7 @@
 #include "Wallet.h"
 #include "Earnings.h"
 
-// What one night did to the accounts. Returned by FFarmAccounts::RunNight; nothing stores it yet.
+// What one night did to the accounts. Returned by FFarmAccounts::RunNight.
 struct CHILLFARMGAME_API FAccountsNight
 {
 	int32 Interest = 0;
@@ -13,7 +13,7 @@ struct CHILLFARMGAME_API FAccountsNight
 
 // All the farmer's money in one place: the wallet, savings, loan debt and the earnings ledger.
 // Every move between them is one of its functions, and each move does all of its work or none.
-// It knows no world, actor or ability system; nothing in the game uses it yet.
+// It knows no world, actor or ability system; UFarmerComponent owns one.
 struct CHILLFARMGAME_API FFarmAccounts
 {
 	// The tax never takes the wallet below this, while the wallet is above it.

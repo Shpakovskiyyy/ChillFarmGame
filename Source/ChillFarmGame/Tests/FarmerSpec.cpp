@@ -360,6 +360,9 @@ void FFarmerSpec::Define()
 			TestEqual(TEXT("Untouched"), Farmer->GetMoney(), Money);
 			TestTrue(TEXT("All of it"), Farmer->TrySpend(Money));
 			TestEqual(TEXT("Broke"), Farmer->GetMoney(), 0);
+			TestTrue(TEXT("Something free"), Farmer->TrySpend(0));
+			TestFalse(TEXT("Less than nothing"), Farmer->TrySpend(-5));
+			TestEqual(TEXT("Still broke"), Farmer->GetMoney(), 0);
 		});
 
 		It("puts every produce stack in the bin from the shipping bin", [this]()

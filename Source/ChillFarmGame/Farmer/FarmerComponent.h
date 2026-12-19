@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 
+#include "FarmAccounts.h"
 #include "FarmActions.h"
 #include "FarmCalendar.h"
 #include "FarmInventory.h"
@@ -86,9 +87,10 @@ public:
 	bool AddXp(int32 InXp);
 
 	// Money.
-	int32 GetMoney() const { return Money; }
-	void AddMoney(int32 InAmount) { Money += FMath::Max(0, InAmount); }
-	// Takes the money, or nothing when there is not enough.
+	const FFarmAccounts& GetAccounts() const { return Accounts; }
+	int32 GetMoney() const { return Accounts.Wallet.Gold; }
+	void AddMoney(int32 InAmount) { Accounts.Wallet.Earn(InAmount); }
+	// Takes the money, or nothing when there is not enough. Something free is always affordable.
 	bool TrySpend(int32 InAmount);
 
 	// The night: the shipping bin's payout goes into the wallet, the day's effects end, the can is filled and
@@ -194,9 +196,6 @@ private:
 	FFarmToolSlot Selected;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
-	int32 Money = 0;
-
-	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	int32 Xp = 0;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
@@ -210,6 +209,9 @@ private:
 	int32 CanWater = 0;
 
 	FToolWear HoeWear = FToolWear(100);
+
+	// Everything that is money.
+	FFarmAccounts Accounts;
 
 	FSpeedSource SprintSpeed;
 	FSpeedSource LoadSpeed;
