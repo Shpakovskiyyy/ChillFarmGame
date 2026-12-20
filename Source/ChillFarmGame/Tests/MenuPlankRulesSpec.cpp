@@ -60,84 +60,115 @@ void FMenuPlankRulesSpec::Define()
 		});
 	});
 
-	Describe("Approach", [this]()
+	Describe("Swing", [this]()
 	{
 		It("changes nothing without time", [this]()
 		{
-			const FPlankPose Start{ 1.f, 2.f, 3.f };
-			TestEqual(TEXT("Zero"), Approach(Start, GetTargetPose(EPlankState::Pressed), 0.f), Start);
-			TestEqual(TEXT("Negative"), Approach(Start, GetTargetPose(EPlankState::Pressed), -1.f), Start);
+			const FPlankSpring Start{ { 1.f, 2.f, 3.f }, { 4.f, 5.f, 6.f } };
+			const auto Target = GetTargetPose(EPlankState::Pressed);
+			TestEqual(TEXT("Zero"), Swing(Start, Target, 0.f).Pose, Start.Pose);
+			TestEqual(TEXT("Negative"), Swing(Start, Target, -1.f).Velocity, Start.Velocity);
 		});
 
-		It("moves towards the target without overshooting", [this]()
+		It("swings past the target and settles on it", [this]()
 		{
 			const auto Target = GetTargetPose(EPlankState::Hover);
-			auto Pose = FPlankPose();
-			for (int32 Step = 0; Step < 200; ++Step)
+			FPlankSpring Spring;
+			auto MaxRoll = 0.f;
+			for (auto Step = 0; Step < 200; ++Step)
 			{
-				Pose = Approach(Pose, Target, 1.f / 60.f);
-				if (Pose.Roll < 0.f || Pose.Roll > Target.Roll + UE_KINDA_SMALL_NUMBER) { AddError(TEXT("Roll left its range")); return; }
-				if (Pose.Push > 0.f || Pose.Push < Target.Push - UE_KINDA_SMALL_NUMBER) { AddError(TEXT("Push left its range")); return; }
+				Spring = Swing(Spring, Target, 1.f / 60.f);
+				MaxRoll = FMath::Max(MaxRoll, Spring.Pose.Roll);
 			}
-			TestEqual(TEXT("Roll arrived"), Pose.Roll, Target.Roll, 0.01f);
-			TestEqual(TEXT("Push arrived"), Pose.Push, Target.Push, 0.01f);
+			TestTrue(TEXT("Went past"), MaxRoll > Target.Roll + 0.5f);
+			TestTrue(TEXT("Not wildly"), MaxRoll < Target.Roll * 1.5f);
+			TestEqual(TEXT("Roll arrived"), Spring.Pose.Roll, Target.Roll, 0.01f);
+			TestEqual(TEXT("Push arrived"), Spring.Pose.Push, Target.Push, 0.01f);
 		});
 
 		It("covers the same way in one big step as in many small ones", [this]()
 		{
-			const auto Target = GetTargetPose(EPlankState::Pressed);
-			const auto Once = Approach(FPlankPose(), Target, 0.1f);
-			auto Many = FPlankPose();
-			for (int32 Step = 0; Step < 10; ++Step) Many = Approach(Many, Target, 0.01f);
-			TestEqual(TEXT("Roll"), Many.Roll, Once.Roll, 0.001f);
-			TestEqual(TEXT("Push"), Many.Push, Once.Push, 0.001f);
-			TestEqual(TEXT("Drop"), Many.Drop, Once.Drop, 0.001f);
-		});
-
-		It("gets most of the way in a tenth of a second", [this]()
-		{
-			const auto Pose = Approach(FPlankPose(), GetTargetPose(EPlankState::Pressed), 0.1f);
-			TestTrue(TEXT("Over three quarters"), Pose.Push > 0.75f * PressedPush);
-			TestTrue(TEXT("Not there yet"), Pose.Push < PressedPush);
+			const FPlankSpring Start{ {}, { 40.f, -25.f, 0.f } };
+			const auto Target = GetTargetPose(EPlankState::Hover);
+			const auto Once = Swing(Start, Target, 0.1f);
+			auto Many = Start;
+			for (auto Step = 0; Step < 10; ++Step) Many = Swing(Many, Target, 0.01f);
+			TestEqual(TEXT("Roll"), Many.Pose.Roll, Once.Pose.Roll, 0.001f);
+			TestEqual(TEXT("Push"), Many.Pose.Push, Once.Pose.Push, 0.001f);
+			TestEqual(TEXT("Roll speed"), Many.Velocity.Roll, Once.Velocity.Roll, 0.01f);
 		});
 	});
 
-	Describe("GetLadderPoses", [this]()
+	Describe("GetKick", [this]()
 	{
+		It("tips and swings out when the cursor arrives", [this]()
+		{
+			const auto Kick = GetKick(EPlankState::Normal, EPlankState::Hover, { 0.f, 0.f, 0.5f });
+			TestEqual(TEXT("Roll"), Kick.Roll, 40.f);
+			TestEqual(TEXT("Push"), Kick.Push, -25.f);
+		});
+
+		It("varies in strength and can tip the other way", [this]()
+		{
+			TestEqual(TEXT("Strong"), GetKick(EPlankState::Normal, EPlankState::Hover, { 1.f, 0.f, 0.5f }).Roll, 52.f, 0.001f);
+			TestEqual(TEXT("Weak"), GetKick(EPlankState::Normal, EPlankState::Hover, { -1.f, 0.f, 0.5f }).Roll, 28.f, 0.001f);
+			TestEqual(TEXT("Reversed"), GetKick(EPlankState::Normal, EPlankState::Hover, { 0.f, 0.f, 0.1f }).Roll, -40.f);
+		});
+
+		It("twists towards either end on a press", [this]()
+		{
+			const auto Kick = GetKick(EPlankState::Hover, EPlankState::Pressed, { 0.f, -1.f, 1.f });
+			TestEqual(TEXT("Roll"), Kick.Roll, -45.f);
+			TestEqual(TEXT("Push"), Kick.Push, 20.f);
+		});
+
+		It("gives nothing on release or when the cursor leaves", [this]()
+		{
+			TestEqual(TEXT("Release"), GetKick(EPlankState::Pressed, EPlankState::Hover, { 1.f, 1.f, 0.f }), FPlankPose());
+			TestEqual(TEXT("Leave"), GetKick(EPlankState::Hover, EPlankState::Normal, { 1.f, 1.f, 0.f }), FPlankPose());
+		});
+	});
+
+	Describe("StepLadder", [this]()
+	{
+		// Long enough for every carried swing to die out.
+		const auto Settle = [](const TArray<FPlankPose>& InOwn)
+		{
+			TArray<FPlankSpring> Carried;
+			TArray<FPlankPose> Poses;
+			for (auto Step = 0; Step < 300; ++Step) Poses = StepLadder(InOwn, Carried, 1.f / 60.f);
+			return Poses;
+		};
+
 		It("gives nothing for no planks and the own pose for one", [this]()
 		{
-			TestEqual(TEXT("None"), GetLadderPoses({}).Num(), 0);
-			const FPlankPose Own{ 4.f, -3.f, 0.f };
-			const TArray<FPlankPose> One{ Own };
-			TestEqual(TEXT("One"), GetLadderPoses(One)[0], Own);
+			TArray<FPlankSpring> Carried;
+			TestEqual(TEXT("None"), StepLadder({}, Carried, 0.1f).Num(), 0);
+			const TArray<FPlankPose> One{ { 4.f, -3.f, 0.f } };
+			TestEqual(TEXT("One"), StepLadder(One, Carried, 0.1f)[0], One[0]);
 		});
 
-		It("moves only the planks below a plank that is pressed", [this]()
+		It("drops the planks below at once and swings them later", [this]()
 		{
-			const TArray<FPlankPose> Own{ FPlankPose(), FPlankPose(), GetTargetPose(EPlankState::Pressed), FPlankPose() };
-			const auto Poses = GetLadderPoses(Own);
+			TArray<FPlankSpring> Carried;
+			const TArray<FPlankPose> Own{ GetTargetPose(EPlankState::Pressed), FPlankPose() };
+			const auto Poses = StepLadder(Own, Carried, 1.f / 60.f);
+			TestEqual(TEXT("Drop"), Poses[1].Drop, 4.f);
+			TestTrue(TEXT("Push lags"), Poses[1].Push > 0.f && Poses[1].Push < 1.f);
+		});
+
+		It("leaves the planks above a pressed one alone", [this, Settle]()
+		{
+			const auto Poses = Settle({ FPlankPose(), GetTargetPose(EPlankState::Pressed), FPlankPose() });
 			TestEqual(TEXT("Top stays"), Poses[0], FPlankPose());
-			TestEqual(TEXT("Second stays"), Poses[1], FPlankPose());
-			TestEqual(TEXT("Third own pose"), Poses[2], Own[2]);
-			TestEqual(TEXT("Fourth is dragged down in full"), Poses[3].Drop, 4.f);
-			TestEqual(TEXT("Fourth is pushed in by half"), Poses[3].Push, 3.f);
+			TestEqual(TEXT("Below is pushed by half"), Poses[2].Push, 3.f, 0.01f);
 		});
 
-		It("tilts the planks below a hovered one by half, a quarter, and so on", [this]()
+		It("settles at half, a quarter, and so on below a hovered plank", [this, Settle]()
 		{
-			const TArray<FPlankPose> Own{ GetTargetPose(EPlankState::Hover), FPlankPose(), FPlankPose() };
-			const auto Poses = GetLadderPoses(Own);
-			TestEqual(TEXT("Hovered"), Poses[0].Roll, 4.f);
-			TestEqual(TEXT("Next"), Poses[1].Roll, 2.f);
-			TestEqual(TEXT("After"), Poses[2].Roll, 1.f);
-		});
-
-		It("adds the own pose to what is carried", [this]()
-		{
-			const TArray<FPlankPose> Own{ GetTargetPose(EPlankState::Pressed), GetTargetPose(EPlankState::Pressed) };
-			const auto Poses = GetLadderPoses(Own);
-			TestEqual(TEXT("Drop adds up"), Poses[1].Drop, 8.f);
-			TestEqual(TEXT("Push adds half"), Poses[1].Push, 9.f);
+			const auto Poses = Settle({ GetTargetPose(EPlankState::Hover), FPlankPose(), FPlankPose() });
+			TestEqual(TEXT("Next"), Poses[1].Roll, 2.f, 0.01f);
+			TestEqual(TEXT("After"), Poses[2].Roll, 1.f, 0.01f);
 		});
 	});
 

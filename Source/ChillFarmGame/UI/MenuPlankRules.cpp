@@ -19,31 +19,66 @@ FPlankPose MenuPlankRules::GetTargetPose(EPlankState InState)
 	}
 }
 
-FPlankPose MenuPlankRules::Approach(const FPlankPose& InCurrent, const FPlankPose& InTarget, float InDeltaSeconds)
+FPlankPose MenuPlankRules::GetKick(EPlankState InFrom, EPlankState InTo, const FKickRandom& InRandom)
 {
-	if (InDeltaSeconds <= 0.f) return InCurrent;
+	const auto Scale = 1.f + KickSpread * InRandom.Strength;
 
-	// Exponential follow: a rate, not a fixed fraction, so the frame rate does not change the motion.
-	const auto Alpha = 1.f - FMath::Exp(-FollowRate * InDeltaSeconds);
-	return {
-		FMath::Lerp(InCurrent.Roll, InTarget.Roll, Alpha),
-		FMath::Lerp(InCurrent.Push, InTarget.Push, Alpha),
-		FMath::Lerp(InCurrent.Drop, InTarget.Drop, Alpha),
-	};
+	if (InTo == EPlankState::Pressed && InFrom != EPlankState::Pressed)
+	{
+		return { PressKickTwist * InRandom.Twist, PressKickPush * Scale, 0.f };
+	}
+	if (InTo == EPlankState::Hover && InFrom == EPlankState::Normal)
+	{
+		const auto Direction = InRandom.Reverse < ReverseKickChance ? -1.f : 1.f;
+		return { HoverKickRoll * Scale * Direction, HoverKickPush * Scale, 0.f };
+	}
+	return {};
 }
 
-TArray<FPlankPose> MenuPlankRules::GetLadderPoses(TConstArrayView<FPlankPose> InOwn)
+FPlankSpring MenuPlankRules::Swing(const FPlankSpring& InSpring, const FPlankPose& InTarget, float InDeltaSeconds,
+	float InDamping)
 {
+	if (InDeltaSeconds <= 0.f) return InSpring;
+
+	// The exact solution of an underdamped spring, so the frame rate does not change the motion and a long
+	// frame cannot make it blow up.
+	const auto Decay = InDamping * SwingRate;
+	const auto Frequency = SwingRate * FMath::Sqrt(1.f - FMath::Square(InDamping));
+	const auto Fade = FMath::Exp(-Decay * InDeltaSeconds);
+	const auto Cos = FMath::Cos(Frequency * InDeltaSeconds);
+	const auto Sin = FMath::Sin(Frequency * InDeltaSeconds);
+
+	FPlankSpring Result;
+	const auto SwingAxis = [&](float FPlankPose::* Axis)
+	{
+		const auto Offset = InSpring.Pose.*Axis - InTarget.*Axis;
+		const auto Speed = InSpring.Velocity.*Axis;
+		Result.Pose.*Axis = InTarget.*Axis + Fade * (Offset * Cos + (Speed + Decay * Offset) / Frequency * Sin);
+		Result.Velocity.*Axis = Fade * (Speed * Cos - (Decay * Speed + FMath::Square(SwingRate) * Offset) / Frequency * Sin);
+	};
+	SwingAxis(&FPlankPose::Roll);
+	SwingAxis(&FPlankPose::Push);
+	SwingAxis(&FPlankPose::Drop);
+	return Result;
+}
+
+TArray<FPlankPose> MenuPlankRules::StepLadder(TConstArrayView<FPlankPose> InOwn, TArray<FPlankSpring>& InOutCarried,
+	float InDeltaSeconds)
+{
+	InOutCarried.SetNum(InOwn.Num());
+
 	TArray<FPlankPose> Result;
 	Result.Reserve(InOwn.Num());
-	for (const FPlankPose& Own : InOwn)
+	for (auto i = 0; i < InOwn.Num(); ++i)
 	{
-		FPlankPose Pose = Own;
-		if (!Result.IsEmpty())
+		FPlankPose Pose = InOwn[i];
+		if (i > 0)
 		{
 			const FPlankPose& Above = Result.Last();
-			Pose.Roll += RollCarry * Above.Roll;
-			Pose.Push += PushCarry * Above.Push;
+			const FPlankPose Target{ RollCarry * Above.Roll, PushCarry * Above.Push, 0.f };
+			InOutCarried[i] = Swing(InOutCarried[i], Target, InDeltaSeconds, CarriedDamping);
+			Pose.Roll += InOutCarried[i].Pose.Roll;
+			Pose.Push += InOutCarried[i].Pose.Push;
 			Pose.Drop += DropCarry * Above.Drop;
 		}
 		Result.Add(Pose);

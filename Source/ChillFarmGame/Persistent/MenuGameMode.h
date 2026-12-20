@@ -16,6 +16,11 @@ public:
 
 	const TSoftObjectPtr<UWorld>& GetGameMap() const { return GameMap; }
 
+	// Opens the game map with the given URL options.
+	void OpenGame(const FString& InOptions) const;
+
+	void QuitGame(APlayerController* InController) const;
+
 protected:
 	// The menu has no pawn and no player start.
 	virtual void RestartPlayer(AController* NewPlayer) override {}
