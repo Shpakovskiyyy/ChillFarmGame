@@ -6,15 +6,16 @@
     --tris N         triangle budget (default per category)
     --colours K      flat colours in the texture (default per category)
     --texture PX     texture size (default 512)
+    --fitted 1       keep the texture's own colours: no palette list and no snapping
 
-Categories (AssetPipeline.md): Trees, Rocks, Bushes, Props. Each sets the defaults above, the palette the
+Categories (AssetPipeline.md): Trees, Rocks, Bushes, Props, Structures. Each sets the defaults above, the palette the
 texture snaps to (Docs/ConceptStyle.md in ChillFarmGame), the smoothing angle and the collision shape.
 
 Steps: weld UV seams, drop tiny loose parts, merge close vertices, fill holes, decimate to the budget,
 Z up with the front at -Y, origin at the centre of the base (the trunk's foot for trees), scaled to the
 height in centimetres; the texture is smoothed, cut to K flat colours (snapped to the palette where close)
 and shrunk; a UCX_ collision hull (trees: a box round the lower trunk; rocks: a convex hull; bushes and
-props: a box); shading smooth by angle. Writes <out_root>/<Category>/SM_<Name>.fbx, a .blend, previews and
+props and structures: a box); shading smooth by angle. Writes <out_root>/<Category>/SM_<Name>.fbx, a .blend, previews and
 SM_<Name>.json (triangles, size, colours).
 """
 import json, math, os
@@ -29,6 +30,7 @@ CATEGORIES = {
     'Rocks':  dict(height=1.2, footprint=1.8, tris=1000, colours=4, smooth=30, collision='hull'),
     'Bushes': dict(height=0.9, footprint=1.3, tris=2000, colours=5, smooth=60, collision='box'),
     'Props':  dict(height=0.8, footprint=1.0, tris=600,  colours=6, smooth=40, collision='box'),
+    'Structures': dict(height=3.0, footprint=0.0, tris=5000, colours=8, smooth=35, collision='box'),
 }
 
 # sRGB, from ConceptStyle.md. A cluster within SNAP_DISTANCE of one of these takes its exact value.
@@ -37,6 +39,8 @@ PALETTE = {
     'Rocks':  ['A4AA94', 'DAC29C', 'CABC9F', 'ECE1CD', 'C09F83'],
     'Bushes': ['36462C', '4C5C38', '6E7850', '3E2B1B', '61422E', 'A29761', 'C3A677'],
     'Props':  ['3E2B1B', '61422E', '74563A', 'C37F48', 'D9BD9C', 'A4AA94', 'ECE1CD'],
+    # the meadow village rows: timber, granite, roof, rust cloth, cream
+    'Structures': ['4A3424', '83683C', 'B08A55', '677B84', '8E9088', 'B0AD9C', 'D1CFB1', 'A8492F', 'C0602C', 'EFE6CF'],
 }
 SNAP_DISTANCE = 40.0  # in 0..255 RGB units
 
@@ -59,9 +63,10 @@ def parse(args):
     src, out_root, category, name = os.path.abspath(args[0]), os.path.abspath(args[1]), args[2], args[3]
     if category not in CATEGORIES:
         raise SystemExit(f'Unknown category {category}; use one of {", ".join(CATEGORIES)}')
-    opts = dict(CATEGORIES[category], texture=512)
+    opts = dict(CATEGORIES[category], texture=512, fitted=0)
     keys = {'--height': ('height', float), '--footprint': ('footprint', float), '--tris': ('tris', int),
-            '--colours': ('colours', int), '--texture': ('texture', int)}
+            '--colours': ('colours', int), '--texture': ('texture', int),
+            '--fitted': ('fitted', int)}
     i = 4
     while i < len(args):
         key, cast = keys[args[i]]
@@ -231,7 +236,7 @@ def kmeans(samples, k, iterations=12, seed=1):
     return centres
 
 
-def flatten_texture(mat, image, category, colours, size):
+def flatten_texture(mat, image, category, colours, size, fitted):
     if image.size[0] != size:
         image.scale(size, size)
     w, h = image.size
@@ -242,7 +247,7 @@ def flatten_texture(mat, image, category, colours, size):
 
     smooth = box_blur(rgb, 3)
     flat = smooth.reshape(-1, 3)
-    if category in STRICT:
+    if category in STRICT and not fitted:
         names = STRICT[category]
         centres = np.array([[int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in names], np.float32)
         labels = np.argmin(((flat[:, None, :] - centres[None]) ** 2).sum(-1), axis=1).reshape(h, w)
@@ -263,7 +268,7 @@ def flatten_texture(mat, image, category, colours, size):
     taken_c, taken_p = set(), set()
     for flat_index in np.argsort(distances, axis=None):
         j, p = divmod(int(flat_index), len(palette))
-        if distances[j, p] >= SNAP_DISTANCE:
+        if fitted or distances[j, p] >= SNAP_DISTANCE:
             break
         if j in taken_c or p in taken_p:
             continue
@@ -396,7 +401,7 @@ def run(args):
     colours = []
     if mat:
         mat.name = f'M_{name}'
-        colours = flatten_texture(mat, image, category, opts['colours'], opts['texture'])
+        colours = flatten_texture(mat, image, category, opts['colours'], opts['texture'], opts['fitted'])
     else:
         log('texture: none found')
 

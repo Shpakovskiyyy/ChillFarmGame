@@ -61,12 +61,17 @@ Lives in `W:\Dev\Hunyuan3D-2\tools\blender_prep_prop.py`; `blender_prep.py` hand
 | Rocks | 1.2 m | 1.8 m | 1,000 | limestone top, face, side, palette only | 30° | convex hull (about 32 vertices) |
 | Bushes | 0.9 m | 1.3 m | 2,000 | foliage 3 + twig, palette only | 60° | box |
 | Props | 0.8 m | 1.0 m | 600 | 6 fitted (k-means), snapped to the palette within 40 | 40° | box |
+| Structures | 3.0 m | no cap | 5,000 | 8 fitted, snapped to the meadow building colours within 40 | 35° | box (too coarse for a building with a door) |
 
 What it does: welds the glTF's UV seams, drops loose parts under 0.5% of the faces, merges close vertices, fills holes, decimates (collapse, repeated until under budget), puts the origin at the centre of the base (the foot of the trunk for trees) with Z up and the front at -Y, scales to the height in centimetres or smaller to fit the footprint, flattens the texture (box blur, then each texel to the nearest allowed colour, then a majority filter against blotches, 512 px), bakes smooth-by-angle normals, adds a `UCX_SM_<Name>_00` hull, and writes `<out_root>/<Category>/SM_<Name>.fbx` with the texture embedded, a `.blend`, three Workbench previews and `SM_<Name>.json` (triangles, size, colours).
 
 Why "palette only" for trees, rocks and bushes: the generator paints shading into the texture and invents colours for the sides it never saw; fitted colours kept those as sage blotches on the rock and over-saturated greens on the foliage. Mapping every texel to a short list (no shadow tones; the toon post-process shades) removed both.
 
 First run on the test batch (`outputs\ue\props\`): `SM_PineUmbrellaA` 4,410 triangles, 4.4 x 2.2 x 4.5 m; `SM_BushScrubA` 1,960, 1.3 x 1.3 x 0.5 m; `SM_RockLimestoneA` 980, 1.8 x 1.1 x 1.1 m. Previews side by side: `Saved/Reports/Hunyuan/Prop_Prep.png`.
+
+First structure, 2026-12-17: the village well, generated in Tripo (H3.5, four views, 20,000 faces, `outputs\tripo\props\VillageWell\`), run with `--height 2.5`: 4,900 triangles, 2.1 x 1.6 x 2.5 m, front already at -Y. Tripo's licence and plan terms have not been checked for shipping.
+
+Batches: `python tools/prop_batch.py manifests/<batch>.json [--force]` (run from `Hunyuan3D-2`) cleans every GLB listed in a manifest and skips ones already done. GLBs go in `outputs\tripo\props\<Name>\<Name>.glb`; `manifests/tripo_wave1.json` is the first batch. It runs `blender_prep.py prop` with `--fitted 1`, which keeps the generator's own colours. Assets with a null category (animals, not yet rigged) stay as raw GLB. In Chrome, allow multiple downloads for studio.tripo3d.ai before a bulk export.
 
 Known limits: collapse decimation stalls on the bush at about 1,900 triangles (hence its budget of 2,000); the bush came out low (0.5 m) because its concept is wide and the footprint wins; nothing is imported into Unreal yet (step 3).
 
