@@ -22,6 +22,8 @@ struct FShippingPayout
 {
 	// One entry per item, however many stacks there were.
 	TArray<FSoldItem> Sold;
+	// What shipping day after day added (ShippingStreak), already in the total.
+	int32 StreakBonus = 0;
 	int32 Total = 0;
 };
 
@@ -65,8 +67,11 @@ public:
 	// A day passes for the market: it forgets some units of every item.
 	void RecoverMarket();
 
+	// Nights in a row that sold something.
+	int32 GetStreak() const { return Streak; }
+
 	// Save game.
-	void Restore(const FFarmInventory& InBin, const FFarmInventory& InRecentlySold);
+	void Restore(const FFarmInventory& InBin, const FFarmInventory& InRecentlySold, int32 InStreak = 0);
 
 private:
 	// What these would sell for now, item by item. The market takes the best quality of a crop first, and every
@@ -79,4 +84,6 @@ private:
 
 	UPROPERTY()
 	FFarmInventory RecentlySold;
+
+	int32 Streak = 0;
 };

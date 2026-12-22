@@ -161,7 +161,8 @@ void AChillFarmGameGameMode::SpawnVillages()
 		auto* Village = GetWorld()->SpawnActor<AVillage>(AVillage::StaticClass(), Transform);
 		if (!Village) continue;
 
-		Village->Build(Plan);
+		// The first is the one near the farm.
+		Village->Build(Plan, Villages.IsEmpty());
 		Villages.Add(Village);
 	}
 	UE_LOG(LogCFGGameMode, Log, TEXT("%d villages"), Villages.Num());

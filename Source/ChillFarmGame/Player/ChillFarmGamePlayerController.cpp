@@ -50,6 +50,8 @@
 #include "FishingAbility.h"
 #include "FishType.h"
 #include "HenhouseStation.h"
+#include "VillageLife.h"
+#include "VillageStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "NightFrost.h"
@@ -173,6 +175,7 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 		if (Night.Hatched > 0) Lines.Add(LOCTEXT("Hatched", "A chick has hatched"));
 		if (Night.Hungry > 0) Lines.Add(FText::Format(LOCTEXT("Hungry", "Hungry hens: {0}. Buy feed"), FText::AsNumber(Night.Hungry)));
 	}
+	Lines.Append(VillageLife::GetNews(InDay));
 	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
 	{
 		Lines.Add(FText::Format(LOCTEXT("ShortNight", "A short night: energy {0}"), FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy()))));
@@ -237,7 +240,7 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 			ShowMessage(FText::Format(LOCTEXT("DebtNow", "Debt: {0}g"), FText::AsNumber(Farmer->GetAccounts().Debt)));
 			break;
 		default:
-			ShowMessage(HenhouseStation::GetMessage(InOption));
+			ShowMessage(VillageStation::IsVillageVerb(InOption.Verb) ? VillageStation::GetMessage(InOption, InStation.MakeContext(Farmer)) : HenhouseStation::GetMessage(InOption));
 			break;
 	}
 	return true;

@@ -16,7 +16,8 @@ About 129 rules were not reached then; batches 3 to 6 have been wired since.
 | 5. The field | soil gets tired, crops rot, quality matters | done (D52): `SoilFertility`, `CropRotation`, `CropGrowthPoints`, `CropRipeness`, `HarvestQuality`, `FertilizerBoost`, `CompostBin`, `SeedMaker`, `Companions`, `CropShade`, `StormDamage`, `StormShelter`, `Heatwave` | a play test |
 | 5b. Left from the field | pests, giant crops | `PestSpread`, `GiantCrop` | a rule for how pests start and are cured; art and crops that cover several tiles |
 | 6. The wild | trees grow back, berries, mushrooms, sap | done (D53): `TreeRegrowth`, `BerryRegrowth`, `Forage`, `Mushrooms`, `SapTap`, `CrabPot`, `FruitTree` | a play test; meshes for fruit trees, herbs and mushrooms |
-| 7. Village life | friends, gifts, letters, festivals, orders | `VillageFriends`, `Friendship`, `Gifts`, `VillageLetters`, `Mailbox`, `Festivals`, `VillageRank`, `Quests`, `DeliveryRequest`, `DeliveryFee`, `ContractPayout`, `Bundle`, `CharityTier`, `Haggle`, `AuctionBid`, `Lottery`, `StallRent`, `ShippingStreak`, `Well` | a way to talk to villagers |
+| 7. Village life | friends, gifts, letters, festivals, orders | done (D54): `VillageFriends`, `Friendship`, `Gifts`, `VillageLetters`, `Mailbox`, `Festivals`, `VillageRank`, `DeliveryRequest`, `CharityTier`, `Lottery`, `ShippingStreak` | a play test |
+| 7b. Left from the village | collecting sets of things for a reward | `Bundle` | what is collected and what it gives |
 | 8. Workshops | bread, cheese, cider, cloth | `StationBank`, `StationRecipes`, `BreadOven`, `ButterChurn`, `CheeseAging`, `CiderPress`, `DryingRack`, `Loom`, `Mill`, `SmokeHouse`, `WineCellar` | placeables and goods (batch 2), milk and wool (batch 3) |
 | 9. Buildings and the mine | upgrades, bridges, ore | `BuildingCost`, `BuildingPayment`, `BridgeRepair`, `Insurance`, `MineRun`, `ClayDig`, `GemValue`, `OreHits`, `BackpackUpgrade` | buildings to upgrade and a mine level |
 | 10. Sky and mood | fog, fireflies, leaves, aurora | `MorningFog`, `Dew`, `Fireflies`, `LeafFall`, `Aurora`, `Rainbow`, `StarRules`, `SeasonBlend`, `Daylight`, `ShadowLength`, `LampRules`, `ChimneySmoke`, `ThunderDelay`, `WildlifeRules`, `CropSway`, `MoonPhaseName`, `CompassName` | effects and materials, judged by eye |
@@ -39,6 +40,11 @@ Something in the game already does their job. Wiring them too would give the far
 | `Perennials` | `FruitTree` (D53) and the crops that regrow (D52) |
 | `SmithyOrders` | the workbench upgrades, unless upgrades should take days |
 | `FarmerNeeds`, `Hunger` | energy in the ability system (D45) |
+| `Haggle` | hearts with the seed seller lower the prices (D54) |
+| `Quests`, `ContractPayout` | the noticeboard's orders (D54), which are filled all at once |
+| `DeliveryFee` | nothing: the farmer carries orders to the village (D54) |
+| `AuctionBid`, `StallRent` | nothing: there is nobody to bid against and no stall to rent |
+| `Well` | the watering can refills at any water and overnight |
 | `Chill`, `Wetness` | nothing: the farmer feels neither cold nor rain (D51) |
 
 ## Tasks that are not in `Source/` or not settled

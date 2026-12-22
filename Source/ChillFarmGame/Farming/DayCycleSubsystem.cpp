@@ -12,6 +12,7 @@
 #include "SoilWater.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
+#include "VillageLifeSubsystem.h"
 #include "WeatherSubsystem.h"
 #include "WildSubsystem.h"
 
@@ -184,6 +185,8 @@ void UDayCycleSubsystem::StartNextDay()
 
 	// Before OnNight and the morning's autosave, so the save has the eggs.
 	if (Animals.IsValid()) Animals->RunNight(Day);
+
+	if (auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) Village->Change().RunNight(Day);
 
 	OnNight.Broadcast(Day);
 

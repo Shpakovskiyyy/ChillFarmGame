@@ -11,6 +11,7 @@
 #include "FarmTool.h"
 #include "FishLog.h"
 #include "TileData.h"
+#include "VillageLife.h"
 #include "WildSubsystem.h"
 
 #include "FarmSaveGame.generated.h"
@@ -356,4 +357,12 @@ public:
 	// Felled trees, picked bushes and today's forage.
 	UPROPERTY()
 	FSavedWild Wild;
+
+	// Friendships and what was done for the village. Empty in saves made before it had people to talk to.
+	UPROPERTY()
+	FVillageLife Village;
+
+	// Days in a row something was shipped.
+	UPROPERTY()
+	int32 ShippingStreak = 0;
 };

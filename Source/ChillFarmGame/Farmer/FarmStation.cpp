@@ -22,7 +22,9 @@
 #include "ShopSale.h"
 #include "ShopStock.h"
 #include "ToolUpgrade.h"
+#include "VillageLifeSubsystem.h"
 #include "VillageSchedule.h"
+#include "VillageStation.h"
 #include "WeatherSubsystem.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -80,14 +82,12 @@ namespace FarmStationPrivate
 		return !ShopStock::GetStock(MakeArrayView(&Item, 1), InDay).IsEmpty();
 	}
 
-	int32 GetSeedPrice(const UCropType& InCrop, int32 InDay)
+	int32 GetSeedPrice(const UCropType& InCrop, const FStationContext& InContext)
 	{
-		// Nobody to be friends with before there are villagers.
-		constexpr int32 Hearts = 0;
-		return ShopPrice::Get(InCrop.SeedPrice, InDay, Hearts);
+		return ShopPrice::Get(InCrop.SeedPrice, GetDay(InContext), InContext.SellerHearts);
 	}
 
-	FText DescribeSeed(const UCropType& InCrop, int32 InDay)
+	FText DescribeSeed(const UCropType& InCrop, int32 InDay, int32 InPrice)
 	{
 		const int32 Days = InCrop.GetDaysToRipe();
 		auto Text = FText::Format(LOCTEXT("BuyDesc", "Ripe in {0} watered days, sells for {1} each"), FText::AsNumber(Days), Money(InCrop.SellPrice));
@@ -95,7 +95,7 @@ namespace FarmStationPrivate
 		if (InCrop.RegrowStage == INDEX_NONE)
 		{
 			const auto OneDecimal = FNumberFormattingOptions().SetMaximumFractionalDigits(1);
-			const auto Profit = ProfitPerDay::Get(InCrop.SellPrice * InCrop.HarvestYield, GetSeedPrice(InCrop, InDay), Days);
+			const auto Profit = ProfitPerDay::Get(InCrop.SellPrice * InCrop.HarvestYield, InPrice, Days);
 			Text = FText::Format(LOCTEXT("BuyProfit", "{0}, about {1}g a day"), Text, FText::AsNumber(Profit, &OneDecimal));
 		}
 
@@ -180,11 +180,11 @@ namespace FarmStationPrivate
 				Option.Verb = EStationVerb::Buy;
 				Option.Crop = Crop;
 				Option.Count = Count;
-				Option.Money = GetSeedPrice(*Crop, Day) * Count;
+				Option.Money = GetSeedPrice(*Crop, InContext) * Count;
 				Option.bEnabled = Farmer->GetMoney() >= Option.Money;
 				Option.Label = FText::Format(LOCTEXT("BuyLabel", "{0} x{1}"), Crop->DisplayName, FText::AsNumber(Count));
 				Option.Detail = Money(Option.Money);
-				Option.Description = Option.bEnabled ? DescribeSeed(*Crop, Day) : LOCTEXT("TooPoor", "Not enough money");
+				Option.Description = Option.bEnabled ? DescribeSeed(*Crop, Day, GetSeedPrice(*Crop, InContext)) : LOCTEXT("TooPoor", "Not enough money");
 			}
 		}
 		if (Options.IsEmpty()) Options.Add(NothingToBuy(LOCTEXT("NoStock", "Nothing today"), LOCTEXT("NoStockDesc", "No seeds for this season")));
@@ -324,6 +324,8 @@ namespace FarmStations
 			case EFarmStationKind::Workbench:   return LOCTEXT("Workbench", "Workbench");
 			case EFarmStationKind::Bank:        return LOCTEXT("Bank", "Bank");
 			case EFarmStationKind::Henhouse:    return LOCTEXT("Henhouse", "Henhouse");
+			case EFarmStationKind::Noticeboard: return LOCTEXT("Noticeboard", "Noticeboard");
+			case EFarmStationKind::Villager:    return LOCTEXT("Villager", "Villager");
 		}
 		return FText::GetEmpty();
 	}
@@ -339,6 +341,8 @@ namespace FarmStations
 			case EFarmStationKind::Workbench:   return WorkbenchOptions(InContext);
 			case EFarmStationKind::Bank:        return BankOptions(InContext);
 			case EFarmStationKind::Henhouse:    return HenhouseStation::GetOptions(InContext);
+			case EFarmStationKind::Noticeboard: return VillageStation::GetBoardOptions(InContext);
+			case EFarmStationKind::Villager:    return VillageStation::GetVillagerOptions(InContext);
 		}
 		return {};
 	}
@@ -386,6 +390,12 @@ namespace FarmStations
 				break;
 			case EFarmStationKind::Henhouse:
 				HenhouseStation::Describe(InContext, Description);
+				break;
+			case EFarmStationKind::Noticeboard:
+				VillageStation::DescribeBoard(InContext, Description);
+				break;
+			case EFarmStationKind::Villager:
+				VillageStation::DescribeVillager(InContext, Description);
 				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
@@ -467,7 +477,7 @@ namespace FarmStations
 			case EStationVerb::Withdraw: return Farmer->Withdraw(InOption.Money);
 			case EStationVerb::Borrow:   return Farmer->Borrow(InOption.Money);
 			case EStationVerb::Repay:    return Farmer->Repay(InOption.Money) > 0;
-			default:                    return HenhouseStation::Do(InOption, InContext);
+			default:                    return VillageStation::IsVillageVerb(InOption.Verb) ? VillageStation::Do(InOption, InContext) : HenhouseStation::Do(InOption, InContext);
 		}
 	}
 }
@@ -499,9 +509,23 @@ void AFarmStation::SetKind(EFarmStationKind InKind)
 	BuildLook();
 }
 
-void AFarmStation::SetVillageStall(const FShopHours& InHours)
+void AFarmStation::SetVillager(int32 InVillager)
+{
+	Villager = InVillager;
+	SetKind(EFarmStationKind::Villager);
+	Top->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Top->SetVisibility(false);
+	// The mannequin is what is seen; this takes the clicks and stops nobody.
+	Body->SetVisibility(false);
+	Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Body->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+}
+
+void AFarmStation::SetVillageStall(const FShopHours& InHours, bool bInFriendly)
 {
 	bKeepsHours = true;
+	bFriendlySeller = bInFriendly;
 	Hours = InHours;
 	// Bigger than the stations on the farm, so paths go around it.
 	for (UStaticMeshComponent* Mesh : { Body.Get(), Top.Get() }) Mesh->SetCanEverAffectNavigation(true);
@@ -563,6 +587,9 @@ FStationContext AFarmStation::MakeContext(UFarmerComponent* InFarmer) const
 	Context.Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (Kind == EFarmStationKind::SeedStall && bKeepsHours) Context.Hours = Hours;
 	Context.Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr;
+	Context.Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	Context.Villager = Villager;
+	if (bFriendlySeller && Context.Village) Context.SellerHearts = Context.Village->GetLife().GetHearts(VillageLife::SeedSeller);
 	return Context;
 }
 
@@ -620,6 +647,14 @@ void AFarmStation::BuildLook()
 			}
 			Shape(Body, Cube, FVector(0.0, 0.0, 35.0), FVector(0.1, 0.1, 0.7), FLinearColor(0.45f, 0.28f, 0.12f));
 			Shape(Top, Cube, FVector(0.0, 0.0, 85.0), FVector(0.9, 0.1, 0.5), FLinearColor(0.75f, 0.58f, 0.34f));
+			break;
+		case EFarmStationKind::Noticeboard:
+			Shape(Body, Cube, FVector(0.0, 0.0, 40.0), FVector(0.12, 0.12, 0.8), FLinearColor(0.35f, 0.21f, 0.09f));
+			Shape(Top, Cube, FVector(0.0, 0.0, 115.0), FVector(0.12, 0.95, 0.75), FLinearColor(0.45f, 0.28f, 0.12f));
+			break;
+		case EFarmStationKind::Villager:
+			// As tall as a person.
+			Shape(Body, LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")), FVector(0.0, 0.0, 90.0), FVector(0.45, 0.45, 1.8), FLinearColor::White);
 			break;
 	}
 }

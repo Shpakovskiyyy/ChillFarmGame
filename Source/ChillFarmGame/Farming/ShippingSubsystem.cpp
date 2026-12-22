@@ -3,6 +3,7 @@
 #include "CropType.h"
 #include "ItemRules.h"
 #include "MarketPrice.h"
+#include "ShippingStreak.h"
 #include "Wallet.h"
 
 
@@ -56,7 +57,14 @@ FShippingPayout UShippingSubsystem::GetPayout(const FFarmInventory& InItems) con
 		Sold.Gold = MarketPrice::GetBatchValue(GetSellPrice(Item), Before, Sold.Count);
 		Total += Sold.Gold;
 	}
-	Payout.Total = static_cast<int32>(FMath::Min<int64>(Total, FWallet::GoldCap));
+	const auto Value = static_cast<int32>(FMath::Min<int64>(Total, FWallet::GoldCap));
+	Payout.Total = Value;
+	if (Payout.Sold.IsEmpty()) return Payout;
+
+	// Tonight is one more day in a row.
+	const int64 Bonus = static_cast<int64>(Value) * ShippingStreak::BonusPercent(Streak + 1) / 100;
+	Payout.Total = static_cast<int32>(FMath::Min<int64>(Value + Bonus, FWallet::GoldCap));
+	Payout.StreakBonus = Payout.Total - Value;
 	return Payout;
 }
 
@@ -69,6 +77,7 @@ FShippingPayout UShippingSubsystem::SellAll()
 {
 	const auto Payout = GetPayout(Bin);
 	for (const auto& Sold : Payout.Sold) RecentlySold.Add(Sold.Item.WithQuality(EHarvestQuality::Normal), Sold.Count);
+	Streak = Payout.Sold.IsEmpty() ? 0 : Streak + 1;
 	Bin.Reset();
 	return Payout;
 }
@@ -85,8 +94,9 @@ void UShippingSubsystem::RecoverMarket()
 	RecentlySold = Remembered;
 }
 
-void UShippingSubsystem::Restore(const FFarmInventory& InBin, const FFarmInventory& InRecentlySold)
+void UShippingSubsystem::Restore(const FFarmInventory& InBin, const FFarmInventory& InRecentlySold, int32 InStreak)
 {
+	Streak = FMath::Max(0, InStreak);
 	Bin = InBin;
 	RecentlySold = InRecentlySold;
 }

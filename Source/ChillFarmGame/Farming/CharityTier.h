@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // Which donation tier the total donated money reaches. A pure rule: it takes the total and gives
-// back a tier, and never touches the world. Nothing in the game uses it yet.
+// back a tier, and never touches the world. FVillageLife asks it.
 namespace CharityTier
 {
 	// The tier thresholds, lowest first: a tier starts at its threshold, tier 0 covers everything

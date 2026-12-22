@@ -79,7 +79,8 @@ AVillage::AVillage()
 		Mesh->AnimationData.AnimToPlay = bQuinn ? QuinnIdle.Object : MannyIdle.Object;
 		Mesh->AnimationData.bSavedLooping = true;
 		Mesh->AnimationData.bSavedPlaying = true;
-		// The seller stands right before the stall: the click has to reach the stall behind them.
+		// Clicks are taken by the slimmer shape of SpawnPeople: the seller stands right before the stall, which has
+		// to stay in reach of the cursor on both sides of them.
 		Mesh->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 		Mesh->SetCanEverAffectNavigation(false);
 		Mesh->SetVisibility(false);
@@ -95,23 +96,39 @@ void AVillage::Tick(float DeltaSeconds)
 
 void AVillage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (Stall && EndPlayReason == EEndPlayReason::Destroyed) Stall->Destroy();
+	if (EndPlayReason == EEndPlayReason::Destroyed)
+	{
+		if (Stall) Stall->Destroy();
+		if (Board) Board->Destroy();
+		for (const auto& Person : People) if (Person) Person->Destroy();
+	}
 	Stall = nullptr;
+	Board = nullptr;
+	People.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
-void AVillage::Build(const FVillagePlan& InPlan)
+void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 {
 	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	if (!TileWorld || !TileWorld->HasTiles() || !Boxes.IsEmpty()) return;
 
 	Plan = InPlan;
+	bHome = bInHome;
 	const auto& Grid = TileWorld->GetGrid();
+	// Without room for a board of its own, it stands where the well would.
+	const auto bHasBoard = Plan.Buildings.ContainsByPredicate([](const FVillageBuilding& InBuilding) { return InBuilding.Kind == EVillageBuildingKind::Noticeboard; });
+	const auto BoardKind = bHasBoard ? EVillageBuildingKind::Noticeboard : EVillageBuildingKind::Well;
 	for (const auto& Building : Plan.Buildings)
 	{
 		if (Building.Kind == EVillageBuildingKind::SeedStall)
 		{
-			SpawnStall(Building);
+			Stall = SpawnStation(Building, [this](AFarmStation& InStation) { InStation.SetVillageStall(VillageSchedule::GetShopHours(), bHome); });
+			continue;
+		}
+		if (bHome && Building.Kind == BoardKind)
+		{
+			Board = SpawnStation(Building, [](AFarmStation& InStation) { InStation.SetKind(EFarmStationKind::Noticeboard); });
 			continue;
 		}
 
@@ -119,6 +136,7 @@ void AVillage::Build(const FVillagePlan& InPlan)
 		AddBox(Placed.Body, VillagePrivate::GetColor(Building.Kind));
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
 	}
+	if (bHome) SpawnPeople();
 	UpdateVillagers();
 }
 
@@ -141,7 +159,7 @@ void AVillage::AddBox(const FVillageBox& InBox, const FLinearColor& InColor)
 	Boxes.Add(Box);
 }
 
-void AVillage::SpawnStall(const FVillageBuilding& InBuilding)
+AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp)
 {
 	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
 	const auto& Layout = Grid.GetLayout();
@@ -151,11 +169,27 @@ void AVillage::SpawnStall(const FVillageBuilding& InBuilding)
 	// The station's shapes are made for one tile. A little less than the footprint leaves room to walk past.
 	constexpr double StallFill = 0.9;
 	const FTransform Transform(FRotator(0.0, VillageBoxes::YawOf(InBuilding.Facing), 0.0), Middle, FVector(InBuilding.Size.X * StallFill));
-	Stall = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform, this);
-	if (!Stall) return;
+	auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform, this);
+	if (!Station) return nullptr;
 
-	Stall->SetVillageStall(VillageSchedule::GetShopHours());
-	Stall->FinishSpawning(Transform);
+	InSetUp(*Station);
+	Station->FinishSpawning(Transform);
+	return Station;
+}
+
+void AVillage::SpawnPeople()
+{
+	for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+	{
+		auto* Person = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), GetActorTransform(), this);
+		if (!Person) return;
+
+		Person->SetVillager(Villager);
+		Person->FinishSpawning(GetActorTransform());
+		// Until they are sent somewhere.
+		Person->SetActorEnableCollision(false);
+		People.Add(Person);
+	}
 }
 
 void AVillage::UpdateVillagers()
@@ -180,6 +214,9 @@ void AVillage::MoveVillager(int32 InVillager, const FVillagerPost& InPost)
 {
 	auto* Mesh = Villagers[InVillager].Get();
 	Mesh->SetVisibility(!InPost.bIndoors);
+	// Nobody to click on indoors.
+	auto* Person = GetPerson(InVillager);
+	if (Person) Person->SetActorEnableCollision(!InPost.bIndoors);
 	if (InPost.bIndoors) return;
 
 	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
@@ -194,4 +231,5 @@ void AVillage::MoveVillager(int32 InVillager, const FVillagerPost& InPost)
 	const auto Look = VillagePrivate::GetLookOffset(Plan, InPost.Tile);
 	const auto Yaw = FVector(Look.X, Look.Y, 0.0).Rotation().Yaw + MeshYawOffset;
 	Mesh->SetWorldLocationAndRotation(Location, FRotator(0.0, Yaw, 0.0));
+	if (Person) Person->SetActorLocation(Location);
 }

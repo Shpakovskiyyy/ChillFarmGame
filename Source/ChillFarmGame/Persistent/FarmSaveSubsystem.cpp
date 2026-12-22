@@ -14,6 +14,7 @@
 #include "FarmSaveMigration.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "VillageLifeSubsystem.h"
 #include "VillageSubsystem.h"
 #include "WildSubsystem.h"
 #include "WorldGenerationVersion.h"
@@ -266,9 +267,11 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	{
 		FarmSave::SaveItems(Shipping->GetBin(), OutSave.ShippingBin);
 		FarmSave::SaveItems(Shipping->GetRecentlySold(), OutSave.RecentlySold);
+		OutSave.ShippingStreak = Shipping->GetStreak();
 	}
 
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr) OutSave.Yard = Animals->GetYard();
+	if (const auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) OutSave.Village = Village->GetLife();
 	OutSave.Wild = FSavedWild();
 	if (const auto* WildWorld = Wild.Get()) WildWorld->CaptureTo(OutSave.Wild);
 
@@ -431,8 +434,11 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		FarmSave::LoadItems(InSave.ShippingBin, Bin);
 		FFarmInventory RecentlySold;
 		FarmSave::LoadItems(InSave.RecentlySold, RecentlySold);
-		Shipping->Restore(Bin, RecentlySold);
+		Shipping->Restore(Bin, RecentlySold, InSave.ShippingStreak);
 	}
+
+	// Also on a changed map: friends are not tied to a place.
+	if (auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) Village->Restore(InSave.Village);
 
 	if (auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{
