@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-// How deep the snow makes walking slower. Pure numbers: nothing in the game reads them yet.
+// How deep the snow makes walking slower. UFarmerComponent::SetInSnow applies it.
 namespace SnowWalking
 {
 	// Cover depth where the slowdown is at its strongest; deeper snow does not slow more.

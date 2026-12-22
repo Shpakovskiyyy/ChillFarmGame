@@ -1,5 +1,5 @@
 // The controller's part for placed things and worn paths: picking a thing under the cursor, its tap and its wheel,
-// placing what is in hand with its ghost, and counting the farmer's steps.
+// placing what is in hand with its ghost, counting the farmer's steps, and the ground's effect on their speed.
 
 #include "ChillFarmGamePlayerController.h"
 
@@ -10,6 +10,7 @@
 #include "PlacingGhost.h"
 #include "RadialMenuWidget.h"
 #include "TileWorldSubsystem.h"
+#include "WeatherSubsystem.h"
 
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -156,6 +157,11 @@ void AChillFarmGamePlayerController::UpdatePathSteps()
 	if (LastSteppedTile.IsSet() && LastSteppedTile.GetValue() != Standing) PathWear->Step(Standing);
 	LastSteppedTile = Standing;
 	Farmer->SetOnPath(PathWear->GetWear().IsTrodden(Standing));
+
+	const auto* Weather = GetWorld()->GetSubsystem<UWeatherSubsystem>();
+	const auto* Tile = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid().FindTile(Standing);
+	const auto Cover = Weather && Weather->HasSeed() ? Weather->GetSnowCover() : 0.f;
+	Farmer->SetInSnow(Cover, Tile && Tile->Type == ETileType::Road);
 }
 
 #undef LOCTEXT_NAMESPACE

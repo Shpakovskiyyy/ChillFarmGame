@@ -49,13 +49,25 @@ public:
 	// How full the puddles are now, 0..1 (WeatherRules::GetPuddleLevel).
 	float GetPuddleLevel() const;
 
+	// How much snow lies on the ground now, 0..1 (SnowRules::GetCover).
+	float GetSnowCover() const;
+
+	// Today's temperature on the farm, and the coldest of the night that follows, in degrees Celsius
+	// (NightFrost). The night freezes at 0 or below.
+	int32 GetTemperature() const;
+	int32 GetNightTemperature() const;
+	bool IsFrostTonight() const { return GetNightTemperature() <= 0; }
+
 	bool HasSeed() const { return bHasSeed; }
 	int32 GetSeed() const { return Seed; }
 
 public:
-	FWeatherWeights Weights;
+	// How often each weather comes. Unset: as the season has it (WeatherRules::GetSeasonWeights).
+	TOptional<FWeatherWeights> Weights;
 
 private:
+	int32 GetDay() const;
+	FDayWeather GetWeatherFor(int32 InDay) const;
 	void FindSeed();
 	void HandleTileChanged(const FTileChange& InChange);
 	int32 WaterDryFarmland();

@@ -65,6 +65,12 @@ public:
 	// The crops this night would bring on: watered, in season and not ripe yet.
 	TArray<FIntPoint> GetGrowingTonight(int32 InDay) const;
 
+	// The crops a night this cold (degrees Celsius) kills: at frost, all that do not grow in winter.
+	TArray<FIntPoint> GetKilledBy(int32 InNightTemperature) const;
+
+	// Removes the crops the night's cold kills, ripe ones too. The farmland stays. Returns how many died.
+	int32 Freeze(int32 InNightTemperature);
+
 	// Puts back a crop from a save game: planted like Plant (empty farmland only), then set to the
 	// saved growth state, clamped to the type's stages in case the asset changed since.
 	bool RestoreCrop(const FIntPoint& InTile, const UCropType& InType, const FCropState& InState);

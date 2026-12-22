@@ -139,6 +139,8 @@ public:
 	bool IsSprinting() const { return SprintSpeed.Factor > 1.f; }
 	// Walking on a worn path is faster (PathSpeed).
 	void SetOnPath(bool bInOnPath);
+	// Snow on the ground (0..1) slows the farmer down, except on a road (SnowWalking).
+	void SetInSnow(float InCover, bool bInOnRoad);
 	// What the inventory weighs. Past half of CarryCapacity it slows the farmer down (CarryLoad::SpeedFor).
 	float GetCarriedLoad() const;
 
@@ -253,6 +255,7 @@ private:
 	FSpeedSource SprintSpeed;
 	FSpeedSource LoadSpeed;
 	FSpeedSource PathSpeedSource;
+	FSpeedSource SnowSpeed;
 
 	FIntPoint GatherTile = FIntPoint::ZeroValue;
 	int32 GatherHits = 0;

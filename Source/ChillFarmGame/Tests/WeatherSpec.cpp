@@ -70,6 +70,8 @@ namespace WeatherSpecPrivate
 			Weather = NewObject<UWeatherSubsystem>();
 			Weather->Bind(*Tiles, *Days);
 			Weather->SetSeed(Seed);
+			// The same odds all year, as FindDay searches with.
+			Weather->Weights = FWeatherWeights();
 		}
 
 		void SetTime(int32 InDay, float InTimeOfDay01) const

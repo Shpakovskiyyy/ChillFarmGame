@@ -410,6 +410,7 @@ namespace FarmStations
 				if (InContext.Weather && InContext.Weather->HasSeed())
 				{
 					Description.Lines.Add(FText::Format(LOCTEXT("BedForecast", "Tomorrow: {0}"), WeatherRules::DescribeDay(InContext.Weather->GetTomorrow())));
+					if (InContext.Weather->IsFrostTonight()) Description.Lines.Add(LOCTEXT("BedFrost", "Frost tonight"));
 				}
 				break;
 		}

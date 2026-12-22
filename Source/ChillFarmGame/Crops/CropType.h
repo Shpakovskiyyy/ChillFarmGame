@@ -94,7 +94,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "-1"))
 	int32 RegrowStage = INDEX_NONE;
 
-	// The seasons the crop grows in. Empty means all year. Out of season a watered crop only waits.
+	// The seasons the crop grows in. Empty means all year. Out of season a watered crop only waits, and a
+	// crop that does not grow in winter dies in the first frost.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	TArray<EFarmSeason> Seasons;
 

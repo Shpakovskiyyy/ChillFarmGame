@@ -6,7 +6,7 @@
 namespace SnowRules
 {
 	// Snow builds over the first four game hours of a snow day. A snow-free day after snow
-	// starts at full cover and melts over twelve hours. Hours are measured from the farm's dawn.
+	// starts at full cover and melts over twelve hours; a second snow day keeps full cover. Hours are measured from the farm's dawn.
 	CHILLFARMGAME_API float GetCover(EWeatherType InYesterday, EWeatherType InToday, float InHoursSinceDawn);
 
 	// Window centres are expressed in whole texels on a world-aligned grid.
