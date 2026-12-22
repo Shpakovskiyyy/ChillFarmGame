@@ -1,6 +1,7 @@
 #include "WeatherSubsystem.h"
 
 #include "DayCycleSubsystem.h"
+#include "Heatwave.h"
 #include "NightFrost.h"
 #include "SnowRules.h"
 #include "TileFarming.h"
@@ -183,6 +184,21 @@ float UWeatherSubsystem::GetSnowCover() const
 int32 UWeatherSubsystem::GetTemperature() const
 {
 	return NightFrost::GetDayTemperature(Seed, GetDay(), GetToday().Type);
+}
+
+int32 UWeatherSubsystem::GetHotDays() const
+{
+	// Past this many the soil dries no faster.
+	constexpr int32 MaxCounted = 10;
+	int32 HotDays = 0;
+	const int32 Today = GetDay();
+	for (int32 Day = Today; Day >= 1 && HotDays < MaxCounted; --Day)
+	{
+		const auto Type = Day == Today ? GetToday().Type : GetWeatherFor(Day).Type;
+		if (NightFrost::GetDayTemperature(Seed, Day, Type) < Heatwave::HotTemperature) break;
+		++HotDays;
+	}
+	return HotDays;
 }
 
 int32 UWeatherSubsystem::GetNightTemperature() const

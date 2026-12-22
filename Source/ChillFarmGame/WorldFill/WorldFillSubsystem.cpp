@@ -139,8 +139,10 @@ FResourceLook UWorldFillSubsystem::GetResourceLook(const UResourceTypeData& InTy
 uint32 UWorldFillSubsystem::DecorationKey(const FTileData& InTile)
 {
 	const uint32 Occupied = InTile.HasFlag(ETileFlags::Occupied) ? 1u : 0u;
+	// Crops change a field's fertility every night, and no decoration grows on one.
+	const uint32 Fertility = InTile.Type == ETileType::Farmland ? 0u : static_cast<uint32>(InTile.Fertility);
 	const uint32 Packed = static_cast<uint32>(InTile.Type) | (static_cast<uint32>(InTile.Biome) << 4) | (Occupied << 7)
-		| (static_cast<uint32>(InTile.Height) << 8) | (static_cast<uint32>(InTile.Slope) << 16) | (static_cast<uint32>(InTile.Fertility) << 20);
+		| (static_cast<uint32>(InTile.Height) << 8) | (static_cast<uint32>(InTile.Slope) << 16) | (Fertility << 20);
 	return HashCombineFast(Packed, static_cast<uint32>(InTile.Moisture));
 }
 

@@ -15,7 +15,7 @@ namespace FarmTools
 		auto Action = EFarmAction::None;
 		switch (InTool)
 		{
-			case EFarmTool::Hand:        Action = EFarmAction::Harvest; break;
+			case EFarmTool::Hand:        Action = InInput.bHasPick ? EFarmAction::Pick : EFarmAction::Harvest; break;
 			case EFarmTool::Hoe:         Action = EFarmAction::Till;    break;
 			case EFarmTool::WateringCan: Action = InTile.Type == ETileType::Water ? EFarmAction::Refill : EFarmAction::Water; break;
 			case EFarmTool::Seeds:       Action = EFarmAction::Plant;   break;
@@ -65,11 +65,11 @@ namespace FarmTools
 	{
 		switch (InTool)
 		{
-			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops");
+			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops and picks what grows wild");
 			case EFarmTool::Hoe:         return LOCTEXT("HoeDesc", "Tills grass and dirt into farmland");
 			case EFarmTool::WateringCan: return LOCTEXT("WateringCanDesc", "Waters dry farmland, once a day. Fill it at any water");
 			case EFarmTool::Seeds:       return LOCTEXT("SeedsDesc", "Plants on empty farmland");
-			case EFarmTool::Axe:         return LOCTEXT("AxeDesc", "Fells trees for wood");
+			case EFarmTool::Axe:         return LOCTEXT("AxeDesc", "Fells trees for wood. They grow back, but a sapling is cleared for good");
 			case EFarmTool::Pickaxe:     return LOCTEXT("PickaxeDesc", "Breaks rocks for stone");
 			case EFarmTool::Placeable:   return LOCTEXT("PlaceableDesc", "Put it on a free tile. Hold the use button on it to pick it up");
 			case EFarmTool::Rod:         return LOCTEXT("RodDesc", "Casts into water. Use it again when a fish bites");

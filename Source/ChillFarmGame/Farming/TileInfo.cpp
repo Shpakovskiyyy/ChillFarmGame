@@ -1,8 +1,10 @@
 #include "TileInfo.h"
 
 #include "CropGrowth.h"
+#include "CropGrowthPoints.h"
 #include "CropType.h"
 #include "ResourceType.h"
+#include "WildRules.h"
 
 #define LOCTEXT_NAMESPACE "TileInfo"
 
@@ -24,7 +26,8 @@ namespace TileInfo
 		}
 	}
 
-	FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop, const FTileResource* InResource)
+	FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop, const FTileResource* InResource,
+		float InGrowthSpeed)
 	{
 		FTileDescription Description;
 		Description.Title = InTile.IsSlope()
@@ -36,13 +39,24 @@ namespace TileInfo
 			const auto& Type = *InCrop->Type;
 			if (CropGrowth::IsRipe(InCrop->State, Type))
 			{
-				Description.Lines.Add(FText::Format(LOCTEXT("CropRipe", "{0}: ripe, ready to harvest"), Type.DisplayName));
+				switch (CropGrowth::GetRipeness(InCrop->State, Type))
+				{
+					case ECropRipeness::Ripe:     Description.Lines.Add(FText::Format(LOCTEXT("CropRipe", "{0}: ripe, ready to harvest"), Type.DisplayName)); break;
+					case ECropRipeness::Overripe: Description.Lines.Add(FText::Format(LOCTEXT("CropOverripe", "{0}: overripe, harvest it soon"), Type.DisplayName)); break;
+					default:                      Description.Lines.Add(FText::Format(LOCTEXT("CropRotten", "{0}: rotten, good for compost"), Type.DisplayName)); break;
+				}
 			}
 			else
 			{
 				Description.Lines.Add(FText::Format(LOCTEXT("CropGrowing", "{0}: stage {1} of {2}, ripe in {3} watered {3}|plural(one=day,other=days)"),
 					Type.DisplayName, FText::AsNumber(InCrop->State.Stage + 1), FText::AsNumber(Type.NumStages()),
-					FText::AsNumber(CropGrowth::DaysUntilRipe(InCrop->State, Type))));
+					FText::AsNumber(CropGrowth::DaysUntilRipe(InCrop->State, Type, InGrowthSpeed))));
+				const int32 Speed = FMath::RoundToInt32(InGrowthSpeed * 100.f);
+				if (Speed != 100) Description.Lines.Add(FText::Format(LOCTEXT("CropSpeed", "Grows at {0}% speed"), FText::AsNumber(Speed)));
+			}
+			if (InCrop->State.Health < CropGrowthPoints::FullHealth)
+			{
+				Description.Lines.Add(FText::Format(LOCTEXT("CropHealth", "Health {0}%"), FText::AsNumber(InCrop->State.Health)));
 			}
 		}
 
@@ -72,7 +86,13 @@ namespace TileInfo
 		{
 			const auto& Type = *InResource->Type;
 			const auto Name = Type.DisplayName.IsEmpty() ? FText::FromName(Type.GetResourceId()) : Type.DisplayName;
-			Description.Lines.Add(Type.bBlocksMovement
+			if (InResource->Growth < 1.f)
+			{
+				Description.Lines.Add(WildRules::IsSapling(InResource->Growth)
+					? FText::Format(LOCTEXT("Sapling", "{0} sapling: cut it now and it will not grow back"), Name)
+					: FText::Format(LOCTEXT("YoungTree", "Young {0}, still growing"), Name));
+			}
+			else Description.Lines.Add(Type.bBlocksMovement
 				? FText::Format(LOCTEXT("ResourceBlocks", "{0} stands here"), Name)
 				: FText::Format(LOCTEXT("ResourceGrows", "{0} grows here"), Name));
 		}

@@ -13,6 +13,7 @@ class UDayCycleSubsystem;
 class UFarmSaveGame;
 class UFarmlandRevertSubsystem;
 class UPathWearSubsystem;
+class UWildSubsystem;
 class UPlaceableSubsystem;
 class UResourceSubsystem;
 class UTileWorldSubsystem;
@@ -75,7 +76,8 @@ public:
 	// All but the first two are optional (only game worlds have them).
 	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
 		UFarmlandRevertSubsystem* InRevert = nullptr, UResourceSubsystem* InResources = nullptr,
-		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr);
+		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr,
+		UWildSubsystem* InWild = nullptr);
 
 	// Nothing a save holds is put back under these villages' buildings. Optional, like the day cycle.
 	void SetVillages(const UVillageSubsystem* InVillages);
@@ -136,6 +138,7 @@ private:
 	TWeakObjectPtr<UResourceSubsystem> Resources;
 	TWeakObjectPtr<UPlaceableSubsystem> Placeables;
 	TWeakObjectPtr<UPathWearSubsystem> PathWear;
+	TWeakObjectPtr<UWildSubsystem> Wild;
 	TWeakObjectPtr<const UVillageSubsystem> Villages;
 
 	// Generated value of every tile something other than generation has changed since the map was set.

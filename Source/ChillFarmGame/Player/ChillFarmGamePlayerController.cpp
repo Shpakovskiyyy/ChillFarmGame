@@ -32,6 +32,7 @@
 #include "AimDotWidget.h"
 #include "AnimalSubsystem.h"
 #include "CFGCollision.h"
+#include "ClickTrace.h"
 #include "ChillFarmGameCharacter.h"
 #include "OcclusionRules.h"
 #include "SkyController.h"
@@ -43,12 +44,15 @@
 #include "FarmActions.h"
 #include "FarmerAttributeSet.h"
 #include "FarmerComponent.h"
+#include "FieldNews.h"
 #include "FarmerEffects.h"
 #include "FarmerHudWidget.h"
 #include "FarmItems.h"
 #include "FishingAbility.h"
 #include "FishType.h"
 #include "HenhouseStation.h"
+#include "VillageLife.h"
+#include "VillageStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "NightFrost.h"
@@ -59,6 +63,7 @@
 #include "TileInfo.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WildSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "ChillFarmGamePlayerController"
 
@@ -155,6 +160,15 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 		const auto bFrostTonight = Weather && Weather->HasSeed() && Weather->IsFrostTonight();
 		Lines.Append(NightFrost::GetNews(DayCycle ? DayCycle->GetFrostKills() : 0, CropWorld->GetKilledBy(0).Num(), bFrostTonight, InDay));
 	}
+	if (const auto* CropWorld = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr)
+	{
+		FFieldNews News;
+		News.StormHits = DayCycle ? DayCycle->GetStormHits() : 0;
+		News.Overripe = CropWorld->CountRipe(ECropRipeness::Overripe);
+		News.Rotten = CropWorld->CountRipe(ECropRipeness::Rotten);
+		News.HotDays = Weather && Weather->HasSeed() ? Weather->GetHotDays() : 0;
+		Lines.Append(News.GetLines());
+	}
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{
 		const auto& Night = Animals->GetLastNight();
@@ -162,6 +176,7 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 		if (Night.Hatched > 0) Lines.Add(LOCTEXT("Hatched", "A chick has hatched"));
 		if (Night.Hungry > 0) Lines.Add(FText::Format(LOCTEXT("Hungry", "Hungry hens: {0}. Buy feed"), FText::AsNumber(Night.Hungry)));
 	}
+	Lines.Append(VillageLife::GetNews(InDay));
 	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
 	{
 		Lines.Add(FText::Format(LOCTEXT("ShortNight", "A short night: energy {0}"), FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy()))));
@@ -173,7 +188,7 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 AFarmStation* AChillFarmGamePlayerController::FindStationUnderCursor() const
 {
 	FHitResult Hit;
-	if (!TraceTarget(ECC_Visibility, Hit)) return nullptr;
+	if (!TraceThing(Hit)) return nullptr;
 	return Cast<AFarmStation>(Hit.GetActor());
 }
 
@@ -226,7 +241,7 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 			ShowMessage(FText::Format(LOCTEXT("DebtNow", "Debt: {0}g"), FText::AsNumber(Farmer->GetAccounts().Debt)));
 			break;
 		default:
-			ShowMessage(HenhouseStation::GetMessage(InOption));
+			ShowMessage(VillageStation::IsVillageVerb(InOption.Verb) ? VillageStation::GetMessage(InOption, InStation.MakeContext(Farmer)) : HenhouseStation::GetMessage(InOption));
 			break;
 	}
 	return true;
@@ -235,7 +250,7 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 AFarmAnimal* AChillFarmGamePlayerController::FindAnimalUnderCursor() const
 {
 	FHitResult Hit;
-	return TraceTarget(ECC_Visibility, Hit) ? Cast<AFarmAnimal>(Hit.GetActor()) : nullptr;
+	return TraceThing(Hit) ? Cast<AFarmAnimal>(Hit.GetActor()) : nullptr;
 }
 
 void AChillFarmGamePlayerController::CastRod(const FIntPoint& InTile)
@@ -706,6 +721,16 @@ bool AChillFarmGamePlayerController::TraceTarget(ECollisionChannel InChannel, FH
 	return GetHitResultAtScreenPosition(FVector2D(Width * 0.5, Height * 0.5), InChannel, Params, OutHit);
 }
 
+bool AChillFarmGamePlayerController::TraceThing(FHitResult& OutHit) const
+{
+	if (!TraceTarget(ECC_Visibility, OutHit)) return false;
+	if (!ClickTrace::IsWild(OutHit.GetComponent())) return true;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ClickThing), true, bAiming ? GetPawn() : nullptr);
+	const FVector Start = OutHit.TraceStart;
+	const FVector End = OutHit.TraceEnd;
+	return GetWorld() && ClickTrace::Trace(*GetWorld(), Start, End, Params, OutHit);
+}
+
 bool AChillFarmGamePlayerController::GetGroundUnderCursor(FVector& OutLocation) const
 {
 	FHitResult Hit;
@@ -955,7 +980,9 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 
 	const auto Result = Farmer->DoFarmAction(InAction, InTile, InSlot, Facing);
 	if (Result.bDone && InAction == TileFarming::EFarmAction::Refill) ShowMessage(LOCTEXT("CanFilled", "The can is full"));
-	if (Result.Crop) ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Crop->DisplayName));
+	if (Result.Crop) ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Result.Yield),
+		ItemRules::GetName(FItemKey::OfCrop(EItemKind::Produce, Result.Crop, Result.Quality))));
+	if (Result.bDone && InAction == TileFarming::EFarmAction::Fertilize) ShowMessage(LOCTEXT("Fertilized", "Compost worked into the soil"));
 	if (Result.Item) ShowMessage(FText::Format(LOCTEXT("Gathered", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Item->DisplayName));
 	if (Result.HitsLeft > 0) ShowMessage(FText::Format(LOCTEXT("HitsLeft", "{0} more {0}|plural(one=hit,other=hits)"), Result.HitsLeft));
 	if (Result.bLevelUp) ShowMessage(FText::Format(LOCTEXT("LevelUp", "Level {0}!"), FText::AsNumber(Farmer->GetLevel())));
@@ -1084,7 +1111,9 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	{
 		switch (Action)
 		{
-			case TileFarming::EFarmAction::Harvest: TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hand) }); break;
+			case TileFarming::EFarmAction::Harvest:
+			case TileFarming::EFarmAction::Pick:
+			case TileFarming::EFarmAction::Fertilize: TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hand) }); break;
 			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
 			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
 			case TileFarming::EFarmAction::Refill:  TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
@@ -1107,14 +1136,17 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		Entry.bEnabled = bInReach && Block == EFarmActionBlock::None;
 		Entry.Description = !bInReach ? LOCTEXT("OutOfReach", "Out of reach: walk closer")
 			: Block != EFarmActionBlock::None ? DescribeBlock(Block)
+			: Choice.Action == TileFarming::EFarmAction::Fertilize ? LOCTEXT("FertilizeDesc", "Better soil, and the crop on it grows faster")
 			: FarmTools::GetToolDescription(Choice.Slot.Tool);
 
 		const auto Cost = FText::Format(LOCTEXT("EnergyCost", "{0} energy"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetEnergyCost(Choice.Action))));
 		switch (Choice.Action)
 		{
 			case TileFarming::EFarmAction::Harvest: Entry.Label = LOCTEXT("Harvest", "Harvest"); Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Pick:    Entry.Label = LOCTEXT("Pick", "Pick");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Fertilize: Entry.Label = LOCTEXT("Fertilize", "Spread compost"); Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Refill:  Entry.Label = LOCTEXT("Refill", "Fill the can"); break;
 			case TileFarming::EFarmAction::Chop:    Entry.Label = LOCTEXT("Chop", "Chop");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Mine:    Entry.Label = LOCTEXT("Mine", "Mine");       Entry.Detail = Cost; break;
@@ -1128,7 +1160,13 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	}
 
 	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
-	const auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr);
+	auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr,
+		Crops->GetGrowthSpeed(Target));
+	const auto* Wild = GetWorld()->GetSubsystem<UWildSubsystem>();
+	if (const auto Pick = Wild ? Wild->FindPick(Target) : FWildPick(); Pick.IsValid())
+	{
+		Info.Lines.Add(FText::Format(LOCTEXT("ToPick", "{0} x{1} to pick"), Pick.Item->DisplayName, FText::AsNumber(Pick.Count)));
+	}
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
 	ShowTileWheel();

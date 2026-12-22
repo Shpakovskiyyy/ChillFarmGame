@@ -147,9 +147,12 @@ namespace TileTestUtils
 				const ETileType Type = CharToType(Row[X]);
 				if (Type == ETileType::ETileType_MAX) continue;
 
-				Grid.ApplyMutation(FIntPoint(X, Y), FTileMutation()
+				auto Mutation = FTileMutation()
 					.SetType(Type)
-					.SetBiome(Type == ETileType::Water ? EBiomeType::Water : LandBiome));
+					.SetBiome(Type == ETileType::Water ? EBiomeType::Water : LandBiome);
+				// Ordinary soil, on which a crop grows at its normal speed.
+				if (Type == ETileType::Farmland) Mutation.SetFertility(50);
+				Grid.ApplyMutation(FIntPoint(X, Y), Mutation);
 			}
 			++Y;
 		}
@@ -336,6 +339,8 @@ namespace TileFarming
 			case EFarmAction::Refill:  return TEXT("Refill");
 			case EFarmAction::Chop:    return TEXT("Chop");
 			case EFarmAction::Mine:    return TEXT("Mine");
+			case EFarmAction::Fertilize: return TEXT("Fertilize");
+			case EFarmAction::Pick:    return TEXT("Pick");
 			default:                   return TEXT("None");
 		}
 	}

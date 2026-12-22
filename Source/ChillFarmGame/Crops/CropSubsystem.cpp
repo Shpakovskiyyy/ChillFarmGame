@@ -1,9 +1,15 @@
 #include "CropSubsystem.h"
 
+#include "CropBook.h"
+#include "CropGrowthPoints.h"
+#include "CropShade.h"
 #include "CropType.h"
 #include "CropVisuals.h"
 #include "FarmCalendar.h"
+#include "FertilizerBoost.h"
 #include "SoilWater.h"
+#include "StormDamage.h"
+#include "StormShelter.h"
 #include "Temperature.h"
 #include "TileWorldSubsystem.h"
 #include "Engine/World.h"
@@ -19,6 +25,7 @@ void UCropSubsystem::Deinitialize()
 {
 	UnbindFromTileWorld();
 	Crops.Reset();
+	Rotation.Reset();
 	Super::Deinitialize();
 }
 
@@ -70,6 +77,7 @@ bool UCropSubsystem::Plant(const FIntPoint& InTile, const UCropType& InType)
 
 	auto& Crop = Crops.Add(InTile);
 	Crop.Type = &InType;
+	CropRotation::Plant(Rotation.FindOrAdd(InTile), InType.GetCropId());
 
 	const FIntPoint Changed[] = { InTile };
 	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
@@ -82,13 +90,19 @@ bool UCropSubsystem::CanHarvest(const FIntPoint& InTile) const
 	return Crop && Crop->Type && CropGrowth::IsRipe(Crop->State, *Crop->Type);
 }
 
+FCropHarvest UCropSubsystem::GetHarvest(const FIntPoint& InTile) const
+{
+	const auto* Crop = Crops.Find(InTile);
+	return Crop && Crop->Type ? CropGrowth::GetHarvest(Crop->State, *Crop->Type) : FCropHarvest();
+}
+
 int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 {
 	if (!CanHarvest(InTile)) return 0;
 
 	auto& Crop = Crops[InTile];
 	const auto& Type = *Crop.Type;
-	const int32 Yield = FMath::Max(1, Type.HarvestYield);
+	const int32 Yield = CropGrowth::GetHarvest(Crop.State, Type).Count;
 
 	if (!CropGrowth::Regrow(Crop.State, Type)) Crops.Remove(InTile);
 
@@ -96,6 +110,48 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 	const FIntPoint Changed[] = { InTile };
 	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
 	return Yield;
+}
+
+float UCropSubsystem::GetGrowthSpeed(const FIntPoint& InTile) const
+{
+	const auto* Crop = Crops.Find(InTile);
+	const auto* Tiles = TileWorld.Get();
+	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
+	if (!Crop || !Crop->Type || !Tile) return 1.f;
+
+	TSet<FIntPoint> Tall;
+	TArray<FName> Neighbours;
+	for (int32 Y = -1; Y <= 1; ++Y)
+	{
+		for (int32 X = -1; X <= 1; ++X)
+		{
+			const auto Beside = InTile + FIntPoint(X, Y);
+			const auto* Other = Beside == InTile ? nullptr : Crops.Find(Beside);
+			if (!Other || !Other->Type) continue;
+			Neighbours.Add(Other->Type->GetCropId());
+			if (Other->Type->bTall && Other->State.Stage > 0) Tall.Add(Beside);
+		}
+	}
+
+	const auto* Memory = Rotation.Find(InTile);
+	const auto Rate = CropGrowth::BaseRate
+		* (Memory ? CropRotation::GetGrowthMultiplier(*Memory) : 1.f)
+		* Companions::GetGrowthMultiplier(Crop->Type->GetCropId(), Neighbours, UCropBook::Get().Companions)
+		* FertilizerBoost::GrowthPercent(Crop->State.Fertilizer) / 100.f;
+	return CropGrowthPoints::GetNightlyGrowth(Rate, 1.f, Tile->Fertility, CropShade::GetSunlight(InTile, Tall, Crop->Type->bTall));
+}
+
+bool UCropSubsystem::CanFertilize(const FIntPoint& InTile) const
+{
+	const auto* Crop = Crops.Find(InTile);
+	return Crop && Crop->Type && !CropGrowth::IsRipe(Crop->State, *Crop->Type) && Crop->State.Fertilizer < FertilizerBoost::NumGrades - 1;
+}
+
+bool UCropSubsystem::Fertilize(const FIntPoint& InTile)
+{
+	if (!CanFertilize(InTile)) return false;
+	++Crops[InTile].State.Fertilizer;
+	return true;
 }
 
 TArray<FIntPoint> UCropSubsystem::GetGrowingTonight(int32 InDay) const
@@ -110,7 +166,7 @@ TArray<FIntPoint> UCropSubsystem::GetGrowingTonight(int32 InDay) const
 		const UCropType* Type = Pair.Value.Type;
 		if (!Type || !Type->GrowsIn(Season) || CropGrowth::IsRipe(Pair.Value.State, *Type)) continue;
 		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
-		if (Tile && SoilWater::GetWaterFactor(Tile->Water, Type->WaterRange) >= 1.f) Growing.Add(Pair.Key);
+		if (Tile && SoilWater::GetWaterFactor(Tile->Water, Type->WaterRange) > 0.f) Growing.Add(Pair.Key);
 	}
 	return Growing;
 }
@@ -123,21 +179,71 @@ int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkippe
 	// The season of the day the night ends: an out-of-season crop only waits, it keeps its state.
 	const auto Season = FarmCalendar::GetSeason(InDay);
 
+	// All the speeds first: a crop that comes up tonight shades its neighbours from tomorrow on.
+	TMap<FIntPoint, float> Speeds;
+	Speeds.Reserve(Crops.Num());
+	for (const auto& Pair : Crops) Speeds.Add(Pair.Key, GetGrowthSpeed(Pair.Key));
+
+	int32 Grown = 0;
 	TArray<FIntPoint> Changed;
+	TArray<FIntPoint> Fallen;
 	for (auto& Pair : Crops)
 	{
 		const auto* Type = Pair.Value.Type.Get();
-		if (!Type || !Type->GrowsIn(Season) || InSkipped.Contains(Pair.Key)) continue;
+		if (!Type) continue;
+
+		auto& State = Pair.Value.State;
+		if (CropGrowth::IsRipe(State, *Type))
+		{
+			const auto Before = CropGrowth::GetRipeness(State, *Type);
+			const auto After = CropGrowth::WaitOvernight(State, *Type);
+			if (After == Before) continue;
+			Changed.Add(Pair.Key);
+			if (After == ECropRipeness::Fallen && !CropGrowth::Regrow(State, *Type)) Fallen.Add(Pair.Key);
+			continue;
+		}
+		if (!Type->GrowsIn(Season) || InSkipped.Contains(Pair.Key)) continue;
 
 		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
 		if (!Tile) continue;
 
 		const auto WaterFactor = SoilWater::GetWaterFactor(Tile->Water, Type->WaterRange);
-		if (CropGrowth::GrowOvernight(Pair.Value.State, *Type, WaterFactor)) Changed.Add(Pair.Key);
+		CropGrowth::ApplyWater(State, WaterFactor);
+		if (!CropGrowth::GrowOvernight(State, *Type, WaterFactor * Speeds[Pair.Key])) continue;
+		++Grown;
+		Changed.Add(Pair.Key);
 	}
+	for (const auto& Tile : Fallen) Crops.Remove(Tile);
 
 	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
-	return Changed.Num();
+	return Grown;
+}
+
+int32 UCropSubsystem::HitByStorm(int32 InSeed, int32 InDay, TConstArrayView<FIntPoint> InShelters)
+{
+	TArray<StormShelter::FShelter> Shelters;
+	for (const auto& Tile : InShelters) Shelters.AddDefaulted_GetRef().Tile = Tile;
+
+	int32 Hits = 0;
+	for (auto& Pair : Crops)
+	{
+		const int32 Chance = StormDamage::GetChancePercent(EWeatherType::Storm, StormShelter::IsProtected(Pair.Key, Shelters));
+		if (!StormDamage::IsHit(InSeed, InDay, Pair.Key, Chance)) continue;
+		CropGrowth::Hurt(Pair.Value.State, CropGrowth::StormDamage);
+		++Hits;
+	}
+	return Hits;
+}
+
+int32 UCropSubsystem::CountRipe(ECropRipeness InRipeness) const
+{
+	int32 Count = 0;
+	for (const auto& Pair : Crops)
+	{
+		const UCropType* Type = Pair.Value.Type;
+		if (Type && CropGrowth::IsRipe(Pair.Value.State, *Type) && CropGrowth::GetRipeness(Pair.Value.State, *Type) == InRipeness) ++Count;
+	}
+	return Count;
 }
 
 TArray<FIntPoint> UCropSubsystem::GetKilledBy(int32 InNightTemperature) const
@@ -167,8 +273,13 @@ bool UCropSubsystem::RestoreCrop(const FIntPoint& InTile, const UCropType& InTyp
 
 	auto& Crop = Crops.Add(InTile);
 	Crop.Type = &InType;
+	Crop.State = InState;
 	Crop.State.Stage = static_cast<uint8>(FMath::Clamp<int32>(InState.Stage, 0, InType.GetLastStage()));
-	Crop.State.DaysInStage = Crop.State.Stage == InState.Stage ? InState.DaysInStage : 0;
+	if (Crop.State.Stage != InState.Stage) Crop.State.DaysInStage = 0;
+	Crop.State.Progress = FMath::Min<uint8>(InState.Progress, 99);
+	Crop.State.Health = static_cast<uint8>(FMath::Clamp<int32>(InState.Health, CropGrowth::MinHealth, CropGrowthPoints::FullHealth));
+	Crop.State.Stress = static_cast<uint8>(FMath::Min<int32>(InState.Stress, CropGrowthPoints::MaxStress));
+	Crop.State.Fertilizer = static_cast<uint8>(FMath::Min<int32>(InState.Fertilizer, FertilizerBoost::NumGrades - 1));
 
 	const FIntPoint Changed[] = { InTile };
 	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
@@ -179,7 +290,9 @@ void UCropSubsystem::HandleTileChanged(const FTileChange& InChange)
 {
 	// Only farmland holds crops: a tile turned back into something else (an editor tool, a building)
 	// takes its crop with it.
-	if (InChange.After.Type == ETileType::Farmland || !Crops.Contains(InChange.Coordinates)) return;
+	if (InChange.After.Type == ETileType::Farmland) return;
+	Rotation.Remove(InChange.Coordinates);
+	if (!Crops.Contains(InChange.Coordinates)) return;
 
 	Crops.Remove(InChange.Coordinates);
 	const FIntPoint Changed[] = { InChange.Coordinates };
@@ -191,8 +304,19 @@ void UCropSubsystem::HandleWorldReset()
 	RemoveAll();
 }
 
+void UCropSubsystem::RestoreRotation(const FIntPoint& InTile, const CropRotation::FRotationMemory& InMemory)
+{
+	const auto* Tiles = TileWorld.Get();
+	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
+	if (!Tile || Tile->Type != ETileType::Farmland || InMemory.LastCrop.IsNone()) return;
+
+	auto& Memory = Rotation.Add(InTile, InMemory);
+	Memory.Repeats = FMath::Clamp(Memory.Repeats, 0, CropRotation::MaxRepeats);
+}
+
 void UCropSubsystem::RemoveAll()
 {
+	Rotation.Reset();
 	if (Crops.IsEmpty()) return;
 
 	TArray<FIntPoint> Changed;

@@ -52,7 +52,8 @@ public:
 	int32 AddItem(const FItemKey& InItem, int32 InCount);
 	int32 AddItem(EItemKind InKind, const UCropType* InCrop, int32 InCount) { return AddItem(FItemKey::OfCrop(InKind, InCrop), InCount); }
 	bool RemoveItem(const FItemKey& InItem, int32 InCount);
-	bool RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount) { return RemoveItem(FItemKey::OfCrop(InKind, InCrop), InCount); }
+	// Of any quality, the worst first.
+	bool RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount);
 
 	// What a new farm starts with. Done at BeginPlay; a loaded save replaces it.
 	void GiveStartingKit();

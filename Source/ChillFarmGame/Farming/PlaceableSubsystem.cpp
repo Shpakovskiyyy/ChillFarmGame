@@ -15,6 +15,8 @@
 #include "Sprinklers.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
+#include "WeatherSubsystem.h"
+#include "Workshops.h"
 
 #include "Engine/World.h"
 
@@ -23,7 +25,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogPlaceables, Log, All);
 
 namespace PlaceableSubsystemPrivate
 {
+	constexpr int32 MinutesPerDay = 24 * 60;
+	// From the morning until the clock runs out.
+	constexpr int32 MinutesAwake = static_cast<int32>((FarmCalendar::DayEndHour - FarmCalendar::DayStartHour) * 60.f);
+
 	const FName SprinklerStep(TEXT("Sprinkler"));
+	const FIntPoint Sides[] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
 
 	bool JoinsFences(const FPlacedThing* InThing)
 	{
@@ -100,12 +107,15 @@ void UPlaceableSubsystem::Tick(float DeltaTime)
 	const auto* DayCycle = World && World->HasBegunPlay() ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	if (!DayCycle) return;
 
-	constexpr float MinutesPerDay = (FarmCalendar::DayEndHour - FarmCalendar::DayStartHour) * 60.f;
-	const int32 Minute = FMath::FloorToInt32(DayCycle->GetTimeOfDay01() * MinutesPerDay);
+	const int32 Minute = FMath::FloorToInt32(DayCycle->GetTimeOfDay01() * PlaceableSubsystemPrivate::MinutesAwake);
 	// Below 0 on a new morning: the night has put the fires out.
 	const int32 Passed = BurntToMinute.IsSet() ? Minute - BurntToMinute.GetValue() : 0;
 	BurntToMinute = Minute;
-	if (Passed > 0) Burn(Passed);
+	if (Passed < 1) return;
+
+	Burn(Passed);
+	const auto* Weather = World->GetSubsystem<UWeatherSubsystem>();
+	Work(Passed, Weather && Weather->HasSeed() ? Weather->GetToday().Type : EWeatherType::Clear);
 }
 
 TArray<FIntPoint> UPlaceableSubsystem::GetTilesOf(EPlaceableKind InKind) const
@@ -135,10 +145,29 @@ bool UPlaceableSubsystem::CanPlace(const FIntPoint& InTile, const FIntPoint& InF
 	return PlaceableRules::CanPlaceOn(*Tile, Crops.IsValid() && Crops->HasCrop(InTile), InTile == InFarmerTile);
 }
 
+bool UPlaceableSubsystem::CanPlace(const FIntPoint& InTile, const UPlaceableType& InType, const FIntPoint& InFarmerTile) const
+{
+	return CanPlace(InTile, InFarmerTile) && HasWhatItNeeds(InTile, InType);
+}
+
+bool UPlaceableSubsystem::HasWhatItNeeds(const FIntPoint& InTile, const UPlaceableType& InType) const
+{
+	if (InType.Kind == EPlaceableKind::SapTap) return CountTrees(InTile) > 0;
+	if (InType.Kind != EPlaceableKind::CrabPot) return true;
+
+	const auto* Tiles = TileWorld.Get();
+	for (const auto& Offset : PlaceableSubsystemPrivate::Sides)
+	{
+		const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile + Offset) : nullptr;
+		if (Tile && Tile->Type == ETileType::Water) return true;
+	}
+	return false;
+}
+
 bool UPlaceableSubsystem::Place(const FIntPoint& InTile, const UPlaceableType& InType, const FTileChangeContext& InContext,
 	const FIntPoint& InFarmerTile)
 {
-	if (!CanPlace(InTile, InFarmerTile)) return false;
+	if (!CanPlace(InTile, InType, InFarmerTile)) return false;
 
 	FPlacedThing Thing;
 	Thing.Type = &InType;
@@ -167,6 +196,10 @@ bool UPlaceableSubsystem::Change(const FIntPoint& InTile, TFunctionRef<void(FPla
 
 void UPlaceableSubsystem::PassNight(int32 InDay, EWeatherType InWeather)
 {
+	// The rest of the day, however early the farmer went to bed, and the hours until the morning.
+	Work(PlaceableSubsystemPrivate::MinutesPerDay - BurntToMinute.Get(PlaceableSubsystemPrivate::MinutesAwake), InWeather);
+	BurntToMinute = 0;
+
 	TArray<FIntPoint> Changed;
 	for (auto& Pair : Things)
 	{
@@ -174,11 +207,13 @@ void UPlaceableSubsystem::PassNight(int32 InDay, EWeatherType InWeather)
 		Night.Season = FarmCalendar::GetSeason(InDay);
 		Night.Weather = InWeather;
 		if (Pair.Value.Type && Pair.Value.Type->Kind == EPlaceableKind::Beehive) Night.Flowers = CountFlowers(Pair.Key, Night.Season);
+		if (Pair.Value.Type && Pair.Value.Type->Kind == EPlaceableKind::SapTap) Night.Trees = CountTrees(Pair.Key);
 
 		const int32 AmountBefore = Pair.Value.Amount;
 		const int32 NightsBefore = Pair.Value.NightsLeft;
+		const int32 StageBefore = PlaceableRules::GetTreeStage(Pair.Value);
 		PlaceableRules::PassNight(Pair.Value, Night);
-		if (Pair.Value.Amount != AmountBefore || Pair.Value.NightsLeft != NightsBefore) Changed.Add(Pair.Key);
+		if (Pair.Value.Amount != AmountBefore || Pair.Value.NightsLeft != NightsBefore || PlaceableRules::GetTreeStage(Pair.Value) != StageBefore) Changed.Add(Pair.Key);
 	}
 	if (!Changed.IsEmpty()) OnPlaceablesChanged.Broadcast(Changed);
 }
@@ -228,6 +263,11 @@ void UPlaceableSubsystem::Burn(int32 InMinutes)
 	if (!WentOut.IsEmpty()) OnPlaceablesChanged.Broadcast(WentOut);
 }
 
+void UPlaceableSubsystem::Work(int32 InMinutes, EWeatherType InWeather)
+{
+	for (auto& Pair : Things) Workshops::PassMinutes(Pair.Value, InMinutes, WeatherRules::IsWet(InWeather));
+}
+
 void UPlaceableSubsystem::CaptureTo(TArray<FSavedPlaceable>& OutSaved) const
 {
 	OutSaved.Reset();
@@ -240,6 +280,10 @@ void UPlaceableSubsystem::CaptureTo(TArray<FSavedPlaceable>& OutSaved) const
 		Saved.Amount = Pair.Value.Amount;
 		Saved.Crop = FSoftObjectPath(Pair.Value.Crop.Get());
 		Saved.NightsLeft = Pair.Value.NightsLeft;
+		Saved.Waiting = Pair.Value.Waiting;
+		Saved.NightsWorked = Pair.Value.NightsWorked;
+		Saved.Item = FSoftObjectPath(Pair.Value.Item.Get());
+		Saved.MinutesWorked = Pair.Value.MinutesWorked;
 	}
 }
 
@@ -282,9 +326,20 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 		Thing.Amount = FMath::Max(0, Saved.Amount);
 		Thing.Crop = FarmSave::ResolveCrop(Saved.Crop);
 		Thing.NightsLeft = FMath::Max(0, Saved.NightsLeft);
+		Thing.Waiting = FMath::Max(0, Saved.Waiting);
+		Thing.NightsWorked = FMath::Max(0, Saved.NightsWorked);
+		Thing.Item = FarmSave::ResolveItem(Saved.Item);
+		Thing.MinutesWorked = FMath::Max(0, Saved.MinutesWorked);
+		if (Workshops::TakesTime(Type->Kind) && !Thing.Item)
+		{
+			// Empty, or its goods no longer exist.
+			Thing.Amount = 0;
+			Thing.Waiting = 0;
+			Thing.MinutesWorked = 0;
+		}
 
 		// On the same map the tile is already as it was saved, Occupied included, so only the ground is asked.
-		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates);
+		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates, *Type);
 		if (!bFits || bUnderBuilding)
 		{
 			AddAsItems(Thing, OutReturned);
@@ -298,15 +353,31 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 	return Returned;
 }
 
+const UItemType* UPlaceableSubsystem::GetGoods(const UPlaceableType& InType)
+{
+	const auto& Book = UCraftBook::Get();
+	switch (InType.Kind)
+	{
+		case EPlaceableKind::Beehive:    return Book.FindItem(UCraftBook::HoneyId);
+		case EPlaceableKind::CompostBin: return Book.FindItem(UCraftBook::CompostId);
+		case EPlaceableKind::SapTap:     return Book.FindItem(UCraftBook::SapId);
+		case EPlaceableKind::CrabPot:    return Book.FindItem(UCraftBook::CrabId);
+		case EPlaceableKind::FruitTree:  return InType.Fruit;
+		default:                         return nullptr;
+	}
+}
+
 void UPlaceableSubsystem::AddAsItems(const FPlacedThing& InThing, FFarmInventory& OutItems)
 {
 	if (!InThing.Type) return;
 	OutItems.Add(FItemKey::OfGoods(InThing.Type), 1);
 
-	if (InThing.Type->Kind == EPlaceableKind::Beehive)
-	{
-		OutItems.Add(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::HoneyId)), InThing.Amount);
-	}
+	const auto& Book = UCraftBook::Get();
+	if (const auto* Goods = GetGoods(*InThing.Type)) OutItems.Add(FItemKey::OfGoods(Goods), InThing.Amount);
+	if (InThing.Type->Kind == EPlaceableKind::CompostBin) OutItems.Add(FItemKey::OfGoods(Book.FindItem(UCraftBook::RottenCropId)), InThing.Waiting);
+	if (InThing.Type->Kind == EPlaceableKind::CrabPot) OutItems.Add(FItemKey::OfGoods(Book.FindItem(UCraftBook::BerriesId)), InThing.Waiting);
+	const auto Made = Workshops::GetResult(InThing);
+	OutItems.Add(Made.Item, Made.Count);
 	if (InThing.Crop) OutItems.Add(PlaceableRules::IsJarReady(InThing) ? EItemKind::Preserves : EItemKind::Produce, InThing.Crop, 1);
 }
 
@@ -354,6 +425,16 @@ void UPlaceableSubsystem::Notify(const FIntPoint& InTile) const
 {
 	const FIntPoint Changed[] = { InTile };
 	OnPlaceablesChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+}
+
+int32 UPlaceableSubsystem::CountTrees(const FIntPoint& InTile) const
+{
+	const auto* ResourceWorld = Resources.Get();
+	if (!ResourceWorld) return 0;
+
+	int32 Trees = 0;
+	for (const auto& Offset : PlaceableSubsystemPrivate::Sides) if (UCraftBook::Get().IsTree(ResourceWorld->FindResource(InTile + Offset))) ++Trees;
+	return Trees;
 }
 
 int32 UPlaceableSubsystem::CountFlowers(const FIntPoint& InHive, EFarmSeason InSeason) const

@@ -1,5 +1,6 @@
 #include "TileFarming.h"
 
+#include "SoilFertility.h"
 #include "SoilWater.h"
 
 #include "HAL/IConsoleManager.h"
@@ -30,7 +31,8 @@ namespace TileFarming
 
 	FTileMutation MakeTill()
 	{
-		// Only the surface changes. Fertility and moisture describe the land and stay as generated.
+		// Only the surface changes. Moisture describes the land and stays as generated; crops and compost change
+		// the fertility later.
 		return FTileMutation().SetType(ETileType::Farmland);
 	}
 
@@ -59,6 +61,7 @@ namespace TileFarming
 		switch (InAction)
 		{
 			case EFarmAction::Harvest: return InInput.bHasCrop && InInput.bCropRipe;
+			case EFarmAction::Pick:    return InInput.bHasPick;
 			case EFarmAction::Till:    return CanTill(InTile);
 			case EFarmAction::Plant:   return InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed;
 			case EFarmAction::Water:   return CanWater(InTile);
@@ -66,6 +69,8 @@ namespace TileFarming
 			case EFarmAction::Chop:    return InInput.bHasTree;
 			case EFarmAction::Mine:    return InInput.bHasRock;
 			case EFarmAction::Fish:    return InTile.Type == ETileType::Water;
+			case EFarmAction::Fertilize:
+				return InTile.Type == ETileType::Farmland && InInput.bHasCompost && (InInput.bCropTakesCompost || InTile.Fertility < SoilFertility::MaxFertility);
 			default:                   return false;
 		}
 	}
@@ -74,8 +79,8 @@ namespace TileFarming
 	{
 		// Plant before watering, so a fresh bed takes the seed first and the next click waters it.
 		TArray<EFarmAction> Actions;
-		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill,
-			EFarmAction::Chop, EFarmAction::Mine })
+		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Pick, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill,
+			EFarmAction::Chop, EFarmAction::Mine, EFarmAction::Fertilize })
 		{
 			if (IsActionAllowed(Action, InTile, InInput)) Actions.Add(Action);
 		}
@@ -85,7 +90,7 @@ namespace TileFarming
 	EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput)
 	{
 		const auto Actions = GetAllowedActions(InTile, InInput);
-		return Actions.IsEmpty() ? EFarmAction::None : Actions[0];
+		return Actions.IsEmpty() || Actions[0] == EFarmAction::Fertilize ? EFarmAction::None : Actions[0];
 	}
 
 	bool MakeActionMutation(EFarmAction InAction, const FTileData& InTile, FTileMutation& OutMutation,
@@ -100,6 +105,10 @@ namespace TileFarming
 			case EFarmAction::Water:
 				OutMutation = MakeWater(InTile, GetWaterPourAmount());
 				OutStep = WaterStep;
+				return true;
+			case EFarmAction::Fertilize:
+				OutMutation = FTileMutation().SetFertility(static_cast<uint8>(SoilFertility::AfterCompost(InTile.Fertility, SoilFertility::MaxFertility)));
+				OutStep = FertilizeStep;
 				return true;
 			default: return false;
 		}

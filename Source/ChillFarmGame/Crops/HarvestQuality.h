@@ -2,8 +2,11 @@
 
 #include "CoreMinimal.h"
 
+#include "HarvestQuality.generated.h"
+
 // The quality of a harvested crop and what it sells for. Pure rules: they take the state of the
-// crop and return a result, and never touch the world.
+// crop and return a result, and never touch the world. Worst first. Saved by name.
+UENUM(BlueprintType)
 enum class EHarvestQuality : uint8 { Poor, Normal, Good };
 
 namespace HarvestQuality

@@ -15,7 +15,13 @@ namespace ItemRules
 		switch (InItem.Kind)
 		{
 			case EItemKind::Seed:      return FText::Format(LOCTEXT("Seeds", "{0} seeds"), InItem.Crop->DisplayName);
-			case EItemKind::Produce:   return InItem.Crop->DisplayName;
+			case EItemKind::Produce:
+				switch (InItem.Quality)
+				{
+					case EHarvestQuality::Poor: return FText::Format(LOCTEXT("PoorProduce", "Poor {0}"), InItem.Crop->DisplayName);
+					case EHarvestQuality::Good: return FText::Format(LOCTEXT("GoodProduce", "Good {0}"), InItem.Crop->DisplayName);
+					default:                    return InItem.Crop->DisplayName;
+				}
 			case EItemKind::Goods:     return InItem.Item->DisplayName;
 			case EItemKind::Preserves: return FText::Format(LOCTEXT("Preserves", "{0} preserves"), InItem.Crop->DisplayName);
 		}
@@ -28,7 +34,7 @@ namespace ItemRules
 		switch (InItem.Kind)
 		{
 			case EItemKind::Seed:      return 0;
-			case EItemKind::Produce:   return FMath::Max(0, InItem.Crop->SellPrice);
+			case EItemKind::Produce:   return HarvestQuality::GetPrice(InItem.Crop->SellPrice, InItem.Quality);
 			case EItemKind::Goods:     return FMath::Max(0, InItem.Item->SellPrice);
 			case EItemKind::Preserves: return PreserveJar::GetValue(InItem.Crop->SellPrice);
 		}

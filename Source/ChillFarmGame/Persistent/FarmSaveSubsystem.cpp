@@ -14,7 +14,9 @@
 #include "FarmSaveMigration.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "VillageLifeSubsystem.h"
 #include "VillageSubsystem.h"
+#include "WildSubsystem.h"
 #include "WorldGenerationVersion.h"
 
 #include "Engine/World.h"
@@ -104,7 +106,8 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* ResourceWorld = Collection.InitializeDependency<UResourceSubsystem>();
 	auto* PlaceableWorld = Collection.InitializeDependency<UPlaceableSubsystem>();
 	auto* WearSystem = Collection.InitializeDependency<UPathWearSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem, ResourceWorld, PlaceableWorld, WearSystem);
+	auto* WildWorld = Collection.InitializeDependency<UWildSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem, ResourceWorld, PlaceableWorld, WearSystem, WildWorld);
 	SetVillages(Collection.InitializeDependency<UVillageSubsystem>());
 }
 
@@ -128,7 +131,8 @@ void UFarmSaveSubsystem::SetVillages(const UVillageSubsystem* InVillages)
 }
 
 void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
-	UFarmlandRevertSubsystem* InRevert, UResourceSubsystem* InResources, UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear)
+	UFarmlandRevertSubsystem* InRevert, UResourceSubsystem* InResources, UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear,
+	UWildSubsystem* InWild)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
@@ -137,6 +141,7 @@ void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& 
 	Resources = InResources;
 	Placeables = InPlaceables;
 	PathWear = InPathWear;
+	Wild = InWild;
 
 	InTileWorld.OnTileChanged.AddUObject(this, &UFarmSaveSubsystem::HandleTileChanged);
 	InTileWorld.OnWorldRebuilt.AddUObject(this, &UFarmSaveSubsystem::HandleWorldRebuilt);
@@ -216,6 +221,18 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 		}
 	}
 
+	OutSave.Rotation.Reset();
+	if (const auto* CropWorld = Crops.Get())
+	{
+		for (const auto& Pair : CropWorld->GetRotation())
+		{
+			auto& Saved = OutSave.Rotation.AddDefaulted_GetRef();
+			Saved.Coordinates = Pair.Key;
+			Saved.LastCrop = Pair.Value.LastCrop;
+			Saved.Repeats = Pair.Value.Repeats;
+		}
+	}
+
 	OutSave.Neglect.Reset();
 
 	if (const auto* RevertSystem = Revert.Get())
@@ -241,6 +258,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	};
 	OutSave.Tiles.Sort(ByCoordinates);
 	OutSave.Crops.Sort(ByCoordinates);
+	OutSave.Rotation.Sort(ByCoordinates);
 	OutSave.Neglect.Sort(ByCoordinates);
 	OutSave.Placeables.Sort(ByCoordinates);
 	OutSave.PathWear.Sort(ByCoordinates);
@@ -249,9 +267,13 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	{
 		FarmSave::SaveItems(Shipping->GetBin(), OutSave.ShippingBin);
 		FarmSave::SaveItems(Shipping->GetRecentlySold(), OutSave.RecentlySold);
+		OutSave.ShippingStreak = Shipping->GetStreak();
 	}
 
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr) OutSave.Yard = Animals->GetYard();
+	if (const auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) OutSave.Village = Village->GetLife();
+	OutSave.Wild = FSavedWild();
+	if (const auto* WildWorld = Wild.Get()) WildWorld->CaptureTo(OutSave.Wild);
 
 	const auto* DayCycle = Days.Get();
 	if (!DayCycle) return;
@@ -371,6 +393,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		Report.ThingsReturned = PlaceableWorld->Restore(InSave.Placeables, bSameMap, IsUnderBuilding, Context, Report.ReturnedSeeds);
 	}
 	if (auto* WearSystem = PathWear.Get()) WearSystem->Restore(InSave.PathWear);
+	// On a changed map other trees stand there.
+	if (auto* WildWorld = Wild.Get()) WildWorld->Restore(bSameMap ? InSave.Wild : FSavedWild(), InSave.Day);
 
 	// The save replaces the neglect counts; a save without them starts every count at zero. A
 	// refused save never gets here, so its counts are left as they are.
@@ -399,6 +423,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		Report.ReturnedSeeds.Add(EItemKind::Seed, Type, 1);
 		++Report.CropsReturned;
 	}
+	for (const auto& Saved : InSave.Rotation) CropWorld->RestoreRotation(Saved.Coordinates, { Saved.LastCrop, Saved.Repeats });
 	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
 
 	if (auto* DayCycle = Days.Get()) DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);
@@ -409,8 +434,11 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		FarmSave::LoadItems(InSave.ShippingBin, Bin);
 		FFarmInventory RecentlySold;
 		FarmSave::LoadItems(InSave.RecentlySold, RecentlySold);
-		Shipping->Restore(Bin, RecentlySold);
+		Shipping->Restore(Bin, RecentlySold, InSave.ShippingStreak);
 	}
+
+	// Also on a changed map: friends are not tied to a place.
+	if (auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) Village->Restore(InSave.Village);
 
 	if (auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{

@@ -58,6 +58,11 @@ public:
 
 	// InFarmerTile is where the farmer stands, which stays free. So do village buildings, doors and wells.
 	bool CanPlace(const FIntPoint& InTile, const FIntPoint& InFarmerTile = FIntPoint::NoneValue) const;
+
+	// The same for this thing: a sap tap needs a grown tree beside it, a crab pot water.
+	bool CanPlace(const FIntPoint& InTile, const UPlaceableType& InType, const FIntPoint& InFarmerTile = FIntPoint::NoneValue) const;
+	bool HasWhatItNeeds(const FIntPoint& InTile, const UPlaceableType& InType) const;
+
 	bool Place(const FIntPoint& InTile, const UPlaceableType& InType, const FTileChangeContext& InContext,
 		const FIntPoint& InFarmerTile = FIntPoint::NoneValue);
 
@@ -77,6 +82,8 @@ public:
 
 	// Every fire burns this many clock minutes.
 	void Burn(int32 InMinutes);
+	// Every workshop works this many clock minutes.
+	void Work(int32 InMinutes, EWeatherType InWeather);
 
 public:
 	// Save game. The caller sorts the entries.
@@ -91,7 +98,10 @@ public:
 	int32 Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding,
 		const FTileChangeContext& InContext, FFarmInventory& OutReturned);
 
-	// The thing as items, and what is in it as far as that can be carried: honey and what is in a jar, but not
+	// The item its Amount counts, for things that hold goods: honey, compost, sap, crabs, fruit. Otherwise nullptr.
+	static const UItemType* GetGoods(const UPlaceableType& InType);
+
+	// The thing as items, and what is in it as far as that can be carried: honey, compost, fruit, bait and what is in a jar, but not
 	// water or fuel.
 	static void AddAsItems(const FPlacedThing& InThing, FFarmInventory& OutItems);
 
@@ -109,6 +119,7 @@ private:
 	void SetThing(const FIntPoint& InTile, const FPlacedThing& InThing, const FTileChangeContext& InContext);
 	void SetOccupied(const FIntPoint& InTile, bool bInOccupied, const FTileChangeContext& InContext);
 	void Notify(const FIntPoint& InTile) const;
+	int32 CountTrees(const FIntPoint& InTile) const;
 	int32 CountFlowers(const FIntPoint& InHive, EFarmSeason InSeason) const;
 
 private:
@@ -122,7 +133,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<APlaceableVisuals> Visuals = nullptr;
 
-	// The clock minute of the day the fires have burnt to. Unset after a load, which moves the clock.
+	// The clock minute of the day the fires have burnt and the workshops worked to. Unset after a load, which moves
+	// the clock.
 	TOptional<int32> BurntToMinute;
 
 	// Set while this subsystem changes a tile itself, so its own change does not remove the thing again.

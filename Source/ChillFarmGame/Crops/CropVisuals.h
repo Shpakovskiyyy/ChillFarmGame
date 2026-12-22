@@ -7,7 +7,9 @@
 class UCropSubsystem;
 class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UStaticMesh;
+struct FCropStage;
 
 
 // Draws the crops of a UCropSubsystem: one instanced component per stage look (mesh and material).
@@ -32,10 +34,15 @@ protected:
 
 private:
 	void HandleCropsChanged(TConstArrayView<FIntPoint> InTiles);
+	UMaterialInterface* GetMaterial(const FCropStage& InStage);
 	UHierarchicalInstancedStaticMeshComponent* GetComponent(UStaticMesh* InMesh, UMaterialInterface* InMaterial);
 
 private:
 	TWeakObjectPtr<UCropSubsystem> Crops;
+
+	// Tinted copies of the engine shapes' material, by color.
+	UPROPERTY(Transient)
+	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Tints;
 
 	// One component per mesh and material pair, kept between rebuilds and emptied instead.
 	UPROPERTY(Transient)

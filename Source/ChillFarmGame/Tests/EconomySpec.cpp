@@ -91,7 +91,7 @@ void FEconomySpec::Define()
 
 			Shipping->Ship(EItemKind::Produce, Crop, 1);
 			Farmer->RunNight(4, Shipping);
-			TestEq(*this, TEXT("Total"), Farmer->GetLastNight().TotalEarned, 2400);
+			TestEq(*this, TEXT("Total, 2% more on the second day in a row"), Farmer->GetLastNight().TotalEarned, 2424);
 			TestFalse(TEXT("Not said again"), HasLine(Farmer->GetLastNight().GetLines(), TEXT("Milestone")));
 		});
 
@@ -132,7 +132,7 @@ void FEconomySpec::Define()
 			auto* Loaded = NewObject<UFarmerComponent>();
 			Loaded->RestoreFrom(Saved);
 			TestEq(*this, TEXT("Day 5"), Loaded->GetAccounts().Ledger.TotalFor(5), 100);
-			TestEq(*this, TEXT("In all"), Loaded->GetAccounts().Ledger.TotalBetween(1, 9), 300);
+			TestEq(*this, TEXT("In all, with the streak's 2 and 4"), Loaded->GetAccounts().Ledger.TotalBetween(1, 9), 306);
 		});
 
 		It("start empty from an older save, also when it is loaded in the middle of play", [this]()

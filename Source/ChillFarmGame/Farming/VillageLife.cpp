@@ -1,0 +1,257 @@
+#include "VillageLife.h"
+
+#include "Birthdays.h"
+#include "CharityTier.h"
+#include "CraftBook.h"
+#include "CropBook.h"
+#include "CropType.h"
+#include "DeliveryRequest.h"
+#include "FarmCalendar.h"
+#include "Festivals.h"
+#include "ItemRules.h"
+#include "PlaceableType.h"
+#include "VillageLetters.h"
+#include "VillageRank.h"
+#include "VillageSchedule.h"
+
+#include "Math/RandomStream.h"
+
+#define LOCTEXT_NAMESPACE "VillageLife"
+
+
+namespace VillageLifePrivate
+{
+	constexpr int32 OrderSalt = 0x0DE2;
+	constexpr int32 TicketSalt = 0x71C7;
+
+	int32 GetWeek(int32 InDay)
+	{
+		return (FMath::Max(1, InDay) - 1) / VillageLife::DaysPerWeek;
+	}
+
+	FRandomStream MakeStream(int32 InSeed, int32 InNumber, int32 InSalt)
+	{
+		return FRandomStream(static_cast<int32>(HashCombine(HashCombine(GetTypeHash(InSeed), GetTypeHash(InNumber)), GetTypeHash(InSalt))));
+	}
+
+	struct FWanted
+	{
+		FItemKey Item;
+		int32 Least = 0;
+		int32 Most = 0;
+	};
+
+	// What can be asked for in the week that starts on this day.
+	TArray<FWanted> GetWanted(int32 InFirstDay)
+	{
+		TArray<FWanted> Wanted;
+		const auto Season = FarmCalendar::GetSeason(InFirstDay);
+		for (const UCropType* Crop : UCropBook::Get().Crops)
+		{
+			// Planted on the first day, it is ripe before the last.
+			if (Crop->GrowsIn(Season) && Crop->GetDaysToRipe() < VillageLife::DaysPerWeek) Wanted.Add({ FItemKey::OfCrop(EItemKind::Produce, Crop), 3, 6 });
+		}
+
+		const auto& Book = UCraftBook::Get();
+		const auto AddGoods = [&Wanted, &Book](FName InId, int32 InLeast, int32 InMost)
+		{
+			if (const auto* Item = Book.FindItem(InId)) Wanted.Add({ FItemKey::OfGoods(Item), InLeast, InMost });
+		};
+		AddGoods(UCraftBook::WoodId, 10, 20);
+		AddGoods(UCraftBook::StoneId, 10, 20);
+		if (Season != EFarmSeason::Winter) AddGoods(UCraftBook::BerriesId, 6, 12);
+		return Wanted;
+	}
+}
+
+
+/* FVillageLife */
+
+FFriendState FVillageLife::GetFriend(int32 InVillager) const
+{
+	FVillageFriends All;
+	Friends.Load(All);
+	return InVillager >= 0 && InVillager < VillageFriends::VillagerCount ? All.GetState(InVillager) : FFriendState();
+}
+
+int32 FVillageLife::GetHearts(int32 InVillager) const
+{
+	return Friendship::GetHearts(GetFriend(InVillager).Points);
+}
+
+bool FVillageLife::HasTalked(int32 InVillager, int32 InDay) const
+{
+	return GetFriend(InVillager).LastTalkDay == InDay;
+}
+
+bool FVillageLife::HasGiven(int32 InVillager, int32 InDay) const
+{
+	return GetFriend(InVillager).LastGiftDay == InDay;
+}
+
+FFriendEvent FVillageLife::Talk(int32 InVillager, int32 InDay)
+{
+	FVillageFriends All;
+	Friends.Load(All);
+	const auto Event = All.Talk(InVillager, InDay);
+	Friends.Save(All);
+	return Event;
+}
+
+FFriendEvent FVillageLife::Gift(int32 InVillager, EGiftTaste InTaste, int32 InDay)
+{
+	FVillageFriends All;
+	Friends.Load(All);
+	const auto Event = All.Gift(InVillager, InTaste, InDay);
+	Friends.Save(All);
+	return Event;
+}
+
+int32 FVillageLife::GetReputation() const
+{
+	return OrderReputation + CharityTier::Tier(Donated) * VillageLife::TierReputation;
+}
+
+int32 FVillageLife::GetRank() const
+{
+	return VillageRank::Rank(GetReputation());
+}
+
+bool FVillageLife::IsFilled(int32 InSlot, int32 InDay) const
+{
+	return FilledWeek == VillageLifePrivate::GetWeek(InDay) && (FilledSlots & (1 << InSlot)) != 0;
+}
+
+bool FVillageLife::Fill(int32 InSlot, int32 InDay)
+{
+	if (InSlot < 0 || InSlot >= VillageLife::MaxOrders || IsFilled(InSlot, InDay)) return false;
+
+	const int32 Week = VillageLifePrivate::GetWeek(InDay);
+	if (FilledWeek != Week) FilledSlots = 0;
+	FilledWeek = Week;
+	FilledSlots |= 1 << InSlot;
+	OrderReputation += VillageLife::OrderReputation;
+	return true;
+}
+
+void FVillageLife::RunNight(int32 InDay)
+{
+	FVillageFriends All;
+	Friends.Load(All);
+	All.Night(InDay);
+	Friends.Save(All);
+}
+
+
+/* VillageLife */
+
+namespace VillageLife
+{
+	FText GetVillagerName(int32 InVillager)
+	{
+		switch (InVillager)
+		{
+			case 0:  return LOCTEXT("Keeper", "Storekeeper");
+			case 1:  return LOCTEXT("SeedSeller", "Seed seller");
+			default: return LOCTEXT("Blacksmith", "Blacksmith");
+		}
+	}
+
+	EGiftTaste GetTaste(int32 InVillager, const FItemKey& InItem)
+	{
+		struct FTastes
+		{
+			TArray<FName> Loved;
+			TArray<FName> Liked;
+			TArray<FName> Disliked;
+		};
+		static const FTastes Tastes[] = {
+			{ { UCraftBook::HoneyId, TEXT("Apple") }, { TEXT("Pear"), TEXT("Carrot"), TEXT("Pumpkin"), UCraftBook::BerriesId }, { UCraftBook::StoneId, UCraftBook::CrabId } },
+			{ { UCraftBook::HerbsId, TEXT("Pear") }, { UCraftBook::MushroomId, TEXT("Tomato"), TEXT("Pea"), UCraftBook::HoneyId }, { UCraftBook::WoodId, UCraftBook::StoneId } },
+			{ { UCraftBook::MushroomId, UCraftBook::CrabId }, { TEXT("Potato"), TEXT("Leek"), TEXT("Corn"), UCraftBook::StoneId }, { UCraftBook::HerbsId } },
+		};
+		if (InVillager < 0 || InVillager >= UE_ARRAY_COUNT(Tastes)) return EGiftTaste::Neutral;
+
+		const auto Id = InItem.Item ? InItem.Item->GetItemId() : InItem.Crop ? InItem.Crop->GetCropId() : NAME_None;
+		// Nobody wants what has gone off.
+		if (Id == UCraftBook::RottenCropId) return EGiftTaste::Disliked;
+		const auto& Own = Tastes[InVillager];
+		return Own.Loved.Contains(Id) ? EGiftTaste::Loved : Own.Liked.Contains(Id) ? EGiftTaste::Liked
+			: Own.Disliked.Contains(Id) ? EGiftTaste::Disliked : EGiftTaste::Neutral;
+	}
+
+	bool CanGive(const FItemKey& InItem)
+	{
+		return InItem.IsValid() && InItem.Kind != EItemKind::Seed && !Cast<UPlaceableType>(InItem.Item);
+	}
+
+	TArray<FVillageOrder> GetOrders(int32 InSeed, int32 InDay, int32 InRank)
+	{
+		const int32 Week = VillageLifePrivate::GetWeek(InDay);
+		const int32 FirstDay = Week * DaysPerWeek + 1;
+		auto Wanted = VillageLifePrivate::GetWanted(FirstDay);
+		auto Stream = VillageLifePrivate::MakeStream(InSeed, Week, VillageLifePrivate::OrderSalt);
+
+		// Slot by slot, so a rank reached in the middle of the week adds an order and changes none.
+		TArray<FVillageOrder> Orders;
+		const int32 Count = FMath::Min(1 + InRank / 2, MaxOrders);
+		for (int32 Slot = 0; Slot < Count && !Wanted.IsEmpty(); ++Slot)
+		{
+			const int32 Index = Stream.RandHelper(Wanted.Num());
+			auto& Order = Orders.AddDefaulted_GetRef();
+			Order.Slot = Slot;
+			Order.Item = Wanted[Index].Item;
+			Order.Count = Stream.RandRange(Wanted[Index].Least, Wanted[Index].Most);
+			Order.Reward = DeliveryRequest::GetReward(ItemRules::GetSellPrice(Order.Item), Order.Count);
+			Order.LastDay = FirstDay + DaysPerWeek - 1;
+			Wanted.RemoveAt(Index);
+		}
+		return Orders;
+	}
+
+	int32 GetMatches(int32 InSeed, int32 InDay)
+	{
+		constexpr int32 Numbers = 4;
+		constexpr int32 OneIn = 6;
+		auto Stream = VillageLifePrivate::MakeStream(InSeed, InDay, VillageLifePrivate::TicketSalt);
+		int32 Matches = 0;
+		for (int32 Number = 0; Number < Numbers; ++Number) if (Stream.RandHelper(OneIn) == 0) ++Matches;
+		return Matches;
+	}
+
+	TArray<FText> GetNews(int32 InDay)
+	{
+		TArray<FText> News;
+		if (const auto Today = Festivals::GetName(InDay); !Today.IsEmpty())
+		{
+			News.Add(FText::Format(LOCTEXT("FestivalToday", "{0} today: tickets at the noticeboard"), FText::FromString(Today)));
+		}
+		for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager)
+		{
+			if (Birthdays::IsBirthday(Villager, InDay)) News.Add(FText::Format(LOCTEXT("BirthdayToday", "{0}: birthday today, out from the afternoon"), GetVillagerName(Villager)));
+		}
+
+		// The post is read as it comes, so the box is empty again.
+		TArray<FMailLetter> Box;
+		VillageLetters::Post(Box, InDay);
+		FString Id;
+		while (Mailbox::TakeNext(Box, InDay, Id))
+		{
+			if (Id.StartsWith(TEXT("Festival_")))
+			{
+				News.Add(FText::Format(LOCTEXT("FestivalLetter", "Letter: {0} in {1} days"),
+					FText::FromString(Festivals::GetName(InDay + VillageLetters::FestivalReminderDays)), FText::AsNumber(static_cast<int32>(VillageLetters::FestivalReminderDays))));
+				continue;
+			}
+			// "Birthday_<villager>_<day>"
+			TArray<FString> Parts;
+			Id.ParseIntoArray(Parts, TEXT("_"));
+			if (Parts.Num() == 3) News.Add(FText::Format(LOCTEXT("BirthdayLetter", "Letter: {0} has a birthday tomorrow"), GetVillagerName(FCString::Atoi(*Parts[1]))));
+		}
+
+		if ((InDay - 1) % DaysPerWeek == 0) News.Add(LOCTEXT("NewOrders", "New orders on the village noticeboard"));
+		return News;
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

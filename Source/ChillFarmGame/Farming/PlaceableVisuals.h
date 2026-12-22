@@ -26,6 +26,7 @@ struct FPlaceablePieces
 
 	uint8 FenceMask = 0;
 	bool bLit = false;
+	uint8 TreeStage = 0;
 };
 
 

@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // One villager's friendship with the player. Plain state, owned by whatever holds it later
-// (the game does not use it yet).
+// (FVillageFriends).
 struct FFriendState
 {
 	int32 Points = 0;

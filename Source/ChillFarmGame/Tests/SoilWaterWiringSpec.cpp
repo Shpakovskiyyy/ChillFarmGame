@@ -120,7 +120,7 @@ void FSoilWaterWiringSpec::Define()
 		TestEq(*this, TEXT("Two changed fields"), Changed, 2);
 	});
 
-	It("counts the third night when water falls back into the crop's range", [this]()
+	It("stops growth in a soaked field and lets it pick up as the water falls", [this]()
 	{
 		const auto Farm = FSoilWaterFarm(TEXT("F"));
 		Farm.SetSoil(0, 100, 0);
@@ -134,17 +134,18 @@ void FSoilWaterWiringSpec::Define()
 		const auto* Crop = Farm.Crops->FindCrop(Tile);
 		if (!TestNotNull(TEXT("Crop"), Crop)) return;
 		Farm.Days->StartNextDay();
-		TestTrue(TEXT("First night waits"), Crop->State == FCropState());
+		TestTrue(TEXT("Nothing grew in the first night"), Crop->State.DaysInStage == 0 && Crop->State.Progress == 0);
+		TestTrue(TEXT("It did not like it"), Crop->State.Health < 100);
 		TestEq(*this, TEXT("After night one"), Farm.WaterAt(0), 85);
 		const auto Factor = SoilWater::GetWaterFactor(Farm.WaterAt(0), Type->WaterRange);
 		TestEqual(TEXT("Second night factor"), Factor, 0.75f);
 
 		Farm.Days->StartNextDay();
-		TestTrue(TEXT("Second night waits"), Crop->State == FCropState());
+		TestTrue(TEXT("Part of a second night"), Crop->State.DaysInStage == 0 && Crop->State.Progress > 0);
 		TestEq(*this, TEXT("After night two"), Farm.WaterAt(0), 70);
 
 		Farm.Days->StartNextDay();
-		TestEq(*this, TEXT("Third night counts"), Crop->State.DaysInStage, static_cast<uint8>(1));
+		TestEq(*this, TEXT("A whole night by the third"), Crop->State.DaysInStage, static_cast<uint8>(1));
 		TestEq(*this, TEXT("Still in first stage"), Crop->State.Stage, static_cast<uint8>(0));
 	});
 }

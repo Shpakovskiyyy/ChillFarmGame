@@ -22,6 +22,8 @@ struct FShippingPayout
 {
 	// One entry per item, however many stacks there were.
 	TArray<FSoldItem> Sold;
+	// What shipping day after day added (ShippingStreak), already in the total.
+	int32 StreakBonus = 0;
 	int32 Total = 0;
 };
 
@@ -41,6 +43,8 @@ public:
 	static int32 GetSellPrice(EItemKind InKind, const UCropType* InCrop);
 	static int32 GetSellPrice(const FItemKey& InItem);
 
+	// What all of these would add to tonight's payout, after what is already in the bin.
+	int32 GetShipValue(const FFarmInventory& InItems) const;
 	// What this many more of the item would add to tonight's payout, after what is already in the bin.
 	int32 GetShipValue(const FItemKey& InItem, int32 InCount) const;
 	int32 GetShipValue(const UCropType* InCrop, int32 InCount) const { return GetShipValue(FItemKey::OfCrop(EItemKind::Produce, InCrop), InCount); }
@@ -58,17 +62,21 @@ public:
 	// Sells and empties the bin. The market remembers the units.
 	FShippingPayout SellAll();
 
-	// The units of each item the market still remembers buying.
+	// The units of each item the market still remembers buying. It does not tell qualities apart: all are Normal.
 	const FFarmInventory& GetRecentlySold() const { return RecentlySold; }
 	// A day passes for the market: it forgets some units of every item.
 	void RecoverMarket();
 
+	// Nights in a row that sold something.
+	int32 GetStreak() const { return Streak; }
+
 	// Save game.
-	void Restore(const FFarmInventory& InBin, const FFarmInventory& InRecentlySold);
+	void Restore(const FFarmInventory& InBin, const FFarmInventory& InRecentlySold, int32 InStreak = 0);
 
 private:
-	// What the bin would sell for now, item by item.
-	FShippingPayout GetPayout() const;
+	// What these would sell for now, item by item. The market takes the best quality of a crop first, and every
+	// quality of it counts towards the same price drop.
+	FShippingPayout GetPayout(const FFarmInventory& InItems) const;
 
 private:
 	UPROPERTY()
@@ -76,4 +84,6 @@ private:
 
 	UPROPERTY()
 	FFarmInventory RecentlySold;
+
+	int32 Streak = 0;
 };

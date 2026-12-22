@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 
 #include "CropGrowth.h"
+#include "CropRotation.h"
 
 #include "CropSubsystem.generated.h"
 
@@ -52,18 +53,38 @@ public:
 
 	bool CanHarvest(const FIntPoint& InTile) const;
 
-	// Takes the ripe crop. It either goes back to its regrow stage or is removed.
+	// What harvesting the tile now gives; a Count of 0 when there is nothing to harvest.
+	FCropHarvest GetHarvest(const FIntPoint& InTile) const;
+
+	// Takes the ripe crop, a rotten one too. It either goes back to its regrow stage or is removed.
 	// Returns the number of items it gave, 0 when there was nothing to harvest.
 	int32 Harvest(const FIntPoint& InTile);
 
-	// One night for every crop. Only water levels inside the crop's range count towards growth.
+	// How much the crop on the tile grows in a night with enough water, 1 being a normal night: the soil's
+	// fertility, the light tall neighbours leave it, companions beside it, the crop before it and compost.
+	// 1 without a crop.
+	float GetGrowthSpeed(const FIntPoint& InTile) const;
+
+	// Whether compost would still speed up the crop on the tile, and giving it some.
+	bool CanFertilize(const FIntPoint& InTile) const;
+	bool Fertilize(const FIntPoint& InTile);
+
+	// One night for every crop. How well the water level suits the crop scales its growth and moves its health.
+	// A ripe crop waits, turns overripe and rotten, and falls in the end.
 	// InDay is the day the night ends: a crop only grows in the seasons its type lists, and a crop
 	// out of season keeps its state, waiting. The crops on InSkipped lose the night. Returns how many crops
 	// changed stage.
 	int32 GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped = TSet<FIntPoint>());
 
-	// The crops this night would bring on: watered, in season and not ripe yet.
+	// The crops this night would bring on: with any useful water, in season and not ripe yet.
 	TArray<FIntPoint> GetGrowingTonight(int32 InDay) const;
+
+	// A storm hits some of the crops that no shelter protects and costs them health. The same seed and day hit
+	// the same tiles. Returns how many were hit.
+	int32 HitByStorm(int32 InSeed, int32 InDay, TConstArrayView<FIntPoint> InShelters);
+
+	// How many crops wait for the harvest in this state.
+	int32 CountRipe(ECropRipeness InRipeness) const;
 
 	// The crops a night this cold (degrees Celsius) kills: at frost, all that do not grow in winter.
 	TArray<FIntPoint> GetKilledBy(int32 InNightTemperature) const;
@@ -75,8 +96,13 @@ public:
 	// saved growth state, clamped to the type's stages in case the asset changed since.
 	bool RestoreCrop(const FIntPoint& InTile, const UCropType& InType, const FCropState& InState);
 
-	// Removes every crop. Loading a save starts from an empty field.
+	// Removes every crop and forgets what grew where. Loading a save starts from an empty field.
 	void RemoveAll();
+
+	// What each field was planted with last, for the save.
+	const TMap<FIntPoint, CropRotation::FRotationMemory>& GetRotation() const { return Rotation; }
+	// Ignored for a tile that is not farmland.
+	void RestoreRotation(const FIntPoint& InTile, const CropRotation::FRotationMemory& InMemory);
 
 public:
 	FOnCropsChanged OnCropsChanged;
@@ -90,6 +116,8 @@ private:
 private:
 	UPROPERTY()
 	TMap<FIntPoint, FPlantedCrop> Crops;
+
+	TMap<FIntPoint, CropRotation::FRotationMemory> Rotation;
 
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 

@@ -19,6 +19,7 @@ class UDayCycleSubsystem;
 class UFarmerComponent;
 class UItemType;
 class UShippingSubsystem;
+class UVillageLifeSubsystem;
 class UWeatherSubsystem;
 class UStaticMeshComponent;
 
@@ -39,6 +40,10 @@ enum class EFarmStationKind : uint8
 	Bank,
 	// Hens, their feed and eggs. Until it is built, a sign where it can be (HenhouseStation).
 	Henhouse,
+	// The village's orders, donations and festival tickets (VillageStation).
+	Noticeboard,
+	// Someone who lives in the village: talk and gifts. Not seen itself, it only takes the clicks (AVillage).
+	Villager,
 };
 
 
@@ -63,6 +68,12 @@ enum class EStationVerb : uint8
 	BuyHen,
 	BuyIncubator,
 	PlaceEgg,
+	// The village's.
+	Talk,
+	Give,
+	FillOrder,
+	Donate,
+	BuyTicket,
 };
 
 
@@ -78,6 +89,8 @@ struct FStationOption
 	int32 Count = 0;
 	// What Upgrade makes better.
 	EFarmTool Tool = EFarmTool::Hand;
+	// Which order FillOrder fills.
+	int32 Slot = 0;
 	// Total money it costs (Buy, Repair, Upgrade), brings (Ship, ShipAll) or moves (the bank's).
 	int32 Money = 0;
 
@@ -103,6 +116,13 @@ struct FStationContext
 
 	// For the henhouse.
 	UAnimalSubsystem* Animals = nullptr;
+
+	// For the village's noticeboard and people, and who of them.
+	UVillageLifeSubsystem* Village = nullptr;
+	int32 Villager = INDEX_NONE;
+
+	// How good a friend the seller is. 0 at the farm's own stall.
+	int32 SellerHearts = 0;
 };
 
 
@@ -142,7 +162,11 @@ public:
 	void SetKind(EFarmStationKind InKind);
 
 	// Makes it a village's seed stall, which keeps these hours and is walked around. Before it finishes spawning.
-	void SetVillageStall(const FShopHours& InHours);
+	// Friends get their seeds cheaper, in the village whose people can be befriended.
+	void SetVillageStall(const FShopHours& InHours, bool bInFriendly = false);
+
+	// Makes it the clickable shape around a villager. Before it finishes spawning.
+	void SetVillager(int32 InVillager);
 
 	bool IsOpen() const;
 
@@ -178,6 +202,9 @@ protected:
 	// Never closed on weekday 6: that is the sale day (ShopSale).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (EditCondition = "Kind == EFarmStationKind::SeedStall && bKeepsHours"))
 	FShopHours Hours;
+
+	bool bFriendlySeller = false;
+	int32 Villager = INDEX_NONE;
 
 	// Stands on the top of the tile; the shapes are placed relative to it.
 	UPROPERTY(VisibleAnywhere, Category = "Station")

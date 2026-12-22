@@ -57,6 +57,8 @@ public:
 
 	// What a tap on the station does: its first choice, when it is in reach. False when that did not happen.
 	bool TapStation(AFarmStation& InStation);
+	// Does one station choice if the station is in reach, and says what happened.
+	bool UseStation(AFarmStation& InStation, const FStationOption& InOption);
 
 protected:
 	AChillFarmGamePlayerController();
@@ -231,6 +233,8 @@ protected:
 
 	// Both station and terrain picking follow the dot while aiming, the cursor otherwise.
 	bool TraceTarget(ECollisionChannel InChannel, FHitResult& OutHit) const;
+	// The station, animal or placed thing under the cursor or dot, through trees and rocks (ClickTrace).
+	bool TraceThing(FHitResult& OutHit) const;
 	// The ground under the cursor or dot, through trees and rocks (CFGCollision::Ground).
 	bool GetGroundUnderCursor(FVector& OutLocation) const;
 	// CFGCollision::Ground on a tile world; Visibility on a map without one.
@@ -260,8 +264,6 @@ protected:
 	// Casts the rod onto a water tile in reach, or says why not.
 	void CastRod(const FIntPoint& InTile);
 	void HandleFishingNews(const FFishingNews& InNews);
-	// Does one station choice if the station is in reach, and says what happened.
-	bool UseStation(AFarmStation& InStation, const FStationOption& InOption);
 	void OpenStationWheel(AFarmStation& InStation);
 
 	// Placed things and worn paths (ChillFarmGamePlayerControllerPlacing.cpp).

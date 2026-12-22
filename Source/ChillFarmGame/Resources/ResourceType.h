@@ -170,4 +170,8 @@ struct CHILLFARMGAME_API FTileResource
 	// For everything else random about its look (scale, yaw), so it looks the same every time.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resource")
 	int32 Seed = 0;
+
+	// Its size against a grown one: below 1 while a felled tree grows back (UWildSubsystem).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resource")
+	float Growth = 1.f;
 };

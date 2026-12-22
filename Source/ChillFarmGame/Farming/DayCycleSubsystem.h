@@ -24,8 +24,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
 //
 // A day lasts CFG.Farming.DayLengthSeconds of real time (0 stops the clock); "CFG.Farming.NextDay" skips
 // to the next morning. The night is one ordered step, because its parts depend on each other: crops grow,
-// except those the birds visit, and empty dry farmland collects a neglected night, both before any water
-// evaporates. A frost then kills the tender crops. After evaporation the placed things do their night's
+// except those the birds visit, a storm batters them, and empty dry farmland collects a neglected night, both before any water
+// evaporates. A frost then kills the tender crops. Evaporation, faster in a heatwave, goes together with what
+// the crops took from the soil or gave it. After that the placed things do their night's
 // work, worn paths heal and the sprinklers water for the new day, less the rain it will bring; on a wet
 // day they make up first for rain that had not started yet. Then the animals eat, lay and hatch, OnNight
 // runs (payout, sleep), the day number goes up and OnDayStarted runs (the autosave).
@@ -52,6 +53,9 @@ public:
 
 	// How many crops last night's frost killed.
 	int32 GetFrostKills() const { return FrostKills; }
+
+	// How many crops last night's storm hit.
+	int32 GetStormHits() const { return StormHits; }
 
 	// 0 at dawn, 1 at the end of the day.
 	float GetTimeOfDay01() const;
@@ -88,4 +92,5 @@ private:
 
 	int32 BirdVisits = 0;
 	int32 FrostKills = 0;
+	int32 StormHits = 0;
 };

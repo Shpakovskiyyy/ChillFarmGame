@@ -91,6 +91,8 @@ private:
 	void PaintSlice(int32 InIndex, const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer, const FVector2f& InCenter) const;
 	void PaintInfoPanel(const FGeometry& InGeometry, FSlateWindowElementList& OutDrawElements, int32 InLayer, const FVector2f& InWheelCenter) const;
 	FVector2f MeasureInfoPanel() const;
+	// The wheel is larger when it has many slices.
+	float GetOuterRadius() const;
 	FVector2f GetWheelCenter(const FGeometry& InGeometry) const;
 
 protected:

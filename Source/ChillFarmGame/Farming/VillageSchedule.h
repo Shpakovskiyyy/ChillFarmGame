@@ -24,6 +24,7 @@ namespace VillageSchedule
 	inline constexpr float HomeFromHour = 20.f;
 	inline constexpr float ClosedDaySquareStart = 10.f; // on the closed weekday, the square is open this long
 	inline constexpr float ClosedDaySquareEnd = 16.f;
+	inline constexpr float BirthdayPartyStart = 16.f;    // a birthday is spent at home until then, and in the square after it
 	inline constexpr float LunchStart = 12.f;          // the one-hour lunch break, LunchStart..LunchEnd
 	inline constexpr float LunchEnd = 13.f;
 

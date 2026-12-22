@@ -3,15 +3,22 @@
 #include "AnimalSubsystem.h"
 #include "Birds.h"
 #include "CropSubsystem.h"
+#include "CropType.h"
 #include "FarmlandRevert.h"
+#include "Heatwave.h"
 #include "PathWearSubsystem.h"
 #include "PlaceableSubsystem.h"
+#include "SoilFertility.h"
 #include "SoilWater.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
+#include "VillageLifeSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WildSubsystem.h"
 
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCFGDayCycle, Log, All);
@@ -118,19 +125,30 @@ void UDayCycleSubsystem::StartNextDay()
 	// The sprinklers left room for today's rain, but whoever goes to bed before it starts never gets it.
 	if (Placeables.IsValid() && bHasWeather && WeatherRules::IsWet(Weather->GetToday().Type)) Placeables->WaterFields();
 
+	const auto Growing = Crops.IsValid() ? Crops->GetGrowingTonight(Day) : TArray<FIntPoint>();
 	TSet<FIntPoint> Visited;
 	if (bHasWeather && Crops.IsValid())
 	{
 		const auto Scarecrows = Placeables.IsValid() ? Placeables->GetTilesOf(EPlaceableKind::Scarecrow) : TArray<FIntPoint>();
-		Visited = Birds::GetVisited(Weather->GetSeed(), Day, Crops->GetGrowingTonight(Day), Scarecrows);
+		Visited = Birds::GetVisited(Weather->GetSeed(), Day, Growing, Scarecrows);
 	}
 	BirdVisits = Visited.Num();
+	// Asked before the night: a crop that ripens or freezes has still fed on the soil.
+	TMap<FIntPoint, ECropDemand> Demands;
+	for (const auto& Tile : Growing) if (!Visited.Contains(Tile)) Demands.Add(Tile, Crops->FindCrop(Tile)->Type->Demand);
+
 	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day, Visited) : 0;
+	StormHits = 0;
+	if (Crops.IsValid() && bHasWeather && Weather->GetToday().Type == EWeatherType::Storm)
+	{
+		StormHits = Crops->HitByStorm(Weather->GetSeed(), Day, Placeables.IsValid() ? Placeables->GetTilesOf(EPlaceableKind::Fence) : TArray<FIntPoint>());
+	}
 	const int32 Reverted = Revert.IsValid() ? Revert->ProcessOvernight() : 0;
 	// After the neglected land: a field the frost empties was not neglected tonight.
 	FrostKills = Crops.IsValid() && bHasWeather ? Crops->Freeze(Weather->GetNightTemperature()) : 0;
 
-	int32 Evaporated = 0;
+	const auto WaterNeed = Heatwave::WaterNeed(bHasWeather ? Weather->GetHotDays() : 0);
+	int32 FieldsChanged = 0;
 	if (auto* Tiles = TileWorld.Get())
 	{
 		const auto& Grid = Tiles->GetGrid();
@@ -139,17 +157,23 @@ void UDayCycleSubsystem::StartNextDay()
 		for (int32 Index = 0; Index < AllTiles.Num(); ++Index)
 		{
 			const auto& Tile = AllTiles[Index];
-			if (Tile.Type != ETileType::Farmland || !Tile.IsWet()) continue;
+			if (Tile.Type != ETileType::Farmland) continue;
 
-			const int32 Level = SoilWater::Evaporate(Tile.Water, Tile.Type, Tile.Moisture);
-			Edits.Emplace(Grid.GetLayout().ToTile(Index), FTileMutation().SetWater(static_cast<uint8>(Level)));
+			const auto Coordinates = Grid.GetLayout().ToTile(Index);
+			const auto* Demand = Demands.Find(Coordinates);
+			if (!Tile.IsWet() && !Demand) continue;
+
+			const int32 Lost = FMath::RoundToInt32(SoilWater::GetEvaporation(Tile.Type, Tile.Moisture) * WaterNeed);
+			auto Mutation = FTileMutation().SetWater(static_cast<uint8>(SoilWater::Add(Tile.Water, -Lost)));
+			if (Demand) Mutation.SetFertility(static_cast<uint8>(SoilFertility::AfterGrowthNight(Tile.Fertility, *Demand, SoilFertility::RestoredFertility)));
+			Edits.Emplace(Coordinates, Mutation);
 		}
 
 		FTileChangeContext Context;
 		Context.Source = ETileMutationSource::Simulation;
 		Context.Step = TileFarming::OvernightStep;
 		Context.Instigator = this;
-		Evaporated = Tiles->MutateTiles(Edits, Context);
+		FieldsChanged = Tiles->MutateTiles(Edits, Context);
 	}
 
 	// Placed things judge the day that is ending. The sprinklers come last: the land has just dried.
@@ -162,12 +186,25 @@ void UDayCycleSubsystem::StartNextDay()
 	// Before OnNight and the morning's autosave, so the save has the eggs.
 	if (Animals.IsValid()) Animals->RunNight(Day);
 
+	if (auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) Village->Change().RunNight(Day);
+
 	OnNight.Broadcast(Day);
 
 	++Day;
 	SecondsIntoDay = 0.f;
 	RestoredTimeOfDay01 = 0.f;
-	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d froze, %d tiles reverted, %d tiles lost water"),
-		Day, Grown, FrostKills, Reverted, Evaporated);
+	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d froze, %d hit by the storm, %d tiles reverted, %d fields dried or changed soil"),
+		Day, Grown, FrostKills, StormHits, Reverted, FieldsChanged);
+
+	// Before the morning's autosave.
+	if (auto* Wild = GetWorld() ? GetWorld()->GetSubsystem<UWildSubsystem>() : nullptr)
+	{
+		const auto* Player = GetWorld()->GetFirstPlayerController();
+		const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+		FIntPoint Standing;
+		const auto bStands = Pawn && TileWorld.IsValid() && TileWorld->FindTileAt(Pawn->GetActorLocation(), &Standing);
+		Wild->StartDay(Day, bHasWeather ? Weather->GetSeed() : 0, bHasWeather && WeatherRules::IsWet(Weather->GetYesterday().Type),
+			bStands ? TOptional<FIntPoint>(Standing) : TOptional<FIntPoint>());
+	}
 	OnDayStarted.Broadcast(Day);
 }

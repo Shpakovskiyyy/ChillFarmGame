@@ -2,8 +2,10 @@
 
 #include "CoreMinimal.h"
 
-// How much a crop asks of the tile it grows on. Global scope, like ECropRipeness: no reflection
-// needed here, just a plain enum the rest of the game can switch on.
+#include "SoilFertility.generated.h"
+
+// How much a crop asks of the tile it grows on.
+UENUM(BlueprintType)
 enum class ECropDemand : uint8
 {
 	Light,     // takes a little: root crops, cover crops that leave the soil as they found it
@@ -22,7 +24,10 @@ namespace SoilFertility
 	// The most fertile a tile can be.
 	inline constexpr int32 MaxFertility = 100;
 
-	// What a rotten crop worked into the soil adds.
+	// How far restoring crops bring a tile on their own; compost goes on to MaxFertility.
+	inline constexpr int32 RestoredFertility = 80;
+
+	// What compost worked into the soil adds.
 	inline constexpr int32 CompostAmount = 10;
 
 	// The fertility change one growth night makes for a crop of this demand.

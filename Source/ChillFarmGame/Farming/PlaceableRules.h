@@ -8,6 +8,7 @@
 #include "PlaceableRules.generated.h"
 
 class UCropType;
+class UItemType;
 class UPlaceableType;
 struct FTileData;
 
@@ -21,7 +22,8 @@ struct FPlacedThing
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	TObjectPtr<const UPlaceableType> Type = nullptr;
 
-	// Honey in a beehive, water in a rain barrel, minutes of fuel in a campfire.
+	// Honey in a beehive, water in a rain barrel, minutes of fuel in a campfire, finished compost in a bin, litres
+	// in a sap tap, crabs in a pot, fruit on a tree, dried pieces on a rack.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 Amount = 0;
 
@@ -31,6 +33,23 @@ struct FPlacedThing
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 NightsLeft = 0;
+
+	// Crops in a compost bin that are not compost yet, bait in a crab pot, nights since a tree's last fruit, pieces
+	// in a workshop.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	int32 Waiting = 0;
+
+	// Nights a compost bin or a sap tap has worked on the next batch, and the age of a fruit tree.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	int32 NightsWorked = 0;
+
+	// The goods a workshop is working on; none for an empty one.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	TObjectPtr<const UItemType> Item = nullptr;
+
+	// Clock minutes a workshop has worked on them.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	int32 MinutesWorked = 0;
 };
 
 
@@ -41,11 +60,13 @@ struct FPlaceableNight
 	EWeatherType Weather = EWeatherType::Clear;
 	// Growing crops near it, for a beehive.
 	int32 Flowers = 0;
+	// Grown trees beside it, for a sap tap.
+	int32 Trees = 0;
 };
 
 
 // Where things can be placed and what they do overnight. Pure: the sums are the rules of each thing
-// (RainBarrel, Beehive, PreserveJar, Campfire), this only says which one applies.
+// (RainBarrel, Beehive, PreserveJar, Campfire, CompostBin, SapTap, CrabPot, FruitTree), this only says which one applies.
 namespace PlaceableRules
 {
 	// Crops this far from a beehive or closer (straight line, in tiles) are its flowers.
@@ -62,4 +83,7 @@ namespace PlaceableRules
 	CHILLFARMGAME_API bool IsJarReady(const FPlacedThing& InThing);
 
 	CHILLFARMGAME_API bool IsFireLit(const FPlacedThing& InThing);
+
+	// How far a fruit tree has come, for its looks: 0 a sapling, 1 half grown, 2 grown, 3 with fruit. 0 for all others.
+	CHILLFARMGAME_API uint8 GetTreeStage(const FPlacedThing& InThing);
 }

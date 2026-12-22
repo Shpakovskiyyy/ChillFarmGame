@@ -44,6 +44,7 @@ namespace FarmSave
 			Saved.Kind = Stack.Kind;
 			Saved.Crop = FSoftObjectPath(Stack.Crop.Get());
 			Saved.Item = FSoftObjectPath(Stack.Item.Get());
+			Saved.Quality = Stack.Quality;
 			Saved.Count = Stack.Count;
 		}
 	}
@@ -54,7 +55,7 @@ namespace FarmSave
 		int32 Dropped = 0;
 		for (const auto& Saved : InStacks)
 		{
-			const FItemKey Item = { Saved.Kind, ResolveCrop(Saved.Crop), ResolveItem(Saved.Item) };
+			const FItemKey Item = { Saved.Kind, ResolveCrop(Saved.Crop), ResolveItem(Saved.Item), Saved.Quality };
 			if (!Item.IsValid())
 			{
 				++Dropped;

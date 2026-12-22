@@ -3,8 +3,8 @@
 #include "CoreMinimal.h"
 
 // Rotation penalty: planting the same crop on a tile again and again grows it a little slower, so
-// rotating crops keeps a tile fast. A pure rule over one small memory per tile; nothing else uses
-// it yet.
+// rotating crops keeps a tile fast. A pure rule over one small memory per tile, which
+// UCropSubsystem keeps.
 namespace CropRotation
 {
 	// The growth lost per repeat, as a fraction.

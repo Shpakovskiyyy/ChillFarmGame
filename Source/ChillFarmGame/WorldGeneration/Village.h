@@ -34,17 +34,22 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// Puts up the buildings and the stall, and sends the villagers to where they are now.
-	void Build(const FVillagePlan& InPlan);
+	// In the home village, the one the player lives near, people can be talked to and the noticeboard is in use.
+	void Build(const FVillagePlan& InPlan, bool bInHome = false);
 
 	const FVillagePlan& GetPlan() const { return Plan; }
 	AFarmStation* GetStall() const { return Stall; }
+	// Both none outside the home village.
+	AFarmStation* GetBoard() const { return Board; }
+	AFarmStation* GetPerson(int32 InVillager) const { return People.IsValidIndex(InVillager) ? People[InVillager].Get() : nullptr; }
 
 	// Where each villager is now, in villager order.
 	TConstArrayView<FVillagerPost> GetPosts() const { return Posts; }
 
 private:
 	void AddBox(const FVillageBox& InBox, const FLinearColor& InColor);
-	void SpawnStall(const FVillageBuilding& InBuilding);
+	AFarmStation* SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp);
+	void SpawnPeople();
 	void UpdateVillagers();
 	void MoveVillager(int32 InVillager, const FVillagerPost& InPost);
 
@@ -57,6 +62,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AFarmStation> Stall;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AFarmStation> Board;
+
+	// What takes the clicks on each villager, in villager order.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AFarmStation>> People;
+
+	bool bHome = false;
 
 	FVillagePlan Plan;
 	TArray<FVillagerPost> Posts;

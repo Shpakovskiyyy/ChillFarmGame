@@ -1,22 +1,38 @@
 // Dev console commands for checking the villages in a running game without a hand on the mouse:
 //   CFG.Village.Report         the clock, the money, and per village: its buildings, the road from the farm,
-//                              the villagers and the stall
+//                              the villagers and the stall; then friends and orders
 //   CFG.Village.GoToStall [N]  puts the farmer at the counter of village N's stall (0 is the first)
 //   CFG.Village.GoToWell [N]   puts the farmer a few tiles from village N's well
 //   CFG.Village.Buy            taps the nearest stall, through the same checks as the player's own tap
+//   CFG.Village.Talk N         talks to villager N (0..2) of the home village, walking up to them
+//   CFG.Village.Gift N         gives them the first thing carried that makes a gift
+//   CFG.Village.Carry Id N     puts N of a goods item, a fish or a crop (Wood, Trout, Wheat) into the farmer's hands
+//   CFG.Village.Work           fells the nearest tree, then tills, plants and waters a tile beside it
 //   CFG.Village.SetTime D H    sets the day and the clock hour (6..26); no night runs
 
 #include "ChillFarmGamePlayerController.h"
+#include "ClickTrace.h"
+#include "CraftBook.h"
+#include "CropBook.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
+#include "FarmActions.h"
 #include "FarmCalendar.h"
+#include "FarmItems.h"
 #include "FarmStation.h"
 #include "FarmerComponent.h"
+#include "FishType.h"
+#include "ItemRules.h"
+#include "ItemType.h"
 #include "TerrainSettings.h"
+#include "TileFarming.h"
 #include "TileReachability.h"
 #include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
 #include "Village.h"
+#include "VillageLifeSubsystem.h"
+#include "VillageStation.h"
+#include "WeatherSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -94,6 +110,29 @@ namespace VillageDebugPrivate
 		return INDEX_NONE;
 	}
 
+	void LogLife(const UWorld* InWorld)
+	{
+		const auto* Village = InWorld ? InWorld->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+		const auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+		const auto* Weather = InWorld ? InWorld->GetSubsystem<UWeatherSubsystem>() : nullptr;
+		if (!Village || !DayCycle) return;
+
+		const auto& Life = Village->GetLife();
+		FString Friends;
+		for (const auto& Entry : Life.Friends.Entries)
+		{
+			if (Entry.Points > 0) Friends += FString::Printf(TEXT(" %s %d"), *VillageLife::GetVillagerName(Entry.Villager).ToString(), Entry.Points);
+		}
+		FString Orders;
+		for (const auto& Order : VillageLife::GetOrders(Weather && Weather->HasSeed() ? Weather->GetSeed() : 0, DayCycle->GetDay(), Life.GetRank()))
+		{
+			Orders += FString::Printf(TEXT(" %s x%d for %dg until day %d%s"), *ItemRules::GetName(Order.Item).ToString(), Order.Count, Order.Reward, Order.LastDay,
+				Life.IsFilled(Order.Slot, DayCycle->GetDay()) ? TEXT(" (filled)") : TEXT(""));
+		}
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("Village rank %d, donated %d, friends:%s, orders:%s"), Life.GetRank(), Life.Donated,
+			Friends.IsEmpty() ? TEXT(" none") : *Friends, *Orders);
+	}
+
 	void LogFarmer(const UWorld* InWorld)
 	{
 		const auto* Controller = FindController(InWorld);
@@ -103,15 +142,59 @@ namespace VillageDebugPrivate
 		FString Items;
 		for (const auto& Stack : Controller->GetFarmer()->GetInventory().GetStacks())
 		{
-			Items += FString::Printf(TEXT(" %s %s x%d"), Stack.Kind == EItemKind::Seed ? TEXT("seed") : TEXT("item"), *GetNameSafe(Stack.Crop), Stack.Count);
+			Items += FString::Printf(TEXT(" %s %s x%d"), Stack.Kind == EItemKind::Seed ? TEXT("seed") : TEXT("item"), *ItemRules::GetName(Stack.GetKey()).ToString(), Stack.Count);
 		}
 		UE_LOG(LogCFGVillageDebug, Display, TEXT("Day %d, hour %.2f, money %d, carrying:%s"), DayCycle->GetDay(),
 			FarmCalendar::ToClockHour(DayCycle->GetTimeOfDay01()), Controller->GetFarmer()->GetMoney(), Items.IsEmpty() ? TEXT(" nothing") : *Items);
 	}
 
+	// From how many of eight sides a click on this spot hits the station. The player turns the camera, so a house on
+	// one side is no trouble.
+	FString Click(const UWorld& InWorld, const FVector& InSpot, const AFarmStation& InStation)
+	{
+		constexpr double Back = 700.0;
+		constexpr double Up = 700.0;
+		constexpr int32 Sides = 8;
+		int32 Hits = 0;
+		FString Blockers;
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const auto Start = InSpot + FRotator(0.0, Side * 360.0 / Sides, 0.0).RotateVector(FVector(Back, 0.0, Up));
+			FHitResult Hit;
+			const auto bHit = ClickTrace::Trace(InWorld, Start, InSpot + (InSpot - Start) * 0.2, FCollisionQueryParams(SCENE_QUERY_STAT(VillageClick), true), Hit);
+			if (bHit && Hit.GetActor() == &InStation) ++Hits;
+			else Blockers += TEXT(" ") + (bHit ? GetNameSafe(Hit.GetActor()) : FString(TEXT("nothing")));
+		}
+		const auto Reached = FString::Printf(TEXT("%d of %d"), Hits, Sides);
+		return Blockers.IsEmpty() ? Reached : FString::Printf(TEXT("%s (else%s)"), *Reached, *Blockers);
+	}
+
+	void LogClicks(const UWorld& InWorld, const AVillage& InVillage)
+	{
+		FString Clicks;
+		const FVector Chest(0.0, 0.0, 120.0);
+		for (int32 Villager = 0; Villager < InVillage.GetPosts().Num(); ++Villager)
+		{
+			const auto* Person = InVillage.GetPerson(Villager);
+			if (!Person || InVillage.GetPosts()[Villager].bIndoors) continue;
+			Clicks += FString::Printf(TEXT(" villager %d -> %s,"), Villager, *Click(InWorld, Person->GetActorLocation() + Chest, *Person));
+		}
+		if (const auto* Stall = InVillage.GetStall())
+		{
+			// The seller stands before its front, its own +X, while it is open.
+			const auto Counter = Stall->GetActorLocation() + FVector(0.0, 0.0, 40.0);
+			const auto Side = Stall->GetActorRightVector() * 30.0 * Stall->GetActorScale3D().Y;
+			Clicks += FString::Printf(TEXT(" stall's middle -> %s, sides -> %s and %s,"), *Click(InWorld, Counter, *Stall),
+				*Click(InWorld, Counter + Side, *Stall), *Click(InWorld, Counter - Side, *Stall));
+		}
+		if (const auto* Board = InVillage.GetBoard()) Clicks += FString::Printf(TEXT(" board -> %s"), *Click(InWorld, Board->GetActorLocation() + Chest, *Board));
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("Sides a click reaches it from:%s"), *Clicks);
+	}
+
 	void Report(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		LogFarmer(InWorld);
+		LogLife(InWorld);
 		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 		if (!Tiles || !Tiles->HasTiles()) return;
 
@@ -120,6 +203,7 @@ namespace VillageDebugPrivate
 		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d stations, the village stalls included"), Stations);
 
 		const auto Villages = FindVillages(InWorld);
+		if (!Villages.IsEmpty()) LogClicks(*InWorld, *Villages[0]);
 		for (int32 Index = 0; Index < Villages.Num(); ++Index)
 		{
 			const auto& Plan = Villages[Index]->GetPlan();
@@ -216,6 +300,107 @@ namespace VillageDebugPrivate
 		}
 	}
 
+	// Walks up to a villager of the home village and taps them, or gives them the first thing they take.
+	void Meet(const TArray<FString>& InArgs, UWorld* InWorld, EStationVerb InVerb)
+	{
+		auto* Controller = FindController(InWorld);
+		const auto* Village = FindVillage({}, InWorld);
+		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		auto* Person = Village ? Village->GetPerson(InArgs.IsEmpty() ? 0 : FCString::Atoi(*InArgs[0])) : nullptr;
+		FIntPoint Tile;
+		if (!Controller || !Controller->GetFarmer() || !Person || !Tiles || !Tiles->FindTileAt(Person->GetActorLocation(), &Tile)) return;
+
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const auto Beside = Tile + TileData::GetDirectionOffset(static_cast<ETileDirection>(Side));
+			const auto* Data = Tiles->GetGrid().FindTile(Beside);
+			if (Data && TileReachability::IsWalkable(*Data) && !Data->HasFlag(ETileFlags::Occupied) && PutFarmer(InWorld, Beside, Tile)) break;
+		}
+
+		const auto Context = Person->MakeContext(Controller->GetFarmer());
+		const auto Options = FarmStations::GetOptions(Person->GetKind(), {}, Context);
+		const auto* Option = Options.FindByPredicate([InVerb](const FStationOption& InOption) { return InOption.Verb == InVerb; });
+		const auto bDone = InVerb == EStationVerb::Talk ? Controller->TapStation(*Person) : Option && Controller->UseStation(*Person, *Option);
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("%s: %s"), Option ? *Option->Label.ToString() : TEXT("Nothing to give"),
+			bDone ? *VillageStation::GetMessage(*Option, Context).ToString() : TEXT("not done"));
+	}
+
+	void Carry(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		const auto* Controller = FindController(InWorld);
+		if (Controller && Controller->GetFarmer() && InArgs.Num() == 2)
+		{
+			const FName Id(*InArgs[0]);
+			const auto* Item = UCraftBook::Get().FindItem(Id);
+			for (const auto* Fish : FarmItems::GetFish()) if (!Item && Fish->GetItemId() == Id) Item = Fish;
+			const auto* Crop = UCropBook::Get().FindCrop(Id);
+			const auto Carried = Item ? FItemKey::OfGoods(Item) : FItemKey::OfCrop(EItemKind::Produce, Crop);
+			if (Carried.IsValid()) Controller->GetFarmer()->AddItem(Carried, FCString::Atoi(*InArgs[1]));
+		}
+		LogFarmer(InWorld);
+	}
+
+	// The nearest tile around the pawn where the action is allowed.
+	TOptional<FIntPoint> FindTileFor(const AChillFarmGamePlayerController& InController, const FTileGrid& InGrid,
+		TileFarming::EFarmAction InAction, const FFarmToolSlot& InSlot, const FIntPoint& InFrom, int32 InRadius)
+	{
+		for (int32 Ring = 1; Ring <= InRadius; ++Ring)
+		{
+			for (int32 Y = -Ring; Y <= Ring; ++Y)
+			{
+				for (int32 X = -Ring; X <= Ring; ++X)
+				{
+					if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) != Ring) continue;
+					const auto Tile = InFrom + FIntPoint(X, Y);
+					const auto* Data = InGrid.FindTile(Tile);
+					if (Data && TileFarming::IsActionAllowed(InAction, *Data, FarmActions::MakeInput(*InController.GetFarmer(), Tile, InSlot))) return Tile;
+				}
+			}
+		}
+		return {};
+	}
+
+	void Work(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		using TileFarming::EFarmAction;
+		constexpr int32 SearchRadius = 60;
+		constexpr int32 MostHits = 20;
+		auto* Controller = FindController(InWorld);
+		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		FIntPoint Standing;
+		if (!Controller || !Controller->GetFarmer() || !Controller->GetPawn() || !Tiles || !Tiles->FindTileAt(Controller->GetPawn()->GetActorLocation(), &Standing)) return;
+
+		const auto& Grid = Tiles->GetGrid();
+		const auto Axe = FFarmToolSlot::MakeTool(EFarmTool::Axe);
+		const auto Tree = FindTileFor(*Controller, Grid, EFarmAction::Chop, Axe, Standing, SearchRadius);
+		if (Tree)
+		{
+			for (int32 Side = 0; Side < 4; ++Side)
+			{
+				const auto Beside = *Tree + TileData::GetDirectionOffset(static_cast<ETileDirection>(Side));
+				const auto* Data = Grid.FindTile(Beside);
+				if (Data && TileReachability::IsWalkable(*Data) && !Data->HasFlag(ETileFlags::Occupied) && PutFarmer(InWorld, Beside, *Tree)) break;
+			}
+			int32 Hits = 0;
+			while (Hits < MostHits && Controller->PerformFarmAction(EFarmAction::Chop, *Tree, Axe)) ++Hits;
+			UE_LOG(LogCFGVillageDebug, Display, TEXT("Tree at (%d, %d): %d hits"), Tree->X, Tree->Y, Hits);
+		}
+
+		const auto Hoe = FFarmToolSlot::MakeTool(EFarmTool::Hoe);
+		const auto Seeds = Controller->GetFarmer()->GetInventory().GetSeedCrops();
+		Tiles->FindTileAt(Controller->GetPawn()->GetActorLocation(), &Standing);
+		const auto Field = FindTileFor(*Controller, Grid, EFarmAction::Till, Hoe, Standing, 1);
+		if (!Field || Seeds.IsEmpty())
+		{
+			UE_LOG(LogCFGVillageDebug, Display, TEXT("No tile to till or no seeds"));
+			return;
+		}
+		const auto bTilled = Controller->PerformFarmAction(EFarmAction::Till, *Field, Hoe);
+		const auto bPlanted = Controller->PerformFarmAction(EFarmAction::Plant, *Field, FFarmToolSlot::MakeSeeds(Seeds[0]));
+		const auto bWatered = Controller->PerformFarmAction(EFarmAction::Water, *Field, FFarmToolSlot::MakeTool(EFarmTool::WateringCan));
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("Field at (%d, %d): tilled %d, planted %d, watered %d"), Field->X, Field->Y, bTilled, bPlanted, bWatered);
+	}
+
 	void Buy(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		auto* Controller = FindController(InWorld);
@@ -256,6 +441,18 @@ namespace VillageDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs BuyCommand(TEXT("CFG.Village.Buy"),
 		TEXT("Taps the nearest village stall like the player would."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Buy));
+	FAutoConsoleCommandWithWorldAndArgs TalkCommand(TEXT("CFG.Village.Talk"),
+		TEXT("Talks to villager N (0..2) of the home village, walking up to them."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Talk); }));
+	FAutoConsoleCommandWithWorldAndArgs GiftCommand(TEXT("CFG.Village.Gift"),
+		TEXT("Gives villager N (0..2) of the home village the first thing carried that makes a gift."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Give); }));
+	FAutoConsoleCommandWithWorldAndArgs CarryCommand(TEXT("CFG.Village.Carry"),
+		TEXT("Puts N of a goods item, a fish or a crop, by its id, into the farmer's hands."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Carry));
+	FAutoConsoleCommandWithWorldAndArgs WorkCommand(TEXT("CFG.Village.Work"),
+		TEXT("Fells the nearest tree, then tills, plants and waters a tile beside it, through the player's own actions."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Work));
 	FAutoConsoleCommandWithWorldAndArgs SetTimeCommand(TEXT("CFG.Village.SetTime"),
 		TEXT("Sets the day and the clock hour (6..26). No night runs."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SetTime));

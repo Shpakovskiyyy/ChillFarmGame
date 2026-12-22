@@ -318,8 +318,7 @@ void FPlaceablesSpec::Define()
 			const FPlacedFarm Farm(MakeGrid({ TEXT("FFF") }));
 			for (int32 X = 0; X < 3; ++X) Farm.Crops->Plant(FIntPoint(X, 0), Carrot());
 			for (int32 X = 0; X < 2; ++X) Farm.SetWater(FIntPoint(X, 0), 40);
-			Farm.SetWater(FIntPoint(2, 0), 39);
-			TestEq(*this, TEXT("Only those with enough water grow"), Farm.Crops->GetGrowingTonight(1).Num(), 2);
+			TestEq(*this, TEXT("Only those with water grow"), Farm.Crops->GetGrowingTonight(1).Num(), 2);
 
 			Farm.Crops->GrowOvernight(1, { FIntPoint(0, 0) });
 			const auto& Visited = Farm.Crops->FindCrop(FIntPoint(0, 0))->State;

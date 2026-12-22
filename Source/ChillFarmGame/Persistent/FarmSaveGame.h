@@ -11,6 +11,8 @@
 #include "FarmTool.h"
 #include "FishLog.h"
 #include "TileData.h"
+#include "VillageLife.h"
+#include "WildSubsystem.h"
 
 #include "FarmSaveGame.generated.h"
 
@@ -69,6 +71,23 @@ struct FSavedNeglect
 };
 
 
+// What a field was planted with last (CropRotation).
+USTRUCT()
+struct FSavedRotation
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	FName LastCrop;
+
+	UPROPERTY()
+	int32 Repeats = 0;
+};
+
+
 // A pile of items. The crop, or the item type for goods, is stored as an asset path.
 USTRUCT()
 struct FSavedItemStack
@@ -84,6 +103,10 @@ struct FSavedItemStack
 	// The item type of goods, instead of a crop.
 	UPROPERTY()
 	FSoftObjectPath Item;
+
+	// Normal in saves made before harvests had a quality.
+	UPROPERTY()
+	EHarvestQuality Quality = EHarvestQuality::Normal;
 
 	UPROPERTY()
 	int32 Count = 0;
@@ -102,7 +125,7 @@ struct FSavedPlaceable
 	UPROPERTY()
 	FSoftObjectPath Type;
 
-	// Honey, water or fuel, by what it is.
+	// Honey, water, fuel or compost, by what it is.
 	UPROPERTY()
 	int32 Amount = 0;
 
@@ -112,6 +135,20 @@ struct FSavedPlaceable
 
 	UPROPERTY()
 	int32 NightsLeft = 0;
+
+	// What waits in a compost bin, and the nights it has worked on it.
+	UPROPERTY()
+	int32 Waiting = 0;
+
+	UPROPERTY()
+	int32 NightsWorked = 0;
+
+	// What a workshop is working on and for how long. Empty in saves made before there were workshops.
+	UPROPERTY()
+	FSoftObjectPath Item;
+
+	UPROPERTY()
+	int32 MinutesWorked = 0;
 };
 
 
@@ -282,6 +319,10 @@ public:
 	UPROPERTY()
 	TArray<FSavedCrop> Crops;
 
+	// Empty in saves made before crops were rotated: every field then starts afresh.
+	UPROPERTY()
+	TArray<FSavedRotation> Rotation;
+
 	UPROPERTY()
 	int32 Day = 1;
 
@@ -319,4 +360,16 @@ public:
 	// The henhouse, its animals and the dog. Not built and empty in saves made before animals existed.
 	UPROPERTY()
 	FAnimalYard Yard;
+
+	// Felled trees, picked bushes and today's forage.
+	UPROPERTY()
+	FSavedWild Wild;
+
+	// Friendships and what was done for the village. Empty in saves made before it had people to talk to.
+	UPROPERTY()
+	FVillageLife Village;
+
+	// Days in a row something was shipped.
+	UPROPERTY()
+	int32 ShippingStreak = 0;
 };

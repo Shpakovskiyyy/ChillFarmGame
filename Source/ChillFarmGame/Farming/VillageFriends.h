@@ -27,7 +27,7 @@ struct FFriendEvent
 };
 
 // The six villagers' friendships: talks and gifts once a day per villager, and a slow drift when a
-// villager is ignored. Plain state, no world; the game does not use it yet.
+// villager is ignored. Plain state, no world. FVillageLife uses the first three.
 class CHILLFARMGAME_API FVillageFriends
 {
 public:
@@ -85,7 +85,7 @@ struct FVillageFriendSaveEntry
 	int32 LastGiftDay = 0;
 };
 
-// The six friendships for saving. Plain Save()/Load(), not a USaveGame yet.
+// The six friendships for saving. Part of FVillageLife, which the farm save holds.
 USTRUCT()
 struct FVillageFriendsSave
 {

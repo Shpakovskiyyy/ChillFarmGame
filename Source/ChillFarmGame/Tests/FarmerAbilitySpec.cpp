@@ -163,7 +163,8 @@ void FFarmerAbilitySpec::Define()
 			FSavedFarmer Saved;
 			{
 				FFarmerTestWorld Test;
-				Test.Farmer->RemoveItem(EItemKind::Seed, Crop, Test.Farmer->GetInventory().Count(EItemKind::Seed, Crop));
+				const auto* Seed = Test.Farmer->GetStartingSeedCrop();
+				Test.Farmer->RemoveItem(EItemKind::Seed, Seed, Test.Farmer->GetInventory().Count(EItemKind::Seed, Seed));
 
 				Test.Farmer->AddItem(EItemKind::Produce, Crop, 50);
 				TestEqual(TEXT("Half the capacity"), GetSpeed(Test), 1.f, 0.001f);

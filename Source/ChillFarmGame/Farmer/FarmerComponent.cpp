@@ -1,6 +1,7 @@
 #include "FarmerComponent.h"
 
 #include "CarryLoad.h"
+#include "CropBook.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "Experience.h"
@@ -107,6 +108,15 @@ bool UFarmerComponent::RemoveItem(const FItemKey& InItem, int32 InCount)
 	return true;
 }
 
+bool UFarmerComponent::RemoveItem(EItemKind InKind, const UCropType* InCrop, int32 InCount)
+{
+	if (!Inventory.Remove(InKind, InCrop, InCount)) return false;
+
+	ValidateSelection();
+	UpdateLoad();
+	return true;
+}
+
 void UFarmerComponent::GiveStartingKit()
 {
 	Inventory.Add(EItemKind::Seed, GetStartingSeedCrop(), StartingSeedCount);
@@ -156,9 +166,8 @@ void UFarmerComponent::RunNight(int32 InDay, UShippingSubsystem* InShipping, flo
 
 const UCropType* UFarmerComponent::GetStartingSeedCrop() const
 {
-	// The placeholder crop (the class defaults of UCropType) keeps the loop playable before any crop
-	// asset exists.
-	return StartingSeedCrop ? StartingSeedCrop.Get() : GetDefault<UCropType>();
+	// The first crop of the book grows in spring, when a new farm starts.
+	return StartingSeedCrop ? StartingSeedCrop.Get() : UCropBook::Get().Crops[0].Get();
 }
 
 TArray<FFarmToolSlot> UFarmerComponent::GetToolSlots() const
@@ -327,7 +336,9 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 	{
 		case TileFarming::EFarmAction::Till:    Base = TillCost;    break;
 		case TileFarming::EFarmAction::Water:   Base = WaterCost;   break;
-		case TileFarming::EFarmAction::Plant:   Base = PlantCost;   break;
+		case TileFarming::EFarmAction::Plant:
+		case TileFarming::EFarmAction::Fertilize: Base = PlantCost; break;
+		case TileFarming::EFarmAction::Pick:
 		case TileFarming::EFarmAction::Harvest: Base = HarvestCost; break;
 		case TileFarming::EFarmAction::Chop:
 		case TileFarming::EFarmAction::Mine:    Base = GatherCost;  break;
