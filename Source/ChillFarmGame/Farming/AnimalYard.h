@@ -52,14 +52,18 @@ struct CHILLFARMGAME_API FAnimalYard
 {
 	GENERATED_BODY()
 
-	// Hens the henhouse has room for, chicks included.
-	static inline constexpr int32 Places = 4;
+	// Upgrades of the henhouse (BuildingCost has the prices).
+	static inline constexpr int32 MaxTier = 3;
 
 	// Days from hatching until a chick is a hen and lays.
 	static inline constexpr int32 DaysToGrow = 5;
 
 	UPROPERTY()
 	bool bBuilt = false;
+
+	// 0 as it was built, and in saves from before it could grow.
+	UPROPERTY()
+	int32 Tier = 0;
 
 	// North-west tile of the henhouse's lot, once it has been placed on this map.
 	UPROPERTY()
@@ -101,7 +105,14 @@ public:
 	// Builds the henhouse. False when it stands already.
 	bool Build();
 
-	bool HasRoom() const { return bBuilt && Hens.Num() < Places; }
+	// The next size. False without a henhouse or for the biggest one.
+	bool Upgrade();
+
+	// Hens the henhouse has room for, chicks included.
+	static int32 GetPlaces(int32 InTier);
+	int32 GetPlaces() const { return GetPlaces(Tier); }
+
+	bool HasRoom() const { return bBuilt && Hens.Num() < GetPlaces(); }
 
 	// Adds a grown hen on this day. False without a henhouse or a free place.
 	bool AddHen(int32 InDay);

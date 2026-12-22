@@ -11,6 +11,7 @@
 #include "Experience.h"
 #include "FarmCalendar.h"
 #include "HenhouseStation.h"
+#include "PlaceableType.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "Loan.h"
@@ -208,7 +209,11 @@ namespace FarmStationPrivate
 		Option.Verb = EStationVerb::Upgrade;
 		Option.Tool = InTool;
 		Option.Money = InFarmer.GetUpgradeCost(InTool);
-		Option.Label = InTool == EFarmTool::Hoe ? LOCTEXT("UpgradeHoe", "Better hoe") : LOCTEXT("UpgradeCan", "Better can");
+		const auto bGathers = InTool == EFarmTool::Pickaxe || InTool == EFarmTool::Axe;
+		Option.Label = InTool == EFarmTool::Hoe ? LOCTEXT("UpgradeHoe", "Better hoe")
+			: InTool == EFarmTool::Pickaxe ? LOCTEXT("UpgradePickaxe", "Better pickaxe")
+			: InTool == EFarmTool::Axe ? LOCTEXT("UpgradeAxe", "Better axe")
+			: LOCTEXT("UpgradeCan", "Better can");
 		Option.bEnabled = Option.Money > 0 && InFarmer.GetMoney() >= Option.Money;
 		if (Option.Money <= 0)
 		{
@@ -219,8 +224,24 @@ namespace FarmStationPrivate
 		Option.Detail = Money(Option.Money);
 		const auto Tiles = FText::AsNumber(ToolUpgrade::GetTileCount(InFarmer.GetToolLevel(InTool) + 1));
 		Option.Description = !Option.bEnabled ? LOCTEXT("TooPoorToUpgrade", "Not enough money")
+			: InTool == EFarmTool::Pickaxe ? LOCTEXT("UpgradePickaxeDesc", "Breaks rocks in fewer hits")
+			: bGathers ? LOCTEXT("UpgradeAxeDesc", "Fells trees in fewer hits")
 			: InTool == EFarmTool::Hoe ? FText::Format(LOCTEXT("UpgradeHoeDesc", "Tills {0} tiles at once"), Tiles)
 			: FText::Format(LOCTEXT("UpgradeCanDesc", "Waters {0} tiles at once"), Tiles);
+		return Option;
+	}
+
+	FStationOption BackpackOption(const UFarmerComponent& InFarmer)
+	{
+		FStationOption Option;
+		Option.Verb = EStationVerb::UpgradeBackpack;
+		Option.Money = InFarmer.GetBackpackCost();
+		Option.Label = LOCTEXT("UpgradeBackpack", "Bigger backpack");
+		Option.bEnabled = Option.Money > 0 && InFarmer.GetMoney() >= Option.Money;
+		Option.Detail = Option.Money > 0 ? Money(Option.Money) : FText::GetEmpty();
+		Option.Description = Option.Money <= 0 ? LOCTEXT("BestBackpack", "Already the biggest there is")
+			: Option.bEnabled ? LOCTEXT("UpgradeBackpackDesc", "Carry more before it slows you down")
+			: LOCTEXT("TooPoorToUpgrade", "Not enough money");
 		return Option;
 	}
 
@@ -233,7 +254,8 @@ namespace FarmStationPrivate
 		Option.bEnabled = CraftingBench::CanCraft(InFarmer.GetInventory(), InRecipe);
 		Option.Label = InRecipe.Output->DisplayName;
 		Option.Detail = CraftingBench::DescribeNeeds(InFarmer.GetInventory(), InRecipe);
-		Option.Description = Option.bEnabled ? LOCTEXT("CraftDesc", "Make it, then pick it on the tool wheel to place it")
+		Option.Description = Option.bEnabled
+			? InRecipe.Output->IsA<UPlaceableType>() ? LOCTEXT("CraftDesc", "Make it, then pick it on the tool wheel to place it") : LOCTEXT("CraftGoodsDesc", "Make it to sell or give away")
 			: FText::Format(LOCTEXT("CraftMissing", "Not enough: {0}"), Option.Detail);
 		return Option;
 	}
@@ -253,8 +275,17 @@ namespace FarmStationPrivate
 		Repair.Description = Repair.Money <= 0 ? LOCTEXT("NothingToRepair", "The hoe is as good as new")
 			: Repair.bEnabled ? LOCTEXT("RepairDesc", "Makes the hoe as good as new")
 			: LOCTEXT("TooPoorToRepair", "Not enough money to repair the hoe");
-		TArray<FStationOption> Options = { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan) };
-		for (const auto& Recipe : UCraftBook::Get().Recipes) if (Recipe.Output) Options.Add(CraftOption(*Farmer, Recipe));
+		TArray<FStationOption> Options = { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan),
+			UpgradeOption(*Farmer, EFarmTool::Pickaxe), UpgradeOption(*Farmer, EFarmTool::Axe), BackpackOption(*Farmer) };
+		for (const auto& Recipe : UCraftBook::Get().Recipes)
+		{
+			// Made from another thing for the ground, a better sprinkler: only with that one in the backpack, to keep the wheel short.
+			const auto bMissesBase = Recipe.Needs.ContainsByPredicate([Farmer](const FCraftNeed& InNeed)
+			{
+				return InNeed.Item && InNeed.Item->IsA<UPlaceableType>() && !Farmer->GetInventory().Has(FItemKey::OfGoods(InNeed.Item));
+			});
+			if (Recipe.Output && !bMissesBase) Options.Add(CraftOption(*Farmer, Recipe));
+		}
 		return Options;
 	}
 
@@ -472,6 +503,7 @@ namespace FarmStations
 			}
 			case EStationVerb::Repair:  return Farmer->RepairHoe();
 			case EStationVerb::Upgrade: return Farmer->UpgradeTool(InOption.Tool);
+			case EStationVerb::UpgradeBackpack: return Farmer->UpgradeBackpack();
 			case EStationVerb::Craft:   return CraftingBench::Craft(*Farmer, InOption.Recipe);
 			case EStationVerb::Deposit:  return Farmer->Deposit(InOption.Money);
 			case EStationVerb::Withdraw: return Farmer->Withdraw(InOption.Money);
@@ -567,7 +599,13 @@ bool AFarmStation::IsHenhouseBuilt() const
 
 void AFarmStation::UpdateHenhouse()
 {
-	if (bShowsHenhouse != IsHenhouseBuilt()) BuildLook();
+	if (bShowsHenhouse != IsHenhouseBuilt() || ShownHenhouseTier != GetHenhouseTier()) BuildLook();
+}
+
+int32 AFarmStation::GetHenhouseTier() const
+{
+	const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr;
+	return Animals ? Animals->GetYard().Tier : 0;
 }
 
 TArray<const UCropType*> AFarmStation::GetStallSeeds() const
@@ -637,12 +675,15 @@ void AFarmStation::BuildLook()
 			break;
 		case EFarmStationKind::Henhouse:
 			bShowsHenhouse = IsHenhouseBuilt();
+			ShownHenhouseTier = GetHenhouseTier();
 			if (bShowsHenhouse)
 			{
 				// The actor stands on the middle of the front row; the house covers the whole lot.
 				constexpr auto Back = -50.0 * (HenhouseLot::Depth - 1);
-				Shape(Body, Cube, FVector(0.0, Back, 60.0), FVector(2.6, 1.5, 1.2), FLinearColor(0.6f, 0.2f, 0.14f));
-				Shape(Top, Cone, FVector(0.0, Back, 165.0), FVector(3.0, 2.0, 0.9), FLinearColor(0.3f, 0.19f, 0.1f));
+				// The lot stays the same, so a bigger house is a higher one.
+				const auto Height = 1.2 + 0.4 * ShownHenhouseTier;
+				Shape(Body, Cube, FVector(0.0, Back, 50.0 * Height), FVector(2.6, 1.5, Height), FLinearColor(0.6f, 0.2f, 0.14f));
+				Shape(Top, Cone, FVector(0.0, Back, 100.0 * Height + 45.0), FVector(3.0, 2.0, 0.9), FLinearColor(0.3f, 0.19f, 0.1f));
 				break;
 			}
 			Shape(Body, Cube, FVector(0.0, 0.0, 35.0), FVector(0.1, 0.1, 0.7), FLinearColor(0.45f, 0.28f, 0.12f));

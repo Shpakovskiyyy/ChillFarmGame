@@ -1,5 +1,6 @@
 #include "FarmerComponent.h"
 
+#include "BackpackUpgrade.h"
 #include "CarryLoad.h"
 #include "CropBook.h"
 #include "CropType.h"
@@ -206,13 +207,15 @@ int32 UFarmerComponent::GetToolLevel(EFarmTool InTool) const
 	{
 		case EFarmTool::Hoe:         return HoeLevel;
 		case EFarmTool::WateringCan: return CanLevel;
+		case EFarmTool::Pickaxe:     return PickaxeLevel;
+		case EFarmTool::Axe:         return AxeLevel;
 		default:                     return 0;
 	}
 }
 
 int32 UFarmerComponent::GetUpgradeCost(EFarmTool InTool) const
 {
-	const auto bUpgradable = InTool == EFarmTool::Hoe || InTool == EFarmTool::WateringCan;
+	const auto bUpgradable = InTool == EFarmTool::Hoe || InTool == EFarmTool::WateringCan || InTool == EFarmTool::Pickaxe || InTool == EFarmTool::Axe;
 	return bUpgradable ? ToolUpgrade::GetNextCost(GetToolLevel(InTool)) : 0;
 }
 
@@ -221,8 +224,34 @@ bool UFarmerComponent::UpgradeTool(EFarmTool InTool)
 	const int32 Cost = GetUpgradeCost(InTool);
 	if (Cost <= 0 || !TrySpend(Cost)) return false;
 
-	int32& Level = InTool == EFarmTool::Hoe ? HoeLevel : CanLevel;
-	++Level;
+	switch (InTool)
+	{
+		case EFarmTool::Hoe:         ++HoeLevel; break;
+		case EFarmTool::WateringCan: ++CanLevel; break;
+		case EFarmTool::Pickaxe:     ++PickaxeLevel; break;
+		case EFarmTool::Axe:         ++AxeLevel; break;
+		default:                     checkNoEntry();
+	}
+	return true;
+}
+
+float UFarmerComponent::GetCarryCapacity() const
+{
+	return CarryCapacity * BackpackUpgrade::Slots(BackpackLevel) / BackpackUpgrade::BaseSlots;
+}
+
+int32 UFarmerComponent::GetBackpackCost() const
+{
+	return BackpackUpgrade::Cost(BackpackLevel);
+}
+
+bool UFarmerComponent::UpgradeBackpack()
+{
+	const int32 Cost = GetBackpackCost();
+	if (Cost <= 0 || !TrySpend(Cost)) return false;
+
+	++BackpackLevel;
+	UpdateLoad();
 	return true;
 }
 
@@ -393,7 +422,7 @@ float UFarmerComponent::GetCarriedLoad() const
 
 void UFarmerComponent::UpdateLoad()
 {
-	SetSpeed(LoadSpeed, CarryLoad::SpeedFor(GetCarriedLoad(), CarryCapacity));
+	SetSpeed(LoadSpeed, CarryLoad::SpeedFor(GetCarriedLoad(), GetCarryCapacity()));
 }
 
 void UFarmerComponent::SetSpeed(FSpeedSource& InOutSource, float InFactor)
@@ -482,6 +511,9 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 	OutSaved.HoeLevel = HoeLevel;
 	OutSaved.HoeDurability = HoeWear.Durability;
 	OutSaved.CanLevel = CanLevel;
+	OutSaved.PickaxeLevel = PickaxeLevel;
+	OutSaved.AxeLevel = AxeLevel;
+	OutSaved.BackpackLevel = BackpackLevel;
 	OutSaved.CanWater = CanWater;
 	OutSaved.SelectedTool = Selected.Tool;
 	OutSaved.SelectedSeed = Selected.Seed ? FSoftObjectPath(Selected.Seed.Get()) : FSoftObjectPath();
@@ -520,6 +552,9 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 	FishLog = InSaved.FishLog;
 	HoeLevel = FMath::Clamp(InSaved.HoeLevel, 0, ToolUpgrade::MaxLevel);
 	CanLevel = FMath::Clamp(InSaved.CanLevel, 0, ToolUpgrade::MaxLevel);
+	PickaxeLevel = FMath::Clamp(InSaved.PickaxeLevel, 0, ToolUpgrade::MaxLevel);
+	AxeLevel = FMath::Clamp(InSaved.AxeLevel, 0, ToolUpgrade::MaxLevel);
+	BackpackLevel = FMath::Clamp(InSaved.BackpackLevel, 0, BackpackUpgrade::MaxLevel);
 	HoeWear.Durability = InSaved.HoeDurability < 0 ? HoeWear.Max : FMath::Min(InSaved.HoeDurability, HoeWear.Max);
 	CanWater = InSaved.CanWater < 0 ? GetCanCapacity() : FMath::Min(InSaved.CanWater, GetCanCapacity());
 	UpdateLoad();

@@ -19,7 +19,7 @@ About 129 rules were not reached then; batches 3 to 8 have been wired since.
 | 7. Village life | friends, gifts, letters, festivals, orders | done (D54): `VillageFriends`, `Friendship`, `Gifts`, `VillageLetters`, `Mailbox`, `Festivals`, `VillageRank`, `DeliveryRequest`, `CharityTier`, `Lottery`, `ShippingStreak` | a play test |
 | 7b. Left from the village | collecting sets of things for a reward | `Bundle` | what is collected and what it gives |
 | 8. Workshops | flour, bread, cider, smoked fish, dried herbs | done (D55): `Mill`, `BreadOven`, `CiderPress`, `SmokeHouse`, `DryingRack`, `WineCellar` | a play test |
-| 9. Buildings and the mine | upgrades, bridges, ore | `BuildingCost`, `BuildingPayment`, `BridgeRepair`, `Insurance`, `MineRun`, `ClayDig`, `GemValue`, `OreHits`, `BackpackUpgrade` | buildings to upgrade and a mine level |
+| 9. Buildings and the mine | upgrades, gems, clay | done (D57): `BuildingCost`, `BuildingPayment`, `BackpackUpgrade`, `OreHits`, `GemValue`, `ClayDig` | a play test |
 | 10. Sky and mood | fog, fireflies, leaves, aurora | `MorningFog`, `Dew`, `Fireflies`, `LeafFall`, `Aurora`, `Rainbow`, `StarRules`, `SeasonBlend`, `Daylight`, `ShadowLength`, `LampRules`, `ChimneySmoke`, `ThunderDelay`, `WildlifeRules`, `CropSway`, `MoonPhaseName`, `CompassName` | effects and materials, judged by eye |
 
 The text rules (`MoneyText`, `DateText`, `DayPhase` and the other 18 in `UI/`) are wired with the screen that needs them, not on their own.
@@ -33,6 +33,9 @@ Something in the game already does their job. Wiring them too would give the far
 |---|---|
 | `ShopCounter` | the stall (`AFarmStation`, D48) |
 | `FarmBooks` | `FFarmAccounts` (D47) |
+| `MineRun` | the rocks on the map, gems included (`GemRocks`, D57). It is for a mine level, which does not exist |
+| `BridgeRepair` | nothing: there are no bridges |
+| `Insurance` | nothing to insure: storms and frost take no gold, and paying for frozen crops would reward planting before winter |
 | `AnimalBarn` | `FAnimalYard` (D50), which has the hens. Its cows can move there with batch 3b |
 | `EggGrade` | one price for all eggs (D50): graded eggs would not pay for a hen |
 | `Gathering` | `UWildSubsystem` (D53), which keeps the wild per tile |

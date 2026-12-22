@@ -445,7 +445,7 @@ void FFarmerSpec::Define()
 			Context.Farmer = Farmer;
 
 			auto Options = FarmStations::GetOptions(EFarmStationKind::Workbench, {}, Context);
-			TestTrue(TEXT("Repair, hoe, can, then the recipes"), Options.Num() > 3 && Options[2].Verb == EStationVerb::Upgrade && Options[3].Verb == EStationVerb::Craft);
+			TestTrue(TEXT("Repair, the tools, the backpack, then the recipes"), Options.Num() > 6 && Options[2].Tool == EFarmTool::WateringCan && Options[5].Verb == EStationVerb::UpgradeBackpack && Options[6].Verb == EStationVerb::Craft);
 			TestTrue(TEXT("Nothing to repair"), Options[0].Verb == EStationVerb::Repair && !Options[0].bEnabled);
 			TestTrue(TEXT("Upgrade the hoe"), Options[1].bEnabled && FarmStations::Do(Options[1], Context));
 			TestEqual(TEXT("Hoe level"), Farmer->GetToolLevel(EFarmTool::Hoe), 1);

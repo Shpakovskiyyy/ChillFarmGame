@@ -2,7 +2,10 @@
 
 #include "CropGrowth.h"
 #include "CropGrowthPoints.h"
+#include "CraftBook.h"
 #include "CropType.h"
+#include "GemRocks.h"
+#include "ItemType.h"
 #include "ResourceType.h"
 #include "WildRules.h"
 
@@ -95,6 +98,10 @@ namespace TileInfo
 			else Description.Lines.Add(Type.bBlocksMovement
 				? FText::Format(LOCTEXT("ResourceBlocks", "{0} stands here"), Name)
 				: FText::Format(LOCTEXT("ResourceGrows", "{0} grows here"), Name));
+
+			const auto Gem = GemRocks::Find(InResource);
+			const auto* GemItem = Gem.IsSet() ? UCraftBook::Get().FindItem(GemRocks::GetItemId(Gem->Clarity)) : nullptr;
+			if (GemItem) Description.Lines.Add(FText::Format(LOCTEXT("HoldsGem", "{0} in it: {1} {1}|plural(one=carat,other=carats)"), GemItem->DisplayName, Gem->Carats));
 		}
 		else if (InTile.HasFlag(ETileFlags::Occupied))
 		{

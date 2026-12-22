@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // How much clay one dig gives. A pure rule: it takes the shovel level and a flag, and returns a
-// count. Nothing in the game uses it yet.
+// count. The hoe is the shovel (UWildSubsystem).
 namespace ClayDig
 {
 	// The highest shovel level that counts. A level above this gives the same clay as this one.

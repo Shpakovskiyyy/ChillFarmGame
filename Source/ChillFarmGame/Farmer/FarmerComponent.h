@@ -63,8 +63,8 @@ public:
 	const FFarmToolSlot& GetSelectedSlot() const { return Selected; }
 	void SelectSlot(const FFarmToolSlot& InSlot);
 
-	// The state of the tools. Only the hoe and the watering can have a level; only the hoe wears out, the
-	// can's limit is its water.
+	// The state of the tools. The hoe, the watering can, the pickaxe and the axe have a level; only the hoe wears
+	// out, the can's limit is its water.
 	int32 GetToolLevel(EFarmTool InTool) const;
 	int32 GetUpgradeCost(EFarmTool InTool) const;
 	// Pays and goes up a level, or does nothing: not enough money, the best level already, or no such tool.
@@ -144,6 +144,13 @@ public:
 	void SetInSnow(float InCover, bool bInOnRoad);
 	// What the inventory weighs. Past half of CarryCapacity it slows the farmer down (CarryLoad::SpeedFor).
 	float GetCarriedLoad() const;
+	// CarryCapacity, more with a bigger backpack (BackpackUpgrade).
+	float GetCarryCapacity() const;
+	int32 GetBackpackLevel() const { return BackpackLevel; }
+	// 0 for the biggest one.
+	int32 GetBackpackCost() const;
+	// Pays for the next backpack, or does nothing.
+	bool UpgradeBackpack();
 
 	// Buffs and debuffs. They last clock hours and end with the night. Applying one again starts it over.
 	// InHours below 0 means as long as the effect says.
@@ -243,6 +250,15 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
 	int32 CanLevel = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
+	int32 PickaxeLevel = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
+	int32 AxeLevel = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
+	int32 BackpackLevel = 0;
 
 	// Full from the start: the constructor fills it.
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")

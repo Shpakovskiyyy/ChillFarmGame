@@ -110,6 +110,7 @@ public:
 	inline static const FName AppleId = TEXT("Apple");
 	inline static const FName FlourId = TEXT("Flour");
 	inline static const FName BreadId = TEXT("Bread");
+	inline static const FName ClayId = TEXT("Clay");
 
 	// The raw goods after 4 hours in the smoke (1) or 12 (2).
 	static FName GetSmokedId(FName InRaw, int32 InLevel);

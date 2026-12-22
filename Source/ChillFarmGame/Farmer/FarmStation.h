@@ -56,6 +56,7 @@ enum class EStationVerb : uint8
 	Sleep,
 	Repair,
 	Upgrade,
+	UpgradeBackpack,
 	Craft,
 	Deposit,
 	Withdraw,
@@ -68,6 +69,7 @@ enum class EStationVerb : uint8
 	BuyHen,
 	BuyIncubator,
 	PlaceEgg,
+	UpgradeHenhouse,
 	// The village's.
 	Talk,
 	Give,
@@ -179,10 +181,12 @@ protected:
 	void BuildLook();
 
 	bool IsHenhouseBuilt() const;
+	int32 GetHenhouseTier() const;
 	void UpdateHenhouse();
 
 	// The henhouse is drawn as the house, not as the sign.
 	bool bShowsHenhouse = false;
+	int32 ShownHenhouseTier = 0;
 
 	// The seed stall loads the art of the crops it sells in the background, so the first crop the
 	// player plants doesn't wait for its meshes.

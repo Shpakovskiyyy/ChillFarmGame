@@ -26,6 +26,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogCFGWorkshopDebug, Log, All);
 
 namespace WorkshopDebugPrivate
 {
+	// The farmer component sits on the controller, which does not move: positions come from the pawn.
+	const APawn* FindWorkshopPawn(const UWorld* InWorld)
+	{
+		const auto* Controller = InWorld ? InWorld->GetFirstPlayerController() : nullptr;
+		return Controller ? Controller->GetPawn() : nullptr;
+	}
+
 	constexpr int32 SearchRadius = 8;
 
 	UFarmerComponent* FindFarmer(const UWorld* InWorld)
@@ -41,7 +48,7 @@ namespace WorkshopDebugPrivate
 		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 		const auto* Type = InArgs.Num() == 1 ? Cast<UPlaceableType>(UCraftBook::Get().FindItem(FName(*InArgs[0]))) : nullptr;
 		FIntPoint Standing;
-		if (!Farmer || !Placeables || !Tiles || !Type || !Farmer->GetOwner() || !Tiles->FindTileAt(Farmer->GetOwner()->GetActorLocation(), &Standing))
+		if (!Farmer || !Placeables || !Tiles || !Type || !FindWorkshopPawn(InWorld) || !Tiles->FindTileAt(FindWorkshopPawn(InWorld)->GetActorLocation(), &Standing))
 		{
 			UE_LOG(LogCFGWorkshopDebug, Warning, TEXT("Not placed: no farmer on a tile, or no such placeable"));
 			return;

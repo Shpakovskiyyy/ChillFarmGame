@@ -25,6 +25,21 @@ bool FAnimalYard::Build()
 	return true;
 }
 
+bool FAnimalYard::Upgrade()
+{
+	if (!bBuilt || Tier >= MaxTier) return false;
+	Tier = FMath::Max(0, Tier) + 1;
+	return true;
+}
+
+int32 FAnimalYard::GetPlaces(int32 InTier)
+{
+	// Each step costs much more than the one before, so it adds more too.
+	static constexpr int32 Places[] = { 4, 8, 14, 24 };
+	static_assert(UE_ARRAY_COUNT(Places) == MaxTier + 1);
+	return Places[FMath::Clamp(InTier, 0, MaxTier)];
+}
+
 void FAnimalYard::AddBorn(int32 InDayBorn)
 {
 	auto& Hen = Hens.AddDefaulted_GetRef();
