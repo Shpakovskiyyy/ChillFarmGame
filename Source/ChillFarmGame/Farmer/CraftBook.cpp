@@ -1,6 +1,7 @@
 #include "CraftBook.h"
 
 #include "PlaceableType.h"
+#include "ResourceType.h"
 
 #include "Misc/DataValidation.h"
 
@@ -70,8 +71,15 @@ void UCraftBook::FillDefaults()
 	auto* Wood = Goods(WoodId, LOCTEXT("Wood", "Wood"), 2, 0.5f, false);
 	auto* Stone = Goods(StoneId, LOCTEXT("Stone", "Stone"), 2, 0.5f, false);
 	Goods(HoneyId, LOCTEXT("Honey", "Honey"), 15, 0.5f, true);
-	Goods(CompostId, LOCTEXT("Compost", "Compost"), 0, 0.5f, false);
+	auto* CompostGoods = Goods(CompostId, LOCTEXT("Compost", "Compost"), 0, 0.5f, false);
 	Goods(RottenCropId, LOCTEXT("RottenCrop", "Rotten crop"), 0, 0.5f, false);
+	Goods(BerriesId, LOCTEXT("Berries", "Berries"), 2, 0.1f, true);
+	Goods(HerbsId, LOCTEXT("Herbs", "Wild herbs"), 8, 0.2f, true);
+	Goods(MushroomId, LOCTEXT("Mushroom", "Mushroom"), 12, 0.2f, true);
+	Goods(SapId, LOCTEXT("Sap", "Sap"), 4, 0.5f, true);
+	Goods(CrabId, LOCTEXT("Crab", "Crab"), 14, 0.5f, true);
+	auto* Apple = Goods(TEXT("Apple"), LOCTEXT("Apple", "Apple"), 25, 0.5f, true);
+	auto* Pear = Goods(TEXT("Pear"), LOCTEXT("Pear", "Pear"), 25, 0.5f, true);
 
 	auto* Fence = Thing(TEXT("Fence"), LOCTEXT("Fence", "Fence"), EPlaceableKind::Fence, 0.5f);
 	auto* Gate = Thing(TEXT("Gate"), LOCTEXT("Gate", "Gate"), EPlaceableKind::Gate, 1.f);
@@ -82,6 +90,14 @@ void UCraftBook::FillDefaults()
 	auto* Hive = Thing(TEXT("Beehive"), LOCTEXT("Beehive", "Beehive"), EPlaceableKind::Beehive, 5.f);
 	auto* Compost = Thing(TEXT("CompostBin"), LOCTEXT("CompostBin", "Compost bin"), EPlaceableKind::CompostBin, 5.f);
 	auto* SeedMaker = Thing(TEXT("SeedMaker"), LOCTEXT("SeedMaker", "Seed maker"), EPlaceableKind::SeedMaker, 5.f);
+	auto* SapTap = Thing(TEXT("SapTap"), LOCTEXT("SapTap", "Sap tap"), EPlaceableKind::SapTap, 2.f);
+	auto* CrabPot = Thing(TEXT("CrabPot"), LOCTEXT("CrabPot", "Crab pot"), EPlaceableKind::CrabPot, 2.f);
+	auto* AppleTree = Thing(TEXT("AppleTree"), LOCTEXT("AppleTree", "Apple tree"), EPlaceableKind::FruitTree, 2.f);
+	AppleTree->Fruit = Apple;
+	AppleTree->FruitSeasons = { EFarmSeason::Autumn };
+	auto* PearTree = Thing(TEXT("PearTree"), LOCTEXT("PearTree", "Pear tree"), EPlaceableKind::FruitTree, 2.f);
+	PearTree->Fruit = Pear;
+	PearTree->FruitSeasons = { EFarmSeason::Summer };
 	auto* Sprinkler1 = Thing(TEXT("Sprinkler1"), LOCTEXT("Sprinkler1", "Sprinkler"), EPlaceableKind::Sprinkler, 2.f, 1);
 	auto* Sprinkler2 = Thing(TEXT("Sprinkler2"), LOCTEXT("Sprinkler2", "Good sprinkler"), EPlaceableKind::Sprinkler, 2.f, 2);
 	auto* Sprinkler3 = Thing(TEXT("Sprinkler3"), LOCTEXT("Sprinkler3", "Great sprinkler"), EPlaceableKind::Sprinkler, 2.f, 3);
@@ -95,6 +111,10 @@ void UCraftBook::FillDefaults()
 	Recipe(Hive, { Need(Wood, 25) });
 	Recipe(Compost, { Need(Wood, 15) });
 	Recipe(SeedMaker, { Need(Wood, 15), Need(Stone, 10) });
+	Recipe(SapTap, { Need(Wood, 10), Need(Stone, 5) });
+	Recipe(CrabPot, { Need(Wood, 15), Need(Stone, 5) });
+	Recipe(AppleTree, { Need(Wood, 10), Need(CompostGoods, 5) });
+	Recipe(PearTree, { Need(Wood, 10), Need(CompostGoods, 5) });
 	Recipe(Sprinkler1, { Need(Wood, 5), Need(Stone, 15) });
 	Recipe(Sprinkler2, { Need(Sprinkler1, 1), Need(Stone, 25) });
 	Recipe(Sprinkler3, { Need(Sprinkler2, 1), Need(Stone, 50) });
@@ -119,6 +139,13 @@ const UItemType* UCraftBook::FindItem(FName InId) const
 const FGatherRule* UCraftBook::FindGatherRule(FName InResource) const
 {
 	return GatherRules.FindByPredicate([InResource](const FGatherRule& InRule) { return InRule.Resource == InResource; });
+}
+
+bool UCraftBook::IsTree(const FTileResource* InResource) const
+{
+	if (!InResource || !InResource->Type || InResource->Growth < 1.f) return false;
+	const auto* Rule = FindGatherRule(InResource->Type->GetResourceId());
+	return Rule && Rule->Tool == EFarmTool::Axe;
 }
 
 #if WITH_EDITOR

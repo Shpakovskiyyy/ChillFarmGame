@@ -60,6 +60,7 @@
 #include "TileInfo.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WildSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "ChillFarmGamePlayerController"
 
@@ -1097,6 +1098,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		switch (Action)
 		{
 			case TileFarming::EFarmAction::Harvest:
+			case TileFarming::EFarmAction::Pick:
 			case TileFarming::EFarmAction::Fertilize: TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hand) }); break;
 			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
 			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
@@ -1127,6 +1129,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		switch (Choice.Action)
 		{
 			case TileFarming::EFarmAction::Harvest: Entry.Label = LOCTEXT("Harvest", "Harvest"); Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Pick:    Entry.Label = LOCTEXT("Pick", "Pick");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Fertilize: Entry.Label = LOCTEXT("Fertilize", "Spread compost"); Entry.Detail = Cost; break;
@@ -1143,8 +1146,13 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	}
 
 	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
-	const auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr,
+	auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr,
 		Crops->GetGrowthSpeed(Target));
+	const auto* Wild = GetWorld()->GetSubsystem<UWildSubsystem>();
+	if (const auto Pick = Wild ? Wild->FindPick(Target) : FWildPick(); Pick.IsValid())
+	{
+		Info.Lines.Add(FText::Format(LOCTEXT("ToPick", "{0} x{1} to pick"), Pick.Item->DisplayName, FText::AsNumber(Pick.Count)));
+	}
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
 	ShowTileWheel();

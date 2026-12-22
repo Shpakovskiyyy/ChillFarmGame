@@ -340,6 +340,7 @@ namespace TileFarming
 			case EFarmAction::Chop:    return TEXT("Chop");
 			case EFarmAction::Mine:    return TEXT("Mine");
 			case EFarmAction::Fertilize: return TEXT("Fertilize");
+			case EFarmAction::Pick:    return TEXT("Pick");
 			default:                   return TEXT("None");
 		}
 	}

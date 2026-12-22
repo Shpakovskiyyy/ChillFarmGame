@@ -4,6 +4,7 @@
 #include "CropGrowthPoints.h"
 #include "CropType.h"
 #include "ResourceType.h"
+#include "WildRules.h"
 
 #define LOCTEXT_NAMESPACE "TileInfo"
 
@@ -85,7 +86,13 @@ namespace TileInfo
 		{
 			const auto& Type = *InResource->Type;
 			const auto Name = Type.DisplayName.IsEmpty() ? FText::FromName(Type.GetResourceId()) : Type.DisplayName;
-			Description.Lines.Add(Type.bBlocksMovement
+			if (InResource->Growth < 1.f)
+			{
+				Description.Lines.Add(WildRules::IsSapling(InResource->Growth)
+					? FText::Format(LOCTEXT("Sapling", "{0} sapling: cut it now and it will not grow back"), Name)
+					: FText::Format(LOCTEXT("YoungTree", "Young {0}, still growing"), Name));
+			}
+			else Description.Lines.Add(Type.bBlocksMovement
 				? FText::Format(LOCTEXT("ResourceBlocks", "{0} stands here"), Name)
 				: FText::Format(LOCTEXT("ResourceGrows", "{0} grows here"), Name));
 		}

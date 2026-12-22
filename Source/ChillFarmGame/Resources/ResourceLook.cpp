@@ -57,7 +57,7 @@ FTransform ResourceLooks::MakeInstanceTransform(const FTileGridLayout& InLayout,
 	const float Yaw = Stream.FRandRange(0.f, 360.f);
 	const auto Range = InResource.Type ? InResource.Type->ScaleRange : FVector2D(1.0, 1.0);
 	const auto Uniform = FMath::Lerp(FMath::Min(Range.X, Range.Y), FMath::Max(Range.X, Range.Y), static_cast<double>(Stream.FRand()));
-	const auto Scale = InBaseScale * Uniform;
+	const auto Scale = InBaseScale * Uniform * InResource.Growth;
 
 	// The centre of the mesh's base on the centre of the tile's top, after the turn.
 	const FQuat Rotation(FVector::UpVector, FMath::DegreesToRadians(Yaw));

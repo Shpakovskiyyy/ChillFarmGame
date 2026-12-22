@@ -70,6 +70,12 @@ public:
 	// False when there was nothing, something stands there now, or a village keeps the tile clear.
 	bool RestoreGenerated(const FIntPoint& InTile);
 
+	// Puts back what generation had placed here, at this size (FTileResource::Growth), and marks the tile Occupied.
+	bool Regrow(const FIntPoint& InTile, float InGrowth, const FTileChangeContext& InContext);
+
+	// Changes the size of what stands here. False when nothing does.
+	bool SetGrowth(const FIntPoint& InTile, float InGrowth);
+
 	// Removes every resource without touching tiles (the map is going away or being replaced).
 	void RemoveAll();
 

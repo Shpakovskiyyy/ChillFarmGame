@@ -11,6 +11,7 @@
 #include "FarmTool.h"
 #include "FishLog.h"
 #include "TileData.h"
+#include "WildSubsystem.h"
 
 #include "FarmSaveGame.generated.h"
 
@@ -351,4 +352,8 @@ public:
 	// The henhouse, its animals and the dog. Not built and empty in saves made before animals existed.
 	UPROPERTY()
 	FAnimalYard Yard;
+
+	// Felled trees, picked bushes and today's forage.
+	UPROPERTY()
+	FSavedWild Wild;
 };

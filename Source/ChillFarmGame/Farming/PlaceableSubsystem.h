@@ -58,6 +58,11 @@ public:
 
 	// InFarmerTile is where the farmer stands, which stays free. So do village buildings, doors and wells.
 	bool CanPlace(const FIntPoint& InTile, const FIntPoint& InFarmerTile = FIntPoint::NoneValue) const;
+
+	// The same for this thing: a sap tap needs a grown tree beside it, a crab pot water.
+	bool CanPlace(const FIntPoint& InTile, const UPlaceableType& InType, const FIntPoint& InFarmerTile = FIntPoint::NoneValue) const;
+	bool HasWhatItNeeds(const FIntPoint& InTile, const UPlaceableType& InType) const;
+
 	bool Place(const FIntPoint& InTile, const UPlaceableType& InType, const FTileChangeContext& InContext,
 		const FIntPoint& InFarmerTile = FIntPoint::NoneValue);
 
@@ -91,7 +96,10 @@ public:
 	int32 Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding,
 		const FTileChangeContext& InContext, FFarmInventory& OutReturned);
 
-	// The thing as items, and what is in it as far as that can be carried: honey, compost and what is in a jar, but not
+	// The item its Amount counts, for things that hold goods: honey, compost, sap, crabs, fruit. Otherwise nullptr.
+	static const UItemType* GetGoods(const UPlaceableType& InType);
+
+	// The thing as items, and what is in it as far as that can be carried: honey, compost, fruit, bait and what is in a jar, but not
 	// water or fuel.
 	static void AddAsItems(const FPlacedThing& InThing, FFarmInventory& OutItems);
 
@@ -109,6 +117,7 @@ private:
 	void SetThing(const FIntPoint& InTile, const FPlacedThing& InThing, const FTileChangeContext& InContext);
 	void SetOccupied(const FIntPoint& InTile, bool bInOccupied, const FTileChangeContext& InContext);
 	void Notify(const FIntPoint& InTile) const;
+	int32 CountTrees(const FIntPoint& InTile) const;
 	int32 CountFlowers(const FIntPoint& InHive, EFarmSeason InSeason) const;
 
 private:

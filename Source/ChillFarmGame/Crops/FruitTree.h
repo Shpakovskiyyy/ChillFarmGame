@@ -2,9 +2,8 @@
 
 #include "CoreMinimal.h"
 
-// A fruit tree as pure state: one night per NextDay, and a Pick takes the fruit. Nothing in the game
-// uses it yet; when a tree is wired in, its state lives in a subsystem's TMap<FIntPoint, FFruitTreeState>
-// next to the tile map, like crops and neglect counts.
+// A fruit tree as pure state: one night per NextDay, and a Pick takes the fruit. In the game it
+// is a placed thing, whose FPlacedThing holds these numbers (PlaceableRules).
 struct FFruitTreeState
 {
 	int32 Age = 0;

@@ -109,7 +109,11 @@ void AChillFarmGamePlayerController::PlaceFromHand(const UPlaceableType& InType,
 	auto* Placeables = GetWorld() ? GetWorld()->GetSubsystem<UPlaceableSubsystem>() : nullptr;
 	FIntPoint Standing;
 	if (!Placeables || !Farmer || !FindStandingTile(Standing)) return;
-	if (!PlacedThings::Place(InType, InTile, Standing, *Placeables, *Farmer)) ShowMessage(LOCTEXT("DoesNotFit", "It cannot stand there"));
+	if (PlacedThings::Place(InType, InTile, Standing, *Placeables, *Farmer)) return;
+
+	if (Placeables->HasWhatItNeeds(InTile, InType)) ShowMessage(LOCTEXT("DoesNotFit", "It cannot stand there"));
+	else if (InType.Kind == EPlaceableKind::SapTap) ShowMessage(LOCTEXT("NeedsTree", "It needs a grown tree right beside it"));
+	else ShowMessage(LOCTEXT("NeedsWater", "It needs water right beside it"));
 }
 
 void AChillFarmGamePlayerController::UpdatePlacingGhost()
@@ -134,7 +138,7 @@ void AChillFarmGamePlayerController::UpdatePlacingGhost()
 		Params.ObjectFlags |= RF_Transient;
 		PlacingGhost = GetWorld()->SpawnActor<APlacingGhost>(Params);
 	}
-	if (PlacingGhost) PlacingGhost->Show(*Placeables, *Slot.Item, Target, IsInReach(Target) && Placeables->CanPlace(Target, Standing));
+	if (PlacingGhost) PlacingGhost->Show(*Placeables, *Slot.Item, Target, IsInReach(Target) && Placeables->CanPlace(Target, *Slot.Item, Standing));
 }
 
 void AChillFarmGamePlayerController::UpdatePathSteps()

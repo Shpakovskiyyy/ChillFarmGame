@@ -32,6 +32,10 @@ enum class EThingVerb : uint8
 	AddFresh,
 	// One harvested crop into its seeds.
 	MakeSeeds,
+	// Sap, crabs or fruit.
+	TakeGoods,
+	// Berries into a crab pot, as many as fit and are carried.
+	AddBait,
 	// Takes the thing back into the backpack. Never done by a tap.
 	PickUp,
 };

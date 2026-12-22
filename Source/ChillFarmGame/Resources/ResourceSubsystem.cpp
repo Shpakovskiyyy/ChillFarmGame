@@ -112,6 +112,28 @@ bool UResourceSubsystem::RestoreGenerated(const FIntPoint& InTile)
 	return true;
 }
 
+bool UResourceSubsystem::Regrow(const FIntPoint& InTile, float InGrowth, const FTileChangeContext& InContext)
+{
+	const auto* Placed = Generated.Find(InTile);
+	if (!Placed) return false;
+
+	auto Resource = *Placed;
+	Resource.Growth = InGrowth;
+	return AddResource(Resource, InContext);
+}
+
+bool UResourceSubsystem::SetGrowth(const FIntPoint& InTile, float InGrowth)
+{
+	auto* Resource = Resources.Find(InTile);
+	if (!Resource) return false;
+	if (Resource->Growth == InGrowth) return true;
+
+	Resource->Growth = InGrowth;
+	const FIntPoint Changed[] = { InTile };
+	OnResourcesChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return true;
+}
+
 void UResourceSubsystem::RemoveAll()
 {
 	if (Resources.IsEmpty() && Generated.IsEmpty()) return;

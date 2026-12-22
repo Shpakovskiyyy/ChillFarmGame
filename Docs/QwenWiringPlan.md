@@ -2,7 +2,7 @@
 
 Qwen wrote about 200 small rules with specs. A rule only counts as in the game when code the engine runs can reach it.
 This list was made on 2026-12-22, after crafting was merged with `development`, by following includes from every `UCLASS`.
-About 129 rules were not reached then; batches 3 to 5 have been wired since.
+About 129 rules were not reached then; batches 3 to 6 have been wired since.
 
 ## Order
 
@@ -15,7 +15,7 @@ About 129 rules were not reached then; batches 3 to 5 have been wired since.
 | 4. Weather you feel | slower in snow, frost, season weather | done (D51): `SnowWalking`, `Temperature`, `FrostRisk` | a play test |
 | 5. The field | soil gets tired, crops rot, quality matters | done (D52): `SoilFertility`, `CropRotation`, `CropGrowthPoints`, `CropRipeness`, `HarvestQuality`, `FertilizerBoost`, `CompostBin`, `SeedMaker`, `Companions`, `CropShade`, `StormDamage`, `StormShelter`, `Heatwave` | a play test |
 | 5b. Left from the field | pests, giant crops | `PestSpread`, `GiantCrop` | a rule for how pests start and are cured; art and crops that cover several tiles |
-| 6. The wild | trees grow back, berries, mushrooms, sap | `TreeRegrowth`, `Gathering`, `BerryRegrowth`, `Forage`, `SapTap`, `CrabPot`, `Mushrooms`, `Orchard`, `FruitTree`, `Perennials` | meshes for saplings, bushes and fruit trees |
+| 6. The wild | trees grow back, berries, mushrooms, sap | done (D53): `TreeRegrowth`, `BerryRegrowth`, `Forage`, `Mushrooms`, `SapTap`, `CrabPot`, `FruitTree` | a play test; meshes for fruit trees, herbs and mushrooms |
 | 7. Village life | friends, gifts, letters, festivals, orders | `VillageFriends`, `Friendship`, `Gifts`, `VillageLetters`, `Mailbox`, `Festivals`, `VillageRank`, `Quests`, `DeliveryRequest`, `DeliveryFee`, `ContractPayout`, `Bundle`, `CharityTier`, `Haggle`, `AuctionBid`, `Lottery`, `StallRent`, `ShippingStreak`, `Well` | a way to talk to villagers |
 | 8. Workshops | bread, cheese, cider, cloth | `StationBank`, `StationRecipes`, `BreadOven`, `ButterChurn`, `CheeseAging`, `CiderPress`, `DryingRack`, `Loom`, `Mill`, `SmokeHouse`, `WineCellar` | placeables and goods (batch 2), milk and wool (batch 3) |
 | 9. Buildings and the mine | upgrades, bridges, ore | `BuildingCost`, `BuildingPayment`, `BridgeRepair`, `Insurance`, `MineRun`, `ClayDig`, `GemValue`, `OreHits`, `BackpackUpgrade` | buildings to upgrade and a mine level |
@@ -34,6 +34,9 @@ Something in the game already does their job. Wiring them too would give the far
 | `FarmBooks` | `FFarmAccounts` (D47) |
 | `AnimalBarn` | `FAnimalYard` (D50), which has the hens. Its cows can move there with batch 3b |
 | `EggGrade` | one price for all eggs (D50): graded eggs would not pay for a hen |
+| `Gathering` | `UWildSubsystem` (D53), which keeps the wild per tile |
+| `Orchard` | fruit trees as placed things (D53), each on its own tile |
+| `Perennials` | `FruitTree` (D53) and the crops that regrow (D52) |
 | `SmithyOrders` | the workbench upgrades, unless upgrades should take days |
 | `FarmerNeeds`, `Hunger` | energy in the ability system (D45) |
 | `Chill`, `Wetness` | nothing: the farmer feels neither cold nor rain (D51) |

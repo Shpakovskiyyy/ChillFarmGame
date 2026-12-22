@@ -9,6 +9,7 @@
 #include "CraftBook.generated.h"
 
 class UItemType;
+struct FTileResource;
 
 
 // So many of one item.
@@ -87,6 +88,9 @@ public:
 	const UItemType* FindItem(FName InId) const;
 	const FGatherRule* FindGatherRule(FName InResource) const;
 
+	// A grown tree: something the axe fells, and not one that is still growing back. nullptr is none.
+	bool IsTree(const FTileResource* InResource) const;
+
 #if WITH_EDITOR
 	// Missing items and two items with the same id.
 	virtual EDataValidationResult IsDataValid(class FDataValidationContext& Context) const override;
@@ -98,6 +102,11 @@ public:
 	inline static const FName HoneyId = TEXT("Honey");
 	inline static const FName CompostId = TEXT("Compost");
 	inline static const FName RottenCropId = TEXT("RottenCrop");
+	inline static const FName BerriesId = TEXT("Berries");
+	inline static const FName HerbsId = TEXT("Herbs");
+	inline static const FName MushroomId = TEXT("Mushroom");
+	inline static const FName SapId = TEXT("Sap");
+	inline static const FName CrabId = TEXT("Crab");
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crafting")
 	TArray<TObjectPtr<UItemType>> Items;

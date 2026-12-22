@@ -167,6 +167,16 @@ public:
 
 
 UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_Pick : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_Pick();
+};
+
+
+UCLASS()
 class CHILLFARMGAME_API UFarmActionAbility_Mine : public UFarmActionAbility
 {
 	GENERATED_BODY()

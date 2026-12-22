@@ -94,13 +94,16 @@ void APlaceableVisuals::Redraw(const FIntPoint& InTile)
 	const auto bFence = Type.Kind == EPlaceableKind::Fence || Type.Kind == EPlaceableKind::Gate;
 	const uint8 Mask = bFence ? Subsystem->GetFenceMask(InTile) : 0;
 	const auto bLit = PlaceableRules::IsFireLit(*Thing);
-	if (const auto* Old = Drawn.Find(InTile); Old && Old->Type == &Type && Old->FenceMask == Mask && Old->bLit == bLit) return;
+	const auto TreeStage = PlaceableRules::GetTreeStage(*Thing);
+	if (const auto* Old = Drawn.Find(InTile); Old && Old->Type == &Type && Old->FenceMask == Mask && Old->bLit == bLit
+		&& Old->TreeStage == TreeStage) return;
 
 	Remove(InTile);
 	FPlaceablePieces Pieces;
 	Pieces.Type = &Type;
 	Pieces.FenceMask = Mask;
 	Pieces.bLit = bLit;
+	Pieces.TreeStage = TreeStage;
 
 	const auto Centre = Tiles->GetLayout().TileCenter(InTile, TileData::GetTopLevel(*Tile));
 	const FRotator Turn(0.0, PlaceableShapes::GetYaw(Type, Mask), 0.0);
@@ -126,7 +129,7 @@ void APlaceableVisuals::Redraw(const FIntPoint& InTile)
 	}
 	else
 	{
-		for (const auto& Shape : PlaceableShapes::Get(Type, Mask, bLit))
+		for (const auto& Shape : PlaceableShapes::Get(Type, Mask, bLit, TreeStage))
 		{
 			const FTransform Transform(Turn, Centre + Turn.RotateVector(Shape.Location), Shape.Scale);
 			AddMesh(LoadObject<UStaticMesh>(nullptr, Shape.Mesh), Transform, GetMaterial(Shape.Color));

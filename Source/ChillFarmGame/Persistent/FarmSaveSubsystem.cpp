@@ -15,6 +15,7 @@
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
 #include "VillageSubsystem.h"
+#include "WildSubsystem.h"
 #include "WorldGenerationVersion.h"
 
 #include "Engine/World.h"
@@ -104,7 +105,8 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* ResourceWorld = Collection.InitializeDependency<UResourceSubsystem>();
 	auto* PlaceableWorld = Collection.InitializeDependency<UPlaceableSubsystem>();
 	auto* WearSystem = Collection.InitializeDependency<UPathWearSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem, ResourceWorld, PlaceableWorld, WearSystem);
+	auto* WildWorld = Collection.InitializeDependency<UWildSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem, ResourceWorld, PlaceableWorld, WearSystem, WildWorld);
 	SetVillages(Collection.InitializeDependency<UVillageSubsystem>());
 }
 
@@ -128,7 +130,8 @@ void UFarmSaveSubsystem::SetVillages(const UVillageSubsystem* InVillages)
 }
 
 void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
-	UFarmlandRevertSubsystem* InRevert, UResourceSubsystem* InResources, UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear)
+	UFarmlandRevertSubsystem* InRevert, UResourceSubsystem* InResources, UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear,
+	UWildSubsystem* InWild)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
@@ -137,6 +140,7 @@ void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& 
 	Resources = InResources;
 	Placeables = InPlaceables;
 	PathWear = InPathWear;
+	Wild = InWild;
 
 	InTileWorld.OnTileChanged.AddUObject(this, &UFarmSaveSubsystem::HandleTileChanged);
 	InTileWorld.OnWorldRebuilt.AddUObject(this, &UFarmSaveSubsystem::HandleWorldRebuilt);
@@ -265,6 +269,8 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	}
 
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr) OutSave.Yard = Animals->GetYard();
+	OutSave.Wild = FSavedWild();
+	if (const auto* WildWorld = Wild.Get()) WildWorld->CaptureTo(OutSave.Wild);
 
 	const auto* DayCycle = Days.Get();
 	if (!DayCycle) return;
@@ -384,6 +390,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		Report.ThingsReturned = PlaceableWorld->Restore(InSave.Placeables, bSameMap, IsUnderBuilding, Context, Report.ReturnedSeeds);
 	}
 	if (auto* WearSystem = PathWear.Get()) WearSystem->Restore(InSave.PathWear);
+	// On a changed map other trees stand there.
+	if (auto* WildWorld = Wild.Get()) WildWorld->Restore(bSameMap ? InSave.Wild : FSavedWild(), InSave.Day);
 
 	// The save replaces the neglect counts; a save without them starts every count at zero. A
 	// refused save never gets here, so its counts are left as they are.

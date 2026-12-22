@@ -338,6 +338,7 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 		case TileFarming::EFarmAction::Water:   Base = WaterCost;   break;
 		case TileFarming::EFarmAction::Plant:
 		case TileFarming::EFarmAction::Fertilize: Base = PlantCost; break;
+		case TileFarming::EFarmAction::Pick:
 		case TileFarming::EFarmAction::Harvest: Base = HarvestCost; break;
 		case TileFarming::EFarmAction::Chop:
 		case TileFarming::EFarmAction::Mine:    Base = GatherCost;  break;

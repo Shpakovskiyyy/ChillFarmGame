@@ -29,6 +29,8 @@ namespace TileFarming
 		Fish,
 		// Works compost into a field and feeds the crop on it. Only from the tile wheel, never by a tap.
 		Fertilize,
+		// Berries off a bush, or herbs and mushrooms off the ground (UWildSubsystem).
+		Pick,
 	};
 
 	// What the use action knows about the tile besides its data.
@@ -42,6 +44,8 @@ namespace TileFarming
 		bool bHasTree = false;
 		bool bHasRock = false;
 		bool bHasCompost = false;
+		// Something wild to pick.
+		bool bHasPick = false;
 		// The crop on the tile would still grow faster with compost.
 		bool bCropTakesCompost = false;
 	};
@@ -61,7 +65,7 @@ namespace TileFarming
 	// Whether an action can be done on the tile now. None is never allowed.
 	CHILLFARMGAME_API bool IsActionAllowed(EFarmAction InAction, const FTileData& InTile, const FFarmActionInput& InInput);
 
-	// Every action the tile allows now, in loop order (harvest, till, plant, water, refill, chop, mine, fertilize).
+	// Every action the tile allows now, in loop order (harvest, pick, till, plant, water, refill, chop, mine, fertilize).
 	CHILLFARMGAME_API TArray<EFarmAction> GetAllowedActions(const FTileData& InTile, const FFarmActionInput& InInput);
 
 	// The single "use" action: harvests a ripe crop, tills what can be tilled, plants on empty

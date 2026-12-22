@@ -22,7 +22,7 @@ namespace PlaceableShapes
 	inline constexpr const TCHAR* MaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
 
 	// For fences and gates the shapes face yaw 0 of their FenceShape; InFenceMask is the neighbours they join.
-	TArray<FPlaceableShape> Get(const UPlaceableType& InType, uint8 InFenceMask, bool bInLit);
+	TArray<FPlaceableShape> Get(const UPlaceableType& InType, uint8 InFenceMask, bool bInLit, uint8 InTreeStage = 0);
 
 	// How far to turn all of them around the tile's middle.
 	int32 GetYaw(const UPlaceableType& InType, uint8 InFenceMask);

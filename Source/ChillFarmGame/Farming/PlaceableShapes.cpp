@@ -18,6 +18,8 @@ namespace PlaceableShapesPrivate
 	const FColor Straw(220, 185, 95);
 	const FColor Glass(170, 205, 190);
 	const FColor Flame(255, 130, 30);
+	const FColor Leaves(95, 150, 65);
+	const FColor Fruit(215, 70, 45);
 
 	bool IsFence(const UPlaceableType& InType)
 	{
@@ -69,7 +71,7 @@ namespace PlaceableShapesPrivate
 
 namespace PlaceableShapes
 {
-	TArray<FPlaceableShape> Get(const UPlaceableType& InType, uint8 InFenceMask, bool bInLit)
+	TArray<FPlaceableShape> Get(const UPlaceableType& InType, uint8 InFenceMask, bool bInLit, uint8 InTreeStage)
 	{
 		using namespace PlaceableShapesPrivate;
 
@@ -97,6 +99,22 @@ namespace PlaceableShapes
 			case EPlaceableKind::SeedMaker:
 				return { { Cube, FVector(0.0, 0.0, 25.0), FVector(0.6, 0.6, 0.5), Wood }, { Cone, FVector(0.0, 0.0, 65.0), FVector(0.45, 0.45, 0.3), Straw },
 					{ Sphere, FVector(0.0, 0.0, 85.0), FVector(0.15), Stone } };
+			case EPlaceableKind::SapTap:
+				return { { Cylinder, FVector(0.0, 0.0, 18.0), FVector(0.4, 0.4, 0.36), Stone }, { Cube, FVector(0.0, 0.0, 45.0), FVector(0.08, 0.08, 0.9), DarkWood },
+					{ Cube, FVector(0.0, 0.0, 80.0), FVector(0.7, 0.08, 0.06), Wood } };
+			case EPlaceableKind::CrabPot:
+				return { { Cube, FVector(0.0, 0.0, 18.0), FVector(0.6, 0.6, 0.36), Straw }, { Cube, FVector(0.0, 0.0, 38.0), FVector(0.66, 0.66, 0.05), DarkWood },
+					{ Sphere, FVector(0.0, 0.0, 50.0), FVector(0.2), Flame } };
+			case EPlaceableKind::FruitTree:
+			{
+				// No wider than its tile: the crown stops the farmer too, and must not close the way beside it.
+				const double Size = InTreeStage == 0 ? 0.35 : InTreeStage == 1 ? 0.65 : 1.0;
+				TArray<FPlaceableShape> Shapes = { { Cylinder, FVector(0.0, 0.0, 60.0 * Size), FVector(0.2 * Size, 0.2 * Size, 1.2 * Size), DarkWood },
+					{ Sphere, FVector(0.0, 0.0, 165.0 * Size), FVector(0.95 * Size, 0.95 * Size, 1.3 * Size), Leaves } };
+				if (InTreeStage < 3) return Shapes;
+				for (const auto& Spot : { FVector(38.0, 6.0, 150.0), FVector(-20.0, 32.0, 165.0), FVector(-18.0, -33.0, 145.0) }) Shapes.Add({ Sphere, Spot, FVector(0.2), Fruit });
+				return Shapes;
+			}
 			case EPlaceableKind::Campfire:
 			{
 				TArray<FPlaceableShape> Shapes = { { Cylinder, FVector(0.0, 0.0, 5.0), FVector(0.7, 0.7, 0.1), Stone }, { Cone, FVector(0.0, 0.0, 22.0), FVector(0.45, 0.45, 0.3), DarkWood } };

@@ -11,6 +11,7 @@
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "ToolArea.h"
+#include "WildSubsystem.h"
 
 #include "Engine/World.h"
 
@@ -34,7 +35,10 @@ namespace FarmActionsPrivate
 		const auto* Rule = FindGatherRule(&InWorld, InTile);
 		if (!Rule) return false;
 
-		const int32 Needed = ChopHits::Get(Rule->Toughness, InFarmer.GetToolLevel(Rule->Tool));
+		// A tree that is still growing back falls sooner and gives less.
+		auto* Resources = InWorld.GetSubsystem<UResourceSubsystem>();
+		const float Growth = Resources->FindResource(InTile)->Growth;
+		const int32 Needed = WildRules::ScaleBySize(ChopHits::Get(Rule->Toughness, InFarmer.GetToolLevel(Rule->Tool)), Growth);
 		OutResult.HitsLeft = FMath::Max(0, Needed - InFarmer.AddGatherHit(InTile));
 		if (OutResult.HitsLeft > 0) return true;
 
@@ -43,11 +47,13 @@ namespace FarmActionsPrivate
 		Context.Source = ETileMutationSource::Gameplay;
 		Context.Step = TEXT("Gather");
 		Context.Instigator = InFarmer.GetOwner();
-		if (!InWorld.GetSubsystem<UResourceSubsystem>()->RemoveResource(InTile, Context)) return false;
+		if (!Resources->RemoveResource(InTile, Context)) return false;
+		if (auto* Wild = InWorld.GetSubsystem<UWildSubsystem>(); Wild && Rule->Tool == EFarmTool::Axe) Wild->NoteFelled(InTile, Growth);
 
-		InFarmer.AddItem(FItemKey::OfGoods(Rule->Gives.Item), Rule->Gives.Count);
+		const int32 Count = WildRules::ScaleBySize(Rule->Gives.Count, Growth);
+		InFarmer.AddItem(FItemKey::OfGoods(Rule->Gives.Item), Count);
 		OutResult.Item = Rule->Gives.Item;
-		OutResult.Yield = Rule->Gives.Count;
+		OutResult.Yield = Count;
 		return true;
 	}
 }
@@ -69,6 +75,8 @@ namespace FarmActions
 		const auto* Rule = FarmActionsPrivate::FindGatherRule(World, InTile);
 		Input.bHasTree = Rule && Rule->Tool == EFarmTool::Axe;
 		Input.bHasRock = Rule && Rule->Tool == EFarmTool::Pickaxe;
+		const auto* Wild = World ? World->GetSubsystem<UWildSubsystem>() : nullptr;
+		Input.bHasPick = Wild && Wild->FindPick(InTile).IsValid();
 		Input.bHasCompost = InFarmer.GetInventory().Has(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::CompostId)));
 		Input.bCropTakesCompost = Crops && Crops->CanFertilize(InTile);
 		return Input;
@@ -165,6 +173,16 @@ namespace FarmActions
 			case TileFarming::EFarmAction::Refill:
 			{
 				if (InFarmer.RefillCan() <= 0) return Result;
+				break;
+			}
+			case TileFarming::EFarmAction::Pick:
+			{
+				auto* Wild = World->GetSubsystem<UWildSubsystem>();
+				const auto Picked = Wild ? Wild->Pick(InTile) : FWildPick();
+				if (!Picked.IsValid()) return Result;
+				InFarmer.AddItem(FItemKey::OfGoods(Picked.Item), Picked.Count);
+				Result.Item = Picked.Item;
+				Result.Yield = Picked.Count;
 				break;
 			}
 			case TileFarming::EFarmAction::Chop:

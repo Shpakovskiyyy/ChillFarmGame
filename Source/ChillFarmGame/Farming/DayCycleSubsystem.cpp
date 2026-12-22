@@ -13,8 +13,11 @@
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WildSubsystem.h"
 
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCFGDayCycle, Log, All);
@@ -189,5 +192,16 @@ void UDayCycleSubsystem::StartNextDay()
 	RestoredTimeOfDay01 = 0.f;
 	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d froze, %d hit by the storm, %d tiles reverted, %d fields dried or changed soil"),
 		Day, Grown, FrostKills, StormHits, Reverted, FieldsChanged);
+
+	// Before the morning's autosave.
+	if (auto* Wild = GetWorld() ? GetWorld()->GetSubsystem<UWildSubsystem>() : nullptr)
+	{
+		const auto* Player = GetWorld()->GetFirstPlayerController();
+		const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+		FIntPoint Standing;
+		const auto bStands = Pawn && TileWorld.IsValid() && TileWorld->FindTileAt(Pawn->GetActorLocation(), &Standing);
+		Wild->StartDay(Day, bHasWeather ? Weather->GetSeed() : 0, bHasWeather && WeatherRules::IsWet(Weather->GetYesterday().Type),
+			bStands ? TOptional<FIntPoint>(Standing) : TOptional<FIntPoint>());
+	}
 	OnDayStarted.Broadcast(Day);
 }

@@ -3,15 +3,18 @@
 #include "Beehive.h"
 #include "Campfire.h"
 #include "CompostBin.h"
+#include "CrabPot.h"
 #include "CraftBook.h"
 #include "CropType.h"
 #include "FarmerComponent.h"
+#include "FruitTree.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "MealEnergy.h"
 #include "PlaceableSubsystem.h"
 #include "PreserveJar.h"
 #include "RainBarrel.h"
+#include "SapTap.h"
 #include "SeedMaker.h"
 #include "TileMutation.h"
 
@@ -169,6 +172,34 @@ namespace PlacedThingsPrivate
 		return AddToBin(Bin, InCount);
 	}
 
+	// How much bait goes in now. A pot never needs more than it can hold crabs.
+	int32 GetBaitThatFits(const FPlacedThing& InPot, const UFarmerComponent& InFarmer)
+	{
+		return FMath::Clamp(InFarmer.GetInventory().Count(GetGoods(UCraftBook::BerriesId)), 0, FMath::Max(0, CrabPot::PotCapacity - InPot.Waiting));
+	}
+
+	// Sap, crabs or fruit: take it when there is any.
+	void AddTakeOption(const FPlacedThing& InThing, const FText& InWhyNot, int32 InMax, TArray<FThingOption>& OutOptions)
+	{
+		const auto* Goods = UPlaceableSubsystem::GetGoods(*InThing.Type);
+		if (!Goods) return;
+		auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::TakeGoods, FText::Format(LOCTEXT("TakeGoods", "Take: {0}"), Goods->DisplayName),
+			InThing.Amount > 0, LOCTEXT("TakeGoodsDesc", "Into the backpack"), InWhyNot));
+		Option.Detail = FText::Format(LOCTEXT("GoodsLevel", "{0} / {1}"), FText::AsNumber(InThing.Amount), FText::AsNumber(InMax));
+	}
+
+	void AddPotOptions(const FPlacedThing& InThing, const UFarmerComponent& InFarmer, TArray<FThingOption>& OutOptions)
+	{
+		AddTakeOption(InThing, InThing.Waiting > 0 ? LOCTEXT("NoCrabsYet", "No crabs yet: look again tomorrow") : LOCTEXT("NoBait", "No bait in it: crabs want berries"),
+			CrabPot::PotCapacity, OutOptions);
+
+		const int32 Fits = GetBaitThatFits(InThing, InFarmer);
+		auto& Bait = OutOptions.Add_GetRef(MakeOption(EThingVerb::AddBait, LOCTEXT("AddBait", "Add berries"), Fits > 0,
+			LOCTEXT("AddBaitDesc", "One berry catches one crab a night"),
+			InThing.Waiting >= CrabPot::PotCapacity ? LOCTEXT("BaitFull", "Enough bait in it") : LOCTEXT("NoBerries", "No berries: pick them off a bush")));
+		Bait.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(Fits));
+	}
+
 	FTileChangeContext MakeContext(const UFarmerComponent& InFarmer, const TCHAR* InStep)
 	{
 		FTileChangeContext Context;
@@ -213,6 +244,16 @@ namespace PlacedThings
 			case EPlaceableKind::SeedMaker:
 				AddSeedOptions(InFarmer, Options);
 				break;
+			case EPlaceableKind::SapTap:
+				AddTakeOption(InThing, LOCTEXT("NoSap", "No sap yet: the grown trees beside it give some every two nights"), SapTap::TankCapacity, Options);
+				break;
+			case EPlaceableKind::CrabPot:
+				AddPotOptions(InThing, InFarmer, Options);
+				break;
+			case EPlaceableKind::FruitTree:
+				AddTakeOption(InThing, InThing.NightsWorked < FruitTree::MatureAge ? LOCTEXT("TreeTooYoung", "Still growing") : LOCTEXT("NoFruit", "No fruit now"),
+					FruitTree::MaxFruit, Options);
+				break;
 			default:
 				break;
 		}
@@ -220,7 +261,9 @@ namespace PlacedThings
 		auto& PickUp = Options.AddDefaulted_GetRef();
 		PickUp.Verb = EThingVerb::PickUp;
 		PickUp.Label = LOCTEXT("PickUp", "Pick up");
-		PickUp.Description = LOCTEXT("PickUpDesc", "Back into the backpack, with what is in it except water and fuel");
+		PickUp.Description = InThing.Type->Kind == EPlaceableKind::FruitTree
+			? LOCTEXT("PickUpTreeDesc", "Dig it out. Planted again, it starts as a sapling")
+			: LOCTEXT("PickUpDesc", "Back into the backpack, with what is in it except water and fuel");
 		return Options;
 	}
 
@@ -283,6 +326,23 @@ namespace PlacedThings
 			case EPlaceableKind::SeedMaker:
 				Info.Lines.Add(LOCTEXT("SeedMakerInfo", "Better crops give more seeds"));
 				break;
+			case EPlaceableKind::SapTap:
+				Info.Lines.Add(FText::Format(LOCTEXT("SapInfo", "Sap: {0} / {1}"), FText::AsNumber(InThing.Amount), FText::AsNumber(SapTap::TankCapacity)));
+				break;
+			case EPlaceableKind::CrabPot:
+				Info.Lines.Add(FText::Format(LOCTEXT("PotInfo", "Crabs: {0} / {1}. Bait: {2}"), FText::AsNumber(InThing.Amount),
+					FText::AsNumber(CrabPot::PotCapacity), FText::AsNumber(InThing.Waiting)));
+				break;
+			case EPlaceableKind::FruitTree:
+			{
+				const int32 Left = FruitTree::MatureAge - InThing.NightsWorked;
+				Info.Lines.Add(Left > 0 ? FText::Format(LOCTEXT("TreeGrowing", "Bears fruit in {0} {0}|plural(one=night,other=nights) at the earliest"), Left)
+					: FText::Format(LOCTEXT("TreeFruit", "Fruit: {0} / {1}"), FText::AsNumber(InThing.Amount), FText::AsNumber(FruitTree::MaxFruit)));
+				TArray<FText> Seasons;
+				for (const auto Season : InThing.Type->FruitSeasons) Seasons.Add(FarmCalendar::GetSeasonName(Season));
+				if (!Seasons.IsEmpty()) Info.Lines.Add(FText::Format(LOCTEXT("TreeSeasons", "Fruit in: {0}"), FText::Join(LOCTEXT("SeasonSeparator", ", "), Seasons)));
+				break;
+			}
 			case EPlaceableKind::Campfire:
 				Info.Lines.Add(PlaceableRules::IsFireLit(InThing)
 					? FText::Format(LOCTEXT("FireInfo", "Burns for {0} more minutes"), FText::AsNumber(InThing.Amount))
@@ -408,6 +468,27 @@ namespace PlacedThings
 				const int32 Count = GetSeedCount(InOption.Quality);
 				InFarmer.AddItem(Seeds, Count);
 				OutMessage = FText::Format(LOCTEXT("TookItem", "+{0} {1}"), FText::AsNumber(Count), ItemRules::GetName(Seeds));
+				return true;
+			}
+			case EThingVerb::TakeGoods:
+			{
+				if (Kind != EPlaceableKind::SapTap && Kind != EPlaceableKind::CrabPot && Kind != EPlaceableKind::FruitTree) return false;
+				const auto Goods = FItemKey::OfGoods(UPlaceableSubsystem::GetGoods(*Thing->Type));
+				const int32 Count = Thing->Amount;
+				if (Count < 1 || !Goods.IsValid()) return false;
+
+				InPlaceables.Change(InTile, [](FPlacedThing& InOutThing) { InOutThing.Amount = 0; });
+				InFarmer.AddItem(Goods, Count);
+				OutMessage = FText::Format(LOCTEXT("TookItem", "+{0} {1}"), FText::AsNumber(Count), ItemRules::GetName(Goods));
+				return true;
+			}
+			case EThingVerb::AddBait:
+			{
+				const int32 Count = Kind == EPlaceableKind::CrabPot ? GetBaitThatFits(*Thing, InFarmer) : 0;
+				if (Count < 1 || !InFarmer.RemoveItem(GetGoods(UCraftBook::BerriesId), Count)) return false;
+
+				InPlaceables.Change(InTile, [Count](FPlacedThing& InOutPot) { InOutPot.Waiting += Count; });
+				OutMessage = FText::Format(LOCTEXT("Baited", "Bait for {0} {0}|plural(one=night,other=nights)"), InPlaceables.FindThing(InTile)->Waiting);
 				return true;
 			}
 			case EThingVerb::PickUp:

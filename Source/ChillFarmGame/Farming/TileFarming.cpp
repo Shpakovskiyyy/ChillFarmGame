@@ -61,6 +61,7 @@ namespace TileFarming
 		switch (InAction)
 		{
 			case EFarmAction::Harvest: return InInput.bHasCrop && InInput.bCropRipe;
+			case EFarmAction::Pick:    return InInput.bHasPick;
 			case EFarmAction::Till:    return CanTill(InTile);
 			case EFarmAction::Plant:   return InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed;
 			case EFarmAction::Water:   return CanWater(InTile);
@@ -78,7 +79,7 @@ namespace TileFarming
 	{
 		// Plant before watering, so a fresh bed takes the seed first and the next click waters it.
 		TArray<EFarmAction> Actions;
-		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill,
+		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Pick, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill,
 			EFarmAction::Chop, EFarmAction::Mine, EFarmAction::Fertilize })
 		{
 			if (IsActionAllowed(Action, InTile, InInput)) Actions.Add(Action);
