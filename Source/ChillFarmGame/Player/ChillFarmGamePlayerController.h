@@ -12,6 +12,7 @@
 #include "ChillFarmGamePlayerController.generated.h"
 
 class AChillFarmGameCharacter;
+class AFarmAnimal;
 class UAimDotWidget;
 class UMaterialParameterCollection;
 class UNiagaraSystem;
@@ -21,6 +22,7 @@ class UFarmerAttributeSet;
 class UFarmerComponent;
 class UFarmerHudWidget;
 class URadialMenuWidget;
+struct FFishingNews;
 struct FInputActionValue;
 struct FTileData;
 struct FStreamableHandle;
@@ -272,6 +274,11 @@ protected:
 
 	// A station under the cursor, if there is one.
 	AFarmStation* FindStationUnderCursor() const;
+	// A hen or the dog under the cursor, if there is one.
+	AFarmAnimal* FindAnimalUnderCursor() const;
+	// Casts the rod onto a water tile in reach, or says why not.
+	void CastRod(const FIntPoint& InTile);
+	void HandleFishingNews(const FFishingNews& InNews);
 	// Does one station choice if the station is in reach, and says what happened.
 	bool UseStation(AFarmStation& InStation, const FStationOption& InOption);
 	void OpenStationWheel(AFarmStation& InStation);

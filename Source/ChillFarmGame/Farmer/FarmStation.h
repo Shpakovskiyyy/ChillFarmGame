@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 
+#include "FarmInventory.h"
 #include "FarmTool.h"
 #include "TileInfo.h"
 
@@ -10,9 +11,11 @@
 
 struct FStreamableHandle;
 
+class UAnimalSubsystem;
 class UCropType;
 class UDayCycleSubsystem;
 class UFarmerComponent;
+class UItemType;
 class UShippingSubsystem;
 class UWeatherSubsystem;
 class UStaticMeshComponent;
@@ -30,6 +33,8 @@ enum class EFarmStationKind : uint8
 	Bed,
 	// Repairs the hoe and upgrades the tools for money.
 	Workbench,
+	// Hens, their feed and eggs. Until it is built, a sign where it can be (HenhouseStation).
+	Henhouse,
 };
 
 
@@ -42,6 +47,13 @@ enum class EStationVerb : uint8
 	Sleep,
 	Repair,
 	Upgrade,
+	// The henhouse's.
+	BuildHenhouse,
+	TakeEggs,
+	BuyFeed,
+	BuyHen,
+	BuyIncubator,
+	PlaceEgg,
 };
 
 
@@ -50,6 +62,10 @@ struct FStationOption
 {
 	EStationVerb Verb = EStationVerb::Sleep;
 	const UCropType* Crop = nullptr;
+	// Goods to ship, instead of the crop.
+	const UItemType* Item = nullptr;
+	// What Ship takes: produce, or another kind that can be shipped.
+	EItemKind Kind = EItemKind::Produce;
 	int32 Count = 0;
 	// What Upgrade makes better.
 	EFarmTool Tool = EFarmTool::Hand;
@@ -72,6 +88,9 @@ struct FStationContext
 
 	// For the bed's forecast; none in a world without weather.
 	const UWeatherSubsystem* Weather = nullptr;
+
+	// For the henhouse.
+	UAnimalSubsystem* Animals = nullptr;
 };
 
 
@@ -117,6 +136,12 @@ public:
 
 protected:
 	void BuildLook();
+
+	bool IsHenhouseBuilt() const;
+	void UpdateHenhouse();
+
+	// The henhouse is drawn as the house, not as the sign.
+	bool bShowsHenhouse = false;
 
 	// The seed stall loads the art of the crops it sells in the background, so the first crop the
 	// player plants doesn't wait for its meshes.

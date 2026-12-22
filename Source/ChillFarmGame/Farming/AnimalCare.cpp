@@ -10,10 +10,4 @@ namespace AnimalCare
 		if (InNight.bInRain) Delta -= 5;
 		return FMath::Clamp(InHappiness + Delta, 0, 100);
 	}
-
-	int32 GetEggs(int32 InHappiness, bool bInFed)
-	{
-		if (!bInFed) return 0;
-		return InHappiness >= 80 ? 2 : 1;
-	}
 }

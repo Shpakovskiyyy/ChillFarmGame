@@ -40,6 +40,7 @@ namespace TileFarming
 			case EFarmAction::Plant:   return InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed;
 			case EFarmAction::Water:   return CanWater(InTile);
 			case EFarmAction::Refill:  return InTile.Type == ETileType::Water && InInput.bCanHasRoom;
+			case EFarmAction::Fish:    return InTile.Type == ETileType::Water;
 			default:                   return false;
 		}
 	}

@@ -1,8 +1,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Incubator.generated.h"
 
-// Which animal an egg belongs to. Plain C++: no game state uses it yet.
+// Which animal an egg belongs to. Reflected, so the save stores it by name.
+UENUM()
 enum class EIncubatorEgg : uint8 { Chicken, Duck, Goose };
 
 // Pure rules for the egg incubator: how long an egg takes and how close it is to hatching.

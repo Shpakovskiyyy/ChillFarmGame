@@ -1,5 +1,6 @@
 #include "DayCycleSubsystem.h"
 
+#include "AnimalSubsystem.h"
 #include "CropSubsystem.h"
 #include "FarmlandRevert.h"
 #include "TileFarming.h"
@@ -49,14 +50,17 @@ void UDayCycleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
 	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
 	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem);
+	auto* AnimalSystem = Collection.InitializeDependency<UAnimalSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem, AnimalSystem);
 }
 
-void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert)
+void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert,
+	UAnimalSubsystem* InAnimals)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
 	Revert = InRevert;
+	Animals = InAnimals;
 }
 
 TStatId UDayCycleSubsystem::GetStatId() const
@@ -120,6 +124,9 @@ void UDayCycleSubsystem::StartNextDay()
 		Context.Instigator = this;
 		Dried = Tiles->MutateTiles(Watered, TileFarming::MakeDry(), Context);
 	}
+
+	// Before OnNight and the morning's autosave, so the save has the eggs.
+	if (Animals.IsValid()) Animals->RunNight(Day);
 
 	OnNight.Broadcast(Day);
 

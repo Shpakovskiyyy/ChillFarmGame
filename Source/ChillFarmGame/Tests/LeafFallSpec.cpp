@@ -19,13 +19,13 @@ namespace LeafFallSpecPrivate
 	}
 }
 
-using namespace LeafFallSpecPrivate;
-
 BEGIN_DEFINE_SPEC(FLeafFallSpec, "ChillFarmGame.Sky.LeafFall", TileTestUtils::SpecFlags)
 END_DEFINE_SPEC(FLeafFallSpec)
 
 void FLeafFallSpec::Define()
 {
+	using namespace LeafFallSpecPrivate;
+
 	Describe("Amount", [this]()
 	{
 		It("is 0 outside the autumn days", [this]()

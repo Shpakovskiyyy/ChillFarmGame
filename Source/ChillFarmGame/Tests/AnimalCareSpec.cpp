@@ -1,4 +1,4 @@
-// How animal care changes happiness and how many eggs an animal lays.
+// How animal care changes happiness.
 
 #include "Misc/AutomationTest.h"
 
@@ -39,16 +39,6 @@ void FAnimalCareSpec::Define()
 			FAnimalNight Rainy;
 			Rainy.bInRain = true;
 			TestEq(*this, TEXT("Clamped at 0"), AnimalCare::AfterNight(10, Rainy), 0);
-		});
-	});
-
-	Describe("GetEggs", [this]()
-	{
-		It("needs feeding, and only a happy fed animal lays two", [this]()
-		{
-			TestEq(*this, TEXT("Fed at 80"), AnimalCare::GetEggs(80, true), 2);
-			TestEq(*this, TEXT("Fed at 79"), AnimalCare::GetEggs(79, true), 1);
-			TestEq(*this, TEXT("Not fed"), AnimalCare::GetEggs(90, false), 0);
 		});
 	});
 }

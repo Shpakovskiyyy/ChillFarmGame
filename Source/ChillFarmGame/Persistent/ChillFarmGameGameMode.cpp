@@ -4,6 +4,8 @@
 #include "ChillFarmGameCharacter.h"
 #include "FarmStation.h"
 #include "FarmSaveSubsystem.h"
+#include "AnimalSubsystem.h"
+#include "AnimalWalk.h"
 #include "ResourceSubsystem.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
@@ -202,6 +204,37 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 			Station->FinishSpawning(Transform);
 		}
 		if (!Tile.HasFlag(ETileFlags::Occupied)) Occupy.Add(Spot.GetValue());
+	}
+
+	// The henhouse after all of them, so it never moves one on an older farm. Its ground is kept free from the
+	// first day, before it is built.
+	if (auto* Animals = GetWorld()->GetSubsystem<UAnimalSubsystem>())
+	{
+		constexpr int32 HenhouseSideOffsetTiles = -7;
+		constexpr int32 HenhouseSearchRadiusTiles = 12;
+		auto IsFree = [&IsGoodSpot, &Taken, &InHome](const FIntPoint& InTile) { return InTile != InHome && !Taken.Contains(InTile) && IsGoodSpot(InTile); };
+		auto Corner = Animals->GetYard().HouseTile;
+		if (Corner == FIntPoint::NoneValue || !HenhouseLot::Fits(Grid, Corner, IsFree))
+		{
+			Corner = HenhouseLot::Find(Grid, InHome + FIntPoint(HenhouseSideOffsetTiles, StationRowOffsetTiles), HenhouseSearchRadiusTiles, IsFree);
+		}
+		Animals->Change([&Corner](FAnimalYard& InOutYard) { InOutYard.HouseTile = Corner; return true; });
+		if (Corner == FIntPoint::NoneValue)
+		{
+			UE_LOG(LogCFGGameMode, Warning, TEXT("No flat land near (%d, %d) for the henhouse"), InHome.X, InHome.Y);
+		}
+		else
+		{
+			for (const auto& Tile : HenhouseLot::GetTiles(Corner)) if (!Grid.FindTile(Tile)->HasFlag(ETileFlags::Occupied)) Occupy.Add(Tile);
+			const auto Front = Corner + HenhouseLot::GetFrontOffset();
+			const FTransform Transform(TileWorld->GetLayout().TileCenter(Front, Grid.FindTile(Front)->Height));
+			if (auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform))
+			{
+				Station->SetKind(EFarmStationKind::Henhouse);
+				Station->FinishSpawning(Transform);
+			}
+		}
+		Animals->StartActors();
 	}
 
 	// Nothing can be tilled or planted under a station.

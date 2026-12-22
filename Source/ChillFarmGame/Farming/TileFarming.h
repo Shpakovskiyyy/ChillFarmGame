@@ -22,6 +22,8 @@ namespace TileFarming
 		Water,
 		// Fills the watering can at a water tile. The tile does not change.
 		Refill,
+		// Casts the rod onto a water tile (UFishingAbility). The tile does not change.
+		Fish,
 	};
 
 	// What the use action knows about the tile besides its data.

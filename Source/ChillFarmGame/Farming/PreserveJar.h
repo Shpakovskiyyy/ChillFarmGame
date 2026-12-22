@@ -19,6 +19,9 @@ namespace PreserveJar
 	// The bonus a finished jar earns over its base price.
 	inline constexpr int32 Bonus = 50;
 
+	// What preserves made from something of this price sell for: BasePrice * 2 + Bonus, 0 without a price.
+	CHILLFARMGAME_API int32 GetValue(int32 InBasePrice);
+
 	// Puts fruit into an empty jar that has a base price above 0, ready in Nights nights.
 	// Returns whether the jar was filled.
 	CHILLFARMGAME_API bool Fill(FPreserveJar& InOutJar, int32 InBasePrice);
@@ -29,7 +32,7 @@ namespace PreserveJar
 	// Whether a jar is full and finished.
 	CHILLFARMGAME_API bool IsReady(const FPreserveJar& InJar);
 
-	// Takes a finished jar off the shelf and empties it, returning BasePrice * 2 + Bonus.
+	// Takes a finished jar off the shelf and empties it, returning GetValue of its base price.
 	// An unfinished jar changes nothing and returns 0.
 	CHILLFARMGAME_API int32 TakeOut(FPreserveJar& InOutJar);
 }

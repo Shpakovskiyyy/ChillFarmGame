@@ -15,6 +15,7 @@ enum class EFarmTool : uint8
 	Hoe,
 	WateringCan,
 	Seeds,
+	Rod,
 };
 
 

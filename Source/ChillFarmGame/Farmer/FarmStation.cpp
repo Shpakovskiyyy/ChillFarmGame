@@ -1,9 +1,14 @@
 #include "FarmStation.h"
 
+#include "AnimalSubsystem.h"
+#include "AnimalWalk.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "Experience.h"
+#include "HenhouseStation.h"
+#include "ItemRules.h"
+#include "ItemType.h"
 #include "ShippingSubsystem.h"
 #include "ToolUpgrade.h"
 #include "WeatherSubsystem.h"
@@ -39,24 +44,30 @@ namespace FarmStationPrivate
 		All.Label = LOCTEXT("ShipAll", "Ship all");
 		for (const auto& Stack : Farmer->GetInventory().GetStacks())
 		{
-			if (Stack.Kind != EItemKind::Produce || !Stack.Crop) continue;
+			const auto Key = Stack.GetKey();
+			if (!ItemRules::CanShip(Key)) continue;
 
-			// One choice per crop, however many stacks of it there are. ShipAll's own entry has no crop.
-			if (Options.ContainsByPredicate([&Stack](const FStationOption& InOption) { return InOption.Crop == Stack.Crop; })) continue;
+			// One choice per item, however many stacks of it there are. ShipAll's own entry has none.
+			if (Options.ContainsByPredicate([&Key](const FStationOption& InOption) { return InOption.Crop == Key.Crop && InOption.Item == Key.Item; })) continue;
 
-			const int32 Count = Farmer->GetInventory().Count(Stack.Kind, Stack.Crop);
-			const int32 Value = UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Count;
-			Options[0].Count += Count;
-			Options[0].Money += Value;
+			const int32 Count = Farmer->GetInventory().Count(Key);
+			const int32 Value = UShippingSubsystem::GetSellPrice(Key) * Count;
+			if (ItemRules::ShipsWithAll(Key))
+			{
+				Options[0].Count += Count;
+				Options[0].Money += Value;
+			}
 
 			auto& One = Options.AddDefaulted_GetRef();
 			One.Verb = EStationVerb::Ship;
-			One.Crop = Stack.Crop;
+			One.Crop = Key.Crop;
+			One.Item = Key.Item;
+			One.Kind = Key.Kind;
 			One.Count = Count;
 			One.Money = Value;
-			One.Label = Stack.Crop->DisplayName;
+			One.Label = ItemRules::GetName(Key);
 			One.Detail = FText::Format(LOCTEXT("ShipDetail", "x{0}, {1}"), FText::AsNumber(Count), Money(Value));
-			One.Description = FText::Format(LOCTEXT("ShipDesc", "Ship every {0}: paid overnight"), Stack.Crop->DisplayName);
+			One.Description = FText::Format(LOCTEXT("ShipDesc", "Ship every {0}: paid overnight"), One.Label);
 		}
 		// The reference may have moved while stacks were added.
 		auto& First = Options[0];
@@ -156,6 +167,7 @@ namespace FarmStations
 			case EFarmStationKind::SeedStall:   return LOCTEXT("SeedStall", "Seed stall");
 			case EFarmStationKind::Bed:         return LOCTEXT("Bed", "Bed");
 			case EFarmStationKind::Workbench:   return LOCTEXT("Workbench", "Workbench");
+			case EFarmStationKind::Henhouse:    return LOCTEXT("Henhouse", "Henhouse");
 		}
 		return FText::GetEmpty();
 	}
@@ -169,6 +181,7 @@ namespace FarmStations
 			case EFarmStationKind::SeedStall:   return SeedStallOptions(InStallSeeds, InContext);
 			case EFarmStationKind::Bed:         return BedOptions(InContext);
 			case EFarmStationKind::Workbench:   return WorkbenchOptions(InContext);
+			case EFarmStationKind::Henhouse:    return HenhouseStation::GetOptions(InContext);
 		}
 		return {};
 	}
@@ -198,6 +211,9 @@ namespace FarmStations
 					Description.Lines.Add(FText::Format(LOCTEXT("HoeWear", "Hoe {0} / {1}"),
 						FText::AsNumber(Farmer->GetHoeWear().Durability), FText::AsNumber(Farmer->GetHoeWear().Max)));
 				}
+				break;
+			case EFarmStationKind::Henhouse:
+				HenhouseStation::Describe(InContext, Description);
 				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
@@ -240,15 +256,16 @@ namespace FarmStations
 				const auto Stacks = Farmer->GetInventory().GetStacks();
 				for (const auto& Stack : Stacks)
 				{
-					if (Stack.Kind != EItemKind::Produce) continue;
-					if (Farmer->RemoveItem(Stack.Kind, Stack.Crop, Stack.Count)) bShipped |= InContext.Shipping->Ship(Stack.Kind, Stack.Crop, Stack.Count);
+					if (!ItemRules::ShipsWithAll(Stack.GetKey())) continue;
+					if (Farmer->RemoveItem(Stack.GetKey(), Stack.Count)) bShipped |= InContext.Shipping->Ship(Stack.GetKey(), Stack.Count);
 				}
 				return bShipped;
 			}
 			case EStationVerb::Ship:
 			{
-				if (!InContext.Shipping || !Farmer->RemoveItem(EItemKind::Produce, InOption.Crop, InOption.Count)) return false;
-				return InContext.Shipping->Ship(EItemKind::Produce, InOption.Crop, InOption.Count);
+				const FItemKey Key = { InOption.Kind, InOption.Crop, InOption.Item };
+				if (!InContext.Shipping || !ItemRules::CanShip(Key) || !Farmer->RemoveItem(Key, InOption.Count)) return false;
+				return InContext.Shipping->Ship(Key, InOption.Count);
 			}
 			case EStationVerb::Buy:
 			{
@@ -264,8 +281,8 @@ namespace FarmStations
 			}
 			case EStationVerb::Repair:  return Farmer->RepairHoe();
 			case EStationVerb::Upgrade: return Farmer->UpgradeTool(InOption.Tool);
+			default:                    return HenhouseStation::Do(InOption, InContext);
 		}
-		return false;
 	}
 }
 
@@ -305,11 +322,27 @@ void AFarmStation::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (auto* Animals = GetWorld()->GetSubsystem<UAnimalSubsystem>(); Animals && Kind == EFarmStationKind::Henhouse)
+	{
+		// Building it, or loading a farm that has one, turns the sign into the house.
+		Animals->OnChanged.AddUObject(this, &AFarmStation::UpdateHenhouse);
+	}
 	if (Kind != EFarmStationKind::SeedStall) return;
 
 	TArray<FSoftObjectPath> Paths;
 	for (const auto* Crop : GetStallSeeds()) Crop->GetAssetPaths(Paths);
 	if (!Paths.IsEmpty()) SeedArtHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+}
+
+bool AFarmStation::IsHenhouseBuilt() const
+{
+	const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr;
+	return Animals && Animals->GetYard().bBuilt;
+}
+
+void AFarmStation::UpdateHenhouse()
+{
+	if (bShowsHenhouse != IsHenhouseBuilt()) BuildLook();
 }
 
 TArray<const UCropType*> AFarmStation::GetStallSeeds() const
@@ -327,6 +360,7 @@ FStationContext AFarmStation::MakeContext(UFarmerComponent* InFarmer) const
 	Context.Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr;
 	Context.DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	Context.Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	Context.Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr;
 	return Context;
 }
 
@@ -367,6 +401,19 @@ void AFarmStation::BuildLook()
 		case EFarmStationKind::Workbench:
 			Shape(Body, Cube, FVector(0.0, 0.0, 27.5), FVector(0.8, 0.5, 0.55), FLinearColor(0.5f, 0.36f, 0.2f));
 			Shape(Top, Cube, FVector(0.0, 0.0, 60.0), FVector(0.95, 0.65, 0.1), FLinearColor(0.35f, 0.37f, 0.4f));
+			break;
+		case EFarmStationKind::Henhouse:
+			bShowsHenhouse = IsHenhouseBuilt();
+			if (bShowsHenhouse)
+			{
+				// The actor stands on the middle of the front row; the house covers the whole lot.
+				constexpr auto Back = -50.0 * (HenhouseLot::Depth - 1);
+				Shape(Body, Cube, FVector(0.0, Back, 60.0), FVector(2.6, 1.5, 1.2), FLinearColor(0.6f, 0.2f, 0.14f));
+				Shape(Top, Cone, FVector(0.0, Back, 165.0), FVector(3.0, 2.0, 0.9), FLinearColor(0.3f, 0.19f, 0.1f));
+				break;
+			}
+			Shape(Body, Cube, FVector(0.0, 0.0, 35.0), FVector(0.1, 0.1, 0.7), FLinearColor(0.45f, 0.28f, 0.12f));
+			Shape(Top, Cube, FVector(0.0, 0.0, 85.0), FVector(0.9, 0.1, 0.5), FLinearColor(0.75f, 0.58f, 0.34f));
 			break;
 	}
 }

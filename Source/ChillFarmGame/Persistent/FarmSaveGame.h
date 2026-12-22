@@ -4,10 +4,12 @@
 #include "GameFramework/SaveGame.h"
 #include "UObject/SoftObjectPath.h"
 
+#include "AnimalYard.h"
 #include "CropGrowth.h"
 #include "FarmInventory.h"
 #include "FarmlandRevert.h"
 #include "FarmTool.h"
+#include "FishLog.h"
 #include "TileData.h"
 
 #include "FarmSaveGame.generated.h"
@@ -67,7 +69,7 @@ struct FSavedNeglect
 };
 
 
-// A pile of items. The crop is stored as an asset path, like a planted crop's type.
+// A pile of items. The crop, or the item type for goods, is stored as an asset path.
 USTRUCT()
 struct FSavedItemStack
 {
@@ -78,6 +80,10 @@ struct FSavedItemStack
 
 	UPROPERTY()
 	FSoftObjectPath Crop;
+
+	// For goods, instead of the crop.
+	UPROPERTY()
+	FSoftObjectPath Item;
 
 	UPROPERTY()
 	int32 Count = 0;
@@ -127,6 +133,10 @@ struct FSavedFarmer
 	UPROPERTY()
 	int32 Xp = 0;
 
+	// Empty in saves made before fishing existed.
+	UPROPERTY()
+	FFishLog FishLog;
+
 	UPROPERTY()
 	int32 HoeLevel = 0;
 
@@ -143,8 +153,8 @@ struct FSavedFarmer
 };
 
 
-// Moving items between an inventory and a save. Crops are stored by asset path; a stack whose crop
-// asset is gone is dropped and counted.
+// Moving items between an inventory and a save. Crops and item types are stored by asset path;
+// a stack whose asset is gone is dropped and counted.
 namespace FarmSave
 {
 	CHILLFARMGAME_API const UCropType* ResolveCrop(const FSoftObjectPath& InPath);
@@ -226,4 +236,8 @@ public:
 	// What is in the shipping bin, not sold yet.
 	UPROPERTY()
 	TArray<FSavedItemStack> ShippingBin;
+
+	// The henhouse, its animals and the dog. Not built and empty in saves made before animals existed.
+	UPROPERTY()
+	FAnimalYard Yard;
 };

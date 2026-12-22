@@ -2,6 +2,11 @@
 
 namespace PreserveJar
 {
+	int32 GetValue(int32 InBasePrice)
+	{
+		return InBasePrice > 0 ? InBasePrice * 2 + Bonus : 0;
+	}
+
 	bool Fill(FPreserveJar& InOutJar, int32 InBasePrice)
 	{
 		if (InOutJar.bFull || InBasePrice <= 0) return false;
@@ -25,7 +30,7 @@ namespace PreserveJar
 	int32 TakeOut(FPreserveJar& InOutJar)
 	{
 		if (!IsReady(InOutJar)) return 0;
-		const int32 Price = InOutJar.BasePrice * 2 + Bonus;
+		const int32 Price = GetValue(InOutJar.BasePrice);
 		InOutJar = FPreserveJar{};
 		return Price;
 	}
