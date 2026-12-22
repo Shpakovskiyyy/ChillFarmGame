@@ -4,6 +4,7 @@
 //   CFG.Player.GoToRamp [R]      puts the farmer 3 tiles below the nearest ramp up within R tiles
 //   CFG.Player.ClickRampTop      clicks the flat ground 2 tiles above that ramp, so the farmer walks up it
 //   CFG.Player.GoBehindTrees [R] puts the farmer on a free tile with trees between it and the camera
+//   CFG.Player.ShowTree Name [Scale]  stands SM_<Name> between the farmer and the camera, on open ground
 //   CFG.Player.Zoom N            adds N wheel notches
 //   CFG.Player.Look Yaw Pitch    turns the shoulder view by degrees
 //   CFG.Player.GoToCliff         backs the shoulder camera into a bank
@@ -25,6 +26,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -118,7 +121,8 @@ namespace PlayerControlsDebugPrivate
 		if (!Instance) return;
 		for (const auto Name
 			: { OcclusionRules::CameraParameter, OcclusionRules::PawnParameter,
-				OcclusionRules::CursorParameter, OcclusionRules::ShapeParameter })
+				OcclusionRules::CursorParameter, OcclusionRules::ShapeParameter,
+				OcclusionRules::TreeOpeningParameter, OcclusionRules::LeafShapeParameter })
 		{
 			FLinearColor Value;
 			Instance->GetVectorParameterValue(Name, Value);
@@ -342,6 +346,86 @@ namespace PlayerControlsDebugPrivate
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Farmer put behind a tree on (%d, %d)"), Best->X, Best->Y);
 	}
 
+	TWeakObjectPtr<AStaticMeshActor> ShownTree;
+
+	// For test pictures of a tree that may not grow in the world yet.
+	void ShowTree(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		FContext Context;
+		const auto* Resources = InWorld ? InWorld->GetSubsystem<UResourceSubsystem>() : nullptr;
+		if (InArgs.IsEmpty() || !GetContext(InWorld, Context) || !Resources) return;
+
+		const auto Path = FString::Printf(TEXT("/Game/ChillFarmGame/World/Trees/SM_%s.SM_%s"), *InArgs[0], *InArgs[0]);
+		auto* Mesh = LoadObject<UStaticMesh>(nullptr, *Path);
+		if (!Mesh)
+		{
+			UE_LOG(LogCFGPlayerDebug, Warning, TEXT("No tree %s"), *Path);
+			return;
+		}
+
+		constexpr float DefaultShownTreeScale = 0.75f; // About what the resource assets use.
+		constexpr int32 TreeDistanceTiles = 2;
+		constexpr int32 ClearRadiusTiles = 3;
+		constexpr int32 SearchRadiusTiles = 64;
+		const auto Scale = InArgs.Num() > 1 ? FCString::Atof(*InArgs[1]) : DefaultShownTreeScale;
+		const auto& Grid = Context.Tiles->GetGrid();
+		const auto& Layout = Grid.GetLayout();
+		const auto Centre = Layout.WorldToTile(Context.Character->GetActorLocation());
+		const auto Back = -FRotator(0.f, Context.Character->GetCameraYaw(), 0.f).Vector();
+		const auto TreeTile = [&](const FIntPoint& InTile)
+		{
+			return Layout.WorldToTile(Layout.TileCenter(InTile) + Back * (TreeDistanceTiles * Layout.TileSize));
+		};
+		// Level and empty around the tree, so nothing else hides the farmer.
+		const auto IsOpen = [&](const FIntPoint& InTree)
+		{
+			const auto* Middle = Grid.FindTile(InTree);
+			if (!Middle) return false;
+			for (int32 Y = -ClearRadiusTiles; Y <= ClearRadiusTiles; ++Y)
+			{
+				for (int32 X = -ClearRadiusTiles; X <= ClearRadiusTiles; ++X)
+				{
+					const auto Tile = InTree + FIntPoint(X, Y);
+					const auto* Data = Grid.FindTile(Tile);
+					if (!Data || Data->Height != Middle->Height || Data->IsSlope()) return false;
+					if (!TileReachability::IsWalkable(*Data) || Resources->HasResource(Tile)) return false;
+				}
+			}
+			return true;
+		};
+
+		TOptional<FIntPoint> Best;
+		int64 BestDistance = MAX_int64;
+		for (int32 Y = Centre.Y - SearchRadiusTiles; Y <= Centre.Y + SearchRadiusTiles; ++Y)
+		{
+			for (int32 X = Centre.X - SearchRadiusTiles; X <= Centre.X + SearchRadiusTiles; ++X)
+			{
+				const FIntPoint Tile(X, Y);
+				const int64 Distance = (Tile - Centre).SizeSquared();
+				if (Distance >= BestDistance || !IsOpen(TreeTile(Tile))) continue;
+				BestDistance = Distance;
+				Best = Tile;
+			}
+		}
+		if (!Best)
+		{
+			UE_LOG(LogCFGPlayerDebug, Warning, TEXT("No open ground for a tree within %d tiles"), SearchRadiusTiles);
+			return;
+		}
+
+		if (auto* Old = ShownTree.Get()) Old->Destroy();
+		auto* Tree = InWorld->SpawnActor<AStaticMeshActor>(GroundPoint(Grid, TreeTile(*Best)), FRotator::ZeroRotator);
+		if (!Tree) return;
+		auto* Component = Tree->GetStaticMeshComponent();
+		Component->SetMobility(EComponentMobility::Movable);
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetStaticMesh(Mesh);
+		Tree->SetActorScale3D(FVector(Scale));
+		ShownTree = Tree;
+		Teleport(Context, *Best);
+		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Farmer put behind %s on (%d, %d)"), *Mesh->GetName(), Best->X, Best->Y);
+	}
+
 	FAutoConsoleCommandWithWorldAndArgs ZoomCommand(TEXT("CFG.Player.Zoom"),
 		TEXT("Adds N wheel notches (positive zooms in)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Zoom));
@@ -366,6 +450,9 @@ namespace PlayerControlsDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs GoBehindTreesCommand(TEXT("CFG.Player.GoBehindTrees"),
 		TEXT("Puts the farmer on the nearest free tile with trees between it and the camera, within N tiles (default 48)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoBehindTrees));
+	FAutoConsoleCommandWithWorldAndArgs ShowTreeCommand(TEXT("CFG.Player.ShowTree"),
+		TEXT("CFG.Player.ShowTree Name [Scale]: stands World/Trees/SM_<Name> between the farmer and the camera, on the nearest open ground."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ShowTree));
 }
 
 #endif
