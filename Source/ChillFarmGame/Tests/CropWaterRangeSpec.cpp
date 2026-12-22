@@ -41,18 +41,18 @@ void FCropWaterRangeSpec::Define()
 		TestEq(*this, TEXT("Max"), Type->WaterRange.Max, 80);
 	});
 
-	It("GrowOvernight counts a night at factor 1 and waits below it", [this]()
+	It("GrowOvernight adds up parts of a night and waits at 0", [this]()
 	{
 		const auto* Type = MakeTwoNightCropType();
 		FCropState State;
 		const FCropState Start = State;
 
-		TestFalse(TEXT("Factor 0.75 does not count"), CropGrowth::GrowOvernight(State, *Type, 0.75f));
+		TestFalse(TEXT("Nothing grows at 0"), CropGrowth::GrowOvernight(State, *Type, 0.f));
 		TestTrue(TEXT("State unchanged"), State == Start);
-		TestFalse(TEXT("Factor 0 does not count"), CropGrowth::GrowOvernight(State, *Type, 0.f));
-		TestTrue(TEXT("State unchanged"), State == Start);
+		TestFalse(TEXT("Three quarters of a night"), CropGrowth::GrowOvernight(State, *Type, 0.75f));
+		TestEq(*this, TEXT("Kept"), static_cast<int32>(State.Progress), 75);
 
-		TestTrue(TEXT("Factor 1 counts the night"), CropGrowth::GrowOvernight(State, *Type, 1.f));
+		TestTrue(TEXT("The last quarter"), CropGrowth::GrowOvernight(State, *Type, 0.25f));
 		TestEq(*this, TEXT("Stage moved"), State.Stage, static_cast<uint8>(1));
 		TestEq(*this, TEXT("Days reset"), State.DaysInStage, static_cast<uint8>(0));
 	});

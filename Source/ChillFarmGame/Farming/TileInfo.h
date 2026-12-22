@@ -21,8 +21,10 @@ namespace TileInfo
 {
 	CHILLFARMGAME_API FText GetTypeName(ETileType InType);
 
+	// InGrowthSpeed is what a watered night is worth to the crop (UCropSubsystem::GetGrowthSpeed).
 	// Title: the surface ("Farmland", "Grass slope"). Lines, each only when it applies: the crop and
-	// how far it is from ripe, whether farmland is watered, the soil, the resource standing on the tile
+	// how far it is from ripe, its speed and health when they are not normal, whether farmland is watered, the soil, the resource standing on the tile
 	// (or that something does, for an occupied tile without one: a station).
-	CHILLFARMGAME_API FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop, const FTileResource* InResource = nullptr);
+	CHILLFARMGAME_API FTileDescription Describe(const FTileData& InTile, const FPlantedCrop* InCrop, const FTileResource* InResource = nullptr,
+		float InGrowthSpeed = 1.f);
 }

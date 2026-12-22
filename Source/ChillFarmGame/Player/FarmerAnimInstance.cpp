@@ -95,7 +95,8 @@ UAnimSequenceBase* UFarmerAnimInstance::GetActionAnim(TileFarming::EFarmAction I
 	{
 		case TileFarming::EFarmAction::Harvest: return HarvestAnim;
 		case TileFarming::EFarmAction::Till:    return TillAnim;
-		case TileFarming::EFarmAction::Plant:   return PlantAnim;
+		case TileFarming::EFarmAction::Plant:
+		case TileFarming::EFarmAction::Fertilize: return PlantAnim;
 		case TileFarming::EFarmAction::Water:   return WaterAnim;
 		// Until the axe and the pickaxe have their own.
 		case TileFarming::EFarmAction::Chop:

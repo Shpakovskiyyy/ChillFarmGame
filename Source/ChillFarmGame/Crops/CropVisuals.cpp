@@ -2,10 +2,12 @@
 
 #include "CropSubsystem.h"
 #include "CropType.h"
+#include "PlaceableShapes.h"
 #include "TileWorldSubsystem.h"
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 
@@ -35,6 +37,20 @@ void ACropVisuals::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ACropVisuals::HandleCropsChanged(TConstArrayView<FIntPoint> InTiles)
 {
 	RebuildAll();
+}
+
+UMaterialInterface* ACropVisuals::GetMaterial(const FCropStage& InStage)
+{
+	if (!InStage.Material.IsNull() || InStage.Color.A == 0) return InStage.Material.LoadSynchronous();
+
+	auto& Tint = Tints.FindOrAdd(InStage.Color.DWColor());
+	if (!Tint)
+	{
+		auto* Base = LoadObject<UMaterialInterface>(nullptr, PlaceableShapes::MaterialPath);
+		Tint = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+		if (Tint) Tint->SetVectorParameterValue(TEXT("Color"), FLinearColor(InStage.Color));
+	}
+	return Tint;
 }
 
 UHierarchicalInstancedStaticMeshComponent* ACropVisuals::GetComponent(UStaticMesh* InMesh, UMaterialInterface* InMaterial)
@@ -88,13 +104,18 @@ void ACropVisuals::RebuildAll()
 		auto* Mesh = Stage.Mesh.LoadSynchronous();
 		if (!Mesh || !Tile) continue;
 
+		// A rotten crop has collapsed.
+		constexpr double RottenHeight = 0.4;
+		auto Scale = Stage.Scale;
+		if (CropGrowth::GetRipeness(Pair.Value.State, *Type) == ECropRipeness::Rotten) Scale.Z *= RottenHeight;
+
 		// Stand the mesh on the surface, centred on the tile, whatever its pivot.
 		const auto Bounds = Mesh->GetBoundingBox();
-		const FVector Offset(-Bounds.GetCenter().X * Stage.Scale.X, -Bounds.GetCenter().Y * Stage.Scale.Y, -Bounds.Min.Z * Stage.Scale.Z);
+		const FVector Offset(-Bounds.GetCenter().X * Scale.X, -Bounds.GetCenter().Y * Scale.Y, -Bounds.Min.Z * Scale.Z);
 		const auto Location = Layout.TileCenter(Pair.Key, Tile->Height) + Offset;
 
-		auto& Group = Instances.FindOrAdd(GetComponent(Mesh, Stage.Material.LoadSynchronous()));
-		Group.Transforms.Add(FTransform(FQuat::Identity, Location, Stage.Scale));
+		auto& Group = Instances.FindOrAdd(GetComponent(Mesh, GetMaterial(Stage)));
+		Group.Transforms.Add(FTransform(FQuat::Identity, Location, Scale));
 		Group.Wind.Add(Type->WindResponse);
 	}
 

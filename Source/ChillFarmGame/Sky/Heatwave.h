@@ -6,6 +6,9 @@
 // nothing is saved and a load gives the same result.
 namespace Heatwave
 {
+	// A day this warm, in degrees Celsius, is a hot one. Summer has about one heatwave a year at this.
+	inline constexpr int32 HotTemperature = 26;
+
 	// A heatwave is this many hot days in a row or more.
 	inline constexpr int32 HeatwaveDayCount = 3;
 

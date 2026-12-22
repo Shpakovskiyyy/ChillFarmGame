@@ -25,15 +25,23 @@ bool UShippingSubsystem::Ship(const FItemKey& InItem, int32 InCount)
 
 int32 UShippingSubsystem::GetShipValue(const FItemKey& InItem, int32 InCount) const
 {
-	const int32 Before = RecentlySold.Count(InItem) + Bin.Count(InItem);
-	return MarketPrice::GetBatchValue(GetSellPrice(InItem), Before, InCount);
+	FFarmInventory Items;
+	Items.Add(InItem, InCount);
+	return GetShipValue(Items);
 }
 
-FShippingPayout UShippingSubsystem::GetPayout() const
+int32 UShippingSubsystem::GetShipValue(const FFarmInventory& InItems) const
+{
+	auto Together = Bin;
+	for (const auto& Stack : InItems.GetStacks()) Together.Add(Stack.GetKey(), Stack.Count);
+	return GetPayout(Together).Total - GetPayout(Bin).Total;
+}
+
+FShippingPayout UShippingSubsystem::GetPayout(const FFarmInventory& InItems) const
 {
 	FShippingPayout Payout;
 	int64 Total = 0;
-	for (const auto& Stack : Bin.GetStacks())
+	for (const auto& Stack : InItems.GetStacks())
 	{
 		// The whole item at once: priced stack by stack, each would start at the full price again.
 		const auto Item = Stack.GetKey();
@@ -41,8 +49,11 @@ FShippingPayout UShippingSubsystem::GetPayout() const
 
 		auto& Sold = Payout.Sold.AddDefaulted_GetRef();
 		Sold.Item = Item;
-		Sold.Count = Bin.Count(Item);
-		Sold.Gold = MarketPrice::GetBatchValue(GetSellPrice(Item), RecentlySold.Count(Item), Sold.Count);
+		Sold.Count = InItems.Count(Item);
+
+		int32 Before = RecentlySold.Count(Item.WithQuality(EHarvestQuality::Normal));
+		for (const auto Better : { EHarvestQuality::Normal, EHarvestQuality::Good }) if (Better > Item.Quality) Before += InItems.Count(Item.WithQuality(Better));
+		Sold.Gold = MarketPrice::GetBatchValue(GetSellPrice(Item), Before, Sold.Count);
 		Total += Sold.Gold;
 	}
 	Payout.Total = static_cast<int32>(FMath::Min<int64>(Total, FWallet::GoldCap));
@@ -51,13 +62,13 @@ FShippingPayout UShippingSubsystem::GetPayout() const
 
 int32 UShippingSubsystem::GetBinValue() const
 {
-	return GetPayout().Total;
+	return GetPayout(Bin).Total;
 }
 
 FShippingPayout UShippingSubsystem::SellAll()
 {
-	const auto Payout = GetPayout();
-	for (const auto& Sold : Payout.Sold) RecentlySold.Add(Sold.Item, Sold.Count);
+	const auto Payout = GetPayout(Bin);
+	for (const auto& Sold : Payout.Sold) RecentlySold.Add(Sold.Item.WithQuality(EHarvestQuality::Normal), Sold.Count);
 	Bin.Reset();
 	return Payout;
 }

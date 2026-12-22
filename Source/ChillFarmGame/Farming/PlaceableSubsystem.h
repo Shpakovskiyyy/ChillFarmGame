@@ -91,7 +91,7 @@ public:
 	int32 Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding,
 		const FTileChangeContext& InContext, FFarmInventory& OutReturned);
 
-	// The thing as items, and what is in it as far as that can be carried: honey and what is in a jar, but not
+	// The thing as items, and what is in it as far as that can be carried: honey, compost and what is in a jar, but not
 	// water or fuel.
 	static void AddAsItems(const FPlacedThing& InThing, FFarmInventory& OutItems);
 

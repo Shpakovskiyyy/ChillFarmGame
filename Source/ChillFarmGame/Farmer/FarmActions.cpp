@@ -69,6 +69,8 @@ namespace FarmActions
 		const auto* Rule = FarmActionsPrivate::FindGatherRule(World, InTile);
 		Input.bHasTree = Rule && Rule->Tool == EFarmTool::Axe;
 		Input.bHasRock = Rule && Rule->Tool == EFarmTool::Pickaxe;
+		Input.bHasCompost = InFarmer.GetInventory().Has(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::CompostId)));
+		Input.bCropTakesCompost = Crops && Crops->CanFertilize(InTile);
 		return Input;
 	}
 
@@ -123,12 +125,22 @@ namespace FarmActions
 				// The crop may be gone after the harvest; its type is an asset and stays.
 				const auto* Crop = Crops->FindCrop(InTile);
 				const auto* Type = Crop ? Crop->Type.Get() : nullptr;
+				const auto Harvest = Crops->GetHarvest(InTile);
 				const int32 Yield = Type ? Crops->Harvest(InTile) : 0;
 				if (Yield <= 0) return Result;
 
-				InFarmer.AddItem(EItemKind::Produce, Type, Yield);
-				Result.Crop = Type;
 				Result.Yield = Yield;
+				if (Harvest.bRotten)
+				{
+					Result.Item = UCraftBook::Get().FindItem(UCraftBook::RottenCropId);
+					InFarmer.AddItem(FItemKey::OfGoods(Result.Item), Yield);
+				}
+				else
+				{
+					Result.Crop = Type;
+					Result.Quality = Harvest.Quality;
+					InFarmer.AddItem(FItemKey::OfCrop(EItemKind::Produce, Type, Harvest.Quality), Yield);
+				}
 				UE_LOG(LogFarmActions, Log, TEXT("Harvested %d x %s at (%d, %d)"), Yield, *Type->DisplayName.ToString(), InTile.X, InTile.Y);
 				break;
 			}
@@ -136,6 +148,18 @@ namespace FarmActions
 			{
 				if (!InSlot.Seed || !Crops->Plant(InTile, *InSlot.Seed)) return Result;
 				InFarmer.RemoveItem(EItemKind::Seed, InSlot.Seed, 1);
+				break;
+			}
+			case TileFarming::EFarmAction::Fertilize:
+			{
+				if (!InFarmer.RemoveItem(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::CompostId)), 1)) return Result;
+
+				FTileChangeContext Context;
+				Context.Source = ETileMutationSource::Gameplay;
+				Context.Instigator = InFarmer.GetOwner();
+				FTileMutation Mutation;
+				if (TileFarming::MakeActionMutation(InAction, *Tile, Mutation, Context.Step)) TileWorld->MutateTile(InTile, Mutation, Context);
+				Crops->Fertilize(InTile);
 				break;
 			}
 			case TileFarming::EFarmAction::Refill:

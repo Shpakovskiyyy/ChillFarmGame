@@ -22,6 +22,10 @@ enum class EPlaceableKind : uint8
 	PreserveJar,
 	Scarecrow,
 	Campfire,
+	// Turns rotten and spare crops into compost.
+	CompostBin,
+	// Turns a harvested crop into its seeds.
+	SeedMaker,
 };
 
 

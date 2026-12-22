@@ -8,7 +8,7 @@
 // What every item can tell about itself, whether it comes from a crop or not.
 namespace ItemRules
 {
-	// "Carrot", "Carrot seeds", "Carrot preserves", "Wood".
+	// "Carrot", "Good Carrot", "Carrot seeds", "Carrot preserves", "Wood".
 	CHILLFARMGAME_API FText GetName(const FItemKey& InItem);
 
 	// Money one brings when shipped; 0 cannot be shipped. Seeds are not bought back.

@@ -157,6 +157,16 @@ public:
 
 
 UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_Fertilize : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_Fertilize();
+};
+
+
+UCLASS()
 class CHILLFARMGAME_API UFarmActionAbility_Mine : public UFarmActionAbility
 {
 	GENERATED_BODY()

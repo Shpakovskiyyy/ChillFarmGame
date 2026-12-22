@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+#include "HarvestQuality.h"
 #include "TileInfo.h"
 
 class UCropType;
@@ -25,6 +26,12 @@ enum class EThingVerb : uint8
 	FillFire,
 	// Eats cooked produce at a burning fire.
 	Cook,
+	TakeCompost,
+	// Every rotten crop that is carried and fits, or enough of a fresh one for one compost.
+	AddRotten,
+	AddFresh,
+	// One harvested crop into its seeds.
+	MakeSeeds,
 	// Takes the thing back into the backpack. Never done by a tap.
 	PickUp,
 };
@@ -35,6 +42,7 @@ struct FThingOption
 {
 	EThingVerb Verb = EThingVerb::PickUp;
 	const UCropType* Crop = nullptr;
+	EHarvestQuality Quality = EHarvestQuality::Normal;
 
 	FText Label;
 	FText Detail;
@@ -52,7 +60,7 @@ namespace PlacedThings
 	CHILLFARMGAME_API TArray<FThingOption> GetOptions(const FPlacedThing& InThing, const UFarmerComponent& InFarmer);
 
 	// What a tap does: the first choice that can be done. Without one, the first that cannot, to say why. A jar
-	// is filled by a tap only when there is one crop to choose. nullptr when the thing has nothing for a tap.
+	// is filled by a tap only when there is one crop to choose, like a seed maker. A tap never composts fresh crops. nullptr when the thing has nothing for a tap.
 	CHILLFARMGAME_API const FThingOption* FindTapOption(TConstArrayView<FThingOption> InOptions);
 
 	// The info panel above the wheel.

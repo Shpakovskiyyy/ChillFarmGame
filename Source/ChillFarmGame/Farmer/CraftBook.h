@@ -96,6 +96,8 @@ public:
 	inline static const FName WoodId = TEXT("Wood");
 	inline static const FName StoneId = TEXT("Stone");
 	inline static const FName HoneyId = TEXT("Honey");
+	inline static const FName CompostId = TEXT("Compost");
+	inline static const FName RottenCropId = TEXT("RottenCrop");
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crafting")
 	TArray<TObjectPtr<UItemType>> Items;

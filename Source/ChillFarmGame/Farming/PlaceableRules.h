@@ -21,7 +21,7 @@ struct FPlacedThing
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	TObjectPtr<const UPlaceableType> Type = nullptr;
 
-	// Honey in a beehive, water in a rain barrel, minutes of fuel in a campfire.
+	// Honey in a beehive, water in a rain barrel, minutes of fuel in a campfire, finished compost in a bin.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 Amount = 0;
 
@@ -31,6 +31,13 @@ struct FPlacedThing
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 NightsLeft = 0;
+
+	// Crops in a compost bin that are not compost yet, and the nights it has worked on the next batch.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	int32 Waiting = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	int32 NightsWorked = 0;
 };
 
 
@@ -45,7 +52,7 @@ struct FPlaceableNight
 
 
 // Where things can be placed and what they do overnight. Pure: the sums are the rules of each thing
-// (RainBarrel, Beehive, PreserveJar, Campfire), this only says which one applies.
+// (RainBarrel, Beehive, PreserveJar, Campfire, CompostBin), this only says which one applies.
 namespace PlaceableRules
 {
 	// Crops this far from a beehive or closer (straight line, in tiles) are its flowers.

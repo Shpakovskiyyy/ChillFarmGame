@@ -58,6 +58,9 @@ public:
 	int32 GetNightTemperature() const;
 	bool IsFrostTonight() const { return GetNightTemperature() <= 0; }
 
+	// Hot days in a row up to and including today (Heatwave).
+	int32 GetHotDays() const;
+
 	bool HasSeed() const { return bHasSeed; }
 	int32 GetSeed() const { return Seed; }
 

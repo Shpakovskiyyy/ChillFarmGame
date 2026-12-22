@@ -1,6 +1,7 @@
 #include "PlaceableRules.h"
 
 #include "Beehive.h"
+#include "CompostBin.h"
 #include "CropType.h"
 #include "PlaceableType.h"
 #include "PreserveJar.h"
@@ -37,6 +38,15 @@ namespace PlaceableRules
 				Jar.NightsLeft = InOutThing.NightsLeft;
 				PreserveJar::PassNight(Jar);
 				InOutThing.NightsLeft = Jar.NightsLeft;
+				break;
+			}
+			case EPlaceableKind::CompostBin:
+			{
+				FCompostBin Bin = { InOutThing.Waiting, InOutThing.Amount, InOutThing.NightsWorked };
+				CompostBin::Night(Bin);
+				InOutThing.Waiting = Bin.Waiting;
+				InOutThing.Amount = Bin.Ready;
+				InOutThing.NightsWorked = Bin.Days;
 				break;
 			}
 			case EPlaceableKind::Campfire:

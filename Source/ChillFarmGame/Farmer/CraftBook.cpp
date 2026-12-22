@@ -70,6 +70,8 @@ void UCraftBook::FillDefaults()
 	auto* Wood = Goods(WoodId, LOCTEXT("Wood", "Wood"), 2, 0.5f, false);
 	auto* Stone = Goods(StoneId, LOCTEXT("Stone", "Stone"), 2, 0.5f, false);
 	Goods(HoneyId, LOCTEXT("Honey", "Honey"), 15, 0.5f, true);
+	Goods(CompostId, LOCTEXT("Compost", "Compost"), 0, 0.5f, false);
+	Goods(RottenCropId, LOCTEXT("RottenCrop", "Rotten crop"), 0, 0.5f, false);
 
 	auto* Fence = Thing(TEXT("Fence"), LOCTEXT("Fence", "Fence"), EPlaceableKind::Fence, 0.5f);
 	auto* Gate = Thing(TEXT("Gate"), LOCTEXT("Gate", "Gate"), EPlaceableKind::Gate, 1.f);
@@ -78,6 +80,8 @@ void UCraftBook::FillDefaults()
 	auto* Jar = Thing(TEXT("PreserveJar"), LOCTEXT("PreserveJar", "Preserve jar"), EPlaceableKind::PreserveJar, 2.f);
 	auto* Barrel = Thing(TEXT("RainBarrel"), LOCTEXT("RainBarrel", "Rain barrel"), EPlaceableKind::RainBarrel, 5.f);
 	auto* Hive = Thing(TEXT("Beehive"), LOCTEXT("Beehive", "Beehive"), EPlaceableKind::Beehive, 5.f);
+	auto* Compost = Thing(TEXT("CompostBin"), LOCTEXT("CompostBin", "Compost bin"), EPlaceableKind::CompostBin, 5.f);
+	auto* SeedMaker = Thing(TEXT("SeedMaker"), LOCTEXT("SeedMaker", "Seed maker"), EPlaceableKind::SeedMaker, 5.f);
 	auto* Sprinkler1 = Thing(TEXT("Sprinkler1"), LOCTEXT("Sprinkler1", "Sprinkler"), EPlaceableKind::Sprinkler, 2.f, 1);
 	auto* Sprinkler2 = Thing(TEXT("Sprinkler2"), LOCTEXT("Sprinkler2", "Good sprinkler"), EPlaceableKind::Sprinkler, 2.f, 2);
 	auto* Sprinkler3 = Thing(TEXT("Sprinkler3"), LOCTEXT("Sprinkler3", "Great sprinkler"), EPlaceableKind::Sprinkler, 2.f, 3);
@@ -89,6 +93,8 @@ void UCraftBook::FillDefaults()
 	Recipe(Jar, { Need(Wood, 10), Need(Stone, 10) });
 	Recipe(Barrel, { Need(Wood, 20) });
 	Recipe(Hive, { Need(Wood, 25) });
+	Recipe(Compost, { Need(Wood, 15) });
+	Recipe(SeedMaker, { Need(Wood, 15), Need(Stone, 10) });
 	Recipe(Sprinkler1, { Need(Wood, 5), Need(Stone, 15) });
 	Recipe(Sprinkler2, { Need(Sprinkler1, 1), Need(Stone, 25) });
 	Recipe(Sprinkler3, { Need(Sprinkler2, 1), Need(Stone, 50) });

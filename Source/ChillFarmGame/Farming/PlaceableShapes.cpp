@@ -92,6 +92,11 @@ namespace PlaceableShapes
 			case EPlaceableKind::Scarecrow:
 				return { { Cube, FVector(0.0, 0.0, 65.0), FVector(0.1, 0.1, 1.3), DarkWood }, { Cube, FVector(0.0, 0.0, 95.0), FVector(0.1, 0.9, 0.1), DarkWood },
 					{ Sphere, FVector(0.0, 0.0, 135.0), FVector(0.3), Straw }, { Cone, FVector(0.0, 0.0, 158.0), FVector(0.5, 0.5, 0.3), Wood } };
+			case EPlaceableKind::CompostBin:
+				return { { Cube, FVector(0.0, 0.0, 30.0), FVector(0.75, 0.75, 0.6), DarkWood }, { Cube, FVector(0.0, 0.0, 61.0), FVector(0.65, 0.65, 0.04), Wood } };
+			case EPlaceableKind::SeedMaker:
+				return { { Cube, FVector(0.0, 0.0, 25.0), FVector(0.6, 0.6, 0.5), Wood }, { Cone, FVector(0.0, 0.0, 65.0), FVector(0.45, 0.45, 0.3), Straw },
+					{ Sphere, FVector(0.0, 0.0, 85.0), FVector(0.15), Stone } };
 			case EPlaceableKind::Campfire:
 			{
 				TArray<FPlaceableShape> Shapes = { { Cylinder, FVector(0.0, 0.0, 5.0), FVector(0.7, 0.7, 0.1), Stone }, { Cone, FVector(0.0, 0.0, 22.0), FVector(0.45, 0.45, 0.3), DarkWood } };

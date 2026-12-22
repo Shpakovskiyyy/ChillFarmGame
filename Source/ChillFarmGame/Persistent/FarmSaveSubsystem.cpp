@@ -216,6 +216,18 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 		}
 	}
 
+	OutSave.Rotation.Reset();
+	if (const auto* CropWorld = Crops.Get())
+	{
+		for (const auto& Pair : CropWorld->GetRotation())
+		{
+			auto& Saved = OutSave.Rotation.AddDefaulted_GetRef();
+			Saved.Coordinates = Pair.Key;
+			Saved.LastCrop = Pair.Value.LastCrop;
+			Saved.Repeats = Pair.Value.Repeats;
+		}
+	}
+
 	OutSave.Neglect.Reset();
 
 	if (const auto* RevertSystem = Revert.Get())
@@ -241,6 +253,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	};
 	OutSave.Tiles.Sort(ByCoordinates);
 	OutSave.Crops.Sort(ByCoordinates);
+	OutSave.Rotation.Sort(ByCoordinates);
 	OutSave.Neglect.Sort(ByCoordinates);
 	OutSave.Placeables.Sort(ByCoordinates);
 	OutSave.PathWear.Sort(ByCoordinates);
@@ -399,6 +412,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		Report.ReturnedSeeds.Add(EItemKind::Seed, Type, 1);
 		++Report.CropsReturned;
 	}
+	for (const auto& Saved : InSave.Rotation) CropWorld->RestoreRotation(Saved.Coordinates, { Saved.LastCrop, Saved.Repeats });
 	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
 
 	if (auto* DayCycle = Days.Get()) DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+
+#include "HarvestQuality.h"
+
 #include "FarmInventory.generated.h"
 
 class UCropType;
@@ -25,14 +28,18 @@ struct FItemKey
 	EItemKind Kind = EItemKind::Seed;
 	const UCropType* Crop = nullptr;
 	const UItemType* Item = nullptr;
+	// Only produce differs in it; everything else is Normal.
+	EHarvestQuality Quality = EHarvestQuality::Normal;
 
-	static FItemKey OfCrop(EItemKind InKind, const UCropType* InCrop) { return { InKind, InCrop, nullptr }; }
+	static FItemKey OfCrop(EItemKind InKind, const UCropType* InCrop, EHarvestQuality InQuality = EHarvestQuality::Normal) { return { InKind, InCrop, nullptr, InQuality }; }
 	static FItemKey OfGoods(const UItemType* InItem) { return { EItemKind::Goods, nullptr, InItem }; }
 
 	// Exactly the one thing its kind needs is set.
 	bool IsValid() const { return Kind == EItemKind::Goods ? Item && !Crop : Crop && !Item; }
 
-	bool operator==(const FItemKey& Other) const { return Kind == Other.Kind && Crop == Other.Crop && Item == Other.Item; }
+	FItemKey WithQuality(EHarvestQuality InQuality) const { return { Kind, Crop, Item, InQuality }; }
+
+	bool operator==(const FItemKey& Other) const { return Kind == Other.Kind && Crop == Other.Crop && Item == Other.Item && Quality == Other.Quality; }
 	bool operator!=(const FItemKey& Other) const { return !(*this == Other); }
 };
 
@@ -54,9 +61,12 @@ struct FItemStack
 	TObjectPtr<const UItemType> Item = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
+	EHarvestQuality Quality = EHarvestQuality::Normal;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
 	int32 Count = 0;
 
-	FItemKey GetKey() const { return { Kind, Crop.Get(), Item.Get() }; }
+	FItemKey GetKey() const { return { Kind, Crop.Get(), Item.Get(), Quality }; }
 	bool IsItem(EItemKind InKind, const UCropType* InCrop) const { return Kind == InKind && Crop == InCrop; }
 };
 
@@ -75,7 +85,8 @@ struct CHILLFARMGAME_API FFarmInventory
 public:
 	// Over all stacks of the item.
 	int32 Count(const FItemKey& InItem) const;
-	int32 Count(EItemKind InKind, const UCropType* InCrop) const { return Count(FItemKey::OfCrop(InKind, InCrop)); }
+	// Of every quality.
+	int32 Count(EItemKind InKind, const UCropType* InCrop) const;
 	bool Has(const FItemKey& InItem, int32 InCount = 1) const { return Count(InItem) >= InCount; }
 	bool Has(EItemKind InKind, const UCropType* InCrop, int32 InCount = 1) const { return Count(InKind, InCrop) >= InCount; }
 
@@ -87,7 +98,8 @@ public:
 	// Takes the items, from the last stack first, or nothing when there are not enough. An emptied stack
 	// goes away.
 	bool Remove(const FItemKey& InItem, int32 InCount);
-	bool Remove(EItemKind InKind, const UCropType* InCrop, int32 InCount) { return Remove(FItemKey::OfCrop(InKind, InCrop), InCount); }
+	// Of any quality, the worst first.
+	bool Remove(EItemKind InKind, const UCropType* InCrop, int32 InCount);
 
 	// The crops whose seeds are carried, each once, in stack order.
 	TArray<const UCropType*> GetSeedCrops() const { return GetCrops(EItemKind::Seed); }

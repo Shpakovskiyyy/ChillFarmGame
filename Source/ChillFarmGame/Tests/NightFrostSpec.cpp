@@ -25,7 +25,7 @@ namespace NightFrostSpecPrivate
 {
 	constexpr int32 FirstWinterDay = 3 * FarmCalendar::DaysPerSeason + 1;
 
-	const UCropType& MakeCrop(const TArray<EFarmSeason>& InSeasons)
+	const UCropType& MakeSeasonalCrop(const TArray<EFarmSeason>& InSeasons)
 	{
 		auto* Type = NewObject<UCropType>();
 		Type->Seasons = InSeasons;
@@ -78,9 +78,9 @@ void FNightFrostSpec::Define()
 		Tiles->SetGrid(MakeGrid({ TEXT("FFF") }));
 		auto* Crops = NewObject<UCropSubsystem>();
 		Crops->BindToTileWorld(*Tiles);
-		Crops->Plant(FIntPoint(0, 0), MakeCrop({ EFarmSeason::Autumn }));
-		Crops->Plant(FIntPoint(1, 0), MakeCrop({ EFarmSeason::Autumn, EFarmSeason::Winter }));
-		Crops->Plant(FIntPoint(2, 0), MakeCrop({}));
+		Crops->Plant(FIntPoint(0, 0), MakeSeasonalCrop({ EFarmSeason::Autumn }));
+		Crops->Plant(FIntPoint(1, 0), MakeSeasonalCrop({ EFarmSeason::Autumn, EFarmSeason::Winter }));
+		Crops->Plant(FIntPoint(2, 0), MakeSeasonalCrop({}));
 
 		int32 Broadcasts = 0;
 		Crops->OnCropsChanged.AddLambda([&Broadcasts](TConstArrayView<FIntPoint>) { ++Broadcasts; });
@@ -110,7 +110,7 @@ void FNightFrostSpec::Define()
 		auto* Weather = Test.World->GetSubsystem<UWeatherSubsystem>();
 		Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MakeGrid({ TEXT("F") }));
 		Weather->SetSeed(1);
-		Crops->Plant(FIntPoint(0, 0), MakeCrop({ EFarmSeason::Autumn }));
+		Crops->Plant(FIntPoint(0, 0), MakeSeasonalCrop({ EFarmSeason::Autumn }));
 
 		auto DoesBedWarn = [Days, Weather]()
 		{

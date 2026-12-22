@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "FarmCalendar.h"
+#include "SoilFertility.h"
 #include "SoilWater.h"
 #include "CropType.generated.h"
 
@@ -32,6 +33,10 @@ struct FCropStage
 	// Scale of the mesh. The mesh stands on the tile's surface, centred on the tile, whatever its pivot.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	FVector Scale = FVector::OneVector;
+
+	// Tints an engine shape that stands in for art. Not used with a Material, or while fully transparent.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	FColor Color = FColor(0, 0, 0, 0);
 };
 
 
@@ -51,7 +56,10 @@ public:
 	int32 NumStages() const { return Stages.Num(); }
 	int32 GetLastStage() const { return Stages.Num() - 1; }
 
-	// Watered nights from planting to ripe.
+	// Names the crop for rotation and companions.
+	FName GetCropId() const { return GetFName(); }
+
+	// Watered nights from planting to ripe, on soil and in a place where it grows at normal speed.
 	int32 GetDaysToRipe() const;
 
 	// Whether the crop grows in this season. An empty Seasons list means all year.
@@ -98,6 +106,14 @@ public:
 	// crop that does not grow in winter dies in the first frost.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	TArray<EFarmSeason> Seasons;
+
+	// What it does to the soil with every night it grows.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	ECropDemand Demand = ECropDemand::Light;
+
+	// Shades the crops around it once it is past its first stage.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	bool bTall = false;
 
 	// The water level the crop wants in the soil.
 	UPROPERTY(EditAnywhere, Category = "Crop")

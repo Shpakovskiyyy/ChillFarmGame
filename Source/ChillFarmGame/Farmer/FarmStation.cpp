@@ -4,6 +4,7 @@
 #include "AnimalWalk.h"
 #include "ClockText.h"
 #include "CraftingBench.h"
+#include "CropBook.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
@@ -121,6 +122,7 @@ namespace FarmStationPrivate
 		const auto* Farmer = InContext.Farmer;
 		if (!Farmer) return Options;
 
+		FFarmInventory Everything;
 		// "Ship all" first, so a tap empties the pockets into the bin.
 		auto& All = Options.AddDefaulted_GetRef();
 		All.Verb = EStationVerb::ShipAll;
@@ -138,7 +140,7 @@ namespace FarmStationPrivate
 			if (ItemRules::ShipsWithAll(Item))
 			{
 				Options[0].Count += Count;
-				Options[0].Money += Value;
+				Everything.Add(Item, Count);
 			}
 
 			auto& One = Options.AddDefaulted_GetRef();
@@ -153,6 +155,8 @@ namespace FarmStationPrivate
 		}
 		// The reference may have moved while stacks were added.
 		auto& First = Options[0];
+		// Not the sum of the single values: qualities of one crop share the market's price drop.
+		First.Money = InContext.Shipping ? InContext.Shipping->GetShipValue(Everything) : 0;
 		First.bEnabled = First.Count > 0;
 		First.Detail = First.bEnabled ? Money(First.Money) : FText::GetEmpty();
 		First.Description = First.bEnabled ? LOCTEXT("ShipAllDesc", "Ship all your produce: paid overnight") : LOCTEXT("NothingToShip", "Nothing to ship: harvest something first");
@@ -546,7 +550,7 @@ TArray<const UCropType*> AFarmStation::GetStallSeeds() const
 {
 	TArray<const UCropType*> Seeds;
 	for (const UCropType* Crop : StallSeeds) if (Crop) Seeds.Add(Crop);
-	if (Seeds.IsEmpty()) Seeds.Add(GetDefault<UCropType>());
+	if (Seeds.IsEmpty()) Seeds.Append(UCropBook::Get().Crops);
 	return Seeds;
 }
 

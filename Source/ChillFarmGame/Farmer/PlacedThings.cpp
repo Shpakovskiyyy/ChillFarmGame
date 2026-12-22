@@ -2,6 +2,7 @@
 
 #include "Beehive.h"
 #include "Campfire.h"
+#include "CompostBin.h"
 #include "CraftBook.h"
 #include "CropType.h"
 #include "FarmerComponent.h"
@@ -11,6 +12,7 @@
 #include "PlaceableSubsystem.h"
 #include "PreserveJar.h"
 #include "RainBarrel.h"
+#include "SeedMaker.h"
 #include "TileMutation.h"
 
 #define LOCTEXT_NAMESPACE "PlacedThings"
@@ -104,6 +106,69 @@ namespace PlacedThingsPrivate
 		}
 	}
 
+	void AddCompostOptions(const FPlacedThing& InThing, const UFarmerComponent& InFarmer, TArray<FThingOption>& OutOptions)
+	{
+		auto& Take = OutOptions.Add_GetRef(MakeOption(EThingVerb::TakeCompost, LOCTEXT("TakeCompost", "Take the compost"), InThing.Amount > 0,
+			LOCTEXT("TakeCompostDesc", "Spread it on a field from the field's wheel"),
+			LOCTEXT("NoCompost", "No compost yet: put in rotten or spare crops")));
+		Take.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(InThing.Amount));
+
+		const auto bRoom = InThing.Waiting < CompostBin::MaxWaiting;
+		const auto Full = LOCTEXT("BinFull", "The bin is full");
+		const int32 Rotten = InFarmer.GetInventory().Count(GetGoods(UCraftBook::RottenCropId));
+		if (Rotten > 0)
+		{
+			auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::AddRotten, LOCTEXT("AddRotten", "Add rotten crops"), bRoom,
+				LOCTEXT("AddRottenDesc", "Three make one compost"), Full));
+			Option.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(Rotten));
+		}
+		for (const auto* Crop : InFarmer.GetInventory().GetCrops(EItemKind::Produce))
+		{
+			const int32 Count = FMath::Min(InFarmer.GetInventory().Count(EItemKind::Produce, Crop), CompostBin::ItemsPerCompost);
+			auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::AddFresh, FText::Format(LOCTEXT("AddFresh", "Compost {0}"), Crop->DisplayName), bRoom,
+				LOCTEXT("AddFreshDesc", "Three make one compost. The worst go first"), Full));
+			Option.Crop = Crop;
+			Option.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(Count));
+		}
+	}
+
+	int32 GetSeedCount(EHarvestQuality InQuality)
+	{
+		return SeedMaker::Seeds(static_cast<int32>(InQuality));
+	}
+
+	void AddSeedOptions(const UFarmerComponent& InFarmer, TArray<FThingOption>& OutOptions)
+	{
+		TArray<FItemKey> Offered;
+		for (const auto& Stack : InFarmer.GetInventory().GetStacks())
+		{
+			const auto Item = Stack.GetKey();
+			if (Item.Kind != EItemKind::Produce || Offered.Contains(Item)) continue;
+			Offered.Add(Item);
+
+			auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::MakeSeeds, ItemRules::GetName(Item), true,
+				FText::Format(LOCTEXT("MakeSeedsDesc", "One gives {0} {0}|plural(one=seed,other=seeds)"), GetSeedCount(Item.Quality)), FText::GetEmpty()));
+			Option.Crop = Item.Crop;
+			Option.Quality = Item.Quality;
+			Option.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(InFarmer.GetInventory().Count(Item)));
+		}
+	}
+
+	// Into the bin. Returns how many fit.
+	int32 AddToBin(FPlacedThing& InOutThing, int32 InCount)
+	{
+		FCompostBin Bin = { InOutThing.Waiting, InOutThing.Amount, InOutThing.NightsWorked };
+		const int32 Added = CompostBin::Add(Bin, InCount);
+		InOutThing.Waiting = Bin.Waiting;
+		return Added;
+	}
+
+	int32 GetCountThatFits(const FPlacedThing& InBin, int32 InCount)
+	{
+		auto Bin = InBin;
+		return AddToBin(Bin, InCount);
+	}
+
 	FTileChangeContext MakeContext(const UFarmerComponent& InFarmer, const TCHAR* InStep)
 	{
 		FTileChangeContext Context;
@@ -142,6 +207,12 @@ namespace PlacedThings
 			case EPlaceableKind::Campfire:
 				AddFireOptions(InThing, InFarmer, Options);
 				break;
+			case EPlaceableKind::CompostBin:
+				AddCompostOptions(InThing, InFarmer, Options);
+				break;
+			case EPlaceableKind::SeedMaker:
+				AddSeedOptions(InFarmer, Options);
+				break;
 			default:
 				break;
 		}
@@ -156,12 +227,13 @@ namespace PlacedThings
 	const FThingOption* FindTapOption(TConstArrayView<FThingOption> InOptions)
 	{
 		int32 Crops = 0;
-		for (const auto& Option : InOptions) if (Option.Verb == EThingVerb::FillJar) ++Crops;
+		for (const auto& Option : InOptions) if (Option.Verb == EThingVerb::FillJar || Option.Verb == EThingVerb::MakeSeeds) ++Crops;
 
 		const FThingOption* Blocked = nullptr;
 		for (const auto& Option : InOptions)
 		{
-			if (Option.Verb == EThingVerb::PickUp || (Option.Verb == EThingVerb::FillJar && Crops > 1)) continue;
+			const auto bUsesCrop = Option.Verb == EThingVerb::FillJar || Option.Verb == EThingVerb::MakeSeeds;
+			if (Option.Verb == EThingVerb::PickUp || Option.Verb == EThingVerb::AddFresh || (bUsesCrop && Crops > 1)) continue;
 			if (Option.bEnabled) return &Option;
 			if (!Blocked) Blocked = &Option;
 		}
@@ -204,6 +276,13 @@ namespace PlacedThings
 				}
 				break;
 			}
+			case EPlaceableKind::CompostBin:
+				Info.Lines.Add(FText::Format(LOCTEXT("CompostInfo", "Compost: {0}. Crops rotting: {1} / {2}"), FText::AsNumber(InThing.Amount),
+					FText::AsNumber(InThing.Waiting), FText::AsNumber(CompostBin::MaxWaiting)));
+				break;
+			case EPlaceableKind::SeedMaker:
+				Info.Lines.Add(LOCTEXT("SeedMakerInfo", "Better crops give more seeds"));
+				break;
 			case EPlaceableKind::Campfire:
 				Info.Lines.Add(PlaceableRules::IsFireLit(InThing)
 					? FText::Format(LOCTEXT("FireInfo", "Burns for {0} more minutes"), FText::AsNumber(InThing.Amount))
@@ -291,6 +370,44 @@ namespace PlacedThings
 				const int32 Energy = MealEnergy::Energy(Count, true);
 				InFarmer.ChangeEnergy(static_cast<float>(Energy));
 				OutMessage = FText::Format(LOCTEXT("Ate", "A warm meal: +{0} energy"), FText::AsNumber(Energy));
+				return true;
+			}
+			case EThingVerb::TakeCompost:
+			{
+				const auto Compost = GetGoods(UCraftBook::CompostId);
+				const int32 Count = Thing->Amount;
+				if (Kind != EPlaceableKind::CompostBin || Count < 1 || !Compost.IsValid()) return false;
+
+				InPlaceables.Change(InTile, [](FPlacedThing& InOutBin) { InOutBin.Amount = 0; });
+				InFarmer.AddItem(Compost, Count);
+				OutMessage = FText::Format(LOCTEXT("TookItem", "+{0} {1}"), FText::AsNumber(Count), ItemRules::GetName(Compost));
+				return true;
+			}
+			case EThingVerb::AddRotten:
+			case EThingVerb::AddFresh:
+			{
+				if (Kind != EPlaceableKind::CompostBin) return false;
+
+				const auto bRotten = InOption.Verb == EThingVerb::AddRotten;
+				const auto Rotten = GetGoods(UCraftBook::RottenCropId);
+				const int32 Carried = bRotten ? InFarmer.GetInventory().Count(Rotten)
+					: FMath::Min(InFarmer.GetInventory().Count(EItemKind::Produce, InOption.Crop), CompostBin::ItemsPerCompost);
+				const int32 Count = GetCountThatFits(*Thing, Carried);
+				if (Count < 1 || !(bRotten ? InFarmer.RemoveItem(Rotten, Count) : InFarmer.RemoveItem(EItemKind::Produce, InOption.Crop, Count))) return false;
+
+				InPlaceables.Change(InTile, [Count](FPlacedThing& InOutBin) { AddToBin(InOutBin, Count); });
+				OutMessage = FText::Format(LOCTEXT("Composting", "{0} in the bin"), FText::AsNumber(InPlaceables.FindThing(InTile)->Waiting));
+				return true;
+			}
+			case EThingVerb::MakeSeeds:
+			{
+				if (Kind != EPlaceableKind::SeedMaker || !InOption.Crop) return false;
+				if (!InFarmer.RemoveItem(FItemKey::OfCrop(EItemKind::Produce, InOption.Crop, InOption.Quality), 1)) return false;
+
+				const auto Seeds = FItemKey::OfCrop(EItemKind::Seed, InOption.Crop);
+				const int32 Count = GetSeedCount(InOption.Quality);
+				InFarmer.AddItem(Seeds, Count);
+				OutMessage = FText::Format(LOCTEXT("TookItem", "+{0} {1}"), FText::AsNumber(Count), ItemRules::GetName(Seeds));
 				return true;
 			}
 			case EThingVerb::PickUp:

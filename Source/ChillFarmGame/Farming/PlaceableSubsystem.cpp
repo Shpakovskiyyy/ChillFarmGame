@@ -240,6 +240,8 @@ void UPlaceableSubsystem::CaptureTo(TArray<FSavedPlaceable>& OutSaved) const
 		Saved.Amount = Pair.Value.Amount;
 		Saved.Crop = FSoftObjectPath(Pair.Value.Crop.Get());
 		Saved.NightsLeft = Pair.Value.NightsLeft;
+		Saved.Waiting = Pair.Value.Waiting;
+		Saved.NightsWorked = Pair.Value.NightsWorked;
 	}
 }
 
@@ -282,6 +284,8 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 		Thing.Amount = FMath::Max(0, Saved.Amount);
 		Thing.Crop = FarmSave::ResolveCrop(Saved.Crop);
 		Thing.NightsLeft = FMath::Max(0, Saved.NightsLeft);
+		Thing.Waiting = FMath::Max(0, Saved.Waiting);
+		Thing.NightsWorked = FMath::Max(0, Saved.NightsWorked);
 
 		// On the same map the tile is already as it was saved, Occupied included, so only the ground is asked.
 		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates);
@@ -306,6 +310,11 @@ void UPlaceableSubsystem::AddAsItems(const FPlacedThing& InThing, FFarmInventory
 	if (InThing.Type->Kind == EPlaceableKind::Beehive)
 	{
 		OutItems.Add(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::HoneyId)), InThing.Amount);
+	}
+	if (InThing.Type->Kind == EPlaceableKind::CompostBin)
+	{
+		OutItems.Add(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::CompostId)), InThing.Amount);
+		OutItems.Add(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::RottenCropId)), InThing.Waiting);
 	}
 	if (InThing.Crop) OutItems.Add(PlaceableRules::IsJarReady(InThing) ? EItemKind::Preserves : EItemKind::Produce, InThing.Crop, 1);
 }

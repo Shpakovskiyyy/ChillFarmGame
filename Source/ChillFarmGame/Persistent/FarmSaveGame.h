@@ -69,6 +69,23 @@ struct FSavedNeglect
 };
 
 
+// What a field was planted with last (CropRotation).
+USTRUCT()
+struct FSavedRotation
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	FName LastCrop;
+
+	UPROPERTY()
+	int32 Repeats = 0;
+};
+
+
 // A pile of items. The crop, or the item type for goods, is stored as an asset path.
 USTRUCT()
 struct FSavedItemStack
@@ -84,6 +101,10 @@ struct FSavedItemStack
 	// The item type of goods, instead of a crop.
 	UPROPERTY()
 	FSoftObjectPath Item;
+
+	// Normal in saves made before harvests had a quality.
+	UPROPERTY()
+	EHarvestQuality Quality = EHarvestQuality::Normal;
 
 	UPROPERTY()
 	int32 Count = 0;
@@ -102,7 +123,7 @@ struct FSavedPlaceable
 	UPROPERTY()
 	FSoftObjectPath Type;
 
-	// Honey, water or fuel, by what it is.
+	// Honey, water, fuel or compost, by what it is.
 	UPROPERTY()
 	int32 Amount = 0;
 
@@ -112,6 +133,13 @@ struct FSavedPlaceable
 
 	UPROPERTY()
 	int32 NightsLeft = 0;
+
+	// What waits in a compost bin, and the nights it has worked on it.
+	UPROPERTY()
+	int32 Waiting = 0;
+
+	UPROPERTY()
+	int32 NightsWorked = 0;
 };
 
 
@@ -281,6 +309,10 @@ public:
 
 	UPROPERTY()
 	TArray<FSavedCrop> Crops;
+
+	// Empty in saves made before crops were rotated: every field then starts afresh.
+	UPROPERTY()
+	TArray<FSavedRotation> Rotation;
 
 	UPROPERTY()
 	int32 Day = 1;

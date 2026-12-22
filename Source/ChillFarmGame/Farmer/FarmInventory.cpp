@@ -5,10 +5,23 @@
 #include "StorageStacks.h"
 
 
+namespace FarmInventoryPrivate
+{
+	constexpr EHarvestQuality WorstFirst[] = { EHarvestQuality::Poor, EHarvestQuality::Normal, EHarvestQuality::Good };
+}
+
+
 int32 FFarmInventory::Count(const FItemKey& InItem) const
 {
 	int32 Total = 0;
 	for (const auto& Stack : Stacks) if (Stack.GetKey() == InItem) Total += Stack.Count;
+	return Total;
+}
+
+int32 FFarmInventory::Count(EItemKind InKind, const UCropType* InCrop) const
+{
+	int32 Total = 0;
+	for (const auto& Stack : Stacks) if (Stack.IsItem(InKind, InCrop)) Total += Stack.Count;
 	return Total;
 }
 
@@ -31,6 +44,7 @@ int32 FFarmInventory::Add(const FItemKey& InItem, int32 InCount)
 		Stack.Kind = InItem.Kind;
 		Stack.Crop = InItem.Crop;
 		Stack.Item = InItem.Item;
+		Stack.Quality = InItem.Quality;
 		Stack.Count = Added.Count;
 		Left = Added.Leftover;
 	}
@@ -51,6 +65,21 @@ bool FFarmInventory::Remove(const FItemKey& InItem, int32 InCount)
 		Stacks[Index].Count -= Taken;
 		Left -= Taken;
 		if (Stacks[Index].Count == 0) Stacks.RemoveAt(Index);
+	}
+	return true;
+}
+
+bool FFarmInventory::Remove(EItemKind InKind, const UCropType* InCrop, int32 InCount)
+{
+	if (Count(InKind, InCrop) < InCount) return false;
+
+	int32 Left = InCount;
+	for (const auto Quality : FarmInventoryPrivate::WorstFirst)
+	{
+		const auto Item = FItemKey::OfCrop(InKind, InCrop, Quality);
+		const int32 Taken = FMath::Min(Left, Count(Item));
+		Remove(Item, Taken);
+		Left -= Taken;
 	}
 	return true;
 }
