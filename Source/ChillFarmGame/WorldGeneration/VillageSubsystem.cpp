@@ -1,0 +1,124 @@
+#include "VillageSubsystem.h"
+
+#include "ResourceSubsystem.h"
+#include "UObject/UObjectIterator.h"
+#include "Engine/World.h"
+#include "TileMutation.h"
+#include "TileMutationHistory/ETileMutationSource.h"
+#include "TileWorldSubsystem.h"
+
+
+void UVillageSubsystem::IndexPlan()
+{
+	BuildingOf.Reset();
+	for (int32 VillageIndex = 0; VillageIndex < Villages.Num(); ++VillageIndex)
+	{
+		const auto& Buildings = Villages[VillageIndex].Buildings;
+		for (int32 BuildingIndex = 0; BuildingIndex < Buildings.Num(); ++BuildingIndex)
+		{
+			for (int32 Y = 0; Y < Buildings[BuildingIndex].Size.Y; ++Y)
+			{
+				for (int32 X = 0; X < Buildings[BuildingIndex].Size.X; ++X)
+				{
+					const auto Tile = Buildings[BuildingIndex].NW + FIntPoint(X, Y);
+					BuildingOf.Add(Tile, TPair<int32, int32>(VillageIndex, BuildingIndex));
+				}
+			}
+		}
+	}
+}
+
+void UVillageSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Collection.InitializeDependency<UResourceSubsystem>();
+	if (auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>()) BindToTileWorld(*Tiles);
+}
+
+void UVillageSubsystem::Deinitialize()
+{
+	UnbindFromTileWorld();
+	Super::Deinitialize();
+}
+
+void UVillageSubsystem::BindToTileWorld(UTileWorldSubsystem& InTileWorld)
+{
+	if (TileWorld.Get() == &InTileWorld) return;
+	UnbindFromTileWorld();
+
+	TileWorld = &InTileWorld;
+	Resources = FindResourceSubsystem(InTileWorld);
+
+	InTileWorld.OnWorldCleared.AddUObject(this, &UVillageSubsystem::HandleWorldReset);
+	InTileWorld.OnWorldRebuilt.AddUObject(this, &UVillageSubsystem::HandleWorldReset);
+}
+
+void UVillageSubsystem::UnbindFromTileWorld()
+{
+	if (auto* Tiles = TileWorld.Get())
+	{
+		Tiles->OnWorldCleared.RemoveAll(this);
+		Tiles->OnWorldRebuilt.RemoveAll(this);
+	}
+	TileWorld.Reset();
+	Resources.Reset();
+	HandleWorldReset();
+}
+
+// The resource subsystem that keeps the tiles of InTileWorld in step. The live subsystems of a world
+// are found through the world's collection; a NewObject'd one (no UWorld) is found by iterating, so a
+// spec can wire it like the generator does.
+UResourceSubsystem* UVillageSubsystem::FindResourceSubsystem(const UTileWorldSubsystem& InTileWorld) const
+{
+	if (const auto* World = InTileWorld.GetWorld()) return World->GetSubsystem<UResourceSubsystem>();
+
+	for (TObjectIterator<UResourceSubsystem> It; It; ++It)
+	{
+		auto* Candidate = *It;
+		if (Candidate && Candidate->GetTileWorld() == &InTileWorld) return Candidate;
+	}
+	return nullptr;
+}
+
+void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed)
+{
+	auto* ResourceWorld = Resources.Get();
+	TArray<FIntPoint> ResourceTiles;
+	if (ResourceWorld) ResourceWorld->GetResources().GetKeys(ResourceTiles);
+
+	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles);
+	Villages = MoveTemp(Result.Villages);
+	IndexPlan();
+
+	FTileChangeContext Context;
+	Context.Source = ETileMutationSource::WorldGeneration;
+	Context.Step = TEXT("Village plan");
+
+	// Removing a resource clears Occupied, so mark the footprints afterwards.
+	if (ResourceWorld)
+	{
+		for (const auto& Tile : Result.ResourcesToClear) ResourceWorld->RemoveResource(Tile, Context);
+	}
+
+	auto* Tiles = TileWorld.Get();
+	if (!Tiles || BuildingOf.IsEmpty()) return;
+	TArray<FIntPoint> Occupied;
+	BuildingOf.GetKeys(Occupied);
+	Tiles->MutateTiles(Occupied, FTileMutation().SetFlag(ETileFlags::Occupied, true), Context);
+}
+
+const FVillageBuilding* UVillageSubsystem::FindBuilding(const FIntPoint& InTile) const
+{
+	if (const auto* Found = BuildingOf.Find(InTile))
+	{
+		const auto& Village = Villages[Found->Key];
+		return &Village.Buildings[Found->Value];
+	}
+	return nullptr;
+}
+
+void UVillageSubsystem::HandleWorldReset()
+{
+	Villages.Reset();
+	BuildingOf.Reset();
+}
