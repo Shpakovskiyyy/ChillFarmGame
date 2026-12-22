@@ -83,7 +83,7 @@ and it is not the farmer's own tile. **Farmland under it turns to dirt**: planti
 | Thing | Tap | Wheel also | At night |
 |---|---|---|---|
 | Fence, gate | nothing | | |
-| Sprinkler 1, 2, 3 | nothing | | waters dry farmland on 4, 8 or 24 tiles |
+| Sprinkler 1, 2, 3 | nothing | | fills farmland on 4, 8 or 24 tiles up to what the crop wants, less tomorrow's rain |
 | Rain barrel | fills the can | | adds the day's rain: 40, storm 80, up to 200 |
 | Beehive | takes the honey | | adds 0, 1 or 2 honey, up to 10 |
 | Preserve jar | takes the finished jar, or puts in the held produce | one choice per crop carried | one night less, 3 in all |
@@ -106,7 +106,7 @@ order, and the water has to be there before the autosave.
 
 1. **New: birds.** Pick the crop tiles they visit tonight.
 2. Crops grow, except those the birds visited.
-3. Neglected farmland reverts, then the land dries, as now.
+3. Neglected farmland reverts, then some of the water evaporates, as now.
 4. **New: placed things.** Barrels, hives, jars and fires, then path wear heals, then the sprinklers water for tomorrow.
 5. `OnNight` (payout, energy), the day number goes up, `OnDayStarted` (autosave, morning summary).
 

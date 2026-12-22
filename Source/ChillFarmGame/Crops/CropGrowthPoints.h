@@ -23,6 +23,9 @@ namespace CropGrowthPoints
 	// fertility is 0..100 percent; a negative base rate counts as 0.
 	CHILLFARMGAME_API float GetNightlyGrowth(float InBaseRate, float InWaterFactor, int32 InFertilityPercent, float InSunlight01);
 
+	// How much of the crop's health it is at: a crop is at most this healthy.
+	inline constexpr int32 FullHealth = 100;
+
 	// Which stage the total of growth points means: the number of thresholds at or below the total.
 	// Thresholds are in rising order. No thresholds gives 0.
 	CHILLFARMGAME_API int32 GetStage(float InTotalGrowth, TConstArrayView<float> InThresholds);

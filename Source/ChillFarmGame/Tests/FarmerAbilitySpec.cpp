@@ -105,7 +105,7 @@ void FFarmerAbilitySpec::Define()
 
 			const int32 Before = Test.Farmer->GetMoney();
 			Test.Farmer->ChangeEnergy(-40.f);
-			Test.Farmer->RunNight(Shipping);
+			Test.Farmer->RunNight(1, Shipping);
 			TestEqual(TEXT("Paid"), Test.Farmer->GetMoney(), Before + 90);
 			TestEqual(TEXT("Energy"), Test.Farmer->GetEnergy(), 100.f);
 			TestFalse(TEXT("Went to bed: not tired"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
@@ -114,11 +114,11 @@ void FFarmerAbilitySpec::Define()
 		It("leaves the farmer tired when the clock ran out, for one morning", [this]()
 		{
 			FFarmerTestWorld Test;
-			Test.Farmer->RunNight(nullptr, 26.f);
+			Test.Farmer->RunNight(1, nullptr, 26.f);
 			TestTrue(TEXT("Tired"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
 			TestEqual(TEXT("Half the energy"), Test.Farmer->GetEnergy(), 50.f);
 
-			Test.Farmer->RunNight(nullptr, 23.f);
+			Test.Farmer->RunNight(1, nullptr, 23.f);
 			TestFalse(TEXT("Slept it off"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
 			TestEqual(TEXT("Energy is full"), Test.Farmer->GetEnergy(), 100.f);
 		});
@@ -126,11 +126,11 @@ void FFarmerAbilitySpec::Define()
 		It("gives less energy after midnight, whatever was left", [this]()
 		{
 			FFarmerTestWorld Test;
-			Test.Farmer->RunNight(nullptr, 24.5f);
+			Test.Farmer->RunNight(1, nullptr, 24.5f);
 			TestEqual(TEXT("Full at bedtime"), Test.Farmer->GetEnergy(), 75.f);
 			TestFalse(TEXT("Not tired"), Test.AbilitySystem->HasMatchingGameplayTag(FarmerTags::State_Tired));
 			Test.Farmer->ChangeEnergy(-70.f);
-			Test.Farmer->RunNight(nullptr, 24.5f);
+			Test.Farmer->RunNight(1, nullptr, 24.5f);
 			TestEqual(TEXT("Almost empty at bedtime"), Test.Farmer->GetEnergy(), 75.f);
 		});
 	});
@@ -169,7 +169,7 @@ void FFarmerAbilitySpec::Define()
 				TestEqual(TEXT("Half the capacity"), GetSpeed(Test), 1.f, 0.001f);
 				Test.Farmer->AddItem(EItemKind::Produce, Crop, 50);
 				TestEqual(TEXT("All of it"), GetSpeed(Test), 0.7f, 0.001f);
-				Test.Farmer->RunNight(nullptr);
+				Test.Farmer->RunNight(1, nullptr);
 				TestEqual(TEXT("Still carried the next day"), GetSpeed(Test), 0.7f, 0.001f);
 				Test.Farmer->CaptureTo(Saved);
 			}
@@ -203,6 +203,35 @@ void FFarmerAbilitySpec::Define()
 			TestEqual(TEXT("Experience per tile"), Test.Farmer->GetXp(), 2);
 		});
 
+		It("add one pour to each field's own water level in one batch", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			Tiles->SetGrid(TileTestUtils::MakeGrid({ TEXT("FFF") }));
+			const auto Target = FIntPoint(0, 0);
+			const auto Neighbour = FIntPoint(1, 0);
+			Tiles->MutateTile(Target, FTileMutation().SetWater(40), FTileChangeContext());
+			Tiles->MutateTile(Neighbour, FTileMutation().SetWater(80), FTileChangeContext());
+			Test.Farmer->AddMoney(1000);
+			TestTrue(TEXT("Upgraded"), Test.Farmer->UpgradeTool(EFarmTool::WateringCan));
+			const auto Can = FFarmToolSlot::MakeTool(EFarmTool::WateringCan);
+			const int32 Before = Test.Farmer->GetCanWater();
+
+			int32 Batches = 0;
+			const auto Handle = Tiles->OnTilesChanged.AddLambda([&Batches](TConstArrayView<FIntPoint>) { ++Batches; });
+			const auto Result = Test.Farmer->DoFarmAction(EFarmAction::Water, Target, Can, FIntPoint(1, 0));
+			Tiles->OnTilesChanged.Remove(Handle);
+
+			TestTrue(TEXT("Poured"), Result.bDone);
+			TestEqual(TEXT("One batch"), Batches, 1);
+			TestEqual(TEXT("Worked all three"), Result.Tiles, 3);
+			const auto& Grid = Tiles->GetGrid();
+			TestEqual(TEXT("Second pour"), static_cast<int32>(Grid.GetTile(Target).Water), 80);
+			TestEqual(TEXT("Topped up"), static_cast<int32>(Grid.GetTile(Neighbour).Water), 100);
+			TestEqual(TEXT("First pour"), static_cast<int32>(Grid.GetTile(FIntPoint(2, 0)).Water), 40);
+			TestEqual(TEXT("One unit per tile"), Test.Farmer->GetCanWater(), Before - 3);
+		});
+
 		It("spend the can's water to the last unit and fill it again", [this]()
 		{
 			FFarmerTestWorld Test;
@@ -216,7 +245,7 @@ void FFarmerAbilitySpec::Define()
 			TestEqual(TEXT("Empty"), Test.Farmer->GetCanWater(), 0);
 			TestEqual(TEXT("It took energy"), Test.Farmer->GetEnergy(), 98.f);
 			TestFalse(TEXT("Refused"), Test.Farmer->DoFarmAction(EFarmAction::Water, FIntPoint(1, 0), Can).bDone);
-			TestFalse(TEXT("Still dry"), Tiles->GetGrid().GetTile(FIntPoint(1, 0)).HasFlag(ETileFlags::Watered));
+			TestFalse(TEXT("Still dry"), Tiles->GetGrid().GetTile(FIntPoint(1, 0)).IsWet());
 
 			TestTrue(TEXT("Filled"), Test.Farmer->DoFarmAction(EFarmAction::Refill, FIntPoint(2, 0), Can).bDone);
 			TestEqual(TEXT("Full"), Test.Farmer->GetCanWater(), 20);
@@ -276,7 +305,7 @@ void FFarmerAbilitySpec::Define()
 			TestEqual(TEXT("Plant took 1"), Test.Farmer->GetEnergy(), 95.f);
 
 			TestTrue(TEXT("Water"), Test.Farmer->DoFarmAction(EFarmAction::Water, Tile, FFarmToolSlot::MakeTool(EFarmTool::WateringCan)).bDone);
-			TestTrue(TEXT("Watered"), Tiles->GetGrid().GetTile(Tile).HasFlag(ETileFlags::Watered));
+			TestEqual(TEXT("Watered"), static_cast<int32>(Tiles->GetGrid().GetTile(Tile).Water), 40);
 			TestEqual(TEXT("Water took 2"), Test.Farmer->GetEnergy(), 93.f);
 		});
 
@@ -294,7 +323,8 @@ void FFarmerAbilitySpec::Define()
 			Type->Stages[0].Days = 1;
 			Type->HarvestYield = 3;
 			Crops->Plant(Tile, *Type);
-			Tiles->MutateTile(Tile, TileFarming::MakeWater(), FTileChangeContext());
+			const auto Water = TileFarming::MakeWater(Tiles->GetGrid().GetTile(Tile), 40);
+			Tiles->MutateTile(Tile, Water, FTileChangeContext());
 			Crops->GrowOvernight(1);
 
 			const auto Result = Test.Farmer->DoFarmAction(EFarmAction::Harvest, Tile, FFarmToolSlot::MakeTool(EFarmTool::Hand));

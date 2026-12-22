@@ -5,6 +5,8 @@
 
 #include "ChillFarmGameGameMode.generated.h"
 
+class AVillage;
+
 UCLASS(MinimalAPI)
 class AChillFarmGameGameMode : public AGameModeBase
 {
@@ -26,6 +28,13 @@ protected:
 	// has stations. The spots depend only on the map and the home tile, so they are the same after a load.
 	void SpawnStations(const FIntPoint& InHome);
 
+	// Puts up the villages of the current map, instead of the ones that stood before. After SpawnStations,
+	// which does nothing when it finds a station: a village's stall is one too.
+	void SpawnVillages();
+
 private:
 	bool bTerrainReady = false;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AVillage>> Villages;
 };

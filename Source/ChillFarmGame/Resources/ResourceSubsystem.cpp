@@ -68,10 +68,16 @@ bool UResourceSubsystem::RemoveResource(const FIntPoint& InTile, const FTileChan
 	return true;
 }
 
+void UResourceSubsystem::SetKeepClear(TSet<FIntPoint> InTiles)
+{
+	KeepClear = MoveTemp(InTiles);
+}
+
 bool UResourceSubsystem::CanAddResource(const FTileResource& InResource) const
 {
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !InResource.Type || Resources.Contains(InResource.Tile)) return false;
+	if (KeepClear.Contains(InResource.Tile)) return false;
 
 	const auto* Tile = Tiles->GetGrid().FindTile(InResource.Tile);
 	return Tile && ResourceRules::CanStandOn(*Tile) && !Tile->HasFlag(ETileFlags::Occupied);
@@ -97,7 +103,7 @@ bool UResourceSubsystem::RestoreGenerated(const FIntPoint& InTile)
 	const auto* Tiles = TileWorld.Get();
 	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
 	const auto* Resource = Generated.Find(InTile);
-	if (!Resource || !Tile || Resources.Contains(InTile)) return false;
+	if (!Resource || !Tile || Resources.Contains(InTile) || KeepClear.Contains(InTile)) return false;
 	if (!Tile->HasFlag(ETileFlags::Occupied) || !ResourceRules::CanStandOn(*Tile)) return false;
 
 	Resources.Add(InTile, *Resource);
@@ -129,4 +135,6 @@ void UResourceSubsystem::HandleTileChanged(const FTileChange& InChange)
 void UResourceSubsystem::HandleWorldReset()
 {
 	RemoveAll();
+	// The tiles come from the village plan again once the new map is laid out.
+	KeepClear.Reset();
 }

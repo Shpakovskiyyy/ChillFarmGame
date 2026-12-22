@@ -38,4 +38,5 @@ No: anything judged by eye, assets, Blender, materials, `Config/`, editor tools,
   while a run is going (`$qwen status`).
 - A run started from a Claude session dies with that session. Short ones: run in the background. Long or overnight
   ones: ask the user to run `python .claude/scripts/qwen-task.py queue --watch` in their own terminal.
+- A running `queue` tries each task once: after re-queueing one it already tried (a moved RESULT.md), run `$qwen build <ID>` or restart the queue.
 - A stuck task may ask Claude Sonnet, up to 3 times (`- max_consults:`), which spends the user's limits.

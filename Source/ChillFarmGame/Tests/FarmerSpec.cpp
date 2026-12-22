@@ -305,12 +305,16 @@ void FFarmerSpec::Define()
 			const auto* Placeholder = GetDefault<UCropType>();
 			FPlantedCrop Crop;
 			Crop.Type = Placeholder;
-			Tile.Flags |= static_cast<uint8>(ETileFlags::Watered);
+			Tile.Water = 80;
 			const auto Growing = TileInfo::Describe(Tile, &Crop);
 			TestEqual(TEXT("Lines: crop, water and soil"), Growing.Lines.Num(), 3);
 			const auto Expected = FString::Printf(TEXT("ripe in %d watered days"), CropGrowth::DaysUntilRipe(Crop.State, *Placeholder));
 			TestTrue(TEXT("Crop and days left"), Growing.Lines.Num() == 3 && Growing.Lines[0].ToString().Contains(Expected));
-			TestTrue(TEXT("Watered"), Growing.Lines.Num() == 3 && Growing.Lines[1].ToString().Contains(TEXT("Watered")));
+			TestTrue(TEXT("Watered"), Growing.Lines.Num() == 3 && Growing.Lines[1].ToString() == TEXT("Watered today"));
+
+			Tile.Water = 81;
+			const auto Soaked = TileInfo::Describe(Tile, &Crop);
+			TestTrue(TEXT("Waterlogged"), Soaked.Lines.Num() == 3 && Soaked.Lines[1].ToString() == TEXT("Waterlogged"));
 
 			Crop.State.Stage = static_cast<uint8>(Placeholder->GetLastStage());
 			const auto Ripe = TileInfo::Describe(Tile, &Crop);
@@ -343,13 +347,13 @@ void FFarmerSpec::Define()
 
 			auto* Farmer = NewObject<UFarmerComponent>();
 			const int32 Before = Farmer->GetMoney();
-			Farmer->RunNight(Shipping);
+			Farmer->RunNight(1, Shipping);
 			TestEqual(TEXT("Paid"), Farmer->GetMoney(), Before + 90);
 			TestEqual(TEXT("Payout total"), Farmer->GetLastNightPayout().Total, 90);
 			TestEqual(TEXT("Sold stacks"), Farmer->GetLastNightPayout().Sold.Num(), 1);
 			TestTrue(TEXT("Bin empty"), Shipping->GetBin().IsEmpty());
 
-			Farmer->RunNight(Shipping);
+			Farmer->RunNight(1, Shipping);
 			TestEqual(TEXT("Nothing the next night"), Farmer->GetLastNightPayout().Total, 0);
 		});
 
@@ -361,6 +365,9 @@ void FFarmerSpec::Define()
 			TestEqual(TEXT("Untouched"), Farmer->GetMoney(), Money);
 			TestTrue(TEXT("All of it"), Farmer->TrySpend(Money));
 			TestEqual(TEXT("Broke"), Farmer->GetMoney(), 0);
+			TestTrue(TEXT("Something free"), Farmer->TrySpend(0));
+			TestFalse(TEXT("Less than nothing"), Farmer->TrySpend(-5));
+			TestEqual(TEXT("Still broke"), Farmer->GetMoney(), 0);
 		});
 
 		It("puts every produce stack in the bin from the shipping bin", [this]()
@@ -405,7 +412,9 @@ void FFarmerSpec::Define()
 			TestTrue(TEXT("Ship it"), FarmStations::Do(Options[1], Context));
 			const auto Payout = Shipping->SellAll();
 			TestTrue(TEXT("One line"), Payout.Sold.Num() == 1 && Payout.Sold[0].Count == 120);
-			TestEqual(TEXT("Paid for all"), Payout.Total, 120 * Carrot->SellPrice);
+			// 195 for the first unit of each ten up to 100, then half price (13): 2,210, not 25 for each.
+			TestEqual(TEXT("Paid for all, the market paying less and less"), Payout.Total, 2210);
+			TestEqual(TEXT("As the wheel said"), Options[1].Money, Payout.Total);
 		});
 
 		It("sells seeds at the stall while the money lasts", [this]()

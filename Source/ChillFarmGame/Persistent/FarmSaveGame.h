@@ -141,6 +141,20 @@ struct FSavedFarmerEffect
 };
 
 
+// What the shipping bin brought on one day.
+USTRUCT()
+struct FSavedEarning
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	int32 Day = 0;
+
+	UPROPERTY()
+	int32 Amount = 0;
+};
+
+
 // What the farmer carries, their energy and effects, experience and tools, and the tool in their hand.
 USTRUCT()
 struct FSavedFarmer
@@ -160,6 +174,17 @@ struct FSavedFarmer
 	// -1 in saves made before money existed.
 	UPROPERTY()
 	int32 Money = INDEX_NONE;
+
+	// 0 in saves made before there was a bank.
+	UPROPERTY()
+	int32 Savings = 0;
+
+	UPROPERTY()
+	int32 Debt = 0;
+
+	// Sorted by day. Empty in saves made before earnings were kept: the milestones then count from 0.
+	UPROPERTY()
+	TArray<FSavedEarning> Earnings;
 
 	UPROPERTY()
 	EFarmTool SelectedTool = EFarmTool::Hand;
@@ -280,4 +305,8 @@ public:
 	// What is in the shipping bin, not sold yet.
 	UPROPERTY()
 	TArray<FSavedItemStack> ShippingBin;
+
+	// The produce the market remembers buying. Empty in saves made before prices moved: full prices.
+	UPROPERTY()
+	TArray<FSavedItemStack> RecentlySold;
 };

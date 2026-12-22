@@ -6,10 +6,12 @@
 
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpressionBounds.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionShadowReplace.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionVertexInterpolator.h"
@@ -22,6 +24,7 @@ namespace SeeThroughSetupPrivate
 	const TCHAR* ConeDescription = TEXT("CFG See Through");
 	const TCHAR* PadOpacityDescription = TEXT("CFG Tree Pad Opacity");
 	const TCHAR* TreeMaskDescription = TEXT("CFG Tree Fade Mask");
+	const TCHAR* LeafToneDescription = TEXT("CFG Leaf Rim Tone");
 
 	constexpr float TerrainMinRise = 60.f;
 	constexpr int32 X = -700;
@@ -35,65 +38,86 @@ namespace SeeThroughSetupPrivate
 		return FString::Printf(TEXT(R"HLSL(
 float Z = round(ZRadius.x - %d.0);
 float LocalRadius = round(-ZRadius.y - %d.0);
-if (Camera.w <= 0.0 || all(XY == ZRadius)) return float3(1.0, 0.0, 0.0);
-// Zero centre and radius with both markers selects the per-pixel wood cone.
-if (LocalRadius == 0.0 && Z == 0.0 && all(round(XY) == 0.0)) return float3(-1.0, 0.0, 0.0);
-if (!(abs(Z) <= %d.0 && LocalRadius > 0.0 && LocalRadius <= %d.0))
+if (Camera.w <= 0.0 || all(XY == ZRadius)) return 0.0;
+const bool Wood = LocalRadius == 0.0 && Z == 0.0 && all(round(XY) == 0.0);
+if (!Wood && !(abs(Z) <= %d.0 && LocalRadius > 0.0 && LocalRadius <= %d.0))
 {
-	return float3(1.0, 0.0, 0.0);
+	return 0.0;
 }
 // The vertex material parameters supply the instance transform, or the primitive's for a plain mesh.
 FDFMatrix Instance = GetInstanceToWorldDF(Parameters);
-// The origin is shared by every vertex and pad of this tree. Keep the seed small enough to round in the pixel shader.
-uint3 Origin = asuint((int3)round(Instance.M[3].xyz + Instance.PostTranslation));
-uint Seed = (Origin.x * 0x9E3779B9u) ^ (Origin.y * 0x85EBCA6Bu) ^ (Origin.z * 0xC2B2AE35u);
-Seed ^= Seed >> 16;
-Seed *= 0x7FEB352Du;
-Seed ^= Seed >> 15;
-Seed &= 0xFFFFu;
-float3 A = Instance.M[0].xyz;
-float3 B = Instance.M[1].xyz;
-float3 C = Instance.M[2].xyz;
-float Radius = LocalRadius * sqrt(max(dot(A, A), max(dot(B, B), dot(C, C))));
-float3 LocalCenter = float3(round(XY), Z);
-float3 V = mul(float4(LocalCenter, 1.0), Instance.M).xyz + (Instance.PostTranslation - Camera.xyz);
-%s)HLSL"), CenterZMarker, RadiusMarker, CenterZLimit, RadiusLimit, OcclusionRules::PadShaderCode);
+// Is the tree rooted on the camera's side of the farmer and of the cursor?
+float3 Origin = Instance.M[3].xyz + (Instance.PostTranslation - Camera.xyz);
+float2 ToPawn = Pawn.xy - Camera.xy;
+float2 ToCursor = Cursor.xy - Camera.xy;
+float Flags = %d.0 + (dot(Origin.xy - ToPawn, -ToPawn) > 0.0 ? %d.0 : 0.0) + (dot(Origin.xy - ToCursor, -ToCursor) > 0.0 ? %d.0 : 0.0);
+float HalfWidth = 0.5 * (HalfSize.x + HalfSize.y) * length(Instance.M[0].xyz);
+Flags += %d.0 * clamp(round(HalfWidth / %.1f), 0.0, %d.0);
+// The rim's leaves lie on a plane fixed to the tree, so they stay put on it as the view moves.
+float3 ScreenRight = float3(-PadView.y, PadView.x, 0.0) / max(length(PadView.xy), 0.001);
+float3 Middle = Origin + float3(0.0, 0.0, %.1f);
+float PlaneDepth = dot(Middle, PadView.xyz);
+float2 PlaneMiddle = float2(dot(Middle, ScreenRight), dot(Middle, cross(PadView.xyz, ScreenRight)));
+if (!Wood) Flags += %d.0;
+return float4(PlaneDepth, Flags + 0.5, PlaneMiddle);
+)HLSL"), CenterZMarker, RadiusMarker, CenterZLimit, RadiusLimit, OcclusionRules::TreeFlag,
+			OcclusionRules::FrontOfPawnFlag, OcclusionRules::FrontOfCursorFlag, OcclusionRules::TreeWidthFlag,
+			OcclusionRules::TreeWidthStep, OcclusionRules::MaxTreeWidthSteps, OcclusionRules::LeafPlaneHeight,
+			OcclusionRules::CrownFlag);
+	}
+
+	FString MakeLeafConstants()
+	{
+		return FString::Printf(TEXT(R"HLSL(const float LeafCellSize = %.9g;
+const float LeafLetGo = %.9g;
+const float LeafReach = %.9g;
+const float LeafGrow = %.9g;
+const float LeafTurn = %.9g;
+const float LeafAspect = %.9g;
+const float SprigTurn = %.9g;
+const float SprigWidth = %.9g;
+const float SprigTiers = %.9g;
+const float SprigNotch = %.9g;
+const float LeafHalveBias = %.9g;
+const float MaxLeafHalvings = %.9g;
+const float MinLeafPlaneDepth = %.9g;
+)HLSL"), OcclusionRules::LeafCellSize, OcclusionRules::LeafLetGo, OcclusionRules::LeafReach,
+			OcclusionRules::LeafGrow, OcclusionRules::LeafTurn, OcclusionRules::LeafAspect,
+			OcclusionRules::SprigTurn, OcclusionRules::SprigWidth, OcclusionRules::SprigTiers, OcclusionRules::SprigNotch,
+			OcclusionRules::LeafHalveBias, OcclusionRules::MaxLeafHalvings, OcclusionRules::MinLeafPlaneDepth);
+	}
+
+	FString MakeOpeningCode(float InMinRise, bool bInKeepBelowFeet)
+	{
+		return FString::Printf(TEXT(
+			"const float MinRise = %.1f;\nconst bool KeepBelowFeet = %s;\nconst float ScallopCount = %d.0;\nconst float ScallopSway = %.9g;\n%s"),
+			InMinRise, bInKeepBelowFeet ? TEXT("true") : TEXT("false"), OcclusionRules::ScallopCount, OcclusionRules::ScallopSway, *(MakeLeafConstants() + OcclusionRules::OpeningShaderCode));
 	}
 
 	FString MakeTreeMaskCode()
 	{
 		return FString::Printf(TEXT(R"HLSL(
-float FadeOpacity = PadOpacity.x;
-if (FadeOpacity < -0.5)
-{
-	Pawn.w = WoodShape.x;
-	Cursor.w = WoodShape.y;
-	Shape.y = WoodShape.w;
-	Shape.w = clamp(WoodShape.z, 0.01, 1.0);
-	const float MinRise = %.1f;
-%s	if (Opacity >= 0.999) return 1.0;
-	FadeOpacity = Opacity;
-}
-else if (FadeOpacity >= 0.0 && FadeOpacity < 1.0)
-{
-	const int LeafSlotCount = %d;
-	const float LeafSlotJitter = %.9g;
-	const float LeafMinRadius = %.9g;
-	const float LeafMaxRadius = %.9g;
-	const float LeafHalfLengthCap = %.9g;
-	const float LeafMinSizeScale = %.9g;
-	const float LeafTurnSpread = %.9g;
-	const float LeafMinAspect = %.9g;
-	const float LeafMaxAspect = %.9g;
-%s}
-float Opacity = FadeOpacity;
-if (Opacity >= 1.0) return 1.0;
-if (Opacity <= 0.0) return 0.0;
-%s)HLSL"), OcclusionRules::TreeWoodMinRise, OcclusionRules::ConeOpacityShaderCode,
-			OcclusionRules::LeafSlotCount, OcclusionRules::LeafSlotJitter, OcclusionRules::LeafMinRadius,
-			OcclusionRules::LeafMaxRadius, OcclusionRules::LeafHalfLengthCap, OcclusionRules::LeafMinSizeScale,
-			OcclusionRules::LeafTurnSpread, OcclusionRules::LeafMinAspect, OcclusionRules::LeafMaxAspect,
-			OcclusionRules::LeafShaderCode, OcclusionRules::DitherShaderCode);
+Tone = 1.0;
+int Flags = (int)floor(PadOpacity.y);
+// Rocks, bushes and other props carry no pad data and stay whole.
+if ((Flags & %d) == 0) return 1.0;
+// ComputeTreeOpening: a small tree gets a smaller opening, and smaller leaves with it.
+float TreeOpening = max(%.1f, %.9g * %.1f * (Flags / %d));
+Pawn.w = min(WoodShape.x, TreeOpening);
+Cursor.w = min(WoodShape.y, TreeOpening);
+LeafShape.x *= max(%.9g, Pawn.w / max(WoodShape.x, 1.0));
+// A tree rooted in front of the target is cut right through, whatever the depth.
+float2 Margin = float2((Flags & %d) != 0 ? -100000.0 : Shape.y, (Flags & %d) != 0 ? -100000.0 : Shape.y);
+const bool Crown = (Flags & %d) != 0;
+float3 View = PadView.xyz;
+float PlaneDepth = PadOpacity.x;
+float2 PlaneMiddle = PadOpacity.zw;
+%sif (Cut) return 0.0;
+Tone = LeafTone;
+return 1.0;
+)HLSL"), OcclusionRules::TreeFlag, OcclusionRules::MinTreeOpening, OcclusionRules::TreeOpeningShare,
+			OcclusionRules::TreeWidthStep, OcclusionRules::TreeWidthFlag, OcclusionRules::MinLeafLengthScale,
+			OcclusionRules::FrontOfPawnFlag, OcclusionRules::FrontOfCursorFlag, OcclusionRules::CrownFlag, *MakeOpeningCode(OcclusionRules::TreeMinRise, false));
 	}
 
 	UMaterialExpressionCustom* AddCustom(UMaterial& InMaterial, const TCHAR* InDescription, int32 InX, int32 InY)
@@ -140,6 +164,49 @@ if (Opacity <= 0.0) return 0.0;
 			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::ShapeParameter, InX, InY + ConeShapeOffsetY));
 	}
 
+	// Each material instance picks its rim. Plain unless told otherwise, so an unlisted tree cannot look odd.
+	UMaterialExpressionScalarParameter* AddRimStyle(UMaterial& InMaterial, int32 InX, int32 InY)
+	{
+		auto* Style = CastChecked<UMaterialExpressionScalarParameter>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionScalarParameter::StaticClass(), InX, InY));
+		Style->ParameterName = OcclusionRules::RimStyleParameter;
+		Style->DefaultValue = static_cast<float>(OcclusionRules::ERimStyle::Plain);
+		Style->Group = TEXT("See Through");
+		Style->UpdateParameterGuid(true, true);
+		return Style;
+	}
+
+	UMaterialExpression* FindLeafTone(UMaterial& InMaterial)
+	{
+		for (const auto& Expression : InMaterial.GetExpressions()) if (Expression && Expression->Desc == LeafToneDescription) return Expression;
+		return nullptr;
+	}
+
+	// The mask node also gives the rim leaves' tone; the crown's colour is multiplied by it.
+	void ConnectLeafTone(UMaterial& InMaterial, UMaterialExpressionCustom& InMask)
+	{
+		if (InMask.AdditionalOutputs.IsEmpty())
+		{
+			auto& Output = InMask.AdditionalOutputs.AddDefaulted_GetRef();
+			Output.OutputName = TEXT("Tone");
+			Output.OutputType = CMOT_Float1;
+			InMask.RebuildOutputs();
+		}
+		if (FindLeafTone(InMaterial)) return;
+
+		auto& BaseColor = InMaterial.GetEditorOnlyData()->BaseColor;
+		if (!BaseColor.Expression) return;
+		constexpr int32 LeafToneOffsetX = 350;
+		constexpr int32 ToneOutputIndex = 1;
+		auto* Multiply = CastChecked<UMaterialExpressionMultiply>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionMultiply::StaticClass(),
+			BaseColor.Expression->MaterialExpressionEditorX + LeafToneOffsetX, BaseColor.Expression->MaterialExpressionEditorY));
+		Multiply->Desc = LeafToneDescription;
+		Multiply->A.Connect(BaseColor.OutputIndex, BaseColor.Expression);
+		Multiply->B.Connect(ToneOutputIndex, &InMask);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Multiply, TEXT(""), MP_BaseColor);
+	}
+
 	void ConnectMask(UMaterial& InMaterial, UMaterialExpressionCustom& InMask, int32 InX, int32 InY)
 	{
 		constexpr int32 ShadowSwitchOffsetX = 450;
@@ -181,8 +248,8 @@ bool SeeThroughSetup::AddParameters(UMaterialParameterCollection& InWorld)
 {
 	const FName Names[] = { OcclusionRules::CameraParameter, OcclusionRules::PawnParameter,
 		OcclusionRules::CursorParameter, OcclusionRules::ShapeParameter,
-		OcclusionRules::PadViewParameter, OcclusionRules::PadShapeParameter,
-		OcclusionRules::WoodShapeParameter, OcclusionRules::LeafShapeParameter };
+		OcclusionRules::PadViewParameter,
+		OcclusionRules::TreeOpeningParameter, OcclusionRules::LeafShapeParameter };
 	auto bChanged = MaterialSetup::AddVectors(InWorld, Names);
 	bChanged |= MaterialSetup::KeepReservedLast(InWorld);
 	return bChanged;
@@ -192,8 +259,8 @@ bool SeeThroughSetup::SetUpTerrainMaterial(UMaterial& InMaterial, UMaterialParam
 {
 	using namespace SeeThroughSetupPrivate;
 
-	const auto Code = FString::Printf(TEXT("const float MinRise = %.1f;\n%sif (Opacity >= 0.999) return 1.0;%s"),
-		TerrainMinRise, OcclusionRules::ConeOpacityShaderCode, OcclusionRules::DitherShaderCode);
+	const auto Code = FString(TEXT("const float2 Margin = Shape.yy;\nconst bool Crown = false;\n"
+		"const float RimStyle = 0.0;\nconst float4 LeafShape = 0.0;\nconst float3 View = float3(1.0, 0.0, 0.0);\nconst float PlaneDepth = 1.0;\nconst float2 PlaneMiddle = 0.0;\n")) + MakeOpeningCode(TerrainMinRise, true) + TEXT("return Cut ? 0.0 : 1.0;\n");
 	auto* Custom = FindCustom(InMaterial, ConeDescription);
 	if (Custom && Custom->Code == Code && InMaterial.BlendMode == BLEND_Masked) return false;
 
@@ -222,22 +289,25 @@ bool SeeThroughSetup::SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParamete
 	auto* Opacity = FindCustom(InMaterial, PadOpacityDescription);
 	auto* Mask = FindCustom(InMaterial, TreeMaskDescription);
 	const TPair<FName, FName> MaskInputs[] = {
-		{ TEXT("WoodShape"), OcclusionRules::WoodShapeParameter },
+		{ TEXT("WoodShape"), OcclusionRules::TreeOpeningParameter },
 		{ TEXT("PadView"), OcclusionRules::PadViewParameter },
-		{ TEXT("PadShape"), OcclusionRules::PadShapeParameter },
 		{ TEXT("LeafShape"), OcclusionRules::LeafShapeParameter }
 	};
-	const auto HasInput = [&Mask](FName InName)
+	const auto NodeHasInput = [](const UMaterialExpressionCustom* InNode, FName InName)
 	{
-		return Mask && Mask->Inputs.ContainsByPredicate([InName](const FCustomInput& InInput)
+		return InNode && InNode->Inputs.ContainsByPredicate([InName](const FCustomInput& InInput)
 		{
 			return InInput.InputName == InName;
 		});
 	};
-	auto bHasMaskInputs = true;
+	const auto HasInput = [&Mask, &NodeHasInput](FName InName) { return NodeHasInput(Mask, InName); };
+	const FName HalfSizeInput(TEXT("HalfSize"));
+	const FName OldPadShapeInput(TEXT("PadShape")); // Parted whole pads in the shoulder view, until 2026-12-22.
+	auto bHasMaskInputs = HasInput(OcclusionRules::RimStyleParameter);
 	for (const auto& Input : MaskInputs) bHasMaskInputs &= HasInput(Input.Key);
-	if (Opacity && Opacity->Code == Code && Opacity->OutputType == CMOT_Float3 && Mask && Mask->Code == MaskCode
-		&& bHasMaskInputs && InMaterial.BlendMode == BLEND_Masked)
+	if (Opacity && Opacity->Code == Code && Opacity->OutputType == CMOT_Float4 && Mask && Mask->Code == MaskCode
+		&& bHasMaskInputs && NodeHasInput(Opacity, HalfSizeInput)
+		&& !NodeHasInput(Opacity, OldPadShapeInput) && FindLeafTone(InMaterial) && InMaterial.BlendMode == BLEND_Masked)
 	{
 		return false;
 	}
@@ -250,7 +320,6 @@ bool SeeThroughSetup::SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParamete
 		constexpr int32 PadZRadiusOffsetY = 80;
 		constexpr int32 PadTargetOffsetY = 160;
 		constexpr int32 PadViewOffsetY = 400;
-		constexpr int32 PadShapeOffsetY = 480;
 		constexpr int32 PadX = X - PadOpacityOffsetX;
 		Opacity = AddCustom(InMaterial, PadOpacityDescription, PadX, Y);
 		AddCustomInput(*Opacity, TEXT("XY"),
@@ -262,12 +331,23 @@ bool SeeThroughSetup::SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParamete
 		AddCustomInput(*Opacity, TEXT("PadView"),
 			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PadViewParameter,
 				PadX - PadInputColumnOffsetX, Y + PadViewOffsetY));
-		AddCustomInput(*Opacity, TEXT("PadShape"),
-			*AddCollectionParameter(InMaterial, InWorld, OcclusionRules::PadShapeParameter,
-				PadX - PadInputColumnOffsetX, Y + PadShapeOffsetY));
+	}
+	for (int32 Index = Opacity->Inputs.Num() - 1; Index >= 0; --Index)
+	{
+		if (Opacity->Inputs[Index].InputName != OldPadShapeInput) continue;
+		auto* Old = Opacity->Inputs[Index].Input.Expression;
+		Opacity->Inputs.RemoveAt(Index);
+		if (Old) UMaterialEditingLibrary::DeleteMaterialExpression(&InMaterial, Old);
+	}
+	if (!NodeHasInput(Opacity, HalfSizeInput))
+	{
+		constexpr int32 HalfSizeOffsetX = 400;
+		constexpr int32 HalfSizeOffsetY = 560;
+		AddCustomInput(*Opacity, HalfSizeInput, *AddInstanceBounds(InMaterial,
+			Opacity->MaterialExpressionEditorX - HalfSizeOffsetX, Opacity->MaterialExpressionEditorY + HalfSizeOffsetY));
 	}
 	Opacity->Code = Code;
-	Opacity->OutputType = CMOT_Float3;
+	Opacity->OutputType = CMOT_Float4;
 
 	if (!Mask)
 	{
@@ -304,11 +384,16 @@ bool SeeThroughSetup::SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParamete
 		}
 		InputY += NewMaskInputSpacingY;
 	}
+	if (!HasInput(OcclusionRules::RimStyleParameter))
+	{
+		AddCustomInput(*Mask, OcclusionRules::RimStyleParameter, *AddRimStyle(InMaterial, X - MaskInputColumnOffsetX, InputY));
+	}
 	Mask->Code = MaskCode;
+	ConnectLeafTone(InMaterial, *Mask);
 	Opacity->PostEditChange();
 	Mask->PostEditChange();
 	InMaterial.BlendMode = BLEND_Masked;
 	InMaterial.PostEditChange();
-	UE_LOG(LogCFGMaterialSetup, Display, TEXT("%s: tree wood fade and leaf garland updated"), *InMaterial.GetName());
+	UE_LOG(LogCFGMaterialSetup, Display, TEXT("%s: tree see-through updated"), *InMaterial.GetName());
 	return true;
 }

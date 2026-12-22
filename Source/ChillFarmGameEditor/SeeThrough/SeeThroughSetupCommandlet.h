@@ -8,7 +8,7 @@
 //   UnrealEditor-Cmd.exe ChillFarmGame.uproject -run=SeeThroughSetup
 //
 // Bakes crown-pad and wood data into the tree meshes and installs or upgrades the M_ToonProp mask
-// for wood fade, parted pads and the farmer's leaf garland. M_Terrain keeps its D39 cone (also set
+// that cuts the opening around the farmer, with its leaf rim. M_Terrain gets the plain opening (also set
 // up by -run=TerrainSetup). MPC_World carries the controller's inputs with Reserved last.
 // Both masks keep their full shadows.
 //

@@ -88,6 +88,9 @@ private:
 	// Hands the finished map to the world's subsystems. False when the world is going away.
 	bool PublishTiles(FTileGenerationContext& Context);
 
+	// The tile under the level's PlayerStart, for a farm without a chosen plot. NoneValue without one on the map.
+	FIntPoint FindHomeTile() const;
+
 	// Where the player is about to appear, when the map decides it: a chosen farm.
 	TOptional<FVector> FindStartFocus() const;
 

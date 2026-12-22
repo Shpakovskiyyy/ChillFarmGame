@@ -151,14 +151,23 @@ namespace FarmActions
 			}
 			default:
 			{
-				FTileMutation Mutation;
 				FTileChangeContext Context;
 				Context.Source = ETileMutationSource::Gameplay;
 				Context.Instigator = InFarmer.GetOwner();
-				if (!TileFarming::MakeActionMutation(InAction, Mutation, Context.Step)) return Result;
-				// All at once, so the ground is redrawn once.
+
+				// Each field starts at its own water level. Apply the edits together so the ground is redrawn once.
 				const auto Tiles = GetTiles(InFarmer, InAction, InTile, InFacing);
-				Result.Tiles = TileWorld->MutateTiles(Tiles, Mutation, Context);
+				TArray<TPair<FIntPoint, FTileMutation>> Edits;
+				Edits.Reserve(Tiles.Num());
+				for (const auto& Point : Tiles)
+				{
+					const auto& Data = TileWorld->GetGrid().GetTile(Point);
+					FTileMutation Mutation;
+					if (!TileFarming::MakeActionMutation(InAction, Data, Mutation, Context.Step)) return Result;
+					Edits.Emplace(Point, Mutation);
+				}
+
+				Result.Tiles = TileWorld->MutateTiles(Edits, Context);
 				if (Result.Tiles <= 0) return Result;
 				break;
 			}

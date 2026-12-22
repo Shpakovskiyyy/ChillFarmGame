@@ -299,8 +299,8 @@ void FWorldFillSpec::Define()
 			Tile.Fertility = 40;
 			const uint32 Key = UWorldFillSubsystem::DecorationKey(Tile);
 
-			FTileData Watered = Tile;
-			Watered.Flags = static_cast<uint8>(ETileFlags::Watered);
+			auto Watered = Tile;
+			Watered.Water = 40;
 			TestEq(*this, TEXT("Watering"), UWorldFillSubsystem::DecorationKey(Watered), Key);
 
 			FTileData Tilled = Tile;

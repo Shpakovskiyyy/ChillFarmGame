@@ -16,6 +16,7 @@ class UPathWearSubsystem;
 class UPlaceableSubsystem;
 class UResourceSubsystem;
 class UTileWorldSubsystem;
+class UVillageSubsystem;
 struct FTileChange;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmSave, Log, All);
@@ -76,6 +77,9 @@ public:
 		UFarmlandRevertSubsystem* InRevert = nullptr, UResourceSubsystem* InResources = nullptr,
 		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr);
 
+	// Nothing a save holds is put back under these villages' buildings. Optional, like the day cycle.
+	void SetVillages(const UVillageSubsystem* InVillages);
+
 public:
 	// Hash of the tiles as generation left them. 0 when there is no map.
 	uint32 GetGeneratedMapHash() const { return GeneratedMapHash; }
@@ -132,6 +136,7 @@ private:
 	TWeakObjectPtr<UResourceSubsystem> Resources;
 	TWeakObjectPtr<UPlaceableSubsystem> Placeables;
 	TWeakObjectPtr<UPathWearSubsystem> PathWear;
+	TWeakObjectPtr<const UVillageSubsystem> Villages;
 
 	// Generated value of every tile something other than generation has changed since the map was set.
 	TMap<FIntPoint, FTileData> GeneratedTiles;

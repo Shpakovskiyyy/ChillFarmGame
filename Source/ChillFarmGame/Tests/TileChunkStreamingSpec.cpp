@@ -22,7 +22,7 @@ namespace TileChunkStreamingSpecPrivate
 {
 	constexpr int32 ChunkSize = 16;
 
-	// Every tile on its own: types, levels, slopes and flags change from each tile to the next, so reading
+	// Every tile on its own: types, levels, slopes and water change from each tile to the next, so reading
 	// a wrong tile shows.
 	FTileGrid MakeNoise(const FIntPoint& InSize, int32 InSeed)
 	{
@@ -37,7 +37,7 @@ namespace TileChunkStreamingSpecPrivate
 			{
 				Mutation.SetSlope(TileData::MakeEdgeSlope(FTileGrid::GetCardinalOffsets()[Random.RandHelper(4)]));
 			}
-			Mutation.SetFlag(ETileFlags::Watered, Random.RandHelper(4) == 0);
+			Mutation.SetWater(Random.RandHelper(4) == 0 ? 40 : 0);
 			Grid.ApplyMutation(Grid.GetLayout().ToTile(Index), Mutation);
 		}
 		return Grid;
@@ -243,7 +243,7 @@ void FTileChunkStreamingSpec::Define()
 				return TileChunkMesh::Build(TileChunkMesh::MakeInput(Grid, FTileTerrainShape(), MakePalette(false), { 0, 0 }, { 16, 16 }, 4.f)).Ground;
 			};
 			const auto Grass = Build();
-			Grid.ApplyMutation({ 5, 5 }, FTileMutation().SetType(ETileType::Farmland).SetFlag(ETileFlags::Watered, true));
+			Grid.ApplyMutation({ 5, 5 }, FTileMutation().SetType(ETileType::Farmland).SetWater(40));
 			const auto Tilled = Build();
 			TestTrue(TEXT("Same shape"), TileChunkMesh::HasSameShape(Grass, Tilled));
 			TestFalse(TEXT("Other colours"), AreSame(Grass, Tilled));

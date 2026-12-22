@@ -41,6 +41,11 @@ namespace FarmSaveSpecPrivate
 			Save->Bind(*Tiles, *Crops, Days);
 		}
 
+		void Water(const FIntPoint& InTile) const
+		{
+			Play(InTile, TileFarming::MakeWater(Tile(InTile), 40));
+		}
+
 		void Play(const FIntPoint& InTile, const FTileMutation& InMutation) const
 		{
 			FTileChangeContext Context;
@@ -76,7 +81,7 @@ void FFarmSaveSpec::Define()
 		{
 			const auto Farm = FSaveTestFarm({ TEXT("GGG") });
 			Farm.Play(FIntPoint(0, 0), TileFarming::MakeTill());
-			Farm.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			Farm.Water(FIntPoint(0, 0));
 
 			const auto* Save = Farm.Capture();
 			if (TestEq(*this, TEXT("Saved tiles"), Save->Tiles.Num(), 1))
@@ -92,9 +97,13 @@ void FFarmSaveSpec::Define()
 		It("leaves out tiles that are back to their generated value", [this]()
 		{
 			const auto Farm = FSaveTestFarm({ TEXT("FG") });
-			Farm.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			Farm.Water(FIntPoint(0, 0));
 			TestEq(*this, TEXT("Watered"), Farm.Save->NumChangedTiles(), 1);
 
+			Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("Water remains"), Farm.Save->NumChangedTiles(), 1);
+			Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("Still damp"), Farm.Save->NumChangedTiles(), 1);
 			Farm.Days->StartNextDay();
 			TestEq(*this, TEXT("Dried overnight"), Farm.Save->NumChangedTiles(), 0);
 			TestEq(*this, TEXT("Nothing to save"), Farm.Capture()->Tiles.Num(), 0);
@@ -119,7 +128,7 @@ void FFarmSaveSpec::Define()
 		{
 			const auto Farm = FSaveTestFarm({ TEXT("FF") });
 			Farm.Crops->Plant(FIntPoint(1, 0), SeedCrop());
-			Farm.Play(FIntPoint(1, 0), TileFarming::MakeWater());
+			Farm.Water(FIntPoint(1, 0));
 			Farm.Days->StartNextDay();
 
 			const auto* Save = Farm.Capture();
@@ -141,9 +150,9 @@ void FFarmSaveSpec::Define()
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Play(FIntPoint(1, 0), TileFarming::MakeTill());
 			Played.Crops->Plant(FIntPoint(0, 0), SeedCrop());
-			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			Played.Water(FIntPoint(0, 0));
 			Played.Days->StartNextDay();
-			Played.Play(FIntPoint(1, 0), TileFarming::MakeWater());
+			Played.Water(FIntPoint(1, 0));
 			const auto* Save = Played.Capture();
 
 			const auto Fresh = FSaveTestFarm({ TEXT("GGG") });

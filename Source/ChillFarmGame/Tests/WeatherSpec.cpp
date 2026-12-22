@@ -84,9 +84,9 @@ namespace WeatherSpecPrivate
 			Tiles->MutateTile(InTile, TileFarming::MakeTill(), Context);
 		}
 
-		bool IsWatered(const FIntPoint& InTile) const
+		int32 WaterAt(const FIntPoint& InTile) const
 		{
-			return Tiles->GetGrid().GetTile(InTile).HasFlag(ETileFlags::Watered);
+			return Tiles->GetGrid().GetTile(InTile).Water;
 		}
 	};
 }
@@ -316,7 +316,7 @@ void FWeatherSpec::Define()
 			}
 		});
 
-		It("waters dry farmland, and nothing else, once the rain begins", [this]()
+		It("waters farmland only, once the rain begins", [this]()
 		{
 			const int32 Day = FindLateRainDay();
 			if (!TestTrue(TEXT("a late rain day exists"), Day != INDEX_NONE)) return;
@@ -325,14 +325,16 @@ void FWeatherSpec::Define()
 			const auto Farm = FFarm({TEXT("FFG"), TEXT("DFW")});
 			Farm.SetTime(Day, Start * 0.5f);
 			Farm.Weather->Update();
-			TestFalse(TEXT("dry before the rain"), Farm.IsWatered(FIntPoint(0, 0)));
+			TestEq(*this, TEXT("dry before the rain"), Farm.WaterAt(FIntPoint(0, 0)), 0);
 
 			Farm.SetTime(Day, Start + 0.01f);
 			Farm.Weather->Update();
-			TestTrue(TEXT("farmland watered"), Farm.IsWatered(FIntPoint(0, 0)) && Farm.IsWatered(FIntPoint(1, 0)) && Farm.IsWatered(FIntPoint(1, 1)));
-			TestFalse(TEXT("grass not watered"), Farm.IsWatered(FIntPoint(2, 0)));
-			TestFalse(TEXT("dirt not watered"), Farm.IsWatered(FIntPoint(0, 1)));
-			TestFalse(TEXT("water not watered"), Farm.IsWatered(FIntPoint(2, 1)));
+			TestEq(*this, TEXT("first field"), Farm.WaterAt(FIntPoint(0, 0)), 50);
+			TestEq(*this, TEXT("second field"), Farm.WaterAt(FIntPoint(1, 0)), 50);
+			TestEq(*this, TEXT("third field"), Farm.WaterAt(FIntPoint(1, 1)), 50);
+			TestEq(*this, TEXT("grass not watered"), Farm.WaterAt(FIntPoint(2, 0)), 0);
+			TestEq(*this, TEXT("dirt not watered"), Farm.WaterAt(FIntPoint(0, 1)), 0);
+			TestEq(*this, TEXT("water not watered"), Farm.WaterAt(FIntPoint(2, 1)), 0);
 		});
 
 		It("waters farmland tilled while it rains", [this]()
@@ -344,9 +346,17 @@ void FWeatherSpec::Define()
 			Farm.SetTime(Day, 0.95f);
 			Farm.Weather->Update();
 			Farm.Till(FIntPoint(1, 0));
-			TestFalse(TEXT("watered on the next update, not inside the change"), Farm.IsWatered(FIntPoint(1, 0)));
+			TestEq(*this, TEXT("dry until the next update"), Farm.WaterAt(FIntPoint(1, 0)), 0);
 			Farm.Weather->Update();
-			TestTrue(TEXT("new field watered"), Farm.IsWatered(FIntPoint(1, 0)));
+			TestEq(*this, TEXT("new field watered"), Farm.WaterAt(FIntPoint(1, 0)), 50);
+
+			const auto Field = FIntPoint(0, 0);
+			const auto& Tile = Farm.Tiles->GetGrid().GetTile(Field);
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::Gameplay;
+			Farm.Tiles->MutateTile(Field, TileFarming::MakeWater(Tile, 40), Context);
+			Farm.Weather->Update();
+			TestEq(*this, TEXT("a pour does not trigger more rain"), Farm.WaterAt(Field), 90);
 		});
 
 		It("leaves the farm dry on a clear day", [this]()
@@ -357,7 +367,8 @@ void FWeatherSpec::Define()
 			const auto Farm = FFarm({TEXT("FF")});
 			Farm.SetTime(Day, 0.9f);
 			Farm.Weather->Update();
-			TestFalse(TEXT("dry"), Farm.IsWatered(FIntPoint(0, 0)) || Farm.IsWatered(FIntPoint(1, 0)));
+			TestEq(*this, TEXT("first field dry"), Farm.WaterAt(FIntPoint(0, 0)), 0);
+			TestEq(*this, TEXT("second field dry"), Farm.WaterAt(FIntPoint(1, 0)), 0);
 		});
 
 		It("gives the same weather and watering after a load mid-rain", [this]()
@@ -371,12 +382,20 @@ void FWeatherSpec::Define()
 			Farm.SetTime(Day, 0.95f);
 			const auto Before = Farm.Weather->GetToday();
 			Farm.Weather->Update();
-			TestTrue(TEXT("watered after the load"), Farm.IsWatered(FIntPoint(0, 0)));
+			TestEq(*this, TEXT("watered after the load"), Farm.WaterAt(FIntPoint(0, 0)), 50);
 
 			auto* Reloaded = NewObject<UWeatherSubsystem>();
 			Reloaded->Bind(*Farm.Tiles, *Farm.Days);
 			Reloaded->SetSeed(Seed);
-			TestTrue(TEXT("same weather"), Reloaded->GetToday().Type == Before.Type && Reloaded->GetToday().RainStart01 == Before.RainStart01);
+			TestTrue(TEXT("same weather"), Reloaded->GetToday().Type == Before.Type
+				&& Reloaded->GetToday().RainStart01 == Before.RainStart01);
+
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::SaveGame;
+			Farm.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(75), Context);
+			Farm.SetTime(Day, 0.95f);
+			Reloaded->Update();
+			TestEq(*this, TEXT("saved rain is not added twice"), Farm.WaterAt(FIntPoint(0, 0)), 75);
 		});
 	});
 }

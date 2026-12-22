@@ -2,27 +2,22 @@
 
 namespace ToolUpgrade
 {
+	// The cost of each level a tool can buy, indexed by the level being bought from: levels 0 to
+	// MaxLevel - 1, with nothing to buy at MaxLevel and beyond.
+	inline constexpr int32 LevelCosts[] = { 500, 1500, 4000, 0 };
+
+	// How many tiles one use of the tool works at each level, indexed the same way.
+	inline constexpr int32 LevelTileCounts[] = { 1, 3, 5, 9 };
+
 	int32 GetNextCost(int32 InLevel)
 	{
 		const int32 Level = FMath::Clamp(InLevel, 0, MaxLevel);
-		switch (Level)
-		{
-		case 0: return 500;
-		case 1: return 1500;
-		case 2: return 4000;
-		default: return 0;
-		}
+		return LevelCosts[Level];
 	}
 
 	int32 GetTileCount(int32 InLevel)
 	{
 		const int32 Level = FMath::Clamp(InLevel, 0, MaxLevel);
-		switch (Level)
-		{
-		case 0: return 1;
-		case 1: return 3;
-		case 2: return 5;
-		default: return 9;
-		}
+		return LevelTileCounts[Level];
 	}
 }

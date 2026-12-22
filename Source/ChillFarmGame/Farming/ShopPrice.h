@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // What the shop asks for one item today. A pure rule: it takes numbers and returns a number, and never
-// touches the world. Nothing in the game uses it yet.
+// touches the world. The seed stall (FarmStations) asks it.
 namespace ShopPrice
 {
 	// The price of one shop item today: the day's sale discount first, then the friendship discount.

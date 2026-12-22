@@ -47,6 +47,7 @@ copy of the project and sends you the errors. The real project is never changed 
 - No unused helper functions either, and never a spec helper that copies the production formula.
 - A function only tests need (a ToTestString) goes in the spec, not in a public header.
 - Write a list of thresholds or tunables once and have every function read it.
+- No bare numbers in rule code: every threshold, hour, amount or percent is an `inline constexpr` with a name (CodeStyle section 5). You have shipped `if (Happiness >= 70)`; write `if (Happiness >= HappyEggMin)`.
 - If negative input counts as 0, clamp it in every function that takes it, and test it.
 
 ## Material Custom nodes (HLSL)
@@ -55,5 +56,10 @@ copy of the project and sends you the errors. The real project is never changed 
 ## Unsure whether an engine function exists?
 Do not guess. Search the headers, in the narrowest folder you can, for example
 `search "GenerateKeyArray" Engine/Source/Runtime/Core/Public/Containers`, then read the declaration.
-- TileTestUtils::TestEq takes the test first: TestEq(*this, TEXT("..."), Actual, Expected).
+- TileTestUtils::TestEq takes the test first: TestEq(*this, TEXT("..."), Actual, Expected). `TestTrue` and `TestFalse` are
+  the engine's and do not: TestTrue(TEXT("..."), bValue). `TestTrue(*this, ...)` never compiles.
+  Inside an `It` lambda call TestTrue(...) bare. In a free helper that takes `FAutomationTestBase& Test`, call
+  Test.TestTrue(...) and Test.TestFalse(...): a bare TestTrue there, or `Test.` inside a lambda, never compiles.
+- Never put test code (TestTrue overloads, GetCurrentTest, Misc/AutomationTest.h) in a production header to make a
+  spec compile. If the locked spec is wrong, stop and report the line.
 - If a task example contradicts its rule, write the rule's number only after saying so at the top of RESULT.md. Never change an expected value silently.

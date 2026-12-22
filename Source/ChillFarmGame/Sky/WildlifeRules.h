@@ -16,7 +16,8 @@ enum class ECreature : uint8
 namespace WildlifeRules
 {
 	// Whether one creature is out at a given hour: each range includes its start and excludes its
-	// end. Butterfly: spring and summer, 8..18, dry. Firefly: summer, 20..26, dry. Bird: not
-	// winter, 6..19, dry. Frog: not winter, 19..26, rain or dry.
+	// end. Butterfly: spring and summer, its own start and end hours, dry. Firefly: summer, its
+	// own start and end hours, dry. Bird: not winter, its own start and end hours, dry. Frog: not
+	// winter, its own start and end hours, rain or dry.
 	CHILLFARMGAME_API bool IsActive(ECreature InCreature, EFarmSeason InSeason, float InHour, bool bInRaining);
 }

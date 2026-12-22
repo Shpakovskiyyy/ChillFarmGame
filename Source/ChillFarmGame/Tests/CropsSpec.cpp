@@ -49,14 +49,15 @@ namespace CropsSpecPrivate
 			Days->Bind(*Tiles, *Crops);
 		}
 
-		void Water(const FIntPoint& InTile) const
+		void Water(const FIntPoint& InTile, int32 InAmount = 40) const
 		{
-			Tiles->MutateTile(InTile, TileFarming::MakeWater(), FTileChangeContext());
+			const auto& Tile = Tiles->GetGrid().GetTile(InTile);
+			Tiles->MutateTile(InTile, TileFarming::MakeWater(Tile, InAmount), FTileChangeContext());
 		}
 
-		bool IsWatered(const FIntPoint& InTile) const
+		int32 WaterAt(const FIntPoint& InTile) const
 		{
-			return Tiles->GetGrid().GetTile(InTile).HasFlag(ETileFlags::Watered);
+			return Tiles->GetGrid().GetTile(InTile).Water;
 		}
 
 		int32 StageAt(const FIntPoint& InTile) const
@@ -204,7 +205,7 @@ void FCropsSpec::Define()
 
 	Describe("The day cycle", [this]()
 	{
-		It("grows watered crops, then dries the land, then starts the next day", [this]()
+		It("grows watered crops, then evaporates water, then starts the next day", [this]()
 		{
 			const auto Farm = FFarm({ TEXT("FFF") });
 			const auto* Type = MakeCropType({ 1, 1, 1 });
@@ -225,13 +226,13 @@ void FCropsSpec::Define()
 
 			TestEq(*this, TEXT("Watered crop grew"), Farm.StageAt(FIntPoint(0, 0)), 1);
 			TestEq(*this, TEXT("Dry crop waited"), Farm.StageAt(FIntPoint(1, 0)), 0);
-			TestFalse(TEXT("Crop tile dried"), Farm.IsWatered(FIntPoint(0, 0)));
-			TestFalse(TEXT("Empty tile dried"), Farm.IsWatered(FIntPoint(2, 0)));
+			TestEq(*this, TEXT("Crop tile after evaporation"), Farm.WaterAt(FIntPoint(0, 0)), 25);
+			TestEq(*this, TEXT("Empty tile after evaporation"), Farm.WaterAt(FIntPoint(2, 0)), 25);
 
 			TestEq(*this, TEXT("Day"), Farm.Days->GetDay(), 2);
 			TestEq(*this, TEXT("Day event"), StartedDay, 2);
 
-			if (TestEq(*this, TEXT("One change per dried tile"), TileChanges.Num(), 2))
+			if (TestEq(*this, TEXT("One change per tile that lost water"), TileChanges.Num(), 2))
 			{
 				TestEq(*this, TEXT("Source"), TileChanges[0].Context.Source, ETileMutationSource::Simulation);
 				TestEq(*this, TEXT("Step"), TileChanges[0].Context.Step, TileFarming::OvernightStep);
@@ -249,7 +250,8 @@ void FCropsSpec::Define()
 			for (int32 Night = 0; Night < Type->GetDaysToRipe(); ++Night)
 			{
 				TestFalse(*FString::Printf(TEXT("Not ripe before night %d"), Night + 1), Farm.Crops->CanHarvest(Tile));
-				Farm.Water(Tile);
+				// Replace only what evaporated so each night starts at the crop's minimum.
+				Farm.Water(Tile, Type->WaterRange.Min - Farm.WaterAt(Tile));
 				Farm.Days->StartNextDay();
 			}
 			TestTrue(TEXT("Ripe"), Farm.Crops->CanHarvest(Tile));

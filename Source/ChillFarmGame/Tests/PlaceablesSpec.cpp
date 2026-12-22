@@ -22,8 +22,12 @@
 #include "ResourceType.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
+#include "VillageSubsystem.h"
+#include "WeatherSubsystem.h"
 
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/ScopeExit.h"
 
 using namespace TileTestUtils;
 
@@ -77,7 +81,8 @@ namespace PlaceablesSpecPrivate
 		bool Place(const FIntPoint& InTile, FName InId) const { return Things->Place(InTile, Thing(InId), Played()); }
 		const FTileData& Tile(const FIntPoint& InTile) const { return Tiles->GetGrid().GetTile(InTile); }
 		bool IsOccupied(const FIntPoint& InTile) const { return Tile(InTile).HasFlag(ETileFlags::Occupied); }
-		bool IsWatered(const FIntPoint& InTile) const { return Tile(InTile).HasFlag(ETileFlags::Watered); }
+		int32 Water(const FIntPoint& InTile) const { return Tile(InTile).Water; }
+		void SetWater(const FIntPoint& InTile, int32 InLevel) const { Tiles->MutateTile(InTile, FTileMutation().SetWater(static_cast<uint8>(InLevel)), Played()); }
 
 		// Through the serializer, like a file.
 		const UFarmSaveGame* Capture() const
@@ -214,11 +219,85 @@ void FPlaceablesSpec::Define()
 		{
 			const FPlacedFarm Farm(MakeGrid({ TEXT("FFFF"), TEXT("FGFF"), TEXT("FFFF") }));
 			Farm.Place(FIntPoint(1, 1), TEXT("Sprinkler1"));
-			Farm.Tiles->MutateTile(FIntPoint(3, 1), TileFarming::MakeWater(), Played());
-			Farm.Days->StartNextDay();
-			TestTrue(TEXT("The four around it"), Farm.IsWatered(FIntPoint(1, 0)) && Farm.IsWatered(FIntPoint(0, 1)) && Farm.IsWatered(FIntPoint(2, 1)) && Farm.IsWatered(FIntPoint(1, 2)));
-			TestFalse(TEXT("Not the corner"), Farm.IsWatered(FIntPoint(0, 0)));
-			TestFalse(TEXT("What was watered by hand dried"), Farm.IsWatered(FIntPoint(3, 1)));
+			Farm.SetWater(FIntPoint(3, 1), 40);
+			// Many nights: the level must neither creep up until the crops drown nor sink.
+			for (int32 Night = 0; Night < 10; ++Night)
+			{
+				Farm.Days->StartNextDay();
+				for (const auto& Tile : { FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(2, 1), FIntPoint(1, 2) })
+				{
+					TestEq(*this, *FString::Printf(TEXT("Night %d, beside it"), Night), Farm.Water(Tile), 40);
+				}
+				TestEq(*this, TEXT("Not the corner"), Farm.Water(FIntPoint(0, 0)), 0);
+			}
+			TestEq(*this, TEXT("What was watered by hand dried"), Farm.Water(FIntPoint(3, 1)), 0);
+		});
+
+		It("gives a field what its crop wants, and nothing to one that has enough", [this]()
+		{
+			const FPlacedFarm Farm(MakeGrid({ TEXT("FFF"), TEXT("FGF"), TEXT("FFF") }));
+			Farm.Place(FIntPoint(1, 1), TEXT("Sprinkler1"));
+			auto* Thirsty = NewObject<UCropType>();
+			Thirsty->WaterRange.Min = 60;
+			TestTrue(TEXT("Planted"), Farm.Crops->Plant(FIntPoint(1, 0), *Thirsty));
+			Farm.SetWater(FIntPoint(0, 1), 75);
+			TestEq(*this, TEXT("Three were too dry"), Farm.Things->WaterFields(), 3);
+			TestEq(*this, TEXT("The thirsty crop"), Farm.Water(FIntPoint(1, 0)), 60);
+			TestEq(*this, TEXT("Wet enough"), Farm.Water(FIntPoint(0, 1)), 75);
+			TestEq(*this, TEXT("An empty field"), Farm.Water(FIntPoint(2, 1)), 40);
+		});
+
+		It("leaves room for the rain that is coming", [this]()
+		{
+			const FPlacedFarm Farm(MakeGrid({ TEXT("GF") }));
+			Farm.Place(FIntPoint(0, 0), TEXT("Sprinkler1"));
+			Farm.SetWater(FIntPoint(1, 0), 25);
+			TestEq(*this, TEXT("Rain alone is enough"), Farm.Things->WaterFields(50), 0);
+			TestEq(*this, TEXT("Untouched"), Farm.Water(FIntPoint(1, 0)), 25);
+			TestEq(*this, TEXT("Light rain is not"), Farm.Things->WaterFields(10), 1);
+			TestEq(*this, TEXT("The rest"), Farm.Water(FIntPoint(1, 0)), 30);
+		});
+
+		It("does not cost a sprinkled crop its night when the farmer sleeps before the rain", [this]()
+		{
+			// The new morning would save over the player's slot.
+			auto* Autosave = IConsoleManager::Get().FindConsoleVariable(TEXT("CFG.Save.Autosave"));
+			if (!TestNotNull(TEXT("The autosave switch"), Autosave)) return;
+			const auto SavedAutosave = Autosave->GetBool();
+			Autosave->Set(false, ECVF_SetByCode);
+			ON_SCOPE_EXIT { Autosave->Set(SavedAutosave, ECVF_SetByCode); };
+
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			auto* Crops = Test.World->GetSubsystem<UCropSubsystem>();
+			auto* Things = Test.World->GetSubsystem<UPlaceableSubsystem>();
+			auto* Days = Test.World->GetSubsystem<UDayCycleSubsystem>();
+			auto* Weather = Test.World->GetSubsystem<UWeatherSubsystem>();
+			Tiles->SetGrid(MakeGrid({ TEXT("GFG") }));
+			Weather->SetSeed(1);
+
+			// A spring evening before a day whose rain starts late.
+			constexpr int32 LastDay = 26;
+			int32 Day = 1;
+			for (; Day <= LastDay; ++Day)
+			{
+				Days->RestoreTime(Day, 0.f);
+				if (!WeatherRules::IsWet(Weather->GetToday().Type) && Weather->GetTomorrow().RainStart01 > 0.f) break;
+			}
+			if (!TestTrue(TEXT("Such a day comes"), Day <= LastDay)) return;
+
+			const FIntPoint Field(1, 0);
+			TestTrue(TEXT("Sprinkler"), Things->Place(FIntPoint(0, 0), Thing(TEXT("Sprinkler1")), Played()));
+			TestTrue(TEXT("Scarecrow"), Things->Place(FIntPoint(2, 0), Thing(TEXT("Scarecrow")), Played()));
+			TestTrue(TEXT("Crop"), Crops->Plant(Field, Carrot()));
+			Tiles->MutateTile(Field, FTileMutation().SetWater(40), Played());
+
+			Days->StartNextDay();
+			TestTrue(TEXT("Room left for the rain"), Tiles->GetGrid().GetTile(Field).Water < 40);
+			const auto Before = Crops->FindCrop(Field)->State;
+			Days->StartNextDay();
+			const auto After = Crops->FindCrop(Field)->State;
+			TestTrue(TEXT("It grew without the rain"), After.Stage > Before.Stage || After.DaysInStage > Before.DaysInStage);
 		});
 
 		It("counts the growing crops near a hive as flowers", [this]()
@@ -238,8 +317,9 @@ void FPlaceablesSpec::Define()
 		{
 			const FPlacedFarm Farm(MakeGrid({ TEXT("FFF") }));
 			for (int32 X = 0; X < 3; ++X) Farm.Crops->Plant(FIntPoint(X, 0), Carrot());
-			for (int32 X = 0; X < 2; ++X) Farm.Tiles->MutateTile(FIntPoint(X, 0), TileFarming::MakeWater(), Played());
-			TestEq(*this, TEXT("Only the watered ones grow"), Farm.Crops->GetGrowingTonight(1).Num(), 2);
+			for (int32 X = 0; X < 2; ++X) Farm.SetWater(FIntPoint(X, 0), 40);
+			Farm.SetWater(FIntPoint(2, 0), 39);
+			TestEq(*this, TEXT("Only those with enough water grow"), Farm.Crops->GetGrowingTonight(1).Num(), 2);
 
 			Farm.Crops->GrowOvernight(1, { FIntPoint(0, 0) });
 			const auto& Visited = Farm.Crops->FindCrop(FIntPoint(0, 0))->State;
@@ -383,6 +463,60 @@ void FPlaceablesSpec::Define()
 			const auto Last = Chop(0);
 			TestTrue(TEXT("8 wood"), Last.bDone && Last.Yield == 8 && Test.Farmer->GetInventory().Count(Goods(UCraftBook::WoodId)) == 8);
 			TestFalse(TEXT("The tile is free"), Resources->HasResource(FIntPoint(0, 0)) || Tiles->GetGrid().GetTile(FIntPoint(0, 0)).HasFlag(ETileFlags::Occupied));
+		});
+	});
+
+	Describe("A village", [this]()
+	{
+		const auto MakeMeadow = []()
+		{
+			FTileGrid Grid(MakeLayout(40, 40));
+			for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
+			{
+				Grid.ApplyMutation(Grid.GetLayout().ToTile(Index), FTileMutation().SetType(ETileType::Grass).SetBiome(EBiomeType::Plains));
+			}
+			return Grid;
+		};
+		const auto BuildWell = [](const FPlacedFarm& InFarm, const FIntPoint& InWell)
+		{
+			auto* Villages = NewObject<UVillageSubsystem>();
+			Villages->BindToTileWorld(*InFarm.Tiles);
+			Villages->BuildPlan(InFarm.Tiles->GetGrid(), { InWell }, 1);
+			InFarm.Save->SetVillages(Villages);
+			return Villages;
+		};
+
+		It("keeps its buildings, doors and well free of things", [this, MakeMeadow, BuildWell]()
+		{
+			const FIntPoint Well(20, 20);
+			const FPlacedFarm Farm(MakeMeadow(), { Well });
+			const auto* Villages = BuildWell(Farm, Well);
+			TestTrue(TEXT("A well stands there"), Villages->FindBuilding(Well) != nullptr);
+			for (const auto& Tile : Farm.Resources->GetKeepClear()) TestFalse(TEXT("Kept clear"), Farm.Things->CanPlace(Tile));
+			TestTrue(TEXT("Free land"), Farm.Things->CanPlace(FIntPoint(1, 1)));
+
+			// The well's tile is Occupied, like that of a tree a load puts back.
+			TestFalse(TEXT("No tree grows in the well"), Farm.Resources->RestoreGenerated(Well));
+		});
+
+		It("gives back a saved thing that would stand in a building now", [this, MakeMeadow, BuildWell]()
+		{
+			const FIntPoint Well(20, 20);
+			const FPlacedFarm Played(MakeMeadow());
+			Played.Place(Well, TEXT("Beehive"));
+			Played.Place(FIntPoint(1, 1), TEXT("RainBarrel"));
+			Played.Things->Change(Well, [](FPlacedThing& InOutThing) { InOutThing.Amount = 3; });
+			const auto* Save = Played.Capture();
+
+			const FPlacedFarm Fresh(MakeMeadow());
+			BuildWell(Fresh, Well);
+			FFarmLoadReport Report;
+			TestTrue(TEXT("Applied"), Fresh.Save->Apply(*Save, nullptr, &Report));
+			TestFalse(TEXT("The same map"), Report.bMigrated);
+			TestTrue(TEXT("Only the well"), !Fresh.Things->HasThing(Well) && Fresh.IsOccupied(Well));
+			TestTrue(TEXT("The barrel stands"), Fresh.Things->HasThing(FIntPoint(1, 1)));
+			TestEq(*this, TEXT("One given back"), Report.ThingsReturned, 1);
+			TestTrue(TEXT("With its honey"), Report.ReturnedSeeds.Has(Goods(TEXT("Beehive"))) && Report.ReturnedSeeds.Count(Goods(UCraftBook::HoneyId)) == 3);
 		});
 	});
 

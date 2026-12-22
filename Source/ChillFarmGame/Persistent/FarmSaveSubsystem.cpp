@@ -13,6 +13,7 @@
 #include "FarmSaveMigration.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "VillageSubsystem.h"
 #include "WorldGenerationVersion.h"
 
 #include "Engine/World.h"
@@ -103,6 +104,7 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* PlaceableWorld = Collection.InitializeDependency<UPlaceableSubsystem>();
 	auto* WearSystem = Collection.InitializeDependency<UPathWearSubsystem>();
 	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem, ResourceWorld, PlaceableWorld, WearSystem);
+	SetVillages(Collection.InitializeDependency<UVillageSubsystem>());
 }
 
 void UFarmSaveSubsystem::Deinitialize()
@@ -117,6 +119,11 @@ void UFarmSaveSubsystem::Deinitialize()
 
 	GeneratedTiles.Reset();
 	Super::Deinitialize();
+}
+
+void UFarmSaveSubsystem::SetVillages(const UVillageSubsystem* InVillages)
+{
+	Villages = InVillages;
 }
 
 void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
@@ -240,6 +247,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	if (const auto* Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr)
 	{
 		FarmSave::SaveItems(Shipping->GetBin(), OutSave.ShippingBin);
+		FarmSave::SaveItems(Shipping->GetRecentlySold(), OutSave.RecentlySold);
 	}
 
 	const auto* DayCycle = Days.Get();
@@ -292,6 +300,11 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	// The placed things too, so that what is Occupied below is only stations and resources.
 	if (auto* PlaceableWorld = Placeables.Get()) PlaceableWorld->RemoveAll(Context);
 
+	// The buildings follow from the seed and the code that lays them out, so one may stand where an older save
+	// has a field. The building stays, and the field is dropped like one that is under water now.
+	const auto* VillageWorld = Villages.Get();
+	const auto IsUnderBuilding = [VillageWorld](const FIntPoint& InTile) { return VillageWorld && VillageWorld->FindBuilding(InTile); };
+
 	// Every tile ends up either as the save has it or as generation made it. One batch, so the visuals
 	// redraw each chunk once.
 	TMap<FIntPoint, FTileData> Targets;
@@ -300,7 +313,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	{
 		for (const auto& Saved : InSave.Tiles)
 		{
-			if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
+			if (IsUnderBuilding(Saved.Coordinates)) ++Report.TilesDropped;
+			else if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
 		}
 	}
 	else
@@ -318,7 +332,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 
 		for (const auto& Saved : InSave.Tiles)
 		{
-			if (!Grid.Contains(Saved.Coordinates) || Stations.Contains(Saved.Coordinates))
+			if (!Grid.Contains(Saved.Coordinates) || Stations.Contains(Saved.Coordinates) || IsUnderBuilding(Saved.Coordinates))
 			{
 				++Report.TilesDropped;
 				continue;
@@ -351,7 +365,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	}
 	if (auto* PlaceableWorld = Placeables.Get())
 	{
-		Report.ThingsReturned = PlaceableWorld->Restore(InSave.Placeables, bSameMap, Context, Report.ReturnedSeeds);
+		Report.ThingsReturned = PlaceableWorld->Restore(InSave.Placeables, bSameMap, IsUnderBuilding, Context, Report.ReturnedSeeds);
 	}
 	if (auto* WearSystem = PathWear.Get()) WearSystem->Restore(InSave.PathWear);
 
@@ -375,7 +389,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 			++MissingTypes;
 			continue;
 		}
-		if (CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State) || bSameMap) continue;
+		if (CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State)) continue;
+		if (bSameMap && !IsUnderBuilding(Saved.Coordinates)) continue;
 
 		// Its field could not be carried over: the player gets the seed back.
 		Report.ReturnedSeeds.Add(EItemKind::Seed, Type, 1);
@@ -389,7 +404,9 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	{
 		FFarmInventory Bin;
 		FarmSave::LoadItems(InSave.ShippingBin, Bin);
-		Shipping->Restore(Bin);
+		FFarmInventory RecentlySold;
+		FarmSave::LoadItems(InSave.RecentlySold, RecentlySold);
+		Shipping->Restore(Bin, RecentlySold);
 	}
 
 	if (OutReport) *OutReport = Report;

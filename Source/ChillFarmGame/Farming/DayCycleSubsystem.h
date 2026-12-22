@@ -14,7 +14,7 @@ class UTileWorldSubsystem;
 // A new day started. The argument is its number, the first day is 1.
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnDayStarted, int32);
 
-// The night of the day given: crops have grown and the land has dried, the day number is not up yet.
+// The night of the day given: after growth and evaporation, before the day number goes up.
 // Overnight work that the morning's autosave must see goes here (the shipping payout, sleep).
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
 
@@ -23,11 +23,11 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
 //
 // A day lasts CFG.Farming.DayLengthSeconds of real time (0 stops the clock); "CFG.Farming.NextDay"
 // skips to the next morning. The night is one ordered step, because its parts depend on each other:
-// first watered crops grow (they read the Watered flag), except those the birds visit, then empty dry farmland collects its
-// neglected night and may revert (it reads the same flag, before the land dries), then the land
-// dries (the flag is cleared on every tile, as a Simulation change), then the placed things do their
-// night's work, worn paths heal and the sprinklers water for the new day, then OnNight (payout, sleep),
-// then the day number goes up and OnDayStarted runs (the autosave).
+// crops grow, except those the birds visit, and empty dry farmland collects a neglected night, both
+// before any water evaporates. After evaporation the placed things do their night's work, worn paths
+// heal and the sprinklers water for the new day, less the rain it will bring; on a wet day they make
+// up first for rain that had not started yet. Then OnNight runs (payout, sleep), then the day
+// number goes up and OnDayStarted runs (the autosave).
 UCLASS()
 class CHILLFARMGAME_API UDayCycleSubsystem : public UTickableWorldSubsystem
 {
@@ -57,6 +57,9 @@ public:
 
 	float GetSecondsIntoDay() const { return SecondsIntoDay; }
 
+	// The point in today's clock loaded from a save, or 0 for a day that began at dawn.
+	float GetRestoredTimeOfDay01() const { return RestoredTimeOfDay01; }
+
 	// Sets the clock from a save game. No night runs and OnDayStarted is not broadcast.
 	void RestoreTime(int32 InDay, float InSecondsIntoDay);
 
@@ -70,6 +73,7 @@ public:
 private:
 	int32 Day = 1;
 	float SecondsIntoDay = 0.f;
+	float RestoredTimeOfDay01 = 0.f;
 
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 	TWeakObjectPtr<UCropSubsystem> Crops;

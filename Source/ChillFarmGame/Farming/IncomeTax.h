@@ -4,7 +4,7 @@
 
 // What income tax takes from a sum of money. Each rate applies only to its own slice of the income:
 // the first FreeSlice is free, MidSlice up to HighSlice is taxed the middle rate, the rest the high
-// rate. Nothing in the game uses it yet.
+// rate. FFarmAccounts takes it at the end of a season.
 namespace IncomeTax
 {
 	// Income up to this pays nothing.

@@ -75,9 +75,12 @@ void FWeedsSpec::Define()
 		{
 			const auto Farm = FWeedFarm(TEXT("F"));
 			Farm.Nights(2);
-			Farm.Tiles->MutateTile(WeedTile, TileFarming::MakeWater(), FTileChangeContext());
+			const auto& Tile = Farm.Tiles->GetGrid().GetTile(WeedTile);
+			Farm.Tiles->MutateTile(WeedTile, TileFarming::MakeWater(Tile, 40), FTileChangeContext());
 			Farm.Nights(1);
 			TestFalse(TEXT("After the watered night"), Farm.HasWeeds());
+			Farm.Nights(2);
+			TestFalse(TEXT("No weeds while the last water evaporates"), Farm.HasWeeds());
 			Farm.Nights(1);
 			TestFalse(TEXT("1 neglected night later"), Farm.HasWeeds());
 			Farm.Nights(1);

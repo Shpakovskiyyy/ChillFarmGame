@@ -11,8 +11,8 @@
 #include "PlaceableVisuals.h"
 #include "ResourceRules.h"
 #include "ResourceSubsystem.h"
+#include "SoilWater.h"
 #include "Sprinklers.h"
-#include "TileFarming.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 
@@ -131,6 +131,7 @@ bool UPlaceableSubsystem::CanPlace(const FIntPoint& InTile, const FIntPoint& InF
 	const auto* Tiles = TileWorld.Get();
 	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
 	if (!Tile || Things.Contains(InTile)) return false;
+	if (Resources.IsValid() && Resources->GetKeepClear().Contains(InTile)) return false;
 	return PlaceableRules::CanPlaceOn(*Tile, Crops.IsValid() && Crops->HasCrop(InTile), InTile == InFarmerTile);
 }
 
@@ -182,19 +183,25 @@ void UPlaceableSubsystem::PassNight(int32 InDay, EWeatherType InWeather)
 	if (!Changed.IsEmpty()) OnPlaceablesChanged.Broadcast(Changed);
 }
 
-int32 UPlaceableSubsystem::WaterFields()
+int32 UPlaceableSubsystem::WaterFields(int32 InComingRain)
 {
 	auto* Tiles = TileWorld.Get();
 	if (!Tiles || !Tiles->HasTiles()) return 0;
 
 	const auto& Grid = Tiles->GetGrid();
-	TSet<FIntPoint> Dry;
+	TMap<FIntPoint, FTileMutation> Dry;
 	for (const auto& Pair : Things)
 	{
 		if (!Pair.Value.Type || Pair.Value.Type->Kind != EPlaceableKind::Sprinkler) continue;
 		for (const auto& Covered : Sprinklers::GetCovered(Pair.Key, Pair.Value.Type->Tier, Grid.GetSize()))
 		{
-			if (TileFarming::CanWater(Grid.GetTile(Covered))) Dry.Add(Covered);
+			const auto& Tile = Grid.GetTile(Covered);
+			if (Tile.Type != ETileType::Farmland) continue;
+
+			const auto* Crop = Crops.IsValid() ? Crops->FindCrop(Covered) : nullptr;
+			const auto Range = Crop && Crop->Type ? Crop->Type->WaterRange : FSoilWaterRange();
+			const int32 Wanted = SoilWater::Add(Range.Min, -InComingRain);
+			if (Tile.Water < Wanted) Dry.Add(Covered, FTileMutation().SetWater(static_cast<uint8>(Wanted)));
 		}
 	}
 	if (Dry.IsEmpty()) return 0;
@@ -203,7 +210,7 @@ int32 UPlaceableSubsystem::WaterFields()
 	Context.Source = ETileMutationSource::Simulation;
 	Context.Step = PlaceableSubsystemPrivate::SprinklerStep;
 	Context.Instigator = this;
-	return Tiles->MutateTiles(Dry.Array(), TileFarming::MakeWater(), Context);
+	return Tiles->MutateTiles(Dry.Array(), Context);
 }
 
 void UPlaceableSubsystem::Burn(int32 InMinutes)
@@ -245,8 +252,8 @@ void UPlaceableSubsystem::RemoveAll(const FTileChangeContext& InContext)
 	OnPlaceablesReset.Broadcast();
 }
 
-int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, const FTileChangeContext& InContext,
-	FFarmInventory& OutReturned)
+int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap,
+	TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding, const FTileChangeContext& InContext, FFarmInventory& OutReturned)
 {
 	// The clock moves with a load, and no fire burnt in between.
 	BurntToMinute.Reset();
@@ -260,12 +267,13 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 	{
 		const auto* Tile = Tiles->GetGrid().FindTile(Saved.Coordinates);
 		const auto bHasResource = Resources.IsValid() && Resources->HasResource(Saved.Coordinates);
+		const auto bUnderBuilding = InIsUnderBuilding(Saved.Coordinates);
 		const auto* Type = Cast<UPlaceableType>(FarmSave::ResolveItem(Saved.Type));
 		if (!Type)
 		{
 			// Nothing stands there any more, so nothing may hold the tile either.
 			++Missing;
-			if (bInSameMap && Tile && !bHasResource && !Things.Contains(Saved.Coordinates)) SetOccupied(Saved.Coordinates, false, InContext);
+			if (bInSameMap && Tile && !bHasResource && !bUnderBuilding && !Things.Contains(Saved.Coordinates)) SetOccupied(Saved.Coordinates, false, InContext);
 			continue;
 		}
 
@@ -277,7 +285,7 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 
 		// On the same map the tile is already as it was saved, Occupied included, so only the ground is asked.
 		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates);
-		if (!bFits)
+		if (!bFits || bUnderBuilding)
 		{
 			AddAsItems(Thing, OutReturned);
 			++Returned;
@@ -336,7 +344,7 @@ void UPlaceableSubsystem::SetOccupied(const FIntPoint& InTile, bool bInOccupied,
 	FTileMutation Mutation;
 	Mutation.SetFlag(ETileFlags::Occupied, bInOccupied);
 	// Planting only asks for farmland, so no field may stay under a thing.
-	if (bInOccupied && Tile->Type == ETileType::Farmland) Mutation.SetType(ETileType::Dirt).SetFlag(ETileFlags::Watered, false);
+	if (bInOccupied && Tile->Type == ETileType::Farmland) Mutation.SetType(ETileType::Dirt).SetWater(0);
 
 	TGuardValue<bool> Guard(bChangingTiles, true);
 	Tiles->MutateTile(InTile, Mutation, InContext);

@@ -2,15 +2,13 @@
 
 namespace WateringCan
 {
+	// The capacity of each can tier: 0 is no can, then one entry per tier up to the top one.
+	inline constexpr int32 TierCapacities[] = { 0, 20, 40, 70 };
+
 	int32 Capacity(int32 InTier)
 	{
-		switch (InTier)
-		{
-			case 1: return 20;
-			case 2: return 40;
-			case 3: return 70;
-			default: return 0;
-		}
+		if (InTier < 0 || InTier >= static_cast<int32>(UE_ARRAY_COUNT(TierCapacities))) return 0;
+		return TierCapacities[InTier];
 	}
 
 	int32 Pour(int32& InOutWater, int32 InTiles)

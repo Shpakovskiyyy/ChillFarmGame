@@ -38,14 +38,13 @@ namespace SoilWaterFieldSpecPrivate
 		}
 	};
 
-	FTileChangeContext MakeGameplayContext()
+	FTileChangeContext MakeSoilWaterContext()
 	{
 		FTileChangeContext Context;
 		Context.Source = ETileMutationSource::Gameplay;
 		return Context;
 	}
 }
-using namespace SoilWaterFieldSpecPrivate;
 
 
 BEGIN_DEFINE_SPEC(FSoilWaterFieldSpec, "ChillFarmGame.Farming.SoilWaterField", TileTestUtils::SpecFlags)
@@ -53,6 +52,8 @@ END_DEFINE_SPEC(FSoilWaterFieldSpec)
 
 void FSoilWaterFieldSpec::Define()
 {
+	using namespace SoilWaterFieldSpecPrivate;
+
 	Describe("Water field", [this]()
 	{
 		It("starts at 0 and takes part in equality and diff", [this]()
@@ -69,7 +70,7 @@ void FSoilWaterFieldSpec::Define()
 		It("is set by a mutation", [this]()
 		{
 			const auto Farm = FSoilWaterFieldFarm({ TEXT("GG") });
-			Farm.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(static_cast<uint8>(40)), SoilWaterFieldSpecPrivate::MakeGameplayContext());
+			Farm.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(40), MakeSoilWaterContext());
 			TestEq(*this, TEXT("Water"), Farm.Tiles->GetGrid().GetTile(FIntPoint(0, 0)).Water, static_cast<uint8>(40));
 		});
 	});
@@ -108,22 +109,22 @@ void FSoilWaterFieldSpec::Define()
 
 	Describe("IsWet", [this]()
 	{
-		It("follows the Watered flag, not the Water level", [this]()
+		It("is true at every positive water level", [this]()
 		{
 			const FTileData Plain;
 			TestFalse(TEXT("Default"), Plain.IsWet());
 
-			FTileData Watered = Plain;
-			Watered.Flags = static_cast<uint8>(ETileFlags::Watered);
-			TestTrue(TEXT("Watered flag"), Watered.IsWet());
+			auto Watered = Plain;
+			Watered.Water = 1;
+			TestTrue(TEXT("First wet level"), Watered.IsWet());
 
-			FTileData Occupied = Plain;
+			auto Occupied = Plain;
 			Occupied.Flags = static_cast<uint8>(ETileFlags::Occupied);
 			TestFalse(TEXT("Occupied flag"), Occupied.IsWet());
 
-			FTileData WetLevel = Plain;
+			auto WetLevel = Plain;
 			WetLevel.Water = 80;
-			TestFalse(TEXT("Water level alone"), WetLevel.IsWet());
+			TestTrue(TEXT("Water level alone"), WetLevel.IsWet());
 		});
 	});
 
@@ -132,7 +133,7 @@ void FSoilWaterFieldSpec::Define()
 		It("keeps a saved Water level through save and load", [this]()
 		{
 			const auto Played = FSoilWaterFieldFarm({ TEXT("GGG") });
-			Played.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(static_cast<uint8>(40)), SoilWaterFieldSpecPrivate::MakeGameplayContext());
+			Played.Tiles->MutateTile(FIntPoint(0, 0), FTileMutation().SetWater(40), MakeSoilWaterContext());
 
 			auto* Save = NewObject<UFarmSaveGame>();
 			Played.Save->Capture(*Save);

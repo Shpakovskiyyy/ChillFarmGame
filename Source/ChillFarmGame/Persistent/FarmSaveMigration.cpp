@@ -46,6 +46,7 @@ namespace FarmSaveMigration
 		if (bSurfaceChanged) OutTile.Type = Saved.Type;
 		if (bField)
 		{
+			// Preserve the legacy bit for old saves. Only the level determines wetness.
 			OutTile.Flags |= static_cast<uint8>(Saved.Flags & WateredBit);
 			OutTile.Water = Saved.Water;
 		}

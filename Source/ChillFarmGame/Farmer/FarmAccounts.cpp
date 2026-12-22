@@ -1,6 +1,7 @@
 #include "FarmAccounts.h"
 
 #include "Earnings.h"
+#include "FarmCalendar.h"
 #include "IncomeTax.h"
 #include "Loan.h"
 #include "Milestones.h"
@@ -91,4 +92,14 @@ int32 FFarmAccounts::PayTax(int32 InDay)
 
 	// Whatever is left of the tax is forgiven; it never becomes debt.
 	return FromWallet + FromSavings;
+}
+
+int32 FFarmAccounts::GetSeasonIncome(int32 InDay) const
+{
+	return Ledger.TotalBetween(InDay - FarmCalendar::GetDayOfSeason(InDay) + 1, InDay);
+}
+
+int32 FFarmAccounts::GetTaxSoFar(int32 InDay, int32 InExtra) const
+{
+	return IncomeTax::TaxFor(GetSeasonIncome(InDay) + InExtra);
 }

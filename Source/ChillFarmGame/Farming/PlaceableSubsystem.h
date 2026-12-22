@@ -56,7 +56,7 @@ public:
 	// Which sides of the tile have a fence or gate, to join one that stands there or would (FenceShape::GetMask).
 	uint8 GetFenceMask(const FIntPoint& InTile) const;
 
-	// InFarmerTile is where the farmer stands, which stays free.
+	// InFarmerTile is where the farmer stands, which stays free. So do village buildings, doors and wells.
 	bool CanPlace(const FIntPoint& InTile, const FIntPoint& InFarmerTile = FIntPoint::NoneValue) const;
 	bool Place(const FIntPoint& InTile, const UPlaceableType& InType, const FTileChangeContext& InContext,
 		const FIntPoint& InFarmerTile = FIntPoint::NoneValue);
@@ -71,8 +71,9 @@ public:
 	// The night of InDay, the day that is ending: barrels fill, bees and jars work, fires go out.
 	void PassNight(int32 InDay, EWeatherType InWeather);
 
-	// The sprinklers water the dry farmland they reach. Returns how many tiles got wet.
-	int32 WaterFields();
+	// The sprinklers fill the farmland they reach up to what its crop wants, less the rain that is still to come.
+	// They never add to a field that has enough: too much water stops growth. Returns how many tiles got water.
+	int32 WaterFields(int32 InComingRain = 0);
 
 	// Every fire burns this many clock minutes.
 	void Burn(int32 InMinutes);
@@ -86,8 +87,9 @@ public:
 
 	// Puts saved things back, after the tiles and resources. On the map they were saved on they win over a
 	// resource that stands there: it was cleared before something was placed. On a changed map a thing without
-	// a place goes into OutReturned with what was in it. Returns how many did.
-	int32 Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, const FTileChangeContext& InContext, FFarmInventory& OutReturned);
+	// a place goes into OutReturned with what was in it, as does one under a building on any map. Returns how many did.
+	int32 Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding,
+		const FTileChangeContext& InContext, FFarmInventory& OutReturned);
 
 	// The thing as items, and what is in it as far as that can be carried: honey and what is in a jar, but not
 	// water or fuel.

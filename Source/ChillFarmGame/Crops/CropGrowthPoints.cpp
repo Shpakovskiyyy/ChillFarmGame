@@ -2,12 +2,21 @@
 
 namespace CropGrowthPoints
 {
+	// The health a crop loses per stress point on a dry night.
+	inline constexpr int32 HealthLostPerStress = 5;
+
+	// The health a crop recovers on a comfortable night.
+	inline constexpr int32 HealthRecovered = 10;
+
+	// Fertility is given as a percent, so it runs up to a whole percent.
+	inline constexpr int32 PercentOf = 100;
+
 	float GetNightlyGrowth(float InBaseRate, float InWaterFactor, int32 InFertilityPercent, float InSunlight01)
 	{
 		const auto Base = FMath::Max(0.f, InBaseRate);
 		const auto Water = FMath::Clamp(InWaterFactor, 0.f, 1.f);
 		const auto Sunlight = FMath::Clamp(InSunlight01, 0.f, 1.f);
-		const auto Fertility = static_cast<float>(FMath::Clamp(InFertilityPercent, 0, 100));
+		const auto Fertility = static_cast<float>(FMath::Clamp(InFertilityPercent, 0, PercentOf));
 
 		// Poor soil slows a crop but does not stop it: the fertility factor is 0.5 at no fertility, 1.0 at 100.
 		const auto FertilityFactor = 0.5f + Fertility / 200.f;
@@ -29,12 +38,12 @@ namespace CropGrowthPoints
 		if (InWaterFactor < ComfortableWaterFactor)
 		{
 			InOutHealth.Stress = FMath::Min(MaxStress, InOutHealth.Stress + 1);
-			InOutHealth.Health = FMath::Max(0, InOutHealth.Health - 5 * InOutHealth.Stress);
+			InOutHealth.Health = FMath::Max(0, InOutHealth.Health - HealthLostPerStress * InOutHealth.Stress);
 		}
 		else
 		{
 			InOutHealth.Stress = FMath::Max(0, InOutHealth.Stress - 1);
-			InOutHealth.Health = FMath::Min(100, InOutHealth.Health + 10);
+			InOutHealth.Health = FMath::Min(FullHealth, InOutHealth.Health + HealthRecovered);
 		}
 	}
 
@@ -47,7 +56,7 @@ namespace CropGrowthPoints
 	{
 		if (InBaseYield <= 0) return 0;
 
-		const auto Health = FMath::Clamp(InHealth, 0, 100);
+		const auto Health = FMath::Clamp(InHealth, 0, FullHealth);
 		if (Health <= 0) return 0;
 
 		// Halves up, in integer arithmetic: (exact * 2 + 100) / 200 would drift, so round the

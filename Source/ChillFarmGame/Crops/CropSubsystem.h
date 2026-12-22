@@ -25,7 +25,7 @@ DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnCropHarvested, const FIntPoint&, const
 // Crops are sparse objects next to the tile map, not part of FTileData: most tiles never hold one,
 // and a crop knows things a tile does not (its type, its age). The subsystem listens to the tile
 // world: a crop whose tile stops being farmland is removed, and a new or dropped map removes them all.
-// It never changes tiles itself; the day cycle reads the Watered flag through it and dries the land.
+// It reads soil water before the day cycle evaporates it and never changes tiles itself.
 UCLASS()
 class CHILLFARMGAME_API UCropSubsystem : public UWorldSubsystem
 {
@@ -56,7 +56,7 @@ public:
 	// Returns the number of items it gave, 0 when there was nothing to harvest.
 	int32 Harvest(const FIntPoint& InTile);
 
-	// One night for every crop: the ones on watered tiles grow. Reads the tiles, does not change them.
+	// One night for every crop. Only water levels inside the crop's range count towards growth.
 	// InDay is the day the night ends: a crop only grows in the seasons its type lists, and a crop
 	// out of season keeps its state, waiting. The crops on InSkipped lose the night. Returns how many crops
 	// changed stage.
