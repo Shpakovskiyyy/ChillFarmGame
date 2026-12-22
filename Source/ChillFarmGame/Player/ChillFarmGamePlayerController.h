@@ -51,6 +51,9 @@ public:
 	// in PlayerControlsDebug). False when the Ground channel finds nothing there.
 	bool ClickAtScreen(const FVector2D& InPixel);
 
+	// What a tap on the station does: its first choice, when it is in reach. False when that did not happen.
+	bool TapStation(AFarmStation& InStation);
+
 protected:
 	AChillFarmGamePlayerController();
 

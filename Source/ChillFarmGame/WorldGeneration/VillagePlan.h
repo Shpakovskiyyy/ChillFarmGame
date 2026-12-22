@@ -34,7 +34,7 @@ namespace VillagePlan
 	// whose layout has no buildings is left out.
 	//
 	// InFreeGround are tiles that count as buildable ground even though they carry the Occupied flag
-	// (resource tiles the generator placed).
+	// (resource tiles the generator placed). InReserved are tiles no building may take (farm plots).
 	CHILLFARMGAME_API FVillagePlanResult Plan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed,
-		TConstArrayView<FIntPoint> InFreeGround);
+		TConstArrayView<FIntPoint> InFreeGround, TConstArrayView<FIntPoint> InReserved = {});
 }

@@ -15,6 +15,7 @@
 #include "ShopSale.h"
 #include "ShopStock.h"
 #include "ToolUpgrade.h"
+#include "VillageSchedule.h"
 #include "WeatherSubsystem.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -436,8 +437,7 @@ namespace FarmStations
 AFarmStation::AFarmStation()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	// The third day of the week.
-	Hours.ClosedWeekday = 2;
+	Hours = VillageSchedule::GetShopHours();
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
@@ -458,6 +458,20 @@ void AFarmStation::SetKind(EFarmStationKind InKind)
 {
 	Kind = InKind;
 	BuildLook();
+}
+
+void AFarmStation::SetVillageStall(const FShopHours& InHours)
+{
+	bKeepsHours = true;
+	Hours = InHours;
+	// Bigger than the stations on the farm, so paths go around it.
+	for (UStaticMeshComponent* Mesh : { Body.Get(), Top.Get() }) Mesh->SetCanEverAffectNavigation(true);
+	SetKind(EFarmStationKind::SeedStall);
+}
+
+bool AFarmStation::IsOpen() const
+{
+	return FarmStationPrivate::IsShopOpen(MakeContext(nullptr));
 }
 
 void AFarmStation::OnConstruction(const FTransform& Transform)

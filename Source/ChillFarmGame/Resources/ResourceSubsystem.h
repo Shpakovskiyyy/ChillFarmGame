@@ -54,7 +54,13 @@ public:
 	// Removes the resource on the tile and clears its Occupied flag. False when there is none.
 	bool RemoveResource(const FIntPoint& InTile, const FTileChangeContext& InContext);
 
-	// Ground it can stand on (see ResourceRules), not occupied, a type set.
+	// Tiles where nothing may stand (village doors and the well), set by UVillageSubsystem after
+	// BuildPlan. Replaces the old set; a cleared or rebuilt map starts with an empty one.
+	void SetKeepClear(TSet<FIntPoint> InTiles);
+
+	const TSet<FIntPoint>& GetKeepClear() const { return KeepClear; }
+
+	// Ground it can stand on (see ResourceRules), not occupied, a type set, not kept clear.
 	bool CanAddResource(const FTileResource& InResource) const;
 
 	// Puts a resource on its tile and marks the tile Occupied (regrowth, a loaded save).
@@ -80,6 +86,9 @@ private:
 
 	UPROPERTY()
 	TMap<FIntPoint, FTileResource> Generated;
+
+	UPROPERTY()
+	TSet<FIntPoint> KeepClear;
 
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 

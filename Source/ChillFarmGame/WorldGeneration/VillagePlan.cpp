@@ -3,11 +3,11 @@
 namespace VillagePlan
 {
 	FVillagePlanResult Plan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed,
-		TConstArrayView<FIntPoint> InFreeGround)
+		TConstArrayView<FIntPoint> InFreeGround, TConstArrayView<FIntPoint> InReserved)
 	{
 		FVillagePlanResult Result;
 		const TSet<FIntPoint> Resources(InFreeGround);
-		TSet<FIntPoint> Occupied;
+		TSet<FIntPoint> Occupied(InReserved);
 
 		for (int32 Index = 0; Index < InCentres.Num(); ++Index)
 		{

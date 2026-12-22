@@ -12,6 +12,7 @@
 #include "BiomeTypeDataSet.h"
 #include "RegionRules.h"
 #include "TilesGenerationRuleSet.h"
+#include "VillageSubsystem.h"
 #include "Generation/TileGenerationContext.h"
 #include "Generation/TileGenerationPass.h"
 #include "Generation/TileGenerationPasses.h"
@@ -20,6 +21,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerStart.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -84,6 +86,7 @@ ATileWorldGenerator::ATileWorldGenerator()
 	Passes.Add(CreateDefaultSubobject<URoadPass>(TEXT("RoadPass")));
 	Passes.Add(CreateDefaultSubobject<UFarmSitePass>(TEXT("FarmSitePass")));
 	Passes.Add(CreateDefaultSubobject<UVillagePass>(TEXT("VillagePass")));
+	Passes.Add(CreateDefaultSubobject<UVillageRoadPass>(TEXT("VillageRoadPass")));
 	Passes.Add(CreateDefaultSubobject<UResourcePass>(TEXT("ResourcePass")));
 }
 
@@ -202,7 +205,7 @@ void ATileWorldGenerator::GenerateWorld()
 		GenerationStart = StartTime;
 		LoadStep = ELoadStep::Generating;
 		Runner = MakeShared<FTileGenerationRunner>(MakeLayout(), WorldSeed);
-		if (!Runner->Start(PassList, BiomeDataSet, DefaultTileGenerationRuleSet, FarmSiteSettings, ChosenFarmSite))
+		if (!Runner->Start(PassList, BiomeDataSet, DefaultTileGenerationRuleSet, FarmSiteSettings, ChosenFarmSite, FindHomeTile()))
 		{
 			Runner.Reset();
 			return;
@@ -235,6 +238,7 @@ void ATileWorldGenerator::GenerateWorld()
 	Context.Instigator = this;
 	Context.FarmSiteSettings = FarmSiteSettings;
 	Context.ChosenFarmSite = ChosenFarmSite;
+	Context.HomeTile = FindHomeTile();
 
 	// Only pay for describing every change when a tool records them.
 	if (TileWorld->WantsChangeNotifications())
@@ -361,6 +365,16 @@ void ATileWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+FIntPoint ATileWorldGenerator::FindHomeTile() const
+{
+	const auto* Start = UGameplayStatics::GetActorOfClass(this, APlayerStart::StaticClass());
+	if (!Start) return FIntPoint::NoneValue;
+
+	const auto Layout = MakeLayout();
+	const auto Tile = Layout.WorldToTile(Start->GetActorLocation());
+	return Layout.Contains(Tile) ? Tile : FIntPoint::NoneValue;
+}
+
 bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 {
 	auto* World = GetWorld();
@@ -388,6 +402,7 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 		UE_LOG(LogTileWorldGenerator, Display, TEXT("%d resources"), Context.Resources.Num());
 	}
 
+	const auto Reserved = Context.GetReservedTiles();
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(UTileWorldSubsystem::SetGrid);
 		TileWorld->SetGrid(MoveTemp(Context.Grid));
@@ -398,6 +413,12 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 	if (auto* ResourceWorld = World->GetSubsystem<UResourceSubsystem>())
 	{
 		ResourceWorld->SetGeneratedResources(Context.Resources);
+	}
+	// After the resources, which it clears from the buildings, and after SetGrid, where the save system has
+	// hashed the map: the buildings' tiles are not part of it.
+	if (auto* VillageWorld = World->GetSubsystem<UVillageSubsystem>())
+	{
+		VillageWorld->BuildPlan(TileWorld->GetGrid(), Context.Villages, Context.Seed, Reserved);
 	}
 	const auto End = FPlatformTime::Seconds();
 	Published.SaveCheckMs = (TilesStart - Published.Start) * TileWorldGeneratorPrivate::MillisecondsPerSecond;

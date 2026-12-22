@@ -120,6 +120,11 @@ public:
 	EFarmStationKind GetKind() const { return Kind; }
 	void SetKind(EFarmStationKind InKind);
 
+	// Makes it a village's seed stall, which keeps these hours and is walked around. Before it finishes spawning.
+	void SetVillageStall(const FShopHours& InHours);
+
+	bool IsOpen() const;
+
 	// What the seed stall sells over the year; the season decides what is there today. Empty: the placeholder crop.
 	TArray<const UCropType*> GetStallSeeds() const;
 

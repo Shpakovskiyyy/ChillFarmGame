@@ -10,14 +10,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogTileVillages, Log, All);
 
 void UVillagePass::Execute(FTileGenerationContext& Context) const
 {
-	// Villages never stand on a good farm site's plot: the player's farm keeps the best land, and the
-	// villages take what is left around it.
-	TArray<FTileFarmSite> GoodSites;
-	for (const auto& Site : Context.FarmSites)
-	{
-		if (Site.IsGood(Context.FarmSiteSettings)) GoodSites.Add(Site);
-	}
+	// Villages never stand on the farm or a good farm site's plot: the player's farm keeps the best land,
+	// and the villages take what is left around it.
+	TArray<FTileFarmSite> KeptPlots;
+	for (const auto& Site : Context.FarmSites) if (Site.IsGood(Context.FarmSiteSettings)) KeptPlots.Add(Site);
+	const auto Home = Context.FindHomePlot();
+	if (Home.IsSet()) KeptPlots.Add(Home.GetValue());
 
-	Context.Villages = TileVillageSites::FindVillages(Context.Grid, Settings, GoodSites);
+	Context.Villages = TileVillageSites::FindVillages(Context.Grid, Settings, KeptPlots, Home);
 	UE_LOG(LogTileVillages, Log, TEXT("Placed %d village(s) for seed %d."), Context.Villages.Num(), Context.Seed);
 }

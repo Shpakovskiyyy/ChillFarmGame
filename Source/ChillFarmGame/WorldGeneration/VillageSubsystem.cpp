@@ -1,11 +1,12 @@
 #include "VillageSubsystem.h"
 
 #include "ResourceSubsystem.h"
-#include "UObject/UObjectIterator.h"
-#include "Engine/World.h"
 #include "TileMutation.h"
 #include "TileMutationHistory/ETileMutationSource.h"
 #include "TileWorldSubsystem.h"
+#include "VillageGround.h"
+#include "Engine/World.h"
+#include "UObject/UObjectIterator.h"
 
 
 void UVillageSubsystem::IndexPlan()
@@ -80,13 +81,14 @@ UResourceSubsystem* UVillageSubsystem::FindResourceSubsystem(const UTileWorldSub
 	return nullptr;
 }
 
-void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed)
+void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed,
+	TConstArrayView<FIntPoint> InReserved)
 {
 	auto* ResourceWorld = Resources.Get();
 	TArray<FIntPoint> ResourceTiles;
 	if (ResourceWorld) ResourceWorld->GetResources().GetKeys(ResourceTiles);
 
-	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles);
+	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles, InReserved);
 	Villages = MoveTemp(Result.Villages);
 	IndexPlan();
 
@@ -98,6 +100,16 @@ void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntP
 	if (ResourceWorld)
 	{
 		for (const auto& Tile : Result.ResourcesToClear) ResourceWorld->RemoveResource(Tile, Context);
+
+		// Doors and the well stay free of resources: remove what stands on them, then hand the set
+		// over so nothing new can be added there.
+		TArray<FVillageBuilding> AllBuildings;
+		for (const auto& Village : Villages) AllBuildings.Append(Village.Buildings);
+
+		auto Keep = VillageGround::GetTiles(AllBuildings, InGrid.GetSize());
+		Keep.Append(VillageGround::GetDoorways(AllBuildings, InGrid.GetSize()));
+		for (const auto& Tile : Keep) ResourceWorld->RemoveResource(Tile, Context);
+		ResourceWorld->SetKeepClear(Keep);
 	}
 
 	auto* Tiles = TileWorld.Get();

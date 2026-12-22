@@ -27,6 +27,10 @@ namespace VillageSchedule
 	inline constexpr float LunchStart = 12.f;          // the one-hour lunch break, LunchStart..LunchEnd
 	inline constexpr float LunchEnd = 13.f;
 
+	// The hours every village shop keeps, the seed stall included. Closed on the third day of the week, never
+	// on weekday 6: that is the sale day (ShopSale).
+	CHILLFARMGAME_API FShopHours GetShopHours();
+
 	// Where one villager is. InHours is that villager's shop (defaults to FShopHours()).
 	CHILLFARMGAME_API EVillagerLocation GetPlace(int32 InVillager, int32 InDay, float InClockHour, bool bRaining, const FShopHours& InHours);
 

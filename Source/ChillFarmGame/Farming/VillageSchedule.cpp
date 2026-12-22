@@ -4,6 +4,13 @@
 
 namespace VillageSchedule
 {
+	FShopHours GetShopHours()
+	{
+		FShopHours Hours;
+		Hours.ClosedWeekday = 2;
+		return Hours;
+	}
+
 	EVillagerLocation GetPlace(int32 InVillager, int32 InDay, float InClockHour, bool bRaining, const FShopHours& InHours)
 	{
 		// Early morning and evening: everyone is home.

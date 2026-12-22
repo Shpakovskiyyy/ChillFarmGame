@@ -10,6 +10,7 @@
 #include "FarmSaveMigration.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "VillageSubsystem.h"
 #include "WorldGenerationVersion.h"
 
 #include "Engine/World.h"
@@ -97,6 +98,7 @@ void UFarmSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* DayCycle = Collection.InitializeDependency<UDayCycleSubsystem>();
 	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
 	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, DayCycle, RevertSystem);
+	SetVillages(Collection.InitializeDependency<UVillageSubsystem>());
 }
 
 void UFarmSaveSubsystem::Deinitialize()
@@ -111,6 +113,11 @@ void UFarmSaveSubsystem::Deinitialize()
 
 	GeneratedTiles.Reset();
 	Super::Deinitialize();
+}
+
+void UFarmSaveSubsystem::SetVillages(const UVillageSubsystem* InVillages)
+{
+	Villages = InVillages;
 }
 
 void UFarmSaveSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
@@ -269,6 +276,11 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	// Crops first: the save says which crops stand, and none of today's may survive the load.
 	CropWorld->RemoveAll();
 
+	// The buildings follow from the seed and the code that lays them out, so one may stand where an older save
+	// has a field. The building stays, and the field is dropped like one that is under water now.
+	const auto* VillageWorld = Villages.Get();
+	const auto IsUnderBuilding = [VillageWorld](const FIntPoint& InTile) { return VillageWorld && VillageWorld->FindBuilding(InTile); };
+
 	// Every tile ends up either as the save has it or as generation made it. One batch, so the visuals
 	// redraw each chunk once.
 	TMap<FIntPoint, FTileData> Targets;
@@ -277,7 +289,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	{
 		for (const auto& Saved : InSave.Tiles)
 		{
-			if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
+			if (IsUnderBuilding(Saved.Coordinates)) ++Report.TilesDropped;
+			else if (Grid.Contains(Saved.Coordinates)) Targets.Add(Saved.Coordinates, Saved.Tile);
 		}
 	}
 	else
@@ -295,7 +308,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 
 		for (const auto& Saved : InSave.Tiles)
 		{
-			if (!Grid.Contains(Saved.Coordinates) || Stations.Contains(Saved.Coordinates))
+			if (!Grid.Contains(Saved.Coordinates) || Stations.Contains(Saved.Coordinates) || IsUnderBuilding(Saved.Coordinates))
 			{
 				++Report.TilesDropped;
 				continue;
@@ -345,7 +358,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 			++MissingTypes;
 			continue;
 		}
-		if (CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State) || bSameMap) continue;
+		if (CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State)) continue;
+		if (bSameMap && !IsUnderBuilding(Saved.Coordinates)) continue;
 
 		// Its field could not be carried over: the player gets the seed back.
 		Report.ReturnedSeeds.Add(EItemKind::Seed, Type, 1);

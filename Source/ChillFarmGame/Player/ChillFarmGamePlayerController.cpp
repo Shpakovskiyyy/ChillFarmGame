@@ -198,6 +198,13 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 	return true;
 }
 
+bool AChillFarmGamePlayerController::TapStation(AFarmStation& InStation)
+{
+	// The first choice: ship all, buy one, sleep.
+	const auto Options = FarmStations::GetOptions(InStation.GetKind(), InStation.GetStallSeeds(), InStation.MakeContext(Farmer));
+	return !Options.IsEmpty() && UseStation(InStation, Options[0]);
+}
+
 void AChillFarmGamePlayerController::OpenStationWheel(AFarmStation& InStation)
 {
 	const auto* TileWorld = GetWorld() ? GetWorld()->GetSubsystem<UTileWorldSubsystem>() : nullptr;
@@ -804,11 +811,9 @@ void AChillFarmGamePlayerController::OnUseTool()
 {
 	if (!CanAimAtWorld() || !Farmer) return;
 
-	// A tap on a station does its first choice: ship all, buy one, sleep.
 	if (auto* Station = FindStationUnderCursor())
 	{
-		const auto Options = FarmStations::GetOptions(Station->GetKind(), Station->GetStallSeeds(), Station->MakeContext(Farmer));
-		if (!Options.IsEmpty()) UseStation(*Station, Options[0]);
+		TapStation(*Station);
 		return;
 	}
 

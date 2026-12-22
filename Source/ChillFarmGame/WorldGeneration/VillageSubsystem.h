@@ -34,8 +34,13 @@ public:
 	void BindToTileWorld(UTileWorldSubsystem& InTileWorld);
 
 	// Builds the plan for InCentres from the map as generated (InGrid, before a save is applied):
-	// removes the resources under any footprint, then marks every footprint tile Occupied.
-	void BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed);
+	// removes the resources under any footprint, on door rows and around wells, then marks every footprint
+	// tile Occupied. No building takes a tile of InReserved. Call it after the generated resources are set.
+	void BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed,
+		TConstArrayView<FIntPoint> InReserved = {});
+
+	// In the order the generator picked them, best first.
+	const TArray<FVillagePlan>& GetVillages() const { return Villages; }
 
 	// The building that stands on the tile, or nullptr when none does (also after the world was
 	// cleared).

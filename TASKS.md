@@ -271,18 +271,19 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | T-066 | [x] | Name magic numbers in Codex C++: sky, wind, snow, editor setup | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
 | T-067 | [x] | Main menu 3D signpost planks: concepts (4 states, thick ropes, one lettering style) | codex:gpt-6.2-sol/medium | https://trello.com/c/42uoaZF3 | Accepted 2026-12-18: ladder layout (each plank hangs from the one above). Farmer in scenes is mood only. |
 | T-068 | [x] | Lake shapes: smooth natural outlines for the big lakes | codex:gpt-6.3-astra/high | https://trello.com/c/94lW47gK | Round 2: lakes differ in kind. 81/81 specs, regions off unchanged, roughness cut ~80%. Not tried in game or committed. |
-| T-069 | [ ] | Regions step B: colour, rock, tree line and snow per region | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Brief written 2026-12-18, not started. Four looks, near and far terrain. |
+| T-069 | [~] | Regions step B: colour, rock, tree line and snow per region | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Astra started 2026-12-22 in worktree .claude/worktrees/t069-regions-look, branch T-069-regions-look. |
+| T-072 | [ ] | Regions steps C and D, shape only: badlands canyons and mesas, autumn hills | codex:gpt-6.3-astra/high | https://trello.com/c/ukdbBqb1 | Brief written 2026-12-22; starts after T-069 is checked and committed, same branch. |
 | QWEN-200 | [ ] | Village plan: lay out every village and hold its buildings | qwen | https://trello.com/c/5QnHZvb9 | Plan approved 2026-12-20; not built. |
 | T-070 | [x] | Fix the applied Qwen drafts until they build and specs pass | codex:gpt-6.3-astra/high | https://trello.com/c/8od6EbTZ | Fixed by Codex; editor build and all 231 specs passed 2026-12-21. Uncommitted. |
 | T-071 | [x] | Soil water 4/4: watering, rain and nights use the water level (was QWEN-109) | codex:gpt-6.3-astra/high | https://trello.com/c/yI01hqRs | Build + 1036 specs pass 2026-12-22. Uncommitted. Not tried in editor. QWEN-034 unblocked. |
-| QWEN-201 | [ ] | Keep doors and the well free of trees and rocks | qwen | https://trello.com/c/1ZcueVRz | Built on Strata Q3_K 2026-12-21: SUCCESS, specs passed. Not yet reviewed or applied. |
-| QWEN-204 | [ ] | Which tile each villager stands on | qwen | https://trello.com/c/Zb1OM5OA | Built on Strata Q3_K 2026-12-21: SUCCESS, specs passed. Not yet reviewed or applied. |
-| QWEN-205 | [ ] | Placeholder boxes for village buildings | qwen | https://trello.com/c/24TmtLRa | Planned and approved 2026-12-21; queue stopped before its build finished. |
-| QWEN-206 | [ ] | Road path from a village to the road network | qwen | https://trello.com/c/ysnlnSJL | Planned and approved 2026-12-21; queue stopped before its build finished. |
-| QWEN-207 | [ ] | Walking route between two tiles inside a village | qwen | https://trello.com/c/FuP6IVPq | Written 2026-12-22; plan approval delegated by the user for the night queue. |
-| QWEN-208 | [ ] | What the village seed stall sells | qwen | https://trello.com/c/dMpwfNt1 | Written 2026-12-22; plan approval delegated by the user for the night queue. |
-| QWEN-209 | [ ] | Buying and selling several at once | qwen | https://trello.com/c/LhjgyeOr | Written 2026-12-22; plan approval delegated by the user for the night queue. |
-| QWEN-210 | [ ] | Shop sign text: open, closed, and when it opens again | qwen | https://trello.com/c/9loMXUcy | Written 2026-12-22; plan approval delegated by the user for the night queue. |
-| QWEN-211 | [ ] | Daily purchase limits at a shop | qwen | https://trello.com/c/Z63aLwYc | Written 2026-12-22; plan approval delegated by the user for the night queue. |
-| QWEN-212 | [ ] | When a villager must leave to arrive on time | qwen | https://trello.com/c/GdDEHElY | Written 2026-12-22; plan approval delegated by the user for the night queue. |
-| QWEN-213 | [ ] | Which village buildings open at which rank | qwen | https://trello.com/c/htBhpw9k | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-201 | [x] | Keep doors and the well free of trees and rocks | qwen+claude | https://trello.com/c/1ZcueVRz | Applied 2026-12-22 with the village slice. |
+| QWEN-204 | [x] | Which tile each villager stands on | qwen+claude | https://trello.com/c/Zb1OM5OA | Applied 2026-12-22, restyled by Claude; stall and villagers share hours. Uncommitted. |
+| QWEN-205 | [x] | Placeholder boxes for village buildings | qwen+claude | https://trello.com/c/24TmtLRa | Applied 2026-12-22 with the village slice. |
+| QWEN-206 | [x] | Road path from a village to the road network | claude | https://trello.com/c/ysnlnSJL | Replaced 2026-12-22 by the Village Roads pass (Claude). Draft not used. |
+| QWEN-207 | [!] | Walking route between two tiles inside a village | qwen | https://trello.com/c/FuP6IVPq | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| QWEN-208 | [!] | What the village seed stall sells | qwen | https://trello.com/c/dMpwfNt1 | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| QWEN-209 | [!] | Buying and selling several at once | qwen | https://trello.com/c/LhjgyeOr | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| QWEN-210 | [!] | Shop sign text: open, closed, and when it opens again | qwen | https://trello.com/c/9loMXUcy | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| QWEN-211 | [!] | Daily purchase limits at a shop | qwen | https://trello.com/c/Z63aLwYc | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| QWEN-212 | [!] | When a villager must leave to arrive on time | qwen | https://trello.com/c/GdDEHElY | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| QWEN-213 | [!] | Which village buildings open at which rank | qwen | https://trello.com/c/htBhpw9k | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
