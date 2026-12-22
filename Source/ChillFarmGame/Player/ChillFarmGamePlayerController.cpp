@@ -32,6 +32,7 @@
 #include "AimDotWidget.h"
 #include "AnimalSubsystem.h"
 #include "CFGCollision.h"
+#include "ClickTrace.h"
 #include "ChillFarmGameCharacter.h"
 #include "OcclusionRules.h"
 #include "SkyController.h"
@@ -187,7 +188,7 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 AFarmStation* AChillFarmGamePlayerController::FindStationUnderCursor() const
 {
 	FHitResult Hit;
-	if (!TraceTarget(ECC_Visibility, Hit)) return nullptr;
+	if (!TraceThing(Hit)) return nullptr;
 	return Cast<AFarmStation>(Hit.GetActor());
 }
 
@@ -249,7 +250,7 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 AFarmAnimal* AChillFarmGamePlayerController::FindAnimalUnderCursor() const
 {
 	FHitResult Hit;
-	return TraceTarget(ECC_Visibility, Hit) ? Cast<AFarmAnimal>(Hit.GetActor()) : nullptr;
+	return TraceThing(Hit) ? Cast<AFarmAnimal>(Hit.GetActor()) : nullptr;
 }
 
 void AChillFarmGamePlayerController::CastRod(const FIntPoint& InTile)
@@ -718,6 +719,16 @@ bool AChillFarmGamePlayerController::TraceTarget(ECollisionChannel InChannel, FH
 	if (Width <= 0 || Height <= 0) return false;
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ShoulderAim), true, GetPawn());
 	return GetHitResultAtScreenPosition(FVector2D(Width * 0.5, Height * 0.5), InChannel, Params, OutHit);
+}
+
+bool AChillFarmGamePlayerController::TraceThing(FHitResult& OutHit) const
+{
+	if (!TraceTarget(ECC_Visibility, OutHit)) return false;
+	if (!ClickTrace::IsWild(OutHit.GetComponent())) return true;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ClickThing), true, bAiming ? GetPawn() : nullptr);
+	const FVector Start = OutHit.TraceStart;
+	const FVector End = OutHit.TraceEnd;
+	return GetWorld() && ClickTrace::Trace(*GetWorld(), Start, End, Params, OutHit);
 }
 
 bool AChillFarmGamePlayerController::GetGroundUnderCursor(FVector& OutLocation) const

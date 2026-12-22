@@ -233,6 +233,8 @@ protected:
 
 	// Both station and terrain picking follow the dot while aiming, the cursor otherwise.
 	bool TraceTarget(ECollisionChannel InChannel, FHitResult& OutHit) const;
+	// The station, animal or placed thing under the cursor or dot, through trees and rocks (ClickTrace).
+	bool TraceThing(FHitResult& OutHit) const;
 	// The ground under the cursor or dot, through trees and rocks (CFGCollision::Ground).
 	bool GetGroundUnderCursor(FVector& OutLocation) const;
 	// CFGCollision::Ground on a tile world; Visibility on a map without one.

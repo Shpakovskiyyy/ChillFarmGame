@@ -11,6 +11,7 @@
 //   CFG.Village.SetTime D H    sets the day and the clock hour (6..26); no night runs
 
 #include "ChillFarmGamePlayerController.h"
+#include "ClickTrace.h"
 #include "CraftBook.h"
 #include "CropBook.h"
 #include "CropType.h"
@@ -155,13 +156,17 @@ namespace VillageDebugPrivate
 		constexpr double Up = 700.0;
 		constexpr int32 Sides = 8;
 		int32 Hits = 0;
+		FString Blockers;
 		for (int32 Side = 0; Side < Sides; ++Side)
 		{
 			const auto Start = InSpot + FRotator(0.0, Side * 360.0 / Sides, 0.0).RotateVector(FVector(Back, 0.0, Up));
 			FHitResult Hit;
-			if (InWorld.LineTraceSingleByChannel(Hit, Start, InSpot + (InSpot - Start) * 0.2, ECC_Visibility) && Hit.GetActor() == &InStation) ++Hits;
+			const auto bHit = ClickTrace::Trace(InWorld, Start, InSpot + (InSpot - Start) * 0.2, FCollisionQueryParams(SCENE_QUERY_STAT(VillageClick), true), Hit);
+			if (bHit && Hit.GetActor() == &InStation) ++Hits;
+			else Blockers += TEXT(" ") + (bHit ? GetNameSafe(Hit.GetActor()) : FString(TEXT("nothing")));
 		}
-		return FString::Printf(TEXT("%d of %d"), Hits, Sides);
+		const auto Reached = FString::Printf(TEXT("%d of %d"), Hits, Sides);
+		return Blockers.IsEmpty() ? Reached : FString::Printf(TEXT("%s (else%s)"), *Reached, *Blockers);
 	}
 
 	void LogClicks(const UWorld& InWorld, const AVillage& InVillage)

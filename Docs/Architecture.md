@@ -873,6 +873,12 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **The wheel** grows with more than 12 slices and staggers its labels, for the 22 recipes of the workbench.
 - **Cost:** each grade has a market price of its own, so selling several grades side by side lowers no price as fast as selling one.
 
+### D56. Clicks on things go through trees
+
+- **Before:** the view opens trees and rocks at the cursor (D39) and tools reach the ground behind them, but a click on a station, an animal or a placed thing stopped at the tree. The village's stall, among trees and houses, could hardly be used.
+- **Decision:** `ClickTrace` passes over what the world fill grew (its components carry the PCG tag). Buildings and the ground still stop a click.
+- **Check:** `CFG.Village.Report` says from how many of eight sides a click reaches each villager, the stall and the board, and what stops the others.
+
 ## 5. What I deliberately did not change
 
 - **Rendering technology.** HISM stays. Whether to move to one generated mesh per chunk depends on cliffs and map size, which are not decided yet. The visual grid is the only class that would change.

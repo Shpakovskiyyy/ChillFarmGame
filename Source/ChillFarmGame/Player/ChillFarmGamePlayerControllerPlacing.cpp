@@ -26,7 +26,7 @@ bool AChillFarmGamePlayerController::FindThingUnderCursor(FIntPoint& OutTile) co
 
 	// What is seen first, then the ground: a thin fence is easily missed.
 	FHitResult Hit;
-	if (TraceTarget(ECC_Visibility, Hit))
+	if (TraceThing(Hit))
 	{
 		const auto* Visuals = Cast<APlaceableVisuals>(Hit.GetActor());
 		if (Visuals && Visuals->FindTileOf(Hit.GetComponent(), OutTile)) return Placeables->HasThing(OutTile);
