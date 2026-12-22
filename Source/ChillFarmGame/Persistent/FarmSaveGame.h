@@ -142,6 +142,13 @@ struct FSavedPlaceable
 
 	UPROPERTY()
 	int32 NightsWorked = 0;
+
+	// What a workshop is working on and for how long. Empty in saves made before there were workshops.
+	UPROPERTY()
+	FSoftObjectPath Item;
+
+	UPROPERTY()
+	int32 MinutesWorked = 0;
 };
 
 

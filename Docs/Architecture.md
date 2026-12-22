@@ -166,6 +166,8 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.VillageLife` covers the village as neighbours (D54): talk, gifts, orders, donations, tickets, news, the shipping bonus and their save.
 
+`ChillFarmGame.Farming.Workshops` covers the workshops (D55): prices, what each takes and makes, the night, and a load that goes on after a save.
+
 `ChillFarmGame.Farming.Economy` covers the economy in the game (D47): earnings and milestones through the night and a save, the value shown being the gold paid, the market recovering also across a load, the stall's seasons, sale days, hints and hours, the bank, and the season's last night worked out in full. The rules under it have specs of their own (`Farmer.FarmAccounts`, `Farming.MarketPrice`, `Farming.ShopHours`, `Farming.ShopStock`, `Farming.Milestones` and so on).
 
 `ChillFarmGame.World.VillageRoads` covers villages in the game (D48): roads to the farm, the farm's own village, the stall and its seller keeping the same hours. The rules have their own specs, and `ChillFarmGame.Reports.Villages` measures 12 seeds.
@@ -858,6 +860,18 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Hearts** with the seed seller lower the prices at their own stall only.
 - **Shipping** something every night adds 2% a night, up to 20% (`FShippingPayout::StreakBonus`). It is part of the value shown on the bin.
 - **Cost:** money from orders is not in the ledger, so it is neither taxed nor a milestone. `Bundle` waits for things to collect.
+
+### D55. Workshops turn goods into better ones
+
+- **Before:** a harvest was sold as it was or preserved in a jar; fish, herbs and apples had no other use.
+- **Decision:** six more placed things. The mill (3 wheat, 2 flour), the oven (2 flour and 1 wood, a loaf) and the cider press (5 apples, a bottle) work at once. The smokehouse, the drying rack and the cider cask hold up to 10 pieces of one kind and work by the clock, day and night. `Workshops` says what goes in and what comes out; the sums are the rules of each one.
+- **Time** is counted in clock minutes by `UPlaceableSubsystem::Work`, like fuel in a fire. A night adds the rest of the day and the four hours until morning, so going to bed early loses nothing.
+- **Results** are ordinary goods in the craft book: two grades of smoked fish (4 and 12 hours) and five of aged cider (by the week). Inventory, saves and the market need nothing new for them. The raw fish are assets, so their prices are repeated in the book; a spec compares them.
+- **Rain** slows a drying rack. What has dried stays dry (`FPlacedThing::Amount`).
+- **A tap** takes goods out only when waiting makes them no better. The wheel takes them earlier.
+- **Wheat** is a new crop (`UCropType::bGrain`). It cannot go into a preserve jar, which would pay more than the bread. Prices of flour, bread, cider and dried goods are chosen here, not by a rule.
+- **The wheel** grows with more than 12 slices and staggers its labels, for the 22 recipes of the workbench.
+- **Cost:** each grade has a market price of its own, so selling several grades side by side lowers no price as fast as selling one.
 
 ## 5. What I deliberately did not change
 

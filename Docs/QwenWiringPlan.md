@@ -2,7 +2,7 @@
 
 Qwen wrote about 200 small rules with specs. A rule only counts as in the game when code the engine runs can reach it.
 This list was made on 2026-12-22, after crafting was merged with `development`, by following includes from every `UCLASS`.
-About 129 rules were not reached then; batches 3 to 6 have been wired since.
+About 129 rules were not reached then; batches 3 to 8 have been wired since.
 
 ## Order
 
@@ -11,14 +11,14 @@ About 129 rules were not reached then; batches 3 to 6 have been wired since.
 | 1. Economy | market, bank, tax, stall seasons | done (D47) | |
 | 2. Crafting | goods, placed things, birds, worn paths | done (D49), not played yet | a play test |
 | 3. Animals and fishing | hens, dog, fishing, eggs | done (D50): `AnimalCare`, `AnimalProduce`, `FeedStore`, `Fishing`, `FishSize`, `Incubator`, `PetAffection` | a play test |
-| 3b. Cows and sheep | milk and wool | `MilkYield`, `WoolRegrowth` | a barn, and more kinds of animal in `FAnimalYard` |
+| 3b. Cows and sheep | milk and wool | `MilkYield`, `WoolRegrowth`, and the workshops for them: `ButterChurn`, `CheeseAging`, `Loom` | a barn, and more kinds of animal in `FAnimalYard` |
 | 4. Weather you feel | slower in snow, frost, season weather | done (D51): `SnowWalking`, `Temperature`, `FrostRisk` | a play test |
 | 5. The field | soil gets tired, crops rot, quality matters | done (D52): `SoilFertility`, `CropRotation`, `CropGrowthPoints`, `CropRipeness`, `HarvestQuality`, `FertilizerBoost`, `CompostBin`, `SeedMaker`, `Companions`, `CropShade`, `StormDamage`, `StormShelter`, `Heatwave` | a play test |
 | 5b. Left from the field | pests, giant crops | `PestSpread`, `GiantCrop` | a rule for how pests start and are cured; art and crops that cover several tiles |
 | 6. The wild | trees grow back, berries, mushrooms, sap | done (D53): `TreeRegrowth`, `BerryRegrowth`, `Forage`, `Mushrooms`, `SapTap`, `CrabPot`, `FruitTree` | a play test; meshes for fruit trees, herbs and mushrooms |
 | 7. Village life | friends, gifts, letters, festivals, orders | done (D54): `VillageFriends`, `Friendship`, `Gifts`, `VillageLetters`, `Mailbox`, `Festivals`, `VillageRank`, `DeliveryRequest`, `CharityTier`, `Lottery`, `ShippingStreak` | a play test |
 | 7b. Left from the village | collecting sets of things for a reward | `Bundle` | what is collected and what it gives |
-| 8. Workshops | bread, cheese, cider, cloth | `StationBank`, `StationRecipes`, `BreadOven`, `ButterChurn`, `CheeseAging`, `CiderPress`, `DryingRack`, `Loom`, `Mill`, `SmokeHouse`, `WineCellar` | placeables and goods (batch 2), milk and wool (batch 3) |
+| 8. Workshops | flour, bread, cider, smoked fish, dried herbs | done (D55): `Mill`, `BreadOven`, `CiderPress`, `SmokeHouse`, `DryingRack`, `WineCellar` | a play test |
 | 9. Buildings and the mine | upgrades, bridges, ore | `BuildingCost`, `BuildingPayment`, `BridgeRepair`, `Insurance`, `MineRun`, `ClayDig`, `GemValue`, `OreHits`, `BackpackUpgrade` | buildings to upgrade and a mine level |
 | 10. Sky and mood | fog, fireflies, leaves, aurora | `MorningFog`, `Dew`, `Fireflies`, `LeafFall`, `Aurora`, `Rainbow`, `StarRules`, `SeasonBlend`, `Daylight`, `ShadowLength`, `LampRules`, `ChimneySmoke`, `ThunderDelay`, `WildlifeRules`, `CropSway`, `MoonPhaseName`, `CompassName` | effects and materials, judged by eye |
 
@@ -40,6 +40,7 @@ Something in the game already does their job. Wiring them too would give the far
 | `Perennials` | `FruitTree` (D53) and the crops that regrow (D52) |
 | `SmithyOrders` | the workbench upgrades, unless upgrades should take days |
 | `FarmerNeeds`, `Hunger` | energy in the ability system (D45) |
+| `StationBank`, `StationRecipes` | the workshops as placed things (D55). Their four fixed stations and their amounts do not fit the rules of each workshop |
 | `Haggle` | hearts with the seed seller lower the prices (D54) |
 | `Quests`, `ContractPayout` | the noticeboard's orders (D54), which are filled all at once |
 | `DeliveryFee` | nothing: the farmer carries orders to the village (D54) |

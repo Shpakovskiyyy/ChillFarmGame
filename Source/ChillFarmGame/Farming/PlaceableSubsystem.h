@@ -82,6 +82,8 @@ public:
 
 	// Every fire burns this many clock minutes.
 	void Burn(int32 InMinutes);
+	// Every workshop works this many clock minutes.
+	void Work(int32 InMinutes, EWeatherType InWeather);
 
 public:
 	// Save game. The caller sorts the entries.
@@ -131,7 +133,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<APlaceableVisuals> Visuals = nullptr;
 
-	// The clock minute of the day the fires have burnt to. Unset after a load, which moves the clock.
+	// The clock minute of the day the fires have burnt and the workshops worked to. Unset after a load, which moves
+	// the clock.
 	TOptional<int32> BurntToMinute;
 
 	// Set while this subsystem changes a tile itself, so its own change does not remove the thing again.

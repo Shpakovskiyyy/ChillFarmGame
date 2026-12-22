@@ -33,6 +33,14 @@ enum class EPlaceableKind : uint8
 	CrabPot,
 	// Planted once, bears fruit every year.
 	FruitTree,
+	// Workshops (Workshops). The first three work at once, the others by the clock.
+	Mill,
+	BreadOven,
+	CiderPress,
+	SmokeHouse,
+	DryingRack,
+	// Cider that waits in it gets better by the week.
+	CiderCask,
 };
 
 

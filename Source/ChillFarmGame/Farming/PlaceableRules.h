@@ -8,6 +8,7 @@
 #include "PlaceableRules.generated.h"
 
 class UCropType;
+class UItemType;
 class UPlaceableType;
 struct FTileData;
 
@@ -22,7 +23,7 @@ struct FPlacedThing
 	TObjectPtr<const UPlaceableType> Type = nullptr;
 
 	// Honey in a beehive, water in a rain barrel, minutes of fuel in a campfire, finished compost in a bin, litres
-	// in a sap tap, crabs in a pot, fruit on a tree.
+	// in a sap tap, crabs in a pot, fruit on a tree, dried pieces on a rack.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 Amount = 0;
 
@@ -33,13 +34,22 @@ struct FPlacedThing
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 NightsLeft = 0;
 
-	// Crops in a compost bin that are not compost yet, bait in a crab pot, nights since a tree's last fruit.
+	// Crops in a compost bin that are not compost yet, bait in a crab pot, nights since a tree's last fruit, pieces
+	// in a workshop.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 Waiting = 0;
 
 	// Nights a compost bin or a sap tap has worked on the next batch, and the age of a fruit tree.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
 	int32 NightsWorked = 0;
+
+	// The goods a workshop is working on; none for an empty one.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	TObjectPtr<const UItemType> Item = nullptr;
+
+	// Clock minutes a workshop has worked on them.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeable")
+	int32 MinutesWorked = 0;
 };
 
 

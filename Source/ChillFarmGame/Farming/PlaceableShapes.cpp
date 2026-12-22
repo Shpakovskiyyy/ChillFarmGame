@@ -18,6 +18,7 @@ namespace PlaceableShapesPrivate
 	const FColor Straw(220, 185, 95);
 	const FColor Glass(170, 205, 190);
 	const FColor Flame(255, 130, 30);
+	const FColor Clay(190, 110, 75);
 	const FColor Leaves(95, 150, 65);
 	const FColor Fruit(215, 70, 45);
 
@@ -115,6 +116,25 @@ namespace PlaceableShapes
 				for (const auto& Spot : { FVector(38.0, 6.0, 150.0), FVector(-20.0, 32.0, 165.0), FVector(-18.0, -33.0, 145.0) }) Shapes.Add({ Sphere, Spot, FVector(0.2), Fruit });
 				return Shapes;
 			}
+			case EPlaceableKind::Mill:
+				return { { Cylinder, FVector(0.0, 0.0, 22.0), FVector(0.7, 0.7, 0.44), Stone }, { Cylinder, FVector(0.0, 0.0, 52.0), FVector(0.6, 0.6, 0.14), Stone },
+					{ Cube, FVector(22.0, 0.0, 70.0), FVector(0.06, 0.06, 0.3), DarkWood } };
+			case EPlaceableKind::BreadOven:
+				return { { Cube, FVector(0.0, 0.0, 20.0), FVector(0.85, 0.85, 0.4), Stone }, { Sphere, FVector(0.0, 0.0, 45.0), FVector(0.8, 0.8, 0.8), Clay },
+					{ Cylinder, FVector(-20.0, 0.0, 95.0), FVector(0.15, 0.15, 0.4), Stone } };
+			case EPlaceableKind::CiderPress:
+				return { { Cylinder, FVector(0.0, 0.0, 30.0), FVector(0.6, 0.6, 0.6), Wood }, { Cube, FVector(-36.0, 0.0, 60.0), FVector(0.1, 0.1, 1.2), DarkWood },
+					{ Cube, FVector(36.0, 0.0, 60.0), FVector(0.1, 0.1, 1.2), DarkWood }, { Cube, FVector(0.0, 0.0, 118.0), FVector(0.85, 0.12, 0.1), DarkWood },
+					{ Cylinder, FVector(0.0, 0.0, 88.0), FVector(0.1, 0.1, 0.55), Stone } };
+			case EPlaceableKind::SmokeHouse:
+				return { { Cube, FVector(0.0, 0.0, 60.0), FVector(0.8, 0.8, 1.2), DarkWood }, { Cone, FVector(0.0, 0.0, 145.0), FVector(1.0, 1.0, 0.5), Stone },
+					{ Cube, FVector(0.0, 41.0, 50.0), FVector(0.4, 0.04, 0.9), Wood } };
+			case EPlaceableKind::DryingRack:
+				return { { Cube, FVector(-38.0, 0.0, 60.0), FVector(0.08, 0.08, 1.2), DarkWood }, { Cube, FVector(38.0, 0.0, 60.0), FVector(0.08, 0.08, 1.2), DarkWood },
+					{ Cube, FVector(0.0, 0.0, 70.0), FVector(0.85, 0.06, 0.05), Wood }, { Cube, FVector(0.0, 0.0, 115.0), FVector(0.85, 0.06, 0.05), Wood } };
+			case EPlaceableKind::CiderCask:
+				return { { Cube, FVector(0.0, 0.0, 10.0), FVector(0.7, 0.5, 0.2), DarkWood }, { Sphere, FVector(0.0, 0.0, 50.0), FVector(0.85, 0.7, 0.7), Wood },
+					{ Cylinder, FVector(0.0, 36.0, 40.0), FVector(0.08, 0.08, 0.12), Stone } };
 			case EPlaceableKind::Campfire:
 			{
 				TArray<FPlaceableShape> Shapes = { { Cylinder, FVector(0.0, 0.0, 5.0), FVector(0.7, 0.7, 0.1), Stone }, { Cone, FVector(0.0, 0.0, 22.0), FVector(0.45, 0.45, 0.3), DarkWood } };

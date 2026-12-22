@@ -6,6 +6,7 @@
 #include "TileInfo.h"
 
 class UCropType;
+class UItemType;
 class UFarmerComponent;
 class UPlaceableSubsystem;
 class UPlaceableType;
@@ -36,6 +37,12 @@ enum class EThingVerb : uint8
 	TakeGoods,
 	// Berries into a crab pot, as many as fit and are carried.
 	AddBait,
+	// As much as the mill, the oven or the press can make out of what is carried.
+	MakeGoods,
+	// One kind of goods into an empty workshop, as many as fit and are carried.
+	LoadGoods,
+	// Whatever a workshop has made by now, or what went in when it is too early.
+	EmptyWorkshop,
 	// Takes the thing back into the backpack. Never done by a tap.
 	PickUp,
 };
@@ -46,6 +53,7 @@ struct FThingOption
 {
 	EThingVerb Verb = EThingVerb::PickUp;
 	const UCropType* Crop = nullptr;
+	const UItemType* Item = nullptr;
 	EHarvestQuality Quality = EHarvestQuality::Normal;
 
 	FText Label;
@@ -53,6 +61,8 @@ struct FThingOption
 	// What it does, or why it cannot be done now.
 	FText Description;
 	bool bEnabled = true;
+	// Off for what should be chosen on purpose, on the wheel.
+	bool bOnTap = true;
 };
 
 
@@ -64,7 +74,9 @@ namespace PlacedThings
 	CHILLFARMGAME_API TArray<FThingOption> GetOptions(const FPlacedThing& InThing, const UFarmerComponent& InFarmer);
 
 	// What a tap does: the first choice that can be done. Without one, the first that cannot, to say why. A jar
-	// is filled by a tap only when there is one crop to choose, like a seed maker. A tap never composts fresh crops. nullptr when the thing has nothing for a tap.
+	// is filled by a tap only when there is one crop to choose, like a seed maker or a workshop. A tap never composts
+	// fresh crops and never empties a workshop before its goods are at their best. nullptr when the thing has nothing
+	// for a tap.
 	CHILLFARMGAME_API const FThingOption* FindTapOption(TConstArrayView<FThingOption> InOptions);
 
 	// The info panel above the wheel.

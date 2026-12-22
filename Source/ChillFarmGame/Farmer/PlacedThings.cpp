@@ -17,6 +17,7 @@
 #include "SapTap.h"
 #include "SeedMaker.h"
 #include "TileMutation.h"
+#include "Workshops.h"
 
 #define LOCTEXT_NAMESPACE "PlacedThings"
 
@@ -76,6 +77,7 @@ namespace PlacedThingsPrivate
 
 		for (const auto* Crop : InFarmer.GetInventory().GetCrops(EItemKind::Produce))
 		{
+			if (Crop->bGrain) continue;
 			auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::FillJar, FText::Format(LOCTEXT("FillJar", "Preserve {0}"), Crop->DisplayName),
 				Crop->SellPrice > 0, FText::Format(LOCTEXT("FillJarDesc", "Takes {0} nights, then sells for {1}g"), PreserveJar::Nights,
 					PreserveJar::GetValue(Crop->SellPrice)),
@@ -200,6 +202,54 @@ namespace PlacedThingsPrivate
 		Bait.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(Fits));
 	}
 
+	void AddMakeOption(const FPlacedThing& InThing, const UFarmerComponent& InFarmer, TArray<FThingOption>& OutOptions)
+	{
+		const auto Job = Workshops::GetJob(InThing.Type->Kind, InFarmer.GetInventory());
+		const auto Kind = InThing.Type->Kind;
+		const auto Label = Kind == EPlaceableKind::Mill ? LOCTEXT("Grind", "Grind flour") : Kind == EPlaceableKind::BreadOven ? LOCTEXT("Bake", "Bake bread")
+			: LOCTEXT("Press", "Press cider");
+		const auto Needs = Kind == EPlaceableKind::Mill ? LOCTEXT("GrindNeeds", "Three wheat make two flour")
+			: Kind == EPlaceableKind::BreadOven ? LOCTEXT("BakeNeeds", "Two flour and one wood make a loaf") : LOCTEXT("PressNeeds", "Five apples make a bottle");
+		auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::MakeGoods, Label, Job.OutputCount > 0, Needs, Needs));
+		if (Job.OutputCount > 0) Option.Detail = FText::Format(LOCTEXT("MakeDetail", "{0} into {1}"), FText::AsNumber(Job.InputCount), FText::AsNumber(Job.OutputCount));
+	}
+
+	// What waiting for the next step is worth, as far as the workshop's own rule says.
+	FText DescribeWait(const FPlacedThing& InThing)
+	{
+		return FText::Format(LOCTEXT("WorkshopWait", "Better in {0} {0}|plural(one=hour,other=hours)"), Workshops::GetHoursLeft(InThing, false));
+	}
+
+	void AddLoadOptions(const FPlacedThing& InThing, const UFarmerComponent& InFarmer, TArray<FThingOption>& OutOptions)
+	{
+		if (const auto Made = Workshops::GetResult(InThing); Made.Count > 0)
+		{
+			auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::EmptyWorkshop, FText::Format(LOCTEXT("TakeGoods", "Take: {0}"), ItemRules::GetName(Made.Item)),
+				true, Made.bFinished ? LOCTEXT("WorkshopDone", "As good as it gets") : DescribeWait(InThing), FText::GetEmpty()));
+			Option.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(Made.Count));
+			Option.bOnTap = Made.bFinished;
+			return;
+		}
+
+		bool bAny = false;
+		for (const auto& Input : Workshops::GetInputs(InThing.Type->Kind))
+		{
+			const int32 Count = FMath::Min(InFarmer.GetInventory().Count(Input), Workshops::MaxLoad);
+			if (Count < 1) continue;
+			bAny = true;
+			auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::LoadGoods, FText::Format(LOCTEXT("LoadGoods", "Put in: {0}"), ItemRules::GetName(Input)), true,
+				LOCTEXT("LoadGoodsDesc", "One kind at a time. It works by day and by night"), FText::GetEmpty()));
+			Option.Item = Input.Item;
+			Option.Detail = FText::Format(LOCTEXT("Carried", "x{0}"), FText::AsNumber(Count));
+		}
+		if (bAny) return;
+
+		const auto Kind = InThing.Type->Kind;
+		const auto WhyNot = Kind == EPlaceableKind::SmokeHouse ? LOCTEXT("NothingToSmoke", "Bring fish or crabs") : Kind == EPlaceableKind::DryingRack
+			? LOCTEXT("NothingToDry", "Bring wild herbs or mushrooms") : LOCTEXT("NothingToAge", "Bring cider from the press");
+		OutOptions.Add(MakeOption(EThingVerb::LoadGoods, LOCTEXT("LoadNothing", "Put in"), false, FText::GetEmpty(), WhyNot));
+	}
+
 	FTileChangeContext MakeContext(const UFarmerComponent& InFarmer, const TCHAR* InStep)
 	{
 		FTileChangeContext Context;
@@ -254,6 +304,16 @@ namespace PlacedThings
 				AddTakeOption(InThing, InThing.NightsWorked < FruitTree::MatureAge ? LOCTEXT("TreeTooYoung", "Still growing") : LOCTEXT("NoFruit", "No fruit now"),
 					FruitTree::MaxFruit, Options);
 				break;
+			case EPlaceableKind::Mill:
+			case EPlaceableKind::BreadOven:
+			case EPlaceableKind::CiderPress:
+				AddMakeOption(InThing, InFarmer, Options);
+				break;
+			case EPlaceableKind::SmokeHouse:
+			case EPlaceableKind::DryingRack:
+			case EPlaceableKind::CiderCask:
+				AddLoadOptions(InThing, InFarmer, Options);
+				break;
 			default:
 				break;
 		}
@@ -269,14 +329,18 @@ namespace PlacedThings
 
 	const FThingOption* FindTapOption(TConstArrayView<FThingOption> InOptions)
 	{
-		int32 Crops = 0;
-		for (const auto& Option : InOptions) if (Option.Verb == EThingVerb::FillJar || Option.Verb == EThingVerb::MakeSeeds) ++Crops;
+		// What takes one of several things: with more than one to choose, the wheel asks which.
+		auto IsChoice = [](const FThingOption& InOption)
+		{
+			return InOption.Verb == EThingVerb::FillJar || InOption.Verb == EThingVerb::MakeSeeds || InOption.Verb == EThingVerb::LoadGoods;
+		};
+		int32 Choices = 0;
+		for (const auto& Option : InOptions) if (IsChoice(Option)) ++Choices;
 
 		const FThingOption* Blocked = nullptr;
 		for (const auto& Option : InOptions)
 		{
-			const auto bUsesCrop = Option.Verb == EThingVerb::FillJar || Option.Verb == EThingVerb::MakeSeeds;
-			if (Option.Verb == EThingVerb::PickUp || Option.Verb == EThingVerb::AddFresh || (bUsesCrop && Crops > 1)) continue;
+			if (Option.Verb == EThingVerb::PickUp || Option.Verb == EThingVerb::AddFresh || !Option.bOnTap || (IsChoice(Option) && Choices > 1)) continue;
 			if (Option.bEnabled) return &Option;
 			if (!Blocked) Blocked = &Option;
 		}
@@ -341,6 +405,30 @@ namespace PlacedThings
 				TArray<FText> Seasons;
 				for (const auto Season : InThing.Type->FruitSeasons) Seasons.Add(FarmCalendar::GetSeasonName(Season));
 				if (!Seasons.IsEmpty()) Info.Lines.Add(FText::Format(LOCTEXT("TreeSeasons", "Fruit in: {0}"), FText::Join(LOCTEXT("SeasonSeparator", ", "), Seasons)));
+				break;
+			}
+			case EPlaceableKind::Mill:
+				Info.Lines.Add(LOCTEXT("MillInfo", "Three wheat make two flour"));
+				break;
+			case EPlaceableKind::BreadOven:
+				Info.Lines.Add(LOCTEXT("OvenInfo", "Two flour and one wood make a loaf"));
+				break;
+			case EPlaceableKind::CiderPress:
+				Info.Lines.Add(LOCTEXT("PressInfo", "Five apples make a bottle of cider"));
+				break;
+			case EPlaceableKind::SmokeHouse:
+			case EPlaceableKind::DryingRack:
+			case EPlaceableKind::CiderCask:
+			{
+				const auto Made = Workshops::GetResult(InThing);
+				if (Made.Count < 1)
+				{
+					Info.Lines.Add(LOCTEXT("WorkshopEmpty", "Empty"));
+					break;
+				}
+				Info.Lines.Add(FText::Format(LOCTEXT("WorkshopHolds", "{0} x{1}"), ItemRules::GetName(Made.Item), FText::AsNumber(Made.Count)));
+				Info.Lines.Add(Made.bFinished ? LOCTEXT("WorkshopDone", "As good as it gets") : PlacedThingsPrivate::DescribeWait(InThing));
+				if (InThing.Type->Kind == EPlaceableKind::DryingRack && !Made.bFinished) Info.Lines.Add(LOCTEXT("RackRain", "Rain makes it slower"));
 				break;
 			}
 			case EPlaceableKind::Campfire:
@@ -489,6 +577,51 @@ namespace PlacedThings
 
 				InPlaceables.Change(InTile, [Count](FPlacedThing& InOutPot) { InOutPot.Waiting += Count; });
 				OutMessage = FText::Format(LOCTEXT("Baited", "Bait for {0} {0}|plural(one=night,other=nights)"), InPlaceables.FindThing(InTile)->Waiting);
+				return true;
+			}
+			case EThingVerb::MakeGoods:
+			{
+				const auto Job = Workshops::GetJob(Kind, InFarmer.GetInventory());
+				if (Job.OutputCount < 1) return false;
+				const auto bTaken = Job.Input.Kind == EItemKind::Produce ? InFarmer.RemoveItem(EItemKind::Produce, Job.Input.Crop, Job.InputCount)
+					: InFarmer.RemoveItem(Job.Input, Job.InputCount);
+				if (!bTaken || (Job.Wood > 0 && !InFarmer.RemoveItem(GetGoods(UCraftBook::WoodId), Job.Wood))) return false;
+
+				InFarmer.AddItem(Job.Output, Job.OutputCount);
+				OutMessage = FText::Format(LOCTEXT("TookItem", "+{0} {1}"), FText::AsNumber(Job.OutputCount), ItemRules::GetName(Job.Output));
+				return true;
+			}
+			case EThingVerb::LoadGoods:
+			{
+				const auto Input = FItemKey::OfGoods(InOption.Item);
+				if (Workshops::GetResult(*Thing).Count > 0 || !Workshops::GetInputs(Kind).Contains(Input)) return false;
+				const int32 Count = FMath::Min(InFarmer.GetInventory().Count(Input), Workshops::MaxLoad);
+				if (Count < 1 || !InFarmer.RemoveItem(Input, Count)) return false;
+
+				InPlaceables.Change(InTile, [&Input, Count](FPlacedThing& InOutThing)
+				{
+					InOutThing.Item = Input.Item;
+					InOutThing.Waiting = Count;
+					InOutThing.Amount = 0;
+					InOutThing.MinutesWorked = 0;
+				});
+				OutMessage = DescribeWait(*InPlaceables.FindThing(InTile));
+				return true;
+			}
+			case EThingVerb::EmptyWorkshop:
+			{
+				const auto Made = Workshops::GetResult(*Thing);
+				if (Made.Count < 1) return false;
+
+				InPlaceables.Change(InTile, [](FPlacedThing& InOutThing)
+				{
+					InOutThing.Item = nullptr;
+					InOutThing.Waiting = 0;
+					InOutThing.Amount = 0;
+					InOutThing.MinutesWorked = 0;
+				});
+				InFarmer.AddItem(Made.Item, Made.Count);
+				OutMessage = FText::Format(LOCTEXT("TookItem", "+{0} {1}"), FText::AsNumber(Made.Count), ItemRules::GetName(Made.Item));
 				return true;
 			}
 			case EThingVerb::PickUp:

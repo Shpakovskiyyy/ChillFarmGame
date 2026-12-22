@@ -94,6 +94,12 @@ UCropBook::UCropBook()
 	auto* Leek = Add(TEXT("Leek"), LOCTEXT("Leek", "Leek"), 45, 18, ECropDemand::Light, { EFarmSeason::Winter });
 	SetLook(*Leek, FIntVector(2, 2, 3), EShape::Cylinder, FVector(0.15, 0.15, 0.6), FColor(205, 225, 170, 255));
 
+	// As long as a whole week, so nobody orders it at the noticeboard.
+	auto* Wheat = Add(TEXT("Wheat"), LOCTEXT("Wheat", "Wheat"), 18, 12, ECropDemand::Light, { EFarmSeason::Summer, EFarmSeason::Autumn });
+	SetLook(*Wheat, FIntVector(2, 2, 3), EShape::Cone, FVector(0.35, 0.35, 0.8), FColor(225, 190, 95, 255));
+	Wheat->HarvestYield = 3;
+	Wheat->bGrain = true;
+
 	Companions = {
 		{ TEXT("Carrot"), TEXT("Pea") },
 		{ TEXT("Potato"), TEXT("Cabbage") },

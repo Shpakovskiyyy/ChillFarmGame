@@ -15,6 +15,8 @@
 #include "Sprinklers.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
+#include "WeatherSubsystem.h"
+#include "Workshops.h"
 
 #include "Engine/World.h"
 
@@ -23,6 +25,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogPlaceables, Log, All);
 
 namespace PlaceableSubsystemPrivate
 {
+	constexpr int32 MinutesPerDay = 24 * 60;
+	// From the morning until the clock runs out.
+	constexpr int32 MinutesAwake = static_cast<int32>((FarmCalendar::DayEndHour - FarmCalendar::DayStartHour) * 60.f);
+
 	const FName SprinklerStep(TEXT("Sprinkler"));
 	const FIntPoint Sides[] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
 
@@ -101,12 +107,15 @@ void UPlaceableSubsystem::Tick(float DeltaTime)
 	const auto* DayCycle = World && World->HasBegunPlay() ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	if (!DayCycle) return;
 
-	constexpr float MinutesPerDay = (FarmCalendar::DayEndHour - FarmCalendar::DayStartHour) * 60.f;
-	const int32 Minute = FMath::FloorToInt32(DayCycle->GetTimeOfDay01() * MinutesPerDay);
+	const int32 Minute = FMath::FloorToInt32(DayCycle->GetTimeOfDay01() * PlaceableSubsystemPrivate::MinutesAwake);
 	// Below 0 on a new morning: the night has put the fires out.
 	const int32 Passed = BurntToMinute.IsSet() ? Minute - BurntToMinute.GetValue() : 0;
 	BurntToMinute = Minute;
-	if (Passed > 0) Burn(Passed);
+	if (Passed < 1) return;
+
+	Burn(Passed);
+	const auto* Weather = World->GetSubsystem<UWeatherSubsystem>();
+	Work(Passed, Weather && Weather->HasSeed() ? Weather->GetToday().Type : EWeatherType::Clear);
 }
 
 TArray<FIntPoint> UPlaceableSubsystem::GetTilesOf(EPlaceableKind InKind) const
@@ -187,6 +196,10 @@ bool UPlaceableSubsystem::Change(const FIntPoint& InTile, TFunctionRef<void(FPla
 
 void UPlaceableSubsystem::PassNight(int32 InDay, EWeatherType InWeather)
 {
+	// The rest of the day, however early the farmer went to bed, and the hours until the morning.
+	Work(PlaceableSubsystemPrivate::MinutesPerDay - BurntToMinute.Get(PlaceableSubsystemPrivate::MinutesAwake), InWeather);
+	BurntToMinute = 0;
+
 	TArray<FIntPoint> Changed;
 	for (auto& Pair : Things)
 	{
@@ -250,6 +263,11 @@ void UPlaceableSubsystem::Burn(int32 InMinutes)
 	if (!WentOut.IsEmpty()) OnPlaceablesChanged.Broadcast(WentOut);
 }
 
+void UPlaceableSubsystem::Work(int32 InMinutes, EWeatherType InWeather)
+{
+	for (auto& Pair : Things) Workshops::PassMinutes(Pair.Value, InMinutes, WeatherRules::IsWet(InWeather));
+}
+
 void UPlaceableSubsystem::CaptureTo(TArray<FSavedPlaceable>& OutSaved) const
 {
 	OutSaved.Reset();
@@ -264,6 +282,8 @@ void UPlaceableSubsystem::CaptureTo(TArray<FSavedPlaceable>& OutSaved) const
 		Saved.NightsLeft = Pair.Value.NightsLeft;
 		Saved.Waiting = Pair.Value.Waiting;
 		Saved.NightsWorked = Pair.Value.NightsWorked;
+		Saved.Item = FSoftObjectPath(Pair.Value.Item.Get());
+		Saved.MinutesWorked = Pair.Value.MinutesWorked;
 	}
 }
 
@@ -308,6 +328,15 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 		Thing.NightsLeft = FMath::Max(0, Saved.NightsLeft);
 		Thing.Waiting = FMath::Max(0, Saved.Waiting);
 		Thing.NightsWorked = FMath::Max(0, Saved.NightsWorked);
+		Thing.Item = FarmSave::ResolveItem(Saved.Item);
+		Thing.MinutesWorked = FMath::Max(0, Saved.MinutesWorked);
+		if (Workshops::TakesTime(Type->Kind) && !Thing.Item)
+		{
+			// Empty, or its goods no longer exist.
+			Thing.Amount = 0;
+			Thing.Waiting = 0;
+			Thing.MinutesWorked = 0;
+		}
 
 		// On the same map the tile is already as it was saved, Occupied included, so only the ground is asked.
 		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates, *Type);
@@ -347,6 +376,8 @@ void UPlaceableSubsystem::AddAsItems(const FPlacedThing& InThing, FFarmInventory
 	if (const auto* Goods = GetGoods(*InThing.Type)) OutItems.Add(FItemKey::OfGoods(Goods), InThing.Amount);
 	if (InThing.Type->Kind == EPlaceableKind::CompostBin) OutItems.Add(FItemKey::OfGoods(Book.FindItem(UCraftBook::RottenCropId)), InThing.Waiting);
 	if (InThing.Type->Kind == EPlaceableKind::CrabPot) OutItems.Add(FItemKey::OfGoods(Book.FindItem(UCraftBook::BerriesId)), InThing.Waiting);
+	const auto Made = Workshops::GetResult(InThing);
+	OutItems.Add(Made.Item, Made.Count);
 	if (InThing.Crop) OutItems.Add(PlaceableRules::IsJarReady(InThing) ? EItemKind::Preserves : EItemKind::Produce, InThing.Crop, 1);
 }
 

@@ -6,18 +6,21 @@
 //   CFG.Village.Buy            taps the nearest stall, through the same checks as the player's own tap
 //   CFG.Village.Talk N         talks to villager N (0..2) of the home village, walking up to them
 //   CFG.Village.Gift N         gives them the first thing carried that makes a gift
-//   CFG.Village.Carry Id N     puts N of a goods item (Wood, Honey) into the farmer's hands
+//   CFG.Village.Carry Id N     puts N of a goods item, a fish or a crop (Wood, Trout, Wheat) into the farmer's hands
 //   CFG.Village.Work           fells the nearest tree, then tills, plants and waters a tile beside it
 //   CFG.Village.SetTime D H    sets the day and the clock hour (6..26); no night runs
 
 #include "ChillFarmGamePlayerController.h"
 #include "CraftBook.h"
+#include "CropBook.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmActions.h"
 #include "FarmCalendar.h"
+#include "FarmItems.h"
 #include "FarmStation.h"
 #include "FarmerComponent.h"
+#include "FishType.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "TerrainSettings.h"
@@ -320,8 +323,15 @@ namespace VillageDebugPrivate
 	void Carry(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		const auto* Controller = FindController(InWorld);
-		const auto* Item = InArgs.Num() == 2 ? UCraftBook::Get().FindItem(FName(*InArgs[0])) : nullptr;
-		if (Controller && Controller->GetFarmer() && Item) Controller->GetFarmer()->AddItem(FItemKey::OfGoods(Item), FCString::Atoi(*InArgs[1]));
+		if (Controller && Controller->GetFarmer() && InArgs.Num() == 2)
+		{
+			const FName Id(*InArgs[0]);
+			const auto* Item = UCraftBook::Get().FindItem(Id);
+			for (const auto* Fish : FarmItems::GetFish()) if (!Item && Fish->GetItemId() == Id) Item = Fish;
+			const auto* Crop = UCropBook::Get().FindCrop(Id);
+			const auto Carried = Item ? FItemKey::OfGoods(Item) : FItemKey::OfCrop(EItemKind::Produce, Crop);
+			if (Carried.IsValid()) Controller->GetFarmer()->AddItem(Carried, FCString::Atoi(*InArgs[1]));
+		}
 		LogFarmer(InWorld);
 	}
 
@@ -433,7 +443,7 @@ namespace VillageDebugPrivate
 		TEXT("Gives villager N (0..2) of the home village the first thing carried that makes a gift."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Give); }));
 	FAutoConsoleCommandWithWorldAndArgs CarryCommand(TEXT("CFG.Village.Carry"),
-		TEXT("Puts N of a goods item, by its id, into the farmer's hands."),
+		TEXT("Puts N of a goods item, a fish or a crop, by its id, into the farmer's hands."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Carry));
 	FAutoConsoleCommandWithWorldAndArgs WorkCommand(TEXT("CFG.Village.Work"),
 		TEXT("Fells the nearest tree, then tills, plants and waters a tile beside it, through the player's own actions."),

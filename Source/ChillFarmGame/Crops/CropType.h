@@ -115,6 +115,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	bool bTall = false;
 
+	// Ground into flour (Mill). Never made into preserves, which would beat the bread.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	bool bGrain = false;
+
 	// The water level the crop wants in the soil.
 	UPROPERTY(EditAnywhere, Category = "Crop")
 	FSoilWaterRange WaterRange;

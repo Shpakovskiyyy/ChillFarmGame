@@ -33,6 +33,10 @@ namespace RadialMenu
 namespace RadialMenuPrivate
 {
 	// A point at an angle (0 up, clockwise) and a distance from the centre, in screen space.
+	// With more slices than this the wheel grows, up to so many times its size.
+	constexpr int32 RoomyEntries = 12;
+	constexpr float MaxGrowth = 1.5f;
+
 	FVector2f Polar(const FVector2f& InCenter, float InAngle, float InRadius)
 	{
 		return InCenter + FVector2f(FMath::Sin(InAngle), -FMath::Cos(InAngle)) * InRadius;
@@ -127,6 +131,11 @@ void URadialMenuWidget::SetInfo(const FText& InTitle, const TArray<FText>& InLin
 	InfoLines = InLines;
 }
 
+float URadialMenuWidget::GetOuterRadius() const
+{
+	return OuterRadius * FMath::Clamp(Entries.Num() / static_cast<float>(RadialMenuPrivate::RoomyEntries), 1.f, RadialMenuPrivate::MaxGrowth);
+}
+
 FVector2f URadialMenuWidget::GetWheelCenter(const FGeometry& InGeometry) const
 {
 	const auto Size = FVector2f(InGeometry.GetLocalSize());
@@ -135,7 +144,7 @@ FVector2f URadialMenuWidget::GetWheelCenter(const FGeometry& InGeometry) const
 	// Kept far enough from the edges that the wheel, the info panel above it and the description below
 	// stay on screen.
 	const auto Wanted = FVector2f(InGeometry.AbsoluteToLocal(CenterAbsolute.GetValue()));
-	const auto Reach = OuterRadius + HighlightGrow;
+	const auto Reach = GetOuterRadius() + HighlightGrow;
 	const auto Above = Reach + 24.f + MeasureInfoPanel().Y;
 	const auto Below = Reach + 48.f;
 	return FVector2f(
@@ -167,7 +176,7 @@ void URadialMenuWidget::PaintInfoPanel(const FGeometry& InGeometry, FSlateWindow
 	if (PanelSize.IsZero()) return;
 
 	// Centred above the wheel, its bottom just clear of a highlighted slice.
-	const FVector2f PanelAt(InWheelCenter.X - PanelSize.X * 0.5f, InWheelCenter.Y - OuterRadius - HighlightGrow - 16.f - PanelSize.Y);
+	const FVector2f PanelAt(InWheelCenter.X - PanelSize.X * 0.5f, InWheelCenter.Y - GetOuterRadius() - HighlightGrow - 16.f - PanelSize.Y);
 	FSlateDrawElement::MakeBox(OutDrawElements, InLayer, InGeometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelAt)),
 		FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, SliceColor);
 
@@ -200,7 +209,7 @@ void URadialMenuWidget::PaintSlice(int32 InIndex, const FGeometry& InGeometry, F
 	const auto Mid = RadialMenu::SliceCenterAngle(InIndex, Num);
 	const auto Start = Mid - Slice * 0.5f + Gap * 0.5f;
 	const auto End = Mid + Slice * 0.5f - Gap * 0.5f;
-	const auto Outer = OuterRadius + (bHighlighted ? HighlightGrow : 0.f);
+	const auto Outer = GetOuterRadius() + (bHighlighted ? HighlightGrow : 0.f);
 	const auto Inner = FMath::Min(InnerRadius, Outer - 1.f);
 
 	// The ring sector as a strip of quads: pairs of inner and outer points along the arc.
@@ -231,7 +240,9 @@ void URadialMenuWidget::PaintSlice(int32 InIndex, const FGeometry& InGeometry, F
 	FSlateDrawElement::MakeCustomVerts(OutDrawElements, InLayer, Handle, Vertices, Indices, nullptr, 0, 0);
 
 	// Icon and label in the middle of the slice.
-	const auto LabelCenter = Polar(Center, Mid, (Inner + Outer) * 0.5f);
+	// In a crowded wheel every other label sits further out, clear of its neighbours.
+	const auto LabelShare = Num <= RoomyEntries ? 0.5f : InIndex % 2 == 0 ? 0.45f : 0.85f;
+	const auto LabelCenter = Polar(Center, Mid, FMath::Lerp(Inner, Outer, LabelShare));
 	const auto Text = Entry.bEnabled ? TextColor : TextColor.CopyWithNewOpacity(0.4f);
 	auto LabelAt = LabelCenter;
 	if (IconBrushes.IsValidIndex(InIndex) && IconBrushes[InIndex].GetResourceObject())
@@ -272,7 +283,7 @@ int32 URadialMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Al
 		PaintCenteredText(AllottedGeometry, OutDrawElements, Layer, Entry.Label, CenterFont, Center - FVector2f(0.f, bHasDetail ? 12.f : 0.f), TextColor);
 		PaintCenteredText(AllottedGeometry, OutDrawElements, Layer, Entry.Detail, DetailFont, Center + FVector2f(0.f, 16.f), TextColor.CopyWithNewOpacity(0.8f));
 		PaintCenteredText(AllottedGeometry, OutDrawElements, Layer, Entry.Description, DetailFont,
-			Center + FVector2f(0.f, OuterRadius + HighlightGrow + 28.f), TextColor);
+			Center + FVector2f(0.f, GetOuterRadius() + HighlightGrow + 28.f), TextColor);
 	}
 	return Layer;
 }
