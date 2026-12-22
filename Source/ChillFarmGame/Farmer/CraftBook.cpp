@@ -1,5 +1,7 @@
 #include "CraftBook.h"
 
+#include "GemRocks.h"
+#include "GemValue.h"
 #include "PlaceableType.h"
 #include "ResourceType.h"
 #include "SmokeHouse.h"
@@ -83,6 +85,14 @@ void UCraftBook::FillDefaults()
 	auto* Apple = Goods(AppleId, LOCTEXT("Apple", "Apple"), 25, 0.5f, true);
 	auto* Pear = Goods(TEXT("Pear"), LOCTEXT("Pear", "Pear"), 25, 0.5f, true);
 
+	auto* Clay = Goods(ClayId, LOCTEXT("Clay", "Clay"), 4, 0.5f, false);
+	auto* Pot = Goods(TEXT("ClayPot"), LOCTEXT("ClayPot", "Clay pot"), 35, 1.f, true);
+
+	// One item is one carat. A rock gives as many as its gem weighs.
+	const FText GemNames[] = { LOCTEXT("Quartz", "Quartz"), LOCTEXT("Amethyst", "Amethyst"), LOCTEXT("Topaz", "Topaz"), LOCTEXT("Diamond", "Diamond") };
+	static_assert(UE_ARRAY_COUNT(GemNames) == GemValue::MaxClarity + 1);
+	for (int32 Clarity = 0; Clarity <= GemValue::MaxClarity; ++Clarity) Goods(GemRocks::GetItemId(Clarity), GemNames[Clarity], GemValue::Value(1, Clarity), 0.1f, true);
+
 	// What the workshops make. Goods that another workshop takes stay in the backpack when everything is shipped.
 	Goods(FlourId, LOCTEXT("Flour", "Flour"), 35, 0.5f, false);
 	Goods(BreadId, LOCTEXT("Bread", "Bread"), 90, 0.5f, true);
@@ -153,6 +163,7 @@ void UCraftBook::FillDefaults()
 	Recipe(Smoker, { Need(Wood, 25), Need(Stone, 15) });
 	Recipe(Rack, { Need(Wood, 15) });
 	Recipe(Cask, { Need(Wood, 30), Need(Stone, 5) });
+	Recipe(Pot, { Need(Clay, 5), Need(Wood, 2) });
 	Recipe(Sprinkler1, { Need(Wood, 5), Need(Stone, 15) });
 	Recipe(Sprinkler2, { Need(Sprinkler1, 1), Need(Stone, 25) });
 	Recipe(Sprinkler3, { Need(Sprinkler2, 1), Need(Stone, 50) });

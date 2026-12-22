@@ -229,6 +229,9 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 			ShowMessage(FText::Format(LOCTEXT("Upgraded", "{0}: level {1}"), FarmTools::GetToolName(FFarmToolSlot::MakeTool(InOption.Tool)),
 				FText::AsNumber(Farmer->GetToolLevel(InOption.Tool))));
 			break;
+		case EStationVerb::UpgradeBackpack:
+			ShowMessage(FText::Format(LOCTEXT("BackpackBought", "The backpack now carries {0}"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetCarryCapacity()))));
+			break;
 		case EStationVerb::Craft:
 			ShowMessage(FText::Format(LOCTEXT("Crafted", "+{0} {1}"), FText::AsNumber(InOption.Count), InOption.Label));
 			break;
@@ -1163,7 +1166,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	auto Info = TileInfo::Describe(*Tile, Crops->FindCrop(Target), ResourceWorld ? ResourceWorld->FindResource(Target) : nullptr,
 		Crops->GetGrowthSpeed(Target));
 	const auto* Wild = GetWorld()->GetSubsystem<UWildSubsystem>();
-	if (const auto Pick = Wild ? Wild->FindPick(Target) : FWildPick(); Pick.IsValid())
+	if (const auto Pick = Wild ? Wild->FindPick(Target, Farmer->GetToolLevel(EFarmTool::Hoe)) : FWildPick(); Pick.IsValid())
 	{
 		Info.Lines.Add(FText::Format(LOCTEXT("ToPick", "{0} x{1} to pick"), Pick.Item->DisplayName, FText::AsNumber(Pick.Count)));
 	}

@@ -1,5 +1,6 @@
 #include "WildSubsystem.h"
 
+#include "ClayDig.h"
 #include "CraftBook.h"
 #include "Forage.h"
 #include "ItemType.h"
@@ -23,6 +24,8 @@ namespace WildSubsystemPrivate
 	// Tries per thing to be found: most of the land around a farm is free.
 	constexpr int32 TriesPerForage = 20;
 	constexpr int32 TriesPerMushroomSpot = 40;
+	// Banks are few.
+	constexpr int32 TriesPerClaySpot = 400;
 
 	const FIntPoint Around[] = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } };
 }
@@ -103,14 +106,15 @@ int32 UWildSubsystem::GetBerries(const FIntPoint& InTile) const
 	return WildRules::GetBerries(Day ? TOptional<int32>(*Day) : TOptional<int32>(), Today, FarmCalendar::GetSeason(Today));
 }
 
-FWildPick UWildSubsystem::FindPick(const FIntPoint& InTile) const
+FWildPick UWildSubsystem::FindPick(const FIntPoint& InTile, int32 InHoeLevel) const
 {
 	const auto& Book = UCraftBook::Get();
 	FWildPick Found;
 	if (const auto* Kind = Forage.Find(InTile))
 	{
-		Found.Item = Book.FindItem(*Kind == EForageKind::Mushroom ? UCraftBook::MushroomId : UCraftBook::HerbsId);
-		Found.Count = 1;
+		const auto bClay = *Kind == EForageKind::Clay;
+		Found.Item = Book.FindItem(bClay ? UCraftBook::ClayId : *Kind == EForageKind::Mushroom ? UCraftBook::MushroomId : UCraftBook::HerbsId);
+		Found.Count = bClay ? ClayDig::Clay(InHoeLevel, true) : 1;
 	}
 	else if (const int32 Berries = GetBerries(InTile); Berries > 0)
 	{
@@ -120,9 +124,9 @@ FWildPick UWildSubsystem::FindPick(const FIntPoint& InTile) const
 	return Found;
 }
 
-FWildPick UWildSubsystem::Pick(const FIntPoint& InTile)
+FWildPick UWildSubsystem::Pick(const FIntPoint& InTile, int32 InHoeLevel)
 {
-	const auto Found = FindPick(InTile);
+	const auto Found = FindPick(InTile, InHoeLevel);
 	if (!Found.IsValid()) return Found;
 
 	if (!Forage.Remove(InTile)) Picked.Add(InTile, Today);
@@ -190,37 +194,45 @@ void UWildSubsystem::SpawnForage(int32 InSeed, bool bInRainedYesterday, const FI
 	using namespace WildSubsystemPrivate;
 
 	FRandomStream Random(static_cast<int32>(HashCombineFast(MurmurFinalize32(static_cast<uint32>(InSeed)), static_cast<uint32>(Today))));
-	const auto FindSpot = [this, &Random, &InCentre](FIntPoint& OutTile)
+	const auto FindSpot = [this, &Random, &InCentre](FIntPoint& OutTile, EForageKind InKind)
 	{
 		constexpr int32 Reach = WildRules::ForageMaxDistance;
 		const int32 X = Random.RandRange(-Reach, Reach);
 		const int32 Y = Random.RandRange(-Reach, Reach);
 		const int32 DistanceSquared = X * X + Y * Y;
 		OutTile = InCentre + FIntPoint(X, Y);
-		return DistanceSquared >= FMath::Square(WildRules::ForageMinDistance) && DistanceSquared <= FMath::Square(Reach) && CanLieOn(OutTile);
+		return DistanceSquared >= FMath::Square(WildRules::ForageMinDistance) && DistanceSquared <= FMath::Square(Reach) && CanLieOn(OutTile, InKind);
 	};
 
 	const auto Season = FarmCalendar::GetSeason(Today);
 	const int32 Wanted = ::Forage::Count(static_cast<int32>(Season), bInRainedYesterday);
 	FIntPoint Tile;
-	for (int32 Try = 0; Try < Wanted * TriesPerForage && Forage.Num() < Wanted; ++Try) if (FindSpot(Tile)) Forage.Add(Tile, EForageKind::Herbs);
+	for (int32 Try = 0; Try < Wanted * TriesPerForage && Forage.Num() < Wanted; ++Try) if (FindSpot(Tile, EForageKind::Herbs)) Forage.Add(Tile, EForageKind::Herbs);
 
 	const int32 Chance = Mushrooms::GetSpawnChancePercent(Season, bInRainedYesterday);
 	int32 Spots = 0;
 	for (int32 Try = 0; Try < WildRules::MushroomSpots * TriesPerMushroomSpot && Spots < WildRules::MushroomSpots; ++Try)
 	{
-		if (!FindSpot(Tile) || !IsNextToTree(Tile)) continue;
+		if (!FindSpot(Tile, EForageKind::Mushroom) || !IsNextToTree(Tile)) continue;
 		++Spots;
 		if (Random.RandRange(1, 100) <= Chance) Forage.Add(Tile, EForageKind::Mushroom);
 	}
+
+	int32 Clay = 0;
+	for (int32 Try = 0; Try < WildRules::ClaySpots * TriesPerClaySpot && Clay < WildRules::ClaySpots; ++Try)
+	{
+		if (!FindSpot(Tile, EForageKind::Clay) || !IsNextToWater(Tile)) continue;
+		Forage.Add(Tile, EForageKind::Clay);
+		++Clay;
+	}
 }
 
-bool UWildSubsystem::CanLieOn(const FIntPoint& InTile) const
+bool UWildSubsystem::CanLieOn(const FIntPoint& InTile, EForageKind InKind) const
 {
 	const auto* Tiles = TileWorld.Get();
 	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
 	return Tile && ResourceRules::CanStandOn(*Tile) && !Tile->HasFlag(ETileFlags::Occupied) && !Forage.Contains(InTile)
-		&& (Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt);
+		&& (Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt || (InKind == EForageKind::Clay && Tile->Type == ETileType::Sand));
 }
 
 bool UWildSubsystem::IsNextToTree(const FIntPoint& InTile) const
@@ -228,6 +240,19 @@ bool UWildSubsystem::IsNextToTree(const FIntPoint& InTile) const
 	const auto* ResourceWorld = Resources.Get();
 	if (!ResourceWorld) return false;
 	for (const auto& Offset : WildSubsystemPrivate::Around) if (UCraftBook::Get().IsTree(ResourceWorld->FindResource(InTile + Offset))) return true;
+	return false;
+}
+
+bool UWildSubsystem::IsNextToWater(const FIntPoint& InTile) const
+{
+	const auto* Tiles = TileWorld.Get();
+	if (!Tiles) return false;
+
+	for (const auto& Offset : WildSubsystemPrivate::Around)
+	{
+		const auto* Tile = Tiles->GetGrid().FindTile(InTile + Offset);
+		if (Tile && Tile->Type == ETileType::Water) return true;
+	}
 	return false;
 }
 
@@ -261,7 +286,7 @@ void UWildSubsystem::Restore(const FSavedWild& InSaved, int32 InDay)
 	// The save has its tile as Occupied again, which brought the whole tree back.
 	for (const auto& Saved : InSaved.Felled) if (GrowTree(Saved.Coordinates, Saved.Day, false, {})) Felled.Add(Saved.Coordinates, Saved.Day);
 	for (const auto& Saved : InSaved.Picked) Picked.Add(Saved.Coordinates, Saved.Day);
-	for (const auto& Saved : InSaved.Forage) if (CanLieOn(Saved.Coordinates)) Forage.Add(Saved.Coordinates, Saved.Kind);
+	for (const auto& Saved : InSaved.Forage) if (CanLieOn(Saved.Coordinates, Saved.Kind)) Forage.Add(Saved.Coordinates, Saved.Kind);
 	UE_LOG(LogWild, Log, TEXT("Restored day %d: %d of %d felled trees, %d picked bushes, %d of %d forage"), Today, Felled.Num(), InSaved.Felled.Num(),
 		Picked.Num(), Forage.Num(), InSaved.Forage.Num());
 	OnWildChanged.Broadcast({});

@@ -1,6 +1,8 @@
 #include "HenhouseStation.h"
 
 #include "AnimalSubsystem.h"
+#include "BuildingCost.h"
+#include "BuildingPayment.h"
 #include "FarmerComponent.h"
 #include "FarmItems.h"
 #include "FeedStore.h"
@@ -26,6 +28,21 @@ namespace HenhouseStationPrivate
 		return Option;
 	}
 
+	// A bigger house costs wood as well as gold.
+	FStationOption MakeUpgrade(const UFarmerComponent& InFarmer, int32 InTier)
+	{
+		FStationOption Option;
+		Option.Verb = EStationVerb::UpgradeHenhouse;
+		Option.Money = BuildingCost::Gold(InTier);
+		Option.Count = FAnimalYard::GetPlaces(InTier);
+		Option.Label = LOCTEXT("UpgradeHouse", "Bigger henhouse");
+		Option.Detail = FText::Format(LOCTEXT("UpgradeCost", "{0}g, {1} wood"), FText::AsNumber(Option.Money), FText::AsNumber(BuildingCost::Wood(InTier)));
+		Option.bEnabled = BuildingPayment::CanPay(InFarmer, InTier);
+		Option.Description = Option.bEnabled ? FText::Format(LOCTEXT("BuildDesc", "Room for {0} hens"), FText::AsNumber(Option.Count))
+			: FText::Format(LOCTEXT("UpgradeMissing", "Room for {0} hens. Not enough: {1}"), FText::AsNumber(Option.Count), Option.Detail);
+		return Option;
+	}
+
 	// Does the change and takes the money, or neither.
 	bool Pay(const FStationContext& InContext, int32 InPrice, TFunctionRef<bool(FAnimalYard&)> InChange)
 	{
@@ -48,7 +65,7 @@ namespace HenhouseStation
 		if (!Yard.bBuilt)
 		{
 			return { MakePaid(Farmer, EStationVerb::BuildHenhouse, HousePrice, LOCTEXT("Build", "Build a henhouse"),
-				FText::Format(LOCTEXT("BuildDesc", "Room for {0} hens"), FText::AsNumber(static_cast<int32>(FAnimalYard::Places))), FText::GetEmpty()) };
+				FText::Format(LOCTEXT("BuildDesc", "Room for {0} hens"), FText::AsNumber(Yard.GetPlaces())), FText::GetEmpty()) };
 		}
 
 		TArray<FStationOption> Options;
@@ -68,6 +85,8 @@ namespace HenhouseStation
 
 		const auto WhyNoHen = Yard.HasRoom() ? FText::GetEmpty() : LOCTEXT("HouseFull", "The henhouse is full");
 		Options.Add(MakePaid(Farmer, EStationVerb::BuyHen, HenPrice, LOCTEXT("BuyHen", "Buy a hen"), LOCTEXT("BuyHenDesc", "Fed every night, it soon lays an egg a day"), WhyNoHen));
+
+		if (Yard.Tier < FAnimalYard::MaxTier) Options.Add(MakeUpgrade(Farmer, Yard.Tier + 1));
 
 		if (!Yard.bHasIncubator)
 		{
@@ -100,7 +119,7 @@ namespace HenhouseStation
 			return;
 		}
 
-		const int32 Places = FAnimalYard::Places;
+		const int32 Places = Yard.GetPlaces();
 		Lines.Add(FText::Format(LOCTEXT("Hens", "Hens {0} / {1}"), FText::AsNumber(Yard.Hens.Num()), FText::AsNumber(Places)));
 		Lines.Add(Yard.Hens.IsEmpty()
 			? FText::Format(LOCTEXT("Feed", "Feed {0}"), FText::AsNumber(Yard.Feed))
@@ -125,6 +144,12 @@ namespace HenhouseStation
 			case EStationVerb::BuyFeed:       return Pay(InContext, FeedPrice * FeedPack, [](FAnimalYard& InOutYard) { return InOutYard.AddFeed(FeedPack); });
 			case EStationVerb::BuyHen:        return Pay(InContext, HenPrice, [Day](FAnimalYard& InOutYard) { return InOutYard.AddHen(Day); });
 			case EStationVerb::BuyIncubator:  return Pay(InContext, IncubatorPrice, [](FAnimalYard& InOutYard) { return InOutYard.AddIncubator(); });
+			case EStationVerb::UpgradeHenhouse:
+			{
+				const int32 Tier = InContext.Animals->GetYard().Tier + 1;
+				if (!BuildingPayment::CanPay(*InContext.Farmer, Tier) || !InContext.Animals->Change([](FAnimalYard& InOutYard) { return InOutYard.Upgrade(); })) return false;
+				return BuildingPayment::Pay(*InContext.Farmer, Tier);
+			}
 			case EStationVerb::TakeEggs:
 			{
 				// Without the egg's asset they stay in the nest.
@@ -151,6 +176,7 @@ namespace HenhouseStation
 		switch (InOption.Verb)
 		{
 			case EStationVerb::BuildHenhouse: return LOCTEXT("Built", "The henhouse is ready: buy a hen and some feed");
+			case EStationVerb::UpgradeHenhouse: return FText::Format(LOCTEXT("Upgraded", "The henhouse has room for {0} hens now"), FText::AsNumber(InOption.Count));
 			case EStationVerb::BuyFeed:       return FText::Format(LOCTEXT("FeedBought", "+{0} feed"), FText::AsNumber(InOption.Count));
 			case EStationVerb::BuyHen:        return LOCTEXT("HenBought", "A new hen moves in");
 			case EStationVerb::BuyIncubator:  return LOCTEXT("IncubatorBought", "The incubator is ready for an egg");

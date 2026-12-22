@@ -251,6 +251,16 @@ struct FSavedFarmer
 	UPROPERTY()
 	int32 CanLevel = 0;
 
+	// 0 in saves made before these could be upgraded.
+	UPROPERTY()
+	int32 PickaxeLevel = 0;
+
+	UPROPERTY()
+	int32 AxeLevel = 0;
+
+	UPROPERTY()
+	int32 BackpackLevel = 0;
+
 	// -1 in saves made before the can ran out.
 	UPROPERTY()
 	int32 CanWater = INDEX_NONE;

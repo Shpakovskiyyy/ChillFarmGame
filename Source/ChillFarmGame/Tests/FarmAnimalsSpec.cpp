@@ -164,7 +164,7 @@ void FFarmAnimalsSpec::Define()
 			TestEq(*this, TEXT("Ten"), Yard.Feed, 10);
 			TestEq(*this, TEXT("30g"), Test.Farmer->GetMoney(), 1570);
 
-			for (int32 Hen = 0; Hen < FAnimalYard::Places; ++Hen) TestTrue(TEXT("Hen"), Use(Context, EStationVerb::BuyHen));
+			for (int32 Hen = 0; Hen < Yard.GetPlaces(); ++Hen) TestTrue(TEXT("Hen"), Use(Context, EStationVerb::BuyHen));
 			TestFalse(TEXT("Full"), Use(Context, EStationVerb::BuyHen));
 			TestEq(*this, TEXT("Four hens"), Test.Farmer->GetMoney(), 970);
 		});

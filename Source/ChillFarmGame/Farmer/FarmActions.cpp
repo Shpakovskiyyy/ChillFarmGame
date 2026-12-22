@@ -6,6 +6,7 @@
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "FarmerComponent.h"
+#include "GemRocks.h"
 #include "ItemType.h"
 #include "ResourceSubsystem.h"
 #include "TileMutation.h"
@@ -38,7 +39,11 @@ namespace FarmActionsPrivate
 		// A tree that is still growing back falls sooner and gives less.
 		auto* Resources = InWorld.GetSubsystem<UResourceSubsystem>();
 		const float Growth = Resources->FindResource(InTile)->Growth;
-		const int32 Needed = WildRules::ScaleBySize(ChopHits::Get(Rule->Toughness, InFarmer.GetToolLevel(Rule->Tool)), Growth);
+		const int32 Level = InFarmer.GetToolLevel(Rule->Tool);
+		// A rock with a gem gives the gem and no stone. A book without gems has plain rocks.
+		const auto Gem = GemRocks::Find(Resources->FindResource(InTile));
+		const auto* GemItem = Gem.IsSet() ? UCraftBook::Get().FindItem(GemRocks::GetItemId(Gem->Clarity)) : nullptr;
+		const int32 Needed = GemItem ? GemRocks::GetHits(*Gem, Level) : WildRules::ScaleBySize(ChopHits::Get(Rule->Toughness, Level), Growth);
 		OutResult.HitsLeft = FMath::Max(0, Needed - InFarmer.AddGatherHit(InTile));
 		if (OutResult.HitsLeft > 0) return true;
 
@@ -50,9 +55,10 @@ namespace FarmActionsPrivate
 		if (!Resources->RemoveResource(InTile, Context)) return false;
 		if (auto* Wild = InWorld.GetSubsystem<UWildSubsystem>(); Wild && Rule->Tool == EFarmTool::Axe) Wild->NoteFelled(InTile, Growth);
 
-		const int32 Count = WildRules::ScaleBySize(Rule->Gives.Count, Growth);
-		InFarmer.AddItem(FItemKey::OfGoods(Rule->Gives.Item), Count);
-		OutResult.Item = Rule->Gives.Item;
+		const UItemType* Given = GemItem ? GemItem : Rule->Gives.Item.Get();
+		const int32 Count = GemItem ? Gem->Carats : WildRules::ScaleBySize(Rule->Gives.Count, Growth);
+		InFarmer.AddItem(FItemKey::OfGoods(Given), Count);
+		OutResult.Item = Given;
 		OutResult.Yield = Count;
 		return true;
 	}
@@ -178,7 +184,7 @@ namespace FarmActions
 			case TileFarming::EFarmAction::Pick:
 			{
 				auto* Wild = World->GetSubsystem<UWildSubsystem>();
-				const auto Picked = Wild ? Wild->Pick(InTile) : FWildPick();
+				const auto Picked = Wild ? Wild->Pick(InTile, InFarmer.GetToolLevel(EFarmTool::Hoe)) : FWildPick();
 				if (!Picked.IsValid()) return Result;
 				InFarmer.AddItem(FItemKey::OfGoods(Picked.Item), Picked.Count);
 				Result.Item = Picked.Item;

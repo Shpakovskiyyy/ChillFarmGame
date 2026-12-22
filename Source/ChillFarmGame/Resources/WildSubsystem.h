@@ -97,11 +97,11 @@ public:
 	// The farmer felled the tree that stood here at this size. A sapling is dug out for good.
 	void NoteFelled(const FIntPoint& InTile, float InGrowth);
 
-	// What can be picked on the tile now. Not valid when there is nothing.
-	FWildPick FindPick(const FIntPoint& InTile) const;
+	// What can be picked on the tile now. Not valid when there is nothing. A better hoe digs out more clay.
+	FWildPick FindPick(const FIntPoint& InTile, int32 InHoeLevel = 0) const;
 
 	// Takes it. The caller gives it to the farmer.
-	FWildPick Pick(const FIntPoint& InTile);
+	FWildPick Pick(const FIntPoint& InTile, int32 InHoeLevel = 0);
 
 	// Berries on the tile's bush; 0 for a bush that bears none.
 	int32 GetBerries(const FIntPoint& InTile) const;
@@ -135,8 +135,10 @@ private:
 	bool GrowTree(const FIntPoint& InTile, int32 InFelledDay, bool bInMayComeUp, TOptional<FIntPoint> InFarmerTile);
 
 	void SpawnForage(int32 InSeed, bool bInRainedYesterday, const FIntPoint& InCentre);
-	bool CanLieOn(const FIntPoint& InTile) const;
+	// Clay also lies on sand: that is what the shores are made of.
+	bool CanLieOn(const FIntPoint& InTile, EForageKind InKind) const;
 	bool IsNextToTree(const FIntPoint& InTile) const;
+	bool IsNextToWater(const FIntPoint& InTile) const;
 
 private:
 	TMap<FIntPoint, int32> Felled;

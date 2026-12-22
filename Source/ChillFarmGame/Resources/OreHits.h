@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // How many hits it takes to break an ore, decided by the ore's size and the pick's tier alone.
-// Nothing in the game uses this yet.
+// A rock with a gem is as big as the gem has carats (GemRocks).
 namespace OreHits
 {
 	// Size and tier are both clamped to this range before the count is worked out.

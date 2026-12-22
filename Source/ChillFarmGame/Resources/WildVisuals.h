@@ -32,6 +32,7 @@ private:
 	void HandleChanged(TConstArrayView<FIntPoint> InTiles);
 	void RedrawBerries();
 	void RedrawForage();
+	void RedrawGems();
 	UInstancedStaticMeshComponent* MakePart(const TCHAR* InName);
 	void SetLook(UInstancedStaticMeshComponent& InPart, const TCHAR* InMesh, const FLinearColor& InColor);
 
@@ -48,10 +49,19 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Wild")
 	TObjectPtr<UInstancedStaticMeshComponent> Herbs;
 
+	UPROPERTY(VisibleAnywhere, Category = "Wild")
+	TObjectPtr<UInstancedStaticMeshComponent> Clay;
+
+	// One for each clarity (GemRocks).
+	UPROPERTY(VisibleAnywhere, Category = "Wild")
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Gems;
+
 	// The bushes drawn with berries now.
 	TSet<FIntPoint> DrawnBushes;
+	TSet<FIntPoint> DrawnGems;
 	bool bBerriesDirty = false;
 	bool bForageDirty = false;
+	bool bGemsDirty = false;
 
 	TWeakObjectPtr<UWildSubsystem> Wild;
 };

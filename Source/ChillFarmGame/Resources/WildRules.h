@@ -14,6 +14,8 @@ enum class EForageKind : uint8
 {
 	Herbs,
 	Mushroom,
+	// Beside water, all year.
+	Clay,
 };
 
 
@@ -43,4 +45,7 @@ namespace WildRules
 
 	// So many places next to a tree get a chance of a mushroom each morning (Mushrooms).
 	inline constexpr int32 MushroomSpots = 12;
+
+	// Clay lies in so many places beside water each morning, if there is water near enough (ClayDig).
+	inline constexpr int32 ClaySpots = 3;
 }

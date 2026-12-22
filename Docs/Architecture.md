@@ -162,6 +162,8 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Crops.Pests`, `Crops.Perennials`, `ChillFarmGame.World.RoadWidth` and `ChillFarmGame.Farming.Friendship` cover the rules of the same names (§2.5), which the game does not call yet. So do `ChillFarmGame.Crops.Sway`, `Player.ShoulderCamera` and `World.VillageSites`. The same for `Sky.MoonPhaseName`, `Sky.Wildlife`, `Farming.DeliveryRequest`, `Farming.FenceShape` and `Farming.PreserveJar`. The same for `Sky.LampRules`, `Farming.Birthdays`, `Farming.Gifts`, `Resources.ChopHits`, `Farming.PathWear`, `Sky.Rainbow`, `Sky.Stars` and `Sky.Compass`.
 
+`ChillFarmGame.Farmer.Upgrades` covers upgrades, gems and clay (D57).
+
 `ChillFarmGame.Resources.Wild` covers the wild (D53): trees growing back and what stops them, their save, berries, forage, sap taps, crab pots and fruit trees.
 
 `ChillFarmGame.Farming.VillageLife` covers the village as neighbours (D54): talk, gifts, orders, donations, tickets, news, the shipping bonus and their save.
@@ -878,6 +880,16 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Before:** the view opens trees and rocks at the cursor (D39) and tools reach the ground behind them, but a click on a station, an animal or a placed thing stopped at the tree. The village's stall, among trees and houses, could hardly be used.
 - **Decision:** `ClickTrace` passes over what the world fill grew (its components carry the PCG tag). Buildings and the ground still stop a click.
 - **Check:** `CFG.Village.Report` says from how many of eight sides a click reaches each villager, the stall and the board, and what stops the others.
+
+### D57. Upgrades, gems and clay
+
+- **Tools and backpack:** the pickaxe and the axe have levels like the hoe and the can. They need fewer hits. The backpack has no slots, because a load slows the farmer instead (D49), so `BackpackUpgrade`'s slots scale `CarryCapacity`: a level adds half of the first backpack.
+- **Henhouse:** `FAnimalYard::Tier` gives 4, 8, 14 or 24 places for `BuildingCost`'s gold and wood. The lot never changes, so a bigger house is a higher one.
+- **Gems:** one rock in forty holds a gem, decided by the rock's seed (`GemRocks`), so nothing is saved and a reload changes nothing. It gives the gem instead of stone, and `OreHits` says how many hits it takes. One item is one carat, so a stack sells for `GemValue`. Crystals around the rock show it.
+- **Clay:** three spots beside water each morning are a third kind of forage. Unlike the others it lies on sand, which is what shores are. A better hoe digs out more. Clay pots are its use.
+- **The workbench wheel** offers a better sprinkler only while its base is carried, to stay readable.
+- **Not wired:** a mine level, bridges and insurance (see `QwenWiringPlan.md`).
+- **Check:** `CFG.Upgrade.Give`, `.All`, `.MineGem`, `.PickClay` and `.Report`.
 
 ## 5. What I deliberately did not change
 
