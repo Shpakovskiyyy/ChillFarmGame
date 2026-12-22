@@ -81,12 +81,51 @@ struct FSavedItemStack
 	UPROPERTY()
 	FSoftObjectPath Crop;
 
-	// For goods, instead of the crop.
+	// The item type of goods, instead of a crop.
 	UPROPERTY()
 	FSoftObjectPath Item;
 
 	UPROPERTY()
 	int32 Count = 0;
+};
+
+
+// Something standing on a tile (UPlaceableSubsystem).
+USTRUCT()
+struct FSavedPlaceable
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	FSoftObjectPath Type;
+
+	// Honey, water or fuel, by what it is.
+	UPROPERTY()
+	int32 Amount = 0;
+
+	// What a preserve jar is making, and the nights until it is ready.
+	UPROPERTY()
+	FSoftObjectPath Crop;
+
+	UPROPERTY()
+	int32 NightsLeft = 0;
+};
+
+
+// How worn a walked tile is (UPathWearSubsystem).
+USTRUCT()
+struct FSavedPathWear
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint Coordinates = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	int32 Wear = 0;
 };
 
 
@@ -101,6 +140,20 @@ struct FSavedFarmerEffect
 
 	UPROPERTY()
 	float HoursLeft = 0.f;
+};
+
+
+// What the shipping bin brought on one day.
+USTRUCT()
+struct FSavedEarning
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	int32 Day = 0;
+
+	UPROPERTY()
+	int32 Amount = 0;
 };
 
 
@@ -124,11 +177,25 @@ struct FSavedFarmer
 	UPROPERTY()
 	int32 Money = INDEX_NONE;
 
+	// 0 in saves made before there was a bank.
+	UPROPERTY()
+	int32 Savings = 0;
+
+	UPROPERTY()
+	int32 Debt = 0;
+
+	// Sorted by day. Empty in saves made before earnings were kept: the milestones then count from 0.
+	UPROPERTY()
+	TArray<FSavedEarning> Earnings;
+
 	UPROPERTY()
 	EFarmTool SelectedTool = EFarmTool::Hand;
 
 	UPROPERTY()
 	FSoftObjectPath SelectedSeed;
+
+	UPROPERTY()
+	FSoftObjectPath SelectedItem;
 
 	UPROPERTY()
 	int32 Xp = 0;
@@ -153,11 +220,12 @@ struct FSavedFarmer
 };
 
 
-// Moving items between an inventory and a save. Crops and item types are stored by asset path;
-// a stack whose asset is gone is dropped and counted.
+// Moving items between an inventory and a save. Crops and item types are stored by asset path; a stack whose
+// asset is gone is dropped and counted.
 namespace FarmSave
 {
 	CHILLFARMGAME_API const UCropType* ResolveCrop(const FSoftObjectPath& InPath);
+	CHILLFARMGAME_API const UItemType* ResolveItem(const FSoftObjectPath& InPath);
 	CHILLFARMGAME_API void SaveItems(const FFarmInventory& InInventory, TArray<FSavedItemStack>& OutStacks);
 	// Replaces the inventory's contents. Returns how many stacks were dropped.
 	CHILLFARMGAME_API int32 LoadItems(const TArray<FSavedItemStack>& InStacks, FFarmInventory& OutInventory);
@@ -233,9 +301,20 @@ public:
 	UPROPERTY()
 	FSavedFarmer Farmer;
 
+	// What the player built. Empty in saves made before there was anything to place, like the wear below.
+	UPROPERTY()
+	TArray<FSavedPlaceable> Placeables;
+
+	UPROPERTY()
+	TArray<FSavedPathWear> PathWear;
+
 	// What is in the shipping bin, not sold yet.
 	UPROPERTY()
 	TArray<FSavedItemStack> ShippingBin;
+
+	// The produce the market remembers buying. Empty in saves made before prices moved: full prices.
+	UPROPERTY()
+	TArray<FSavedItemStack> RecentlySold;
 
 	// The henhouse, its animals and the dog. Not built and empty in saves made before animals existed.
 	UPROPERTY()

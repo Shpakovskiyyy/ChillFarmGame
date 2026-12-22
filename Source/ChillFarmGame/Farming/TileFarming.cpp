@@ -1,5 +1,23 @@
 #include "TileFarming.h"
 
+#include "SoilWater.h"
+
+#include "HAL/IConsoleManager.h"
+
+
+namespace TileFarmingPrivate
+{
+	TAutoConsoleVariable<int32> CVarWaterPourAmount(
+		TEXT("CFG.Farming.WaterPourAmount"),
+		40,
+		TEXT("Water added to each farmland tile by one pour of the watering can."));
+
+	TAutoConsoleVariable<int32> CVarRainWaterAmount(
+		TEXT("CFG.Farming.RainWaterAmount"),
+		50,
+		TEXT("Water added to each farmland tile when rain begins."));
+}
+
 
 namespace TileFarming
 {
@@ -16,19 +34,24 @@ namespace TileFarming
 		return FTileMutation().SetType(ETileType::Farmland);
 	}
 
+	int32 GetWaterPourAmount()
+	{
+		return FMath::Clamp(TileFarmingPrivate::CVarWaterPourAmount.GetValueOnGameThread(), 0, SoilWater::MaxLevel);
+	}
+
+	int32 GetRainWaterAmount()
+	{
+		return FMath::Clamp(TileFarmingPrivate::CVarRainWaterAmount.GetValueOnGameThread(), 0, SoilWater::MaxLevel);
+	}
+
 	bool CanWater(const FTileData& InTile)
 	{
-		return InTile.Type == ETileType::Farmland && !InTile.IsWet();
+		return InTile.Type == ETileType::Farmland && InTile.Water < SoilWater::MaxLevel;
 	}
 
-	FTileMutation MakeWater()
+	FTileMutation MakeWater(const FTileData& InTile, int32 InAmount)
 	{
-		return FTileMutation().SetFlag(ETileFlags::Watered, true);
-	}
-
-	FTileMutation MakeDry()
-	{
-		return FTileMutation().SetFlag(ETileFlags::Watered, false);
+		return FTileMutation().SetWater(static_cast<uint8>(SoilWater::Add(InTile.Water, InAmount)));
 	}
 
 	bool IsActionAllowed(EFarmAction InAction, const FTileData& InTile, const FFarmActionInput& InInput)
@@ -40,6 +63,8 @@ namespace TileFarming
 			case EFarmAction::Plant:   return InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed;
 			case EFarmAction::Water:   return CanWater(InTile);
 			case EFarmAction::Refill:  return InTile.Type == ETileType::Water && InInput.bCanHasRoom;
+			case EFarmAction::Chop:    return InInput.bHasTree;
+			case EFarmAction::Mine:    return InInput.bHasRock;
 			case EFarmAction::Fish:    return InTile.Type == ETileType::Water;
 			default:                   return false;
 		}
@@ -49,7 +74,8 @@ namespace TileFarming
 	{
 		// Plant before watering, so a fresh bed takes the seed first and the next click waters it.
 		TArray<EFarmAction> Actions;
-		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill })
+		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill,
+			EFarmAction::Chop, EFarmAction::Mine })
 		{
 			if (IsActionAllowed(Action, InTile, InInput)) Actions.Add(Action);
 		}
@@ -62,12 +88,19 @@ namespace TileFarming
 		return Actions.IsEmpty() ? EFarmAction::None : Actions[0];
 	}
 
-	bool MakeActionMutation(EFarmAction InAction, FTileMutation& OutMutation, FName& OutStep)
+	bool MakeActionMutation(EFarmAction InAction, const FTileData& InTile, FTileMutation& OutMutation,
+		FName& OutStep)
 	{
 		switch (InAction)
 		{
-			case EFarmAction::Till:  OutMutation = MakeTill();  OutStep = TillStep;  return true;
-			case EFarmAction::Water: OutMutation = MakeWater(); OutStep = WaterStep; return true;
+			case EFarmAction::Till:
+				OutMutation = MakeTill();
+				OutStep = TillStep;
+				return true;
+			case EFarmAction::Water:
+				OutMutation = MakeWater(InTile, GetWaterPourAmount());
+				OutStep = WaterStep;
+				return true;
 			default: return false;
 		}
 	}

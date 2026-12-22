@@ -22,6 +22,9 @@ namespace TileFarming
 		Water,
 		// Fills the watering can at a water tile. The tile does not change.
 		Refill,
+		// Hits the tree on the tile with the axe, or the rock with the pickaxe. The last hit clears the tile.
+		Chop,
+		Mine,
 		// Casts the rod onto a water tile (UFishingAbility). The tile does not change.
 		Fish,
 	};
@@ -34,32 +37,37 @@ namespace TileFarming
 		bool bHasSeed = false;
 		// The farmer's watering can is not full.
 		bool bCanHasRoom = false;
+		bool bHasTree = false;
+		bool bHasRock = false;
 	};
 
 	// Grass and dirt can be tilled into farmland, unless something stands on them or they are a slope.
 	CHILLFARMGAME_API bool CanTill(const FTileData& InTile);
 	CHILLFARMGAME_API FTileMutation MakeTill();
 
-	// Farmland can be watered once a day; the day cycle clears the flag again.
-	CHILLFARMGAME_API bool CanWater(const FTileData& InTile);
-	CHILLFARMGAME_API FTileMutation MakeWater();
+	// Amounts added by one pour and one rainy day, in soil water levels.
+	CHILLFARMGAME_API int32 GetWaterPourAmount();
+	CHILLFARMGAME_API int32 GetRainWaterAmount();
 
-	// Overnight the land dries: the day cycle clears the Watered flag on every tile with this.
-	CHILLFARMGAME_API FTileMutation MakeDry();
+	// Farmland can take another pour until the soil is full.
+	CHILLFARMGAME_API bool CanWater(const FTileData& InTile);
+	CHILLFARMGAME_API FTileMutation MakeWater(const FTileData& InTile, int32 InAmount);
 
 	// Whether an action can be done on the tile now. None is never allowed.
 	CHILLFARMGAME_API bool IsActionAllowed(EFarmAction InAction, const FTileData& InTile, const FFarmActionInput& InInput);
 
-	// Every action the tile allows now, in loop order (harvest, till, plant, water, refill).
+	// Every action the tile allows now, in loop order (harvest, till, plant, water, refill, chop, mine).
 	CHILLFARMGAME_API TArray<EFarmAction> GetAllowedActions(const FTileData& InTile, const FFarmActionInput& InInput);
 
 	// The single "use" action: harvests a ripe crop, tills what can be tilled, plants on empty
-	// farmland, waters a dry tile. One click is one step of the loop.
+	// farmland, waters a field with room for more. One click is one step of the loop.
 	CHILLFARMGAME_API EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput);
 
-	// The tile change an action makes, if any (harvest and plant change crops, refill the can), and the
+	// The tile change an action makes, if any (harvest and plant change crops, refill the can, chop and mine
+	// remove the resource), and the
 	// step name for the tile history.
-	CHILLFARMGAME_API bool MakeActionMutation(EFarmAction InAction, FTileMutation& OutMutation, FName& OutStep);
+	CHILLFARMGAME_API bool MakeActionMutation(EFarmAction InAction, const FTileData& InTile,
+		FTileMutation& OutMutation, FName& OutStep);
 
 	inline const FName TillStep = TEXT("Till");
 	inline const FName WaterStep = TEXT("Water");

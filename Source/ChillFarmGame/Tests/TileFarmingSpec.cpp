@@ -6,6 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "SoilWater.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
 
@@ -26,14 +27,14 @@ namespace TileFarmingSpecPrivate
 	}
 }
 
-using namespace TileFarmingSpecPrivate;
-
 
 BEGIN_DEFINE_SPEC(FTileFarmingSpec, "ChillFarmGame.TileWorld.Farming", TileTestUtils::SpecFlags)
 END_DEFINE_SPEC(FTileFarmingSpec)
 
 void FTileFarmingSpec::Define()
 {
+	using namespace TileFarmingSpecPrivate;
+
 	Describe("Tilling", [this]()
 	{
 		It("tills grass and dirt only", [this]()
@@ -69,28 +70,32 @@ void FTileFarmingSpec::Define()
 			TestEq(*this, TEXT("Type"), After.Type, ETileType::Farmland);
 			TestEq(*this, TEXT("Fertility"), After.Fertility, Before.Fertility);
 			TestEq(*this, TEXT("Moisture"), After.Moisture, Before.Moisture);
-			TestFalse(TEXT("Not watered by tilling"), After.HasFlag(ETileFlags::Watered));
+			TestFalse(TEXT("Not watered by tilling"), After.IsWet());
 		});
 	});
 
 	Describe("Watering", [this]()
 	{
-		It("waters dry farmland only", [this]()
+		It("waters only farmland with room for more", [this]()
 		{
 			TestTrue(TEXT("Dry farmland"), TileFarming::CanWater(MakeTile(ETileType::Farmland)));
-			TestFalse(TEXT("Watered farmland"), TileFarming::CanWater(MakeTile(ETileType::Farmland, ETileFlags::Watered)));
+			auto Tile = MakeTile(ETileType::Farmland);
+			Tile.Water = 99;
+			TestTrue(TEXT("Almost full"), TileFarming::CanWater(Tile));
+			Tile.Water = 100;
+			TestFalse(TEXT("Full farmland"), TileFarming::CanWater(Tile));
 			TestFalse(TEXT("Grass"), TileFarming::CanWater(MakeTile(ETileType::Grass)));
 			TestFalse(TEXT("Dirt"), TileFarming::CanWater(MakeTile(ETileType::Dirt)));
 		});
 
-		It("sets the watered flag and leaves the natural moisture alone", [this]()
+		It("raises the water level and leaves the natural moisture alone", [this]()
 		{
 			const auto Before = MakeTile(ETileType::Farmland, ETileFlags::Occupied);
 			auto After = Before;
-			const auto Changed = TileFarming::MakeWater().ApplyTo(After);
+			const auto Changed = TileFarming::MakeWater(Before, 40).ApplyTo(After);
 
-			TestEq(*this, TEXT("Changed fields"), Changed, ETileField::Flags);
-			TestTrue(TEXT("Watered"), After.HasFlag(ETileFlags::Watered));
+			TestEq(*this, TEXT("Changed fields"), Changed, ETileField::Water);
+			TestTrue(TEXT("Watered"), After.IsWet());
 			TestTrue(TEXT("Other flags kept"), After.HasFlag(ETileFlags::Occupied));
 			TestEq(*this, TEXT("Moisture"), After.Moisture, Before.Moisture);
 		});
@@ -112,25 +117,29 @@ void FTileFarmingSpec::Define()
 			Input.bHasCrop = true;
 
 			TestEq(*this, TEXT("Dry crop"), ChooseAction(Tile, Input), EFarmAction::Water);
-			MakeWater().ApplyTo(Tile);
+			MakeWater(Tile, 40).ApplyTo(Tile);
+			TestEq(*this, TEXT("Room for more"), ChooseAction(Tile, Input), EFarmAction::Water);
+			MakeWater(Tile, 60).ApplyTo(Tile);
 
-			TestEq(*this, TEXT("Watered crop"), ChooseAction(Tile, Input), EFarmAction::None);
+			TestEq(*this, TEXT("Full field"), ChooseAction(Tile, Input), EFarmAction::None);
 
 			Input.bCropRipe = true;
 			TestEq(*this, TEXT("Ripe crop on watered land"), ChooseAction(Tile, Input), EFarmAction::Harvest);
-			MakeDry().ApplyTo(Tile);
+			FTileMutation().SetWater(0).ApplyTo(Tile);
 			TestEq(*this, TEXT("Ripe crop on dry land"), ChooseAction(Tile, Input), EFarmAction::Harvest);
 		});
 
 		It("waters empty farmland when there is no seed", [this]()
 		{
 			using namespace TileFarming;
-			TestEq(*this, TEXT("No seed"), ChooseAction(MakeTile(ETileType::Farmland), FFarmActionInput()), EFarmAction::Water);
-			TestEq(*this, TEXT("No seed, watered"), ChooseAction(MakeTile(ETileType::Farmland, ETileFlags::Watered), FFarmActionInput()), EFarmAction::None);
+			auto Tile = MakeTile(ETileType::Farmland);
+			TestEq(*this, TEXT("No seed"), ChooseAction(Tile, FFarmActionInput()), EFarmAction::Water);
+			Tile.Water = 100;
+			TestEq(*this, TEXT("No seed, full"), ChooseAction(Tile, FFarmActionInput()), EFarmAction::None);
 
 			FFarmActionInput Seed;
 			Seed.bHasSeed = true;
-			TestEq(*this, TEXT("Seed on watered farmland"), ChooseAction(MakeTile(ETileType::Farmland, ETileFlags::Watered), Seed), EFarmAction::Plant);
+			TestEq(*this, TEXT("Seed on watered farmland"), ChooseAction(Tile, Seed), EFarmAction::Plant);
 		});
 
 		It("does nothing on sand, rock or water", [this]()
@@ -149,20 +158,25 @@ void FTileFarmingSpec::Define()
 			using namespace TileFarming;
 			FTileMutation Mutation;
 			FName Step;
-			TestTrue(TEXT("Till"), MakeActionMutation(EFarmAction::Till, Mutation, Step));
+			auto Tile = MakeTile(ETileType::Grass);
+			TestTrue(TEXT("Till"), MakeActionMutation(EFarmAction::Till, Tile, Mutation, Step));
 			TestEq(*this, TEXT("Till step"), Step, TillStep);
-			TestTrue(TEXT("Water"), MakeActionMutation(EFarmAction::Water, Mutation, Step));
+			Mutation.ApplyTo(Tile);
+			TestTrue(TEXT("Water"), MakeActionMutation(EFarmAction::Water, Tile, Mutation, Step));
 			TestEq(*this, TEXT("Water step"), Step, WaterStep);
-			TestFalse(TEXT("Plant"), MakeActionMutation(EFarmAction::Plant, Mutation, Step));
-			TestFalse(TEXT("Harvest"), MakeActionMutation(EFarmAction::Harvest, Mutation, Step));
-			TestFalse(TEXT("None"), MakeActionMutation(EFarmAction::None, Mutation, Step));
+			TestFalse(TEXT("Plant"), MakeActionMutation(EFarmAction::Plant, Tile, Mutation, Step));
+			TestFalse(TEXT("Harvest"), MakeActionMutation(EFarmAction::Harvest, Tile, Mutation, Step));
+			TestFalse(TEXT("None"), MakeActionMutation(EFarmAction::None, Tile, Mutation, Step));
 		});
 
 		It("dries watered land and keeps other flags", [this]()
 		{
-			auto Tile = MakeTile(ETileType::Farmland, ETileFlags::Watered | ETileFlags::Occupied);
-			TestEq(*this, TEXT("Changed"), TileFarming::MakeDry().ApplyTo(Tile), ETileField::Flags);
-			TestFalse(TEXT("Dry"), Tile.HasFlag(ETileFlags::Watered));
+			auto Tile = MakeTile(ETileType::Farmland, ETileFlags::Occupied);
+			Tile.Water = 10;
+			const int32 Level = SoilWater::Evaporate(Tile.Water, Tile.Type, Tile.Moisture);
+			const auto Dry = FTileMutation().SetWater(static_cast<uint8>(Level));
+			TestEq(*this, TEXT("Changed"), Dry.ApplyTo(Tile), ETileField::Water);
+			TestFalse(TEXT("Dry"), Tile.IsWet());
 			TestTrue(TEXT("Still occupied"), Tile.HasFlag(ETileFlags::Occupied));
 		});
 
@@ -180,8 +194,9 @@ void FTileFarmingSpec::Define()
 			FTileMutation Mutation;
 			FTileChangeContext Context;
 			Context.Source = ETileMutationSource::Gameplay;
-			const auto Action = TileFarming::ChooseAction(*World->GetGrid().FindTile(Target), TileFarming::FFarmActionInput());
-			TestTrue(TEXT("Grass can be used"), TileFarming::MakeActionMutation(Action, Mutation, Context.Step));
+			const auto& Tile = World->GetGrid().GetTile(Target);
+			const auto Action = TileFarming::ChooseAction(Tile, TileFarming::FFarmActionInput());
+			TestTrue(TEXT("Grass can be used"), TileFarming::MakeActionMutation(Action, Tile, Mutation, Context.Step));
 			World->MutateTile(Target, Mutation, Context);
 
 			if (!TestEq(*this, TEXT("Change events"), Changes.Num(), 1)) return;

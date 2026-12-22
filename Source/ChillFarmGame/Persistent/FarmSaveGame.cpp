@@ -1,5 +1,6 @@
 #include "FarmSaveGame.h"
 
+#include "CraftBook.h"
 #include "CropType.h"
 #include "ItemType.h"
 
@@ -20,6 +21,16 @@ namespace FarmSave
 	const UCropType* ResolveCrop(const FSoftObjectPath& InPath)
 	{
 		return Cast<UCropType>(FarmSaveGamePrivate::LoadAsset(InPath));
+	}
+
+	const UItemType* ResolveItem(const FSoftObjectPath& InPath)
+	{
+		const auto* Item = Cast<UItemType>(FarmSaveGamePrivate::LoadAsset(InPath));
+		if (!Item) return nullptr;
+
+		// The book may have been replaced since, by one with the same item under the same id.
+		const auto* Current = UCraftBook::Get().FindItem(Item->GetItemId());
+		return Current ? Current : Item;
 	}
 
 	void SaveItems(const FFarmInventory& InInventory, TArray<FSavedItemStack>& OutStacks)
@@ -43,16 +54,13 @@ namespace FarmSave
 		int32 Dropped = 0;
 		for (const auto& Saved : InStacks)
 		{
-			FItemKey Key;
-			Key.Kind = Saved.Kind;
-			Key.Crop = ResolveCrop(Saved.Crop);
-			Key.Item = Cast<UItemType>(FarmSaveGamePrivate::LoadAsset(Saved.Item));
-			if (!Key.IsValid())
+			const FItemKey Item = { Saved.Kind, ResolveCrop(Saved.Crop), ResolveItem(Saved.Item) };
+			if (!Item.IsValid())
 			{
 				++Dropped;
 				continue;
 			}
-			OutInventory.Add(Key, Saved.Count);
+			OutInventory.Add(Item, Saved.Count);
 		}
 		return Dropped;
 	}

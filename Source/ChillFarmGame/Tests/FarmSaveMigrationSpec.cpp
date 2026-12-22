@@ -16,6 +16,7 @@
 #include "ResourceSubsystem.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
+#include "VillageSubsystem.h"
 #include "WorldGenerationVersion.h"
 
 #include "Kismet/GameplayStatics.h"
@@ -112,7 +113,8 @@ void FFarmSaveMigrationSpec::Define()
 			const auto Played = FMigrationFarm(MakeGrid({ TEXT("GGG") }));
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Crops->Plant(FIntPoint(0, 0), MigratedCrop());
-			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			const auto Field = FIntPoint(0, 0);
+			Played.Play(Field, TileFarming::MakeWater(Played.Tile(Field), 40));
 			const auto* Save = Played.Capture();
 			TestEq(*this, TEXT("Version saved"), Save->GenerationVersion, TileGeneration::WorldVersion);
 
@@ -151,7 +153,8 @@ void FFarmSaveMigrationSpec::Define()
 			const auto Played = FMigrationFarm(MakeGrid({ TEXT("G") }));
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Crops->Plant(FIntPoint(0, 0), MigratedCrop());
-			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			const auto Field = FIntPoint(0, 0);
+			Played.Play(Field, TileFarming::MakeWater(Played.Tile(Field), 40));
 			const auto* Save = Played.Capture();
 
 			auto Grid = MakeGrid({ TEXT("D") }, EBiomeType::Forest);
@@ -163,7 +166,7 @@ void FFarmSaveMigrationSpec::Define()
 			const auto& Tile = Fresh.Tile(FIntPoint(0, 0));
 			TestEq(*this, TEXT("Redone"), Report.TilesRedone, 1);
 			TestEq(*this, TEXT("Farmland"), Tile.Type, ETileType::Farmland);
-			TestTrue(TEXT("Still watered"), Tile.HasFlag(ETileFlags::Watered));
+			TestEq(*this, TEXT("Still watered"), Tile.Water, static_cast<uint8>(40));
 			TestEq(*this, TEXT("New biome"), Tile.Biome, EBiomeType::Forest);
 			TestEq(*this, TEXT("New height"), Tile.Height, static_cast<uint8>(2));
 			TestEq(*this, TEXT("New fertility"), Tile.Fertility, static_cast<uint8>(70));
@@ -228,6 +231,51 @@ void FFarmSaveMigrationSpec::Define()
 			TestFalse(TEXT("Changed ground"), Fresh.Resources->HasResource(FIntPoint(1, 0)));
 			TestEq(*this, TEXT("The new surface stays"), Fresh.Tile(FIntPoint(1, 0)).Type, ETileType::Sand);
 			TestTrue(TEXT("A new tree stands"), Fresh.Resources->HasResource(FIntPoint(2, 0)));
+		});
+
+		It("puts no field under a village building that stands there now, and gives the seed back", [this]()
+		{
+			const auto MakeMeadow = [](ETileType InCorner)
+			{
+				FTileGrid Grid(MakeLayout(40, 40));
+				for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index)
+				{
+					Grid.ApplyMutation(Grid.GetLayout().ToTile(Index), FTileMutation().SetType(ETileType::Grass).SetBiome(EBiomeType::Plains));
+				}
+				Grid.ApplyMutation(FIntPoint(0, 0), FTileMutation().SetType(InCorner));
+				return Grid;
+			};
+			const FIntPoint Well(20, 20);
+			const FIntPoint Field(1, 1);
+
+			// Once on another map, once on the same one: the layout code can change without the map.
+			for (const auto Corner : { ETileType::Sand, ETileType::Grass })
+			{
+				const auto Played = FMigrationFarm(MakeMeadow(ETileType::Grass));
+				for (const auto& Tile : { Well, Field })
+				{
+					Played.Play(Tile, TileFarming::MakeTill());
+					Played.Crops->Plant(Tile, MigratedCrop());
+				}
+				const auto* Save = Played.Capture();
+
+				const auto Fresh = FMigrationFarm(MakeMeadow(Corner));
+				auto* Villages = NewObject<UVillageSubsystem>();
+				Villages->BindToTileWorld(*Fresh.Tiles);
+				Villages->BuildPlan(Fresh.Tiles->GetGrid(), { Well }, 1);
+				Fresh.Save->SetVillages(Villages);
+				TestTrue(TEXT("A well stands there"), Villages->FindBuilding(Well) != nullptr);
+
+				FFarmLoadReport Report;
+				TestTrue(TEXT("Applied"), Fresh.Save->Apply(*Save, nullptr, &Report));
+				TestEq(*this, TEXT("Migrated"), Report.bMigrated, Corner == ETileType::Sand);
+				TestEq(*this, TEXT("The well's tile"), Fresh.Tile(Well).Type, ETileType::Grass);
+				TestTrue(TEXT("Still occupied"), Fresh.Tile(Well).HasFlag(ETileFlags::Occupied));
+				TestEq(*this, TEXT("The other field"), Fresh.Tile(Field).Type, ETileType::Farmland);
+				TestEq(*this, TEXT("Crops"), Fresh.Crops->NumCrops(), 1);
+				TestEq(*this, TEXT("Seeds back"), Report.ReturnedSeeds.Count(EItemKind::Seed, &MigratedCrop()), 1);
+				TestEq(*this, TEXT("Buildings are not saved"), Fresh.Capture()->Tiles.Num(), 1);
+			}
 		});
 
 		It("does not leave the old stations' tiles blocked", [this]()
@@ -375,8 +423,10 @@ void FFarmSaveMigrationSpec::Define()
 
 			FTileData Result;
 			TestTrue(TEXT("Redone"), FarmSaveMigration::CarryTile(Saved, Ground, Result) == ETileCarry::Redone);
-			TestTrue(TEXT("Watered"), Result.HasFlag(ETileFlags::Watered));
+			TestTrue(TEXT("Legacy bit preserved"), Result.HasFlag(ETileFlags::Watered));
 			TestEq(*this, TEXT("Water"), Result.Water, static_cast<uint8>(40));
+			Result.Water = 0;
+			TestFalse(TEXT("Legacy bit alone does not wet the soil"), Result.IsWet());
 		});
 
 		It("keeps a field gone back to dirt as dirt, but takes the new surface where only a tree was cleared", [this]()

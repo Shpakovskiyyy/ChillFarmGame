@@ -173,17 +173,17 @@ void UWeatherSubsystem::Update()
 
 	if (!GetNow().bRaining)
 	{
+		if (RainedDay == INDEX_NONE) RainedDay = 0;
 		PendingTiles.Reset();
 		return;
 	}
 
 	if (RainedDay != Day)
 	{
-		// Also the path after loading a farm mid-rain: watering is only for dry farmland, so doing it
-		// again changes nothing that the save already had.
-		RainedDay = Day;
+		// Once per rainy day, including fields that still hold water from earlier days.
 		PendingTiles.Reset();
 		const int32 Watered = WaterDryFarmland();
+		RainedDay = Day;
 		UE_LOG(LogCFGWeather, Log, TEXT("Day %d: rain began, %d farmland tiles watered"), Day, Watered);
 	}
 	else if (!PendingTiles.IsEmpty())
@@ -195,12 +195,18 @@ void UWeatherSubsystem::Update()
 
 void UWeatherSubsystem::HandleTileChanged(const FTileChange& InChange)
 {
-	// Only land the farmer tills or a save brings back. The night's drying is a Simulation change and
-	// must not be undone by rain that belonged to the day before.
-	const auto Source = InChange.Context.Source;
-	if (Source != ETileMutationSource::Gameplay && Source != ETileMutationSource::SaveGame) return;
-	if (!TileFarming::CanWater(InChange.After)) return;
-	if (RainedDay == 0 || !GetNow().bRaining) return;
+	if (InChange.Context.Source == ETileMutationSource::SaveGame)
+	{
+		// The save restores the clock after the tile batch. Check it on the next update.
+		RainedDay = INDEX_NONE;
+		PendingTiles.Reset();
+		return;
+	}
+
+	// Only newly tilled fields get rain here. A pour must not queue a second dose.
+	if (InChange.Context.Source != ETileMutationSource::Gameplay) return;
+	if (InChange.Before.Type == ETileType::Farmland || !TileFarming::CanWater(InChange.After)) return;
+	if (!DayCycle.IsValid() || RainedDay != DayCycle->GetDay() || !GetNow().bRaining) return;
 	PendingTiles.AddUnique(InChange.Coordinates);
 }
 
@@ -209,14 +215,20 @@ int32 UWeatherSubsystem::WaterDryFarmland()
 	auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
 
+	// A mid-rain save already includes the rain. A dawn autosave precedes the first weather update.
+	const auto bLoadedInRain = RainedDay == INDEX_NONE && DayCycle.IsValid()
+		&& DayCycle->GetRestoredTimeOfDay01() > GetToday().RainStart01;
 	const auto& Grid = Tiles->GetGrid();
-	TArray<FIntPoint> Dry;
+	TArray<FIntPoint> Fields;
 	const auto AllTiles = Grid.GetTiles();
 	for (int32 Index = 0; Index < AllTiles.Num(); ++Index)
 	{
-		if (TileFarming::CanWater(AllTiles[Index])) Dry.Add(Grid.GetLayout().ToTile(Index));
+		const auto& Tile = AllTiles[Index];
+		if (Tile.Type != ETileType::Farmland || (bLoadedInRain && Tile.IsWet())) continue;
+
+		Fields.Add(Grid.GetLayout().ToTile(Index));
 	}
-	return WaterTiles(Dry);
+	return WaterTiles(Fields);
 }
 
 int32 UWeatherSubsystem::WaterTiles(TConstArrayView<FIntPoint> InTiles)
@@ -224,19 +236,23 @@ int32 UWeatherSubsystem::WaterTiles(TConstArrayView<FIntPoint> InTiles)
 	auto* Tiles = TileWorld.Get();
 	if (!Tiles || InTiles.IsEmpty()) return 0;
 
-	// A queued tile may have stopped being dry farmland since; rain only waters fields.
+	// A queued field may have changed since it was tilled. Use its level now.
 	const auto& Grid = Tiles->GetGrid();
-	TArray<FIntPoint> Fields;
-	Fields.Reserve(InTiles.Num());
-	for (const auto& Tile : InTiles)
+	const int32 Amount = TileFarming::GetRainWaterAmount();
+	TArray<TPair<FIntPoint, FTileMutation>> Edits;
+	Edits.Reserve(InTiles.Num());
+	for (const auto& Point : InTiles)
 	{
-		if (Grid.GetLayout().Contains(Tile) && TileFarming::CanWater(Grid.GetTile(Tile))) Fields.Add(Tile);
+		const auto* Tile = Grid.FindTile(Point);
+		if (!Tile || Tile->Type != ETileType::Farmland) continue;
+
+		Edits.Emplace(Point, TileFarming::MakeWater(*Tile, Amount));
 	}
-	if (Fields.IsEmpty()) return 0;
+	if (Edits.IsEmpty()) return 0;
 
 	FTileChangeContext Context;
 	Context.Source = ETileMutationSource::Simulation;
 	Context.Step = TileFarming::RainStep;
 	Context.Instigator = this;
-	return Tiles->MutateTiles(Fields, TileFarming::MakeWater(), Context);
+	return Tiles->MutateTiles(Edits, Context);
 }

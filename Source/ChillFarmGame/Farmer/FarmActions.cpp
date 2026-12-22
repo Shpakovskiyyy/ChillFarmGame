@@ -1,9 +1,13 @@
 #include "FarmActions.h"
 
+#include "ChopHits.h"
+#include "CraftBook.h"
 #include "CropGrowth.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "FarmerComponent.h"
+#include "ItemType.h"
+#include "ResourceSubsystem.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "ToolArea.h"
@@ -11,6 +15,42 @@
 #include "Engine/World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFarmActions, Log, All);
+
+
+namespace FarmActionsPrivate
+{
+	// How the resource on the tile is gathered; nullptr without one, or for one that gives nothing.
+	const FGatherRule* FindGatherRule(const UWorld* InWorld, const FIntPoint& InTile)
+	{
+		const auto* Resources = InWorld ? InWorld->GetSubsystem<UResourceSubsystem>() : nullptr;
+		const auto* Resource = Resources ? Resources->FindResource(InTile) : nullptr;
+		const auto* Rule = Resource && Resource->Type ? UCraftBook::Get().FindGatherRule(Resource->Type->GetResourceId()) : nullptr;
+		return Rule && Rule->Gives.Item ? Rule : nullptr;
+	}
+
+	// One hit on a tree or rock. The last one clears the tile and gives the goods.
+	bool Gather(UFarmerComponent& InFarmer, UWorld& InWorld, const FIntPoint& InTile, FFarmActionResult& OutResult)
+	{
+		const auto* Rule = FindGatherRule(&InWorld, InTile);
+		if (!Rule) return false;
+
+		const int32 Needed = ChopHits::Get(Rule->Toughness, InFarmer.GetToolLevel(Rule->Tool));
+		OutResult.HitsLeft = FMath::Max(0, Needed - InFarmer.AddGatherHit(InTile));
+		if (OutResult.HitsLeft > 0) return true;
+
+		InFarmer.ResetGatherHits();
+		FTileChangeContext Context;
+		Context.Source = ETileMutationSource::Gameplay;
+		Context.Step = TEXT("Gather");
+		Context.Instigator = InFarmer.GetOwner();
+		if (!InWorld.GetSubsystem<UResourceSubsystem>()->RemoveResource(InTile, Context)) return false;
+
+		InFarmer.AddItem(FItemKey::OfGoods(Rule->Gives.Item), Rule->Gives.Count);
+		OutResult.Item = Rule->Gives.Item;
+		OutResult.Yield = Rule->Gives.Count;
+		return true;
+	}
+}
 
 
 namespace FarmActions
@@ -26,6 +66,9 @@ namespace FarmActions
 		Input.bHasSeed = Crops && InSlot.Tool == EFarmTool::Seeds && CropGrowth::IsPlantable(InSlot.Seed)
 			&& InFarmer.GetInventory().Has(EItemKind::Seed, InSlot.Seed);
 		Input.bCanHasRoom = InFarmer.GetCanWater() < InFarmer.GetCanCapacity();
+		const auto* Rule = FarmActionsPrivate::FindGatherRule(World, InTile);
+		Input.bHasTree = Rule && Rule->Tool == EFarmTool::Axe;
+		Input.bHasRock = Rule && Rule->Tool == EFarmTool::Pickaxe;
 		return Input;
 	}
 
@@ -100,16 +143,31 @@ namespace FarmActions
 				if (InFarmer.RefillCan() <= 0) return Result;
 				break;
 			}
+			case TileFarming::EFarmAction::Chop:
+			case TileFarming::EFarmAction::Mine:
+			{
+				if (!FarmActionsPrivate::Gather(InFarmer, *World, InTile, Result)) return Result;
+				break;
+			}
 			default:
 			{
-				FTileMutation Mutation;
 				FTileChangeContext Context;
 				Context.Source = ETileMutationSource::Gameplay;
 				Context.Instigator = InFarmer.GetOwner();
-				if (!TileFarming::MakeActionMutation(InAction, Mutation, Context.Step)) return Result;
-				// All at once, so the ground is redrawn once.
+
+				// Each field starts at its own water level. Apply the edits together so the ground is redrawn once.
 				const auto Tiles = GetTiles(InFarmer, InAction, InTile, InFacing);
-				Result.Tiles = TileWorld->MutateTiles(Tiles, Mutation, Context);
+				TArray<TPair<FIntPoint, FTileMutation>> Edits;
+				Edits.Reserve(Tiles.Num());
+				for (const auto& Point : Tiles)
+				{
+					const auto& Data = TileWorld->GetGrid().GetTile(Point);
+					FTileMutation Mutation;
+					if (!TileFarming::MakeActionMutation(InAction, Data, Mutation, Context.Step)) return Result;
+					Edits.Emplace(Point, Mutation);
+				}
+
+				Result.Tiles = TileWorld->MutateTiles(Edits, Context);
 				if (Result.Tiles <= 0) return Result;
 				break;
 			}

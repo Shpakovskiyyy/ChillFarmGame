@@ -6,9 +6,12 @@
 #include "FarmSaveSubsystem.h"
 #include "AnimalSubsystem.h"
 #include "AnimalWalk.h"
+#include "PlaceableSubsystem.h"
 #include "ResourceSubsystem.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "Village.h"
+#include "VillageSubsystem.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -86,6 +89,7 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	if (Save && !bNewGame && Save->LoadOnStart(SavedPlayer))
 	{
 		if (bHasHome) SpawnStations(Home);
+		SpawnVillages();
 		RestartPlayerAtTransform(Controller, SavedPlayer);
 		return;
 	}
@@ -95,11 +99,13 @@ void AChillFarmGameGameMode::BeginPlayDeferred()
 	const auto* Tile = bHasHome && TileWorld ? TileWorld->GetGrid().FindTile(Home) : nullptr;
 	if (!Tile || !PawnClass)
 	{
+		SpawnVillages();
 		RestartPlayer(Controller);
 		return;
 	}
 
 	SpawnStations(Home);
+	SpawnVillages();
 
 	// The PlayerStart is placed by hand, but the ground under it depends on the generated elevation.
 	// Stand the pawn in the middle of the home tile, on its top: a raised tile under the start, or a
@@ -139,6 +145,28 @@ bool AChillFarmGameGameMode::FindHomeTile(AController* InController, FIntPoint& 
 	return Start && TileWorld->FindTileAt(Start->GetActorLocation(), &OutTile);
 }
 
+void AChillFarmGameGameMode::SpawnVillages()
+{
+	for (const auto& Village : Villages) if (Village) Village->Destroy();
+	Villages.Reset();
+
+	const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	const auto* VillageWorld = GetWorld()->GetSubsystem<UVillageSubsystem>();
+	if (!TileWorld || !TileWorld->HasTiles() || !VillageWorld) return;
+
+	const auto& Grid = TileWorld->GetGrid();
+	for (const auto& Plan : VillageWorld->GetVillages())
+	{
+		const FTransform Transform(Grid.GetLayout().TileCenter(Plan.Centre, Grid.GetTile(Plan.Centre).Height));
+		auto* Village = GetWorld()->SpawnActor<AVillage>(AVillage::StaticClass(), Transform);
+		if (!Village) continue;
+
+		Village->Build(Plan);
+		Villages.Add(Village);
+	}
+	UE_LOG(LogCFGGameMode, Log, TEXT("%d villages"), Villages.Num());
+}
+
 void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 {
 	// Stations placed by hand in the level win.
@@ -148,14 +176,18 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	if (!TileWorld || !TileWorld->HasTiles()) return;
 	const auto& Grid = TileWorld->GetGrid();
 
-	// A spot is flat dry land that is not farmed or a road, with no tree or rock on it. Occupied alone is
-	// fine: that is a station's own tile from a loaded save.
-	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
-	auto IsGoodSpot = [&Grid, ResourceWorld](const FIntPoint& InTile)
+	// A spot is flat dry land that is not farmed or a road, with no tree, rock, placed thing or village building on it.
+	// Occupied alone is fine: that is a station's own tile from a loaded save.
+	auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
+	const auto* PlaceableWorld = GetWorld()->GetSubsystem<UPlaceableSubsystem>();
+	const auto* VillageWorld = GetWorld()->GetSubsystem<UVillageSubsystem>();
+	auto IsGoodSpot = [&Grid, ResourceWorld, PlaceableWorld, VillageWorld](const FIntPoint& InTile)
 	{
 		const auto* Tile = Grid.FindTile(InTile);
 		if (!Tile || !Tile->IsGenerated() || Tile->IsSlope()) return false;
 		if (ResourceWorld && ResourceWorld->HasResource(InTile)) return false;
+		if (PlaceableWorld && PlaceableWorld->HasThing(InTile)) return false;
+		if (VillageWorld && VillageWorld->FindBuilding(InTile)) return false;
 		return Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt || Tile->Type == ETileType::Sand;
 	};
 
@@ -168,8 +200,9 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 		{ EFarmStationKind::Bed,         FIntPoint(0, StationRowOffsetTiles) },
 		{ EFarmStationKind::ShippingBin, FIntPoint(StationSideOffsetTiles, StationRowOffsetTiles) },
 		{ EFarmStationKind::SeedStall,   FIntPoint(-StationSideOffsetTiles, StationRowOffsetTiles) },
-		// Last, so it never moves the others on a farm that had only those.
+		// The later ones last, in the order they came, so they never move the others on a farm that had only those.
 		{ EFarmStationKind::Workbench,   FIntPoint(2 * StationSideOffsetTiles, StationRowOffsetTiles) },
+		{ EFarmStationKind::Bank,        FIntPoint(-2 * StationSideOffsetTiles, StationRowOffsetTiles) },
 	};
 	TSet<FIntPoint> Taken;
 	TArray<FIntPoint> Occupy;
@@ -212,8 +245,22 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 	{
 		constexpr int32 HenhouseSideOffsetTiles = -7;
 		constexpr int32 HenhouseSearchRadiusTiles = 12;
-		auto IsFree = [&IsGoodSpot, &Taken, &InHome](const FIntPoint& InTile) { return InTile != InHome && !Taken.Contains(InTile) && IsGoodSpot(InTile); };
+		// It is big enough to block a village door or the well, so it keeps off their ground too.
+		auto IsFree = [&IsGoodSpot, &Taken, &InHome, ResourceWorld](const FIntPoint& InTile)
+		{
+			if (InTile == InHome || Taken.Contains(InTile) || (ResourceWorld && ResourceWorld->GetKeepClear().Contains(InTile))) return false;
+			return IsGoodSpot(InTile);
+		};
 		auto Corner = Animals->GetYard().HouseTile;
+		if (Corner != FIntPoint::NoneValue && ResourceWorld)
+		{
+			// A tree felled before the lot was chosen stands again after a load. The saved lot was free, so the tree goes.
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::SaveGame;
+			Context.Step = TEXT("ClearHenhouseLot");
+			Context.Instigator = this;
+			for (const auto& Tile : HenhouseLot::GetTiles(Corner)) ResourceWorld->RemoveResource(Tile, Context);
+		}
 		if (Corner == FIntPoint::NoneValue || !HenhouseLot::Fits(Grid, Corner, IsFree))
 		{
 			Corner = HenhouseLot::Find(Grid, InHome + FIntPoint(HenhouseSideOffsetTiles, StationRowOffsetTiles), HenhouseSearchRadiusTiles, IsFree);
@@ -225,6 +272,7 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 		}
 		else
 		{
+			UE_LOG(LogCFGGameMode, Log, TEXT("The henhouse's lot is at (%d, %d)"), Corner.X, Corner.Y);
 			for (const auto& Tile : HenhouseLot::GetTiles(Corner)) if (!Grid.FindTile(Tile)->HasFlag(ETileFlags::Occupied)) Occupy.Add(Tile);
 			const auto Front = Corner + HenhouseLot::GetFrontOffset();
 			const FTransform Transform(TileWorld->GetLayout().TileCenter(Front, Grid.FindTile(Front)->Height));

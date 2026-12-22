@@ -34,6 +34,35 @@ void FFenceShapeSpec::Define()
 		});
 	});
 
+	Describe("GetYaw", [this]()
+	{
+		It("turns every mask as the table in the plan says", [this]()
+		{
+			const int32 Expected[] = { 0, 0, 90, 0, 180, 0, 90, 0, 270, 270, 90, 270, 180, 180, 90, 0 };
+			for (int32 Mask = 0; Mask < UE_ARRAY_COUNT(Expected); ++Mask)
+			{
+				TestEq(*this, FString::Printf(TEXT("Mask %d"), Mask), FenceShape::GetYaw(static_cast<uint8>(Mask)), Expected[Mask]);
+			}
+		});
+
+		It("turns the shape at yaw 0 onto exactly the mask's sides", [this]()
+		{
+			const TMap<EFenceShape, uint8> Straight = { { EFenceShape::Post, 0 }, { EFenceShape::End, 1 }, { EFenceShape::Straight, 5 },
+				{ EFenceShape::Corner, 3 }, { EFenceShape::Tee, 7 }, { EFenceShape::Cross, 15 } };
+			for (int32 Mask = 0; Mask < 16; ++Mask)
+			{
+				int32 Turned = Straight[FenceShape::GetShape(static_cast<uint8>(Mask))];
+				for (int32 Yaw = FenceShape::GetYaw(static_cast<uint8>(Mask)); Yaw > 0; Yaw -= 90) Turned = ((Turned << 1) | (Turned >> 3)) & 0x0F;
+				TestEq(*this, FString::Printf(TEXT("Sides of mask %d"), Mask), Turned, Mask);
+			}
+		});
+
+		It("ignores the bits above the low four", [this]()
+		{
+			TestEq(*this, TEXT("0xF6"), FenceShape::GetYaw(0xF6), FenceShape::GetYaw(0x06));
+		});
+	});
+
 	Describe("GetShape", [this]()
 	{
 		It("matches every mask value the design lists", [this]()

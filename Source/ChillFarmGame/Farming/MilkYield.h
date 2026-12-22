@@ -12,7 +12,11 @@ namespace MilkYield
 	// The hearts value counts as at most this many.
 	inline constexpr int32 MaxHearts = 10;
 
+	// Hearts of affection that earn one extra litre of milk.
+	inline constexpr int32 HeartsPerExtraLitre = 3;
+
 	// Litres a day: 0 when the animal is not fed. Otherwise a base yield plus one litre for every
-	// full third of a heart, plus one when the animal was brushed. Hearts count as 0..10.
+	// full HeartsPerExtraLitre of hearts, plus one when the animal was brushed. Hearts count as
+	// 0..MaxHearts.
 	CHILLFARMGAME_API int32 Litres(int32 InHearts, bool bFed, bool bBrushed);
 }

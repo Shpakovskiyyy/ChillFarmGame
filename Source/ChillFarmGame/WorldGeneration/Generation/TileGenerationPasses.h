@@ -520,7 +520,7 @@ public:
 
 
 // Places villages on the finished map: flat land near roads and water, apart from each other and from
-// the good farm sites' plots. Scores the candidate tiles (TileVillageSites::FindVillages) and picks
+// the plots of the player's farm and the good farm sites. Scores the candidate tiles (TileVillageSites::FindVillages) and picks
 // them with VillageSites::Pick. Runs after Farm Sites, which it reads. Changes no tile: the villages
 // go into the context, best first, and are derived again from the seed on every load.
 UCLASS(meta = (DisplayName = "Villages"))
@@ -535,6 +535,32 @@ public:
 public:
 	UPROPERTY(EditAnywhere, Category = "Villages")
 	FVillageSettings Settings;
+};
+
+
+// Joins the villages to the farm by road. Runs after Villages, whose picks depend on the main roads, and
+// before Resources, which keep off roads. The farm is FTileGenerationContext::FindHomePlot; when no road
+// passes it, it gets one first. Each village then gets the cheapest road
+// from its centre to the farm's network (the first one, near the farm, all the way to the plot), under the ground rules of the Roads pass: never next to water,
+// never through a good farm plot. The centre tile itself stays free for the well. The buildings are laid
+// out later (UVillageSubsystem::BuildPlan) and go around the road.
+UCLASS(meta = (DisplayName = "Village Roads"))
+class CHILLFARMGAME_API UVillageRoadPass : public UTileGenerationPass
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Execute(FTileGenerationContext& Context) const override;
+	virtual FName GetStepName() const override { return TEXT("Village Roads"); }
+
+public:
+	// How many tiles wide the roads are, clamped 1..3 like the main ones.
+	UPROPERTY(EditAnywhere, Category = "Roads", meta = (ClampMin = "1", ClampMax = "3"))
+	int32 Width = 2;
+
+	// Cost of a step along a road that is already there. Open grass costs 1.
+	UPROPERTY(EditAnywhere, Category = "Roads", meta = (ClampMin = "0.1"))
+	float ExistingRoadCost = 0.5f;
 };
 
 

@@ -52,6 +52,14 @@ struct CHILLFARMGAME_API FVillageSettings
 	UPROPERTY(EditAnywhere, Category = "Villages|Score", meta = (ClampMin = "2"))
 	int32 RoadFar = 48;
 
+	// One village stands this far from the farm (in tiles, in a straight line), so there is one to walk to on
+	// the first day. The others go where the land is best. Without a place in this band there is no such village.
+	UPROPERTY(EditAnywhere, Category = "Villages", meta = (ClampMin = "0"))
+	int32 HomeNear = 48;
+
+	UPROPERTY(EditAnywhere, Category = "Villages", meta = (ClampMin = "0"))
+	int32 HomeFar = 144;
+
 	// Tiles this close to the map edge are never candidates, so a village is never cut in half.
 	UPROPERTY(EditAnywhere, Category = "Villages", meta = (ClampMin = "0"))
 	int32 EdgeMargin = 8;
@@ -72,6 +80,8 @@ namespace TileVillageSites
 	// excluded plot.
 	// InExcludeSites: plots whose tiles are never candidates. The Villages pass filters the farm
 	// sites to the good ones with FFarmSiteSettings before calling, so this takes no settings.
+	// InHome: the farm. The first village is then the best place HomeNear..HomeFar from it that can be walked
+	// to from there, and MinSpacing keeps the others away from it.
 	CHILLFARMGAME_API TArray<FIntPoint> FindVillages(const FTileGrid& InGrid, const FVillageSettings& InSettings,
-		TConstArrayView<FTileFarmSite> InExcludeSites = {});
+		TConstArrayView<FTileFarmSite> InExcludeSites = {}, const TOptional<FTileFarmSite>& InHome = {});
 }

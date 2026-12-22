@@ -1,6 +1,7 @@
 # Plan: animals and fishing
 
-Status 2026-12-19: all ten stages are built with placeholder shapes and their specs pass; not played yet. Designed against `claude/farmer-rules-0f30b1` (dda75ac), which is
+Status 2026-12-22: all ten stages are built with placeholder shapes and fitted to the economy, crafting and villages (D50 in
+`Architecture.md`); their specs pass; not played yet. The plan below is as it was written before that. Designed against `claude/farmer-rules-0f30b1` (dda75ac), which is
 `development` (1939153) plus the Gameplay Ability System, the workbench and the tool rules.
 Trello: https://trello.com/c/YP19b4Fo
 
@@ -173,7 +174,7 @@ actors are made again. The henhouse's tile is used only on the same map; on a ch
 
 | Trap | What the wiring does |
 |---|---|
-| **Two egg rules disagree.** Hens at 90 fed, 65 fed and 10 hungry: `AnimalCare::GetEggs` gives 3, `EggsFor` gives 2 on an even day and 1 on an odd one. `GetEggs` also pays a fed hen at happiness 0. | Use `EggsFor` and delete `GetEggs`. |
+| **Two egg rules disagree.** Hens at 90 fed, 65 fed and 10 hungry: `AnimalCare::GetEggs` gives 3, `EggsFor` gives 2 on an even day and 1 on an odd one. `GetEggs` also pays a fed hen at happiness 0. | Use `EggsFor`. `GetEggs` stays only for `AnimalBarn`, which the game does not use. |
 | `EggsFor` does not ask whether the hen was fed. | The yard does. |
 | **`PetAffection::Neglect` adds up if called every night.** From 50, five days without petting end at 32 instead of 41. | Store the level and day of the last petting, and work out today's level from them. |
 | `PetAffection::Pet` can be repeated: ten pets go from 50 to 100. | The yard allows one a day per animal. |
@@ -218,7 +219,7 @@ Each builds, passes its specs and can be committed alone.
 | Hen rig: walk, peck, petted, lay | **The first animal rig in the project: try it alone before the dog** | Claude |
 | Rod in the hand, cast and catch clips | The farmer holds no tool yet, and the free animation packs have no fishing | Claude |
 
-Recorded in `Architecture.md` as D47.
+Recorded in `Architecture.md` as D50.
 
 Not in this plan: cows, sheep and a barn, and what comes from them (`MilkYield`, `WoolRegrowth`, `Loom`, `ButterChurn`,
 `CheeseAging`), ducks and geese, `CrabPot`, `SmokeHouse`, bait, rod upgrades, and the farmer's `Hunger`. Before sheep are wired,
@@ -228,7 +229,7 @@ note that `WoolRegrowth` takes one "fed" answer for the whole fleece: feeding on
 
 | # | Question | If you don't mind either way |
 |---|---|---|
-| 1 | Which egg rule: at most 1 egg a day (`EggsFor`), or 2 from a hen at 80 (`GetEggs`)? | At most 1; delete `GetEggs`. With 2 a hen pays back in about 7 days |
+| 1 | Which egg rule: at most 1 egg a day (`EggsFor`), or 2 from a hen at 80 (`GetEggs`)? | At most 1. With 2 a hen pays back in about 7 days |
 | 2 | Can a neglected animal die or run away? | No: an unhappy hen only stops laying |
 | 3 | Should rain ever bother the hens? | No, they go inside, so the rule's -5 is never used |
 | 4 | Is petting worth enough? A hen that is only fed still reaches 70 in 4 nights instead of 3, and then 100. | Yes: petting is for fun, never a chore |

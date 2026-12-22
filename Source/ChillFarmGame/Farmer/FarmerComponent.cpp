@@ -12,6 +12,11 @@
 #include "FarmSaveGame.h"
 #include "FishingAbility.h"
 #include "FishType.h"
+#include "ItemType.h"
+#include "PathSpeed.h"
+#include "PlaceableType.h"
+#include "SeasonEnd.h"
+#include "ShippingSubsystem.h"
 #include "Sprint.h"
 #include "Stamina.h"
 #include "ToolUpgrade.h"
@@ -50,7 +55,7 @@ namespace FarmerComponentPrivate
 UFarmerComponent::UFarmerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	Money = StartingMoney;
+	Accounts.Wallet.Gold = StartingMoney;
 	RefillCan();
 }
 
@@ -104,21 +109,39 @@ bool UFarmerComponent::RemoveItem(const FItemKey& InItem, int32 InCount)
 void UFarmerComponent::GiveStartingKit()
 {
 	Inventory.Add(EItemKind::Seed, GetStartingSeedCrop(), StartingSeedCount);
-	Money = StartingMoney;
+	Accounts.Wallet.Gold = StartingMoney;
 	UpdateLoad();
 }
 
 bool UFarmerComponent::TrySpend(int32 InAmount)
 {
-	if (InAmount < 0 || Money < InAmount) return false;
-	Money -= InAmount;
-	return true;
+	return InAmount == 0 || Accounts.Wallet.Spend(InAmount);
 }
 
-void UFarmerComponent::RunNight(UShippingSubsystem* InShipping, float InBedHour)
+void UFarmerComponent::RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping)
 {
-	LastNightPayout = InShipping ? InShipping->SellAll() : FShippingPayout();
-	AddMoney(LastNightPayout.Total);
+	LastNight = FNightReport();
+	if (InShipping)
+	{
+		LastNight.Payout = InShipping->SellAll();
+		// After the sale, so the prices shown in the day are the ones paid in its night.
+		InShipping->RecoverMarket();
+	}
+
+	const auto Night = Accounts.RunNight(InDay, LastNight.Payout.Total);
+	LastNight.Interest = Night.Interest;
+	LastNight.NewMilestones = Night.NewMilestones;
+	LastNight.TotalEarned = Accounts.Ledger.TotalBetween(1, InDay);
+
+	// After the payout, so the last day's sale counts too.
+	if (SeasonEnd::DaysLeft(InDay) > 0) return;
+	LastNight.TaxDue = Accounts.GetTaxSoFar(InDay);
+	LastNight.TaxPaid = Accounts.PayTax(InDay);
+}
+
+void UFarmerComponent::RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour)
+{
+	RunAccountsNight(InDay, InShipping);
 
 	// The clock jumps over the night and the effects' timers do not, so they are ended here.
 	RemoveEffects();
@@ -143,8 +166,14 @@ TArray<FFarmToolSlot> UFarmerComponent::GetToolSlots() const
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Hand));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Hoe));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::WateringCan));
+	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Axe));
+	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Pickaxe));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Rod));
 	for (const auto* Crop : Inventory.GetSeedCrops()) Slots.Add(FFarmToolSlot::MakeSeeds(Crop));
+	for (const auto* Item : Inventory.GetGoods())
+	{
+		if (const auto* Placeable = Cast<UPlaceableType>(Item)) Slots.Add(FFarmToolSlot::MakePlaceable(Placeable));
+	}
 	return Slots;
 }
 
@@ -156,9 +185,9 @@ void UFarmerComponent::SelectSlot(const FFarmToolSlot& InSlot)
 
 void UFarmerComponent::ValidateSelection()
 {
-	if (Selected.Tool != EFarmTool::Seeds || Inventory.Has(EItemKind::Seed, Selected.Seed)) return;
-
-	Selected = FFarmToolSlot::MakeTool(EFarmTool::Hand);
+	const auto bRanOut = (Selected.Tool == EFarmTool::Seeds && !Inventory.Has(EItemKind::Seed, Selected.Seed))
+		|| (Selected.Tool == EFarmTool::Placeable && !Inventory.Has(FItemKey::OfGoods(Selected.Item)));
+	if (bRanOut) Selected = FFarmToolSlot::MakeTool(EFarmTool::Hand);
 }
 
 int32 UFarmerComponent::GetToolLevel(EFarmTool InTool) const
@@ -203,6 +232,20 @@ int32 UFarmerComponent::GetCanCapacity() const
 int32 UFarmerComponent::RefillCan()
 {
 	return WateringCan::Refill(CanWater, FarmerComponentPrivate::GetCanTier(CanLevel));
+}
+
+int32 UFarmerComponent::AddCanWater(int32 InAmount)
+{
+	const int32 Added = FMath::Clamp(InAmount, 0, FMath::Max(0, GetCanCapacity() - CanWater));
+	CanWater += Added;
+	return Added;
+}
+
+int32 UFarmerComponent::AddGatherHit(const FIntPoint& InTile)
+{
+	if (InTile != GatherTile) GatherHits = 0;
+	GatherTile = InTile;
+	return ++GatherHits;
 }
 
 bool UFarmerComponent::GetToolMeter(EFarmTool InTool, int32& OutNow, int32& OutMax) const
@@ -285,6 +328,8 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 		case TileFarming::EFarmAction::Water:   Base = WaterCost;   break;
 		case TileFarming::EFarmAction::Plant:   Base = PlantCost;   break;
 		case TileFarming::EFarmAction::Harvest: Base = HarvestCost; break;
+		case TileFarming::EFarmAction::Chop:
+		case TileFarming::EFarmAction::Mine:    Base = GatherCost;  break;
 		case TileFarming::EFarmAction::Fish:    Base = FishCost;    break;
 		default:                                break;
 	}
@@ -311,12 +356,17 @@ void UFarmerComponent::UpdateSprint(bool bInWantsSprint, float InDeltaSeconds)
 	SetSpeed(SprintSpeed, Step.SpeedMultiplier);
 }
 
+void UFarmerComponent::SetOnPath(bool bInOnPath)
+{
+	SetSpeed(PathSpeedSource, PathSpeed::Multiplier(bInOnPath, false));
+}
+
 float UFarmerComponent::GetCarriedLoad() const
 {
 	auto Load = 0.f;
 	for (const auto& Stack : Inventory.GetStacks())
 	{
-		const auto Weight = Stack.Item ? Stack.Item->Weight : Stack.Kind == EItemKind::Seed ? SeedWeight : 1.f;
+		const auto Weight = Stack.Kind == EItemKind::Seed ? SeedWeight : Stack.Item ? Stack.Item->Weight : 1.f;
 		Load += Stack.Count * Weight;
 	}
 	return Load;
@@ -401,7 +451,13 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 			Effect.HoursLeft = FarmerRules::SecondsToHours(Active->GetTimeRemaining(Now), UDayCycleSubsystem::GetDayLengthSeconds());
 		}
 	}
-	OutSaved.Money = Money;
+	OutSaved.Money = GetMoney();
+	OutSaved.Savings = Accounts.Savings;
+	OutSaved.Debt = Accounts.Debt;
+	OutSaved.Earnings.Reset();
+	for (const auto& Pair : Accounts.Ledger.Totals) OutSaved.Earnings.Add({ Pair.Key, Pair.Value });
+	// The same ledger always gives the same save.
+	OutSaved.Earnings.Sort([](const FSavedEarning& A, const FSavedEarning& B) { return A.Day < B.Day; });
 	OutSaved.Xp = Xp;
 	OutSaved.FishLog = FishLog;
 	OutSaved.HoeLevel = HoeLevel;
@@ -410,6 +466,7 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 	OutSaved.CanWater = CanWater;
 	OutSaved.SelectedTool = Selected.Tool;
 	OutSaved.SelectedSeed = Selected.Seed ? FSoftObjectPath(Selected.Seed.Get()) : FSoftObjectPath();
+	OutSaved.SelectedItem = Selected.Item ? FSoftObjectPath(Selected.Item.Get()) : FSoftObjectPath();
 }
 
 int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
@@ -432,7 +489,12 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 	}
 	if (auto* AbilitySystem = GetAbilitySystem()) AbilitySystem->SetNumericAttributeBase(UFarmerAttributeSet::GetEnergyAttribute(), InSaved.Energy);
 	// Saves from before money existed keep the starting money.
-	if (InSaved.Money >= 0) Money = InSaved.Money;
+	if (InSaved.Money >= 0) Accounts.Wallet.Gold = FMath::Min(InSaved.Money, FWallet::GoldCap);
+	// Always replaced, also by nothing: an older save loaded mid-play must not keep today's.
+	Accounts.Savings = FMath::Clamp(InSaved.Savings, 0, FWallet::GoldCap);
+	Accounts.Debt = FMath::Max(0, InSaved.Debt);
+	Accounts.Ledger = FEarningsLedger();
+	for (const auto& Earning : InSaved.Earnings) Accounts.Ledger.Add(Earning.Day, Earning.Amount);
 
 	// Saves from before tools had a state get a whole hoe and a full can.
 	Xp = FMath::Max(0, InSaved.Xp);
@@ -445,6 +507,7 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 
 	Selected.Tool = InSaved.SelectedTool;
 	Selected.Seed = InSaved.SelectedTool == EFarmTool::Seeds ? FarmSave::ResolveCrop(InSaved.SelectedSeed) : nullptr;
+	Selected.Item = InSaved.SelectedTool == EFarmTool::Placeable ? Cast<UPlaceableType>(FarmSave::ResolveItem(InSaved.SelectedItem)) : nullptr;
 	ValidateSelection();
 	return Dropped;
 }
@@ -455,5 +518,5 @@ void UFarmerComponent::HandleNight(int32 InDay)
 	// morning: a full night.
 	const auto* World = GetWorld();
 	const auto* DayCycle = World ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-	RunNight(World ? World->GetSubsystem<UShippingSubsystem>() : nullptr, FarmCalendar::ToClockHour(DayCycle ? DayCycle->GetTimeOfDay01() : 0.f));
+	RunNight(InDay, World ? World->GetSubsystem<UShippingSubsystem>() : nullptr, FarmCalendar::ToClockHour(DayCycle ? DayCycle->GetTimeOfDay01() : 0.f));
 }

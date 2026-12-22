@@ -1,0 +1,50 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+#include "ItemType.h"
+
+#include "PlaceableType.generated.h"
+
+class UStaticMesh;
+
+
+// What a placed thing does.
+UENUM(BlueprintType)
+enum class EPlaceableKind : uint8
+{
+	Fence,
+	// Joins fences and lets the farmer through.
+	Gate,
+	Sprinkler,
+	RainBarrel,
+	Beehive,
+	PreserveJar,
+	Scarecrow,
+	Campfire,
+};
+
+
+// An item that can stand on a tile. The same asset is the item in the backpack and the thing on the ground, so
+// picking it up gives back exactly what was placed.
+UCLASS(BlueprintType)
+class CHILLFARMGAME_API UPlaceableType : public UItemType
+{
+	GENERATED_BODY()
+
+public:
+	// Whether it stops the farmer. A gate never does, so nobody can lock themselves in.
+	bool BlocksWalking() const { return Kind != EPlaceableKind::Gate; }
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeable")
+	EPlaceableKind Kind = EPlaceableKind::Fence;
+
+	// Better versions of the same thing: a sprinkler's reach (Sprinklers::GetCovered).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeable", meta = (ClampMin = "1"))
+	int32 Tier = 1;
+
+	// Drawn instead of the engine shapes when set. Not used for fences and gates, which need one mesh per shape.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeable")
+	TSoftObjectPtr<UStaticMesh> Mesh;
+};

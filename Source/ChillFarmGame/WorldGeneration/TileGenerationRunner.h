@@ -19,7 +19,8 @@ public:
 	~FTileGenerationRunner();
 
 	bool Start(TConstArrayView<const UTileGenerationPass*> InPasses, const UBiomeTypeDataSet* InBiomes,
-		const UTilesGenerationRuleSet* InRules, const FFarmSiteSettings& InSettings, FIntPoint InChosenSite);
+		const UTilesGenerationRuleSet* InRules, const FFarmSiteSettings& InSettings, FIntPoint InChosenSite,
+		FIntPoint InHomeTile = FIntPoint::NoneValue);
 
 	FName GetProgress(float& OutFraction) const;
 	bool IsReady() const { return Work.IsReady(); }

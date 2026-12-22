@@ -3,6 +3,7 @@
 #include "CropType.h"
 #include "CropVisuals.h"
 #include "FarmCalendar.h"
+#include "SoilWater.h"
 #include "TileWorldSubsystem.h"
 #include "Engine/World.h"
 
@@ -96,7 +97,24 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 	return Yield;
 }
 
-int32 UCropSubsystem::GrowOvernight(int32 InDay)
+TArray<FIntPoint> UCropSubsystem::GetGrowingTonight(int32 InDay) const
+{
+	TArray<FIntPoint> Growing;
+	const auto* Tiles = TileWorld.Get();
+	if (!Tiles) return Growing;
+
+	const auto Season = FarmCalendar::GetSeason(InDay);
+	for (const auto& Pair : Crops)
+	{
+		const UCropType* Type = Pair.Value.Type;
+		if (!Type || !Type->GrowsIn(Season) || CropGrowth::IsRipe(Pair.Value.State, *Type)) continue;
+		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
+		if (Tile && SoilWater::GetWaterFactor(Tile->Water, Type->WaterRange) >= 1.f) Growing.Add(Pair.Key);
+	}
+	return Growing;
+}
+
+int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped)
 {
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
@@ -105,12 +123,16 @@ int32 UCropSubsystem::GrowOvernight(int32 InDay)
 	const auto Season = FarmCalendar::GetSeason(InDay);
 
 	TArray<FIntPoint> Changed;
-	for (TPair<FIntPoint, FPlantedCrop>& Pair : Crops)
+	for (auto& Pair : Crops)
 	{
-		if (!Pair.Value.Type || !Pair.Value.Type->GrowsIn(Season)) continue;
+		const auto* Type = Pair.Value.Type.Get();
+		if (!Type || !Type->GrowsIn(Season) || InSkipped.Contains(Pair.Key)) continue;
+
 		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
-		const float WaterFactor = Tile && Tile->HasFlag(ETileFlags::Watered) ? 1.f : 0.f;
-		if (CropGrowth::GrowOvernight(Pair.Value.State, *Pair.Value.Type, WaterFactor)) Changed.Add(Pair.Key);
+		if (!Tile) continue;
+
+		const auto WaterFactor = SoilWater::GetWaterFactor(Tile->Water, Type->WaterRange);
+		if (CropGrowth::GrowOvernight(Pair.Value.State, *Type, WaterFactor)) Changed.Add(Pair.Key);
 	}
 
 	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));

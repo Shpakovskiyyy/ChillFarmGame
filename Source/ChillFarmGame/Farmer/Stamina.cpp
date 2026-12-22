@@ -10,8 +10,12 @@ namespace Stamina
 
 	int32 GetMorningStamina(float InBedHour)
 	{
-		if (InBedHour <= 24.f) return Max;
-		if (InBedHour < 26.f) return Max * 3 / 4;
+		constexpr float MidnightHour = 24.f;
+		constexpr float LateBedLatestHour = 26.f;
+		constexpr int32 LateBedStaminaPercent = 75;
+
+		if (InBedHour <= MidnightHour) return Max;
+		if (InBedHour < LateBedLatestHour) return Max * LateBedStaminaPercent / 100;
 		return Max / 2;
 	}
 }

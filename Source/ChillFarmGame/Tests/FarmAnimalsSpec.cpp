@@ -9,6 +9,7 @@
 
 #include "AnimalSubsystem.h"
 #include "AnimalWalk.h"
+#include "CraftBook.h"
 #include "CropSubsystem.h"
 #include "DayCycleSubsystem.h"
 #include "FarmItems.h"
@@ -17,6 +18,8 @@
 #include "FarmStation.h"
 #include "HenhouseStation.h"
 #include "ItemType.h"
+#include "PlaceableSubsystem.h"
+#include "PlaceableType.h"
 #include "ShippingSubsystem.h"
 #include "TileWorldSubsystem.h"
 
@@ -64,7 +67,7 @@ void FFarmAnimalsSpec::Define()
 			Crops->BindToTileWorld(*Tiles);
 			auto* Animals = NewObject<UAnimalSubsystem>();
 			auto* Days = NewObject<UDayCycleSubsystem>();
-			Days->Bind(*Tiles, *Crops, nullptr, Animals);
+			Days->Bind(*Tiles, *Crops, nullptr, nullptr, nullptr, Animals);
 			Animals->Change([](FAnimalYard& InOutYard)
 			{
 				InOutYard.Build();
@@ -203,8 +206,53 @@ void FFarmAnimalsSpec::Define()
 		});
 	});
 
+	Describe("The market", [this]()
+	{
+		It("pays less for a flood of eggs, and still knows it after a load", [this]()
+		{
+			const auto* Egg = FarmItems::GetEgg();
+			if (!TestNotNull(TEXT("The egg's asset"), Egg)) return;
+
+			FFarmerTestWorld Test;
+			Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MakeGrid({ TEXT("GG") }));
+			auto* Shipping = Test.World->GetSubsystem<UShippingSubsystem>();
+			const auto Item = FItemKey::OfGoods(Egg);
+			TestEq(*this, TEXT("Two at full price"), Shipping->GetShipValue(Item, 2), 2 * Egg->SellPrice);
+			TestTrue(TEXT("Forty for less"), Shipping->GetShipValue(Item, 40) < 40 * Egg->SellPrice);
+
+			Shipping->Ship(Item, 40);
+			Shipping->SellAll();
+			const int32 After = Shipping->GetShipValue(Item, 1);
+			TestTrue(TEXT("The next one too"), After < Egg->SellPrice);
+
+			auto* Save = Test.World->GetSubsystem<UFarmSaveSubsystem>();
+			auto* Saved = NewObject<UFarmSaveGame>();
+			Save->Capture(*Saved);
+			Shipping->Restore(FFarmInventory(), FFarmInventory());
+			FString Error;
+			if (!TestTrue(TEXT("Loaded"), Save->Apply(*Saved, &Error))) AddError(Error);
+			TestEq(*this, TEXT("Same price after a load"), Shipping->GetShipValue(Item, 1), After);
+		});
+	});
+
 	Describe("The ground", [this]()
 	{
+		It("is closed to hens by a fence", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			Tiles->SetGrid(MakeGrid({ TEXT("GGG") }));
+			auto IsFree = [Tiles](const FIntPoint& InTile) { return AnimalWalk::IsFree(Tiles->GetGrid().GetTile(InTile)); };
+			const auto* Fence = Cast<UPlaceableType>(UCraftBook::Get().FindItem(TEXT("Fence")));
+			if (!TestNotNull(TEXT("A fence"), Fence)) return;
+
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::Gameplay;
+			TestTrue(TEXT("Open before"), IsFree(FIntPoint(2, 0)));
+			TestTrue(TEXT("Placed"), Test.World->GetSubsystem<UPlaceableSubsystem>()->Place(FIntPoint(2, 0), *Fence, Context));
+			TestTrue(TEXT("Only away from it"), AnimalWalk::Wander(Tiles->GetGrid(), FIntPoint(1, 0), FIntPoint(1, 0), 0.f, IsFree) == FIntPoint(0, 0));
+		});
+
 		It("has room for a lot only where it is flat and whole", [this]()
 		{
 			const auto Grid = MakeGrid({ TEXT("GWGGG"), TEXT("GGGGG"), TEXT("GGGGG") });

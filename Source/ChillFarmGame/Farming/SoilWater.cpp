@@ -1,5 +1,12 @@
 #include "SoilWater.h"
 
+namespace SoilWater
+{
+	// The scale the drying formula measures moisture against: a fully moist ground is only half
+	// as dry as bone-dry ground, so it halves the overnight loss at most.
+	constexpr int32 MoistureScale = 200;
+}
+
 namespace
 {
 	// Base water lost per night for each soil type, before the moisture slows it.
@@ -40,7 +47,7 @@ int32 SoilWater::GetEvaporation(ETileType InSoil, int32 InMoisturePercent)
 		return 0;
 	}
 	const int32 Moisture = ClampMoisture(InMoisturePercent);
-	return Base * (200 - Moisture) / 200;
+	return Base * (MoistureScale - Moisture) / MoistureScale;
 }
 
 int32 SoilWater::Evaporate(int32 InLevel, ETileType InSoil, int32 InMoisturePercent)

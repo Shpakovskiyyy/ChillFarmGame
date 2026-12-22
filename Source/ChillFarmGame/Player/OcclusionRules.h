@@ -2,202 +2,217 @@
 
 #include "CoreMinimal.h"
 
-// M_Terrain and baked tree wood fade pixels in separate cones. M_ToonProp parts whole baked crown pads
-// around the farmer and cursor and keeps a few leaf shapes per tree around the farmer's opening.
+// One clean, scalloped opening around the farmer (and a smaller one at the cursor) cuts tree crowns, tree
+// wood and terrain alike, with a hard edge and no haze. Crowns get a rim of leaves that stay where they are on the
+// tree and grow and shrink as the opening passes.
 namespace OcclusionRules
 {
 	// The MPC_World vectors (WorldParameters::CollectionPath).
 	// SeeThroughCamera: xyz the camera's position, w strength 0..1 (0: nothing fades).
 	inline const FName CameraParameter(TEXT("SeeThroughCamera"));
-	// SeeThroughPawn: xyz the farmer's middle, w tan of the cone's half angle (0: off).
+	// SeeThroughPawn: xyz the farmer's middle, w the terrain opening's radius (cm, 0: off).
 	inline const FName PawnParameter(TEXT("SeeThroughPawn"));
-	// SeeThroughCursor: xyz the ground under the cursor, w tan of its cone's half angle (0: off).
+	// SeeThroughCursor: xyz the ground under the cursor, w the terrain opening's radius there (cm, 0: off).
 	inline const FName CursorParameter(TEXT("SeeThroughCursor"));
-	// SeeThroughShape: x the shared soft edge (0..1), y the terrain depth ramp (cm), z the shared feet
-	// height, w the opacity left at the terrain cone's middle.
+	// SeeThroughShape: x the scallops' depth as a share of the radius, y how far in front of the target the
+	// cut stops (cm), z the feet height.
 	inline const FName ShapeParameter(TEXT("SeeThroughShape"));
 
-	// SeeThroughPadView: xyz the camera's unit forward vector, w the pad overlap share for the farmer.
+	// SeeThroughPadView: xyz the camera's unit forward vector.
 	inline const FName PadViewParameter(TEXT("SeeThroughPadView"));
-	// SeeThroughPadShape: pawn radius, cursor radius and transition width, in projection-plane units.
-	inline const FName PadShapeParameter(TEXT("SeeThroughPadShape"));
-	// SeeThroughWoodShape: pawn and cursor cone angles (tan of half angle), minimum opacity and depth ramp (cm).
-	inline const FName WoodShapeParameter(TEXT("SeeThroughWoodShape"));
-	// SeeThroughLeafShape: fraction of leaf slots filled and leaf length in projection-plane units.
+	// SeeThroughWoodShape: the tree opening's radius at the farmer and at the cursor (cm, 0: off).
+	inline const FName TreeOpeningParameter(TEXT("SeeThroughWoodShape"));
+	// SeeThroughLeafShape: x a rim leaf's length (cm), y how unevenly the leaves let go (share of the length),
+	// z how much their tones differ, w strength 0..1 (0: no leaves).
 	inline const FName LeafShapeParameter(TEXT("SeeThroughLeafShape"));
-	inline constexpr float TreeWoodMinRise = 5.f;
-	inline constexpr int32 LeafSlotCount = 24;
-	inline constexpr float LeafSlotJitter = 1.10f; // Maximum angle offset in slices.
-	inline constexpr float LeafMinRadius = 0.85f; // Share of the opening radius.
-	inline constexpr float LeafMaxRadius = 1.25f;
-	inline constexpr float LeafHalfLengthCap = 0.1f; // Share of the opening radius.
-	inline constexpr float LeafMinSizeScale = 0.55f; // Share of the capped leaf length.
-	inline constexpr float LeafTurnSpread = 0.95f; // Maximum turn from the tangent, in radians.
-	inline constexpr float LeafMinAspect = 1.5f; // Length / width.
-	inline constexpr float LeafMaxAspect = 3.f;
+	// The scalar parameter of M_ToonProp that picks what a tree's rim is made of (ERimStyle).
+	inline const FName RimStyleParameter(TEXT("RimStyle"));
+	inline constexpr float TreeMinRise = -10000.f; // Down to the roots.
 
-	struct FTarget
+	// A scalloped outline: rounded lobes, uneven enough not to read as a cog.
+	inline constexpr int32 ScallopCount = 11;
+	inline constexpr float ScallopSway = 0.35f; // Share of the scallop depth.
+
+	// The numbers are saved in the material instances (tools/tree_styles.json gives them out): only append.
+	enum class ERimStyle : uint8
+	{
+		Plain = 0, // The clean scalloped edge.
+		Broadleaf = 1,
+		Needles = 2 // Fir sprigs.
+	};
+
+	// The rim's leaves, as shares of a leaf's length.
+	inline constexpr float LeafCellSize = 0.48f;
+	inline constexpr float LeafLetGo = -0.35f; // Where a leaf lets go, from the opening's radius outwards.
+	inline constexpr float LeafReach = 0.7f; // How far out from there the leaf is still drawn.
+	inline constexpr float LeafGrow = 0.25f; // The distance over which a leaf grows or shrinks.
+	inline constexpr float LeafTurn = 0.6f; // Largest turn away from pointing inwards (radians).
+	inline constexpr float LeafAspect = 1.6f;
+	// A sprig narrows from its stalk to its tip in a few notched tiers, like a small fir.
+	inline constexpr float SprigTurn = 0.4f;
+	inline constexpr float SprigWidth = 0.62f; // Half its width at the stalk, as a share of half its length.
+	inline constexpr float SprigTiers = 3.f;
+	inline constexpr float SprigNotch = 0.5f; // How far a tier narrows before the next one starts.
+	// The leaves lie on one plane per tree, this far above its root (cm), facing the camera. Every layer of the
+	// crown shows the same leaves there, so a leaf stays whole where one clump ends and a deeper one goes on.
+	inline constexpr float LeafPlaneHeight = 300.f;
+	// A tree much nearer to the lens than the farmer would show giant leaves. They halve in size at set nearnesses,
+	// not gradually, which would make them swim while the camera moves.
+	inline constexpr float LeafHalveBias = 0.3f; // The first halving comes at a target 1.6 times as far as the tree.
+	inline constexpr float MaxLeafHalvings = 4.f;
+	inline constexpr float MinLeafPlaneDepth = 30.f; // cm. No leaves on a tree beside or behind the lens.
+
+	// A tree narrower than the full opening gets a smaller one, or only crumbs of it would be left hanging.
+	inline constexpr float TreeOpeningShare = 0.6f; // The opening's radius, as a share of the tree's half width.
+	inline constexpr float MinTreeOpening = 65.f; // cm. Still shows the farmer.
+	inline constexpr float MinLeafLengthScale = 0.65f; // Leaves shrink with the opening, down to this.
+
+	// What the pad vertices pass on, added together.
+	inline constexpr int32 TreeFlag = 1; // The opening may cut it.
+	inline constexpr int32 FrontOfPawnFlag = 2;
+	inline constexpr int32 FrontOfCursorFlag = 4;
+	inline constexpr int32 CrownFlag = 8;
+	inline constexpr int32 TreeWidthFlag = 16; // Times the tree's half width in steps of TreeWidthStep.
+	inline constexpr float TreeWidthStep = 10.f; // cm
+	inline constexpr int32 MaxTreeWidthSteps = 63;
+
+	struct FOpening
 	{
 		FVector3f Location = FVector3f::ZeroVector;
-		float TanHalfAngle = 0.f; // 0: this target does not fade anything
+		float Radius = 0.f; // cm. 0: this target does not cut anything
+		float HalfHeight = 0.f; // cm. The opening wraps an upright line this long each way
+		float FrontMargin = 40.f; // cm. The cut stops this far in front of the target
 	};
 
-	struct FShape
+	struct FOpeningShape
 	{
-		float SoftEdge = 0.35f;
-		float DepthSoft = 150.f;
+		float Scallop = 0.12f;
 		float FeetZ = 0.f;
-		float MinOpacity = 0.2f;
 	};
 
-	struct FPadFade
+	// Whether the pixel at InPixel is cut away because it covers the farmer or the cursor's ground point.
+	// InMinRise: pixels lower than this above the feet are never cut (the ground the farmer stands on).
+	// bInKeepBelowFeet, for terrain: a view ray that passes under the target's feet would come out below the
+	// ground and show the sky, so a bank is only cut above them.
+	bool IsCut(const FVector3f& InPixel, const FVector3f& InCamera, float InStrength, const FOpening& InPawn,
+		const FOpening& InCursor, const FOpeningShape& InShape, float InMinRise, bool bInKeepBelowFeet);
+
+	// The margin for one tree's pixels. A tree rooted on the camera's side of the target is cut right through:
+	// stopping at the target's depth would slice a trunk beside it and leave a loose ring.
+	float TreeFrontMargin(const FVector3f& InTreeOrigin, const FVector3f& InCamera, const FVector3f& InTarget, float InMargin);
+
+	// The opening's radius in one tree. InTreeHalfWidth: the tree's half width in the world (cm).
+	float ComputeTreeOpening(float InOpening, float InTreeHalfWidth);
+
+	struct FLeafShape
 	{
-		float Opacity = 1.f;
-		float PawnHide = 0.f;
+		float Length = 46.f;
+		float Spread = 0.35f;
+		float Tone = 0.5f;
+		float Strength = 1.f;
+		ERimStyle Style = ERimStyle::Broadleaf;
 	};
 
-	// How opaque the pixel at InPixel stays, 1 (untouched) down to the shape's MinOpacity. InMinRise:
-	// pixels lower than this above the feet never fade (the ground the farmer stands on, grass at the feet).
-	float ComputeOpacity(const FVector3f& InPixel, const FVector3f& InCamera, float InStrength, const FTarget& InPawn, const FTarget& InCursor,
-		const FShape& InShape, float InMinRise);
+	// A leaf's length on the leaf plane, for a target InToTargetScale times as deep as the plane.
+	float ComputeLeafLength(float InLength, float InToTargetScale);
 
-	// The tan of a cone's half angle that covers InScreenFraction of the screen's half height around the
-	// screen's middle, for a horizontal field of view in degrees and a width / height aspect.
-	float TanForScreenFraction(float InScreenFraction, float InHorizontalFovDegrees, float InAspect);
+	struct FLeafRim
+	{
+		bool bLeaf = false;
+		float Tone = 1.f; // Multiplies the crown's colour.
+	};
 
-	// InForward is unit length. The target angles and transition are in projection-plane units
-	// (tangent of the angle), and the pad is approximated by a circular disc at its centre's depth.
-	// The farmer requires an overlap share. The cursor parts intersecting pads.
-	FPadFade ComputePadFade(const FVector3f& InCenter, float InRadius, const FVector3f& InCamera,
-		const FVector3f& InForward, float InStrength, const FTarget& InPawn, const FTarget& InCursor,
-		float InOverlapShare, float InTransition);
+	// The rim leaf over a crown pixel, if any. InPoint: the pixel on the tree's leaf plane, along the screen's right and
+	// up (cm). InToTarget: from the pixel to the target's middle in the same axes, at the target's depth.
+	// InToTargetScale: target depth / leaf plane depth. InHalfHeight: the target's upright line as seen on screen.
+	FLeafRim ComputeLeafRim(const FVector2f& InPoint, const FVector2f& InToTarget, float InToTargetScale,
+		float InRadius, float InHalfHeight, const FLeafShape& InShape);
 
-	// Whether a parted crown-pad pixel is kept as a leaf. InForward is unit length and
-	// InLeafLength uses the farmer's projection-plane units. All pads of one tree share InSeed.
-	bool KeepsLeaf(const FVector3f& InPixel, const FVector3f& InCamera, const FVector3f& InForward,
-		const FTarget& InPawn, const FPadFade& InPad, float InAmount, float InLeafLength, uint32 InSeed);
-
-	// Runs in the vertex shader on one pad's transformed centre (V, relative to Camera) and Radius.
-	// Passes combined opacity, the farmer's hide share and the tree seed to the pixel shader.
-	inline const TCHAR* PadShaderCode = TEXT(R"HLSL(
-if (Radius <= 0.0 || Camera.w <= 0.0) return float3(1.0, 0.0, 0.0);
-float Depth = dot(V, PadView.xyz);
-if (Depth <= 1.0) return float3(1.0, 0.0, 0.0);
-float InvDepth = rcp(Depth);
-float3 Projected = V * InvDepth;
-float PadRadius = Radius * InvDepth;
-float Width = max(PadShape.z, 0.0001);
-float Hide = 0.0;
-float PawnHide = 0.0;
-[unroll] for (int i = 0; i < 2; ++i)
+	// Sets Cut from P (world position), Camera, Pawn, Cursor (w: radius in cm), Shape, Margin (x farmer, y cursor), MinRise, KeepBelowFeet,
+	// ScallopCount and ScallopSway, and for crowns (Crown) RimStyle, LeafShape, View (the camera's forward), PlaneDepth, PlaneMiddle and the
+	// leaf constants. Sets LeafTone. The edge is hard on purpose: temporal AA smooths it, and nothing is left half faded.
+	inline const TCHAR* OpeningShaderCode = TEXT(R"HLSL(
+bool Cut = false;
+float LeafTone = 1.0;
+if (Camera.w > 0.0 && P.z > Shape.z + MinRise)
 {
-	float Opening = i == 0 ? PadShape.x : PadShape.y;
-	float Required = i == 0 ? 2.0 * PadRadius * saturate(PadView.w) : 0.0;
-	if (Opening <= 0.0 || 2.0 * Opening < Required) continue;
-	float3 T = (i == 0 ? Pawn.xyz : Cursor.xyz) - Camera.xyz;
-	float TargetDepth = dot(T, PadView.xyz);
-	if (TargetDepth <= Depth) continue;
-	float Distance = length(Projected - T / TargetDepth);
-	float Edge = Opening + PadRadius - Distance - Required;
-	float Front = (TargetDepth - Depth) * InvDepth;
-	float TargetHide = smoothstep(0.0, Width, min(Edge, Front));
-	if (i == 0) PawnHide = TargetHide;
-	Hide = max(Hide, TargetHide);
-}
-return float3(1.0 - Hide * saturate(Camera.w), PawnHide, float(Seed));
-)HLSL");
-
-	// Runs on a crown-pad pixel using P, the same world position input as the wood cone.
-	// A kept leaf returns a solid mask before the pad's temporal dither.
-	inline const TCHAR* LeafShaderCode = TEXT(R"HLSL(
-[branch] if (PadOpacity.y > 0.0 && LeafShape.x > 0.0 && LeafShape.y > 0.0 && PadShape.x > 0.0)
-{
-	float3 Forward = PadView.xyz;
 	float3 V = P - Camera.xyz;
-	float3 T = Pawn.xyz - Camera.xyz;
-	float Depth = dot(V, Forward);
-	float TargetDepth = dot(T, Forward);
-	if (Depth > 1.0 && TargetDepth > 1.0)
+	float PixelDistance = max(length(V), 0.001);
+	float3 Ray = V / PixelDistance;
+	for (int i = 0; i < 2; ++i)
 	{
-		float3 Offset = V / Depth - T / TargetDepth;
-		float Opening = PadShape.x;
-		float HalfLength = min(0.5 * LeafShape.y, LeafHalfLengthCap * Opening);
-		float Inner = LeafMinRadius * Opening - HalfLength;
-		float Outer = LeafMaxRadius * Opening + HalfLength;
-		float RadiusSquared = dot(Offset, Offset);
-		[branch] if (RadiusSquared >= Inner * Inner && RadiusSquared <= Outer * Outer)
+		float4 T = i == 0 ? Pawn : Cursor;
+		if (T.w <= 0.0) continue;
+		float3 W = T.xyz - Camera.xyz;
+		float Along = dot(W, Ray);
+		if (Along <= 1.0) continue;
+		// The point of the target's upright line that is nearest to the view ray.
+		float HalfHeight = i == 0 ? max(T.z - Shape.z, 0.0) : 0.0;
+		float Lift = clamp((Ray.z * Along - W.z) / max(1.0 - Ray.z * Ray.z, 0.001), -HalfHeight, HalfHeight);
+		float Reach = Along + Lift * Ray.z;
+		if (PixelDistance >= Reach - (i == 0 ? Margin.x : Margin.y)) continue;
+		if (KeepBelowFeet && Camera.z + Reach * Ray.z < T.z - HalfHeight) continue;
+		float Miss = length(W + float3(0.0, 0.0, Lift) - Reach * Ray);
+		float Leaf = Crown && RimStyle > 0.5 && LeafShape.w > 0.0 ? max(LeafShape.x, 0.0) : 0.0;
+		if (Miss >= T.w * (1.0 + 2.0 * Shape.x) + 2.0 * Leaf) continue;
+		// The angle around the target on screen shapes the outline.
+		float3 Right = float3(-W.y, W.x, 0.0) / max(length(W.xy), 0.001);
+		float3 Up = cross(normalize(W), Right);
+		float Angle = atan2(dot(Ray, Up), dot(Ray, Right));
+		float Lobe = abs(sin(0.5 * ScallopCount * Angle)) + ScallopSway * sin(3.0 * Angle + 1.0);
+		bool Open = Miss < T.w * (1.0 + Shape.x * Lobe);
+		[branch] if (Leaf > 0.0 && PlaneDepth > MinLeafPlaneDepth && Miss > T.w - 2.0 * Leaf)
 		{
-			float3 Axis = abs(Forward.z) > 0.999 ? float3(0, 1, 0) : float3(0, 0, 1);
-			float3 Right = normalize(cross(Axis, Forward));
-			float3 Up = cross(Forward, Right);
-			float2 Point = float2(dot(Offset, Right), dot(Offset, Up));
-			const float Slice = 6.28318530718 / float(LeafSlotCount);
-			int First = (int)floor(atan2(Point.y, Point.x) / Slice);
-			uint Seed = (uint)round(PadOpacity.z);
-			// Jitter plus leaf reach is less than two slices. The nearest excluded slot is at least two away.
-			[loop] for (int i = -1; i <= 2; ++i)
+			float3 ScreenRight = float3(-View.y, View.x, 0.0) / max(length(View.xy), 0.001);
+			float3 ScreenUp = cross(View, ScreenRight);
+			float3 OnPlane = V * (PlaneDepth / max(dot(V, View), 1.0));
+			float2 Point = float2(dot(OnPlane, ScreenRight), dot(OnPlane, ScreenUp)) - PlaneMiddle;
+			float ToTargetScale = dot(W, View) / PlaneDepth;
+			float Length = Leaf * exp2(-clamp(floor(log2(max(ToTargetScale, 1.0)) + LeafHalveBias), 0.0, MaxLeafHalvings));
+			float3 Gap = W - OnPlane * ToTargetScale;
+			float2 ToTarget = float2(dot(Gap, ScreenRight), dot(Gap, ScreenUp));
+			float Half = HalfHeight * ScreenUp.z;
+			float LeafSize = LeafCellSize * Length;
+			const bool Sprig = RimStyle > 1.5;
+			int2 Cell = (int2)floor(Point / LeafSize);
+			float Best = -1.0;
+			[loop] for (int Y = -2; Y <= 2; ++Y)
 			{
-				int Index = First + i;
-				uint Slot = (uint)((Index + LeafSlotCount) % LeafSlotCount);
-				uint Hash = ((Slot + 1u) * 0x9E3779B9u) ^ Seed;
-				Hash ^= Hash >> 16;
-				Hash *= 0x7FEB352Du;
-				Hash ^= Hash >> 15;
-				if ((Hash & 255u) >= LeafShape.x * 256.0) continue;
-
-				float Radius = Opening * lerp(LeafMinRadius, LeafMaxRadius, ((Hash >> 8) & 31u) / 31.0);
-				float Jitter = lerp(-LeafSlotJitter, LeafSlotJitter, ((Hash >> 13) & 31u) / 31.0);
-				float Angle = Slice * (Slot + Jitter);
-				float Size = HalfLength * lerp(LeafMinSizeScale, 1.0, ((Hash >> 18) & 31u) / 31.0);
-				float Turn = Angle + 1.57079632679 + lerp(-LeafTurnSpread, LeafTurnSpread, ((Hash >> 23) & 31u) / 31.0);
-				float Aspect = lerp(LeafMinAspect, LeafMaxAspect, (Hash >> 28) / 15.0);
-				float2 Radial;
-				sincos(Angle, Radial.y, Radial.x);
-				float2 Along;
-				sincos(Turn, Along.y, Along.x);
-				float2 Delta = Point - Radius * Radial;
-				float X = dot(Delta, Along) / Size;
-				float Y = dot(Delta, float2(-Along.y, Along.x)) / Size;
-				if (Aspect * abs(Y) + X * X <= 1.0) return 1.0;
+				[loop] for (int X = -2; X <= 2; ++X)
+				{
+					int2 Id = Cell + int2(X, Y);
+					uint Hash = ((uint)Id.x * 0x9E3779B9u) ^ ((uint)Id.y * 0x85EBCA6Bu);
+					Hash ^= Hash >> 16;
+					Hash *= 0x7FEB352Du;
+					Hash ^= Hash >> 15;
+					float4 Random = float4(Hash & 255u, (Hash >> 8) & 255u, (Hash >> 16) & 255u, Hash >> 24) / 255.0;
+					// A leaf has its own fixed place on the tree and its own distance at which it lets go.
+					float2 Delta = Point - ((float2)Id + 0.5 + 0.6 * (Random.xy - 0.5)) * LeafSize;
+					float2 Inward = ToTarget + Delta * ToTargetScale;
+					Inward.y += clamp(-Inward.y, -Half, Half);
+					float Distance = max(length(Inward), 0.001);
+					Inward /= Distance;
+					float Beyond = (Distance - T.w) / Leaf - LeafLetGo - LeafShape.y * (Random.z - 0.5);
+					float Size = smoothstep(0.0, LeafGrow, Beyond) * (1.0 - smoothstep(LeafReach - LeafGrow, LeafReach, Beyond));
+					Size *= saturate(LeafShape.w) * lerp(0.75, 1.1, Random.w);
+					if (Size < 0.2 || Random.w <= Best) continue;
+					// It shrinks towards its stalk, on the outer side, so it never floats free.
+					Delta += Inward * max(1.0 - Size, 0.0) * 0.5 * Length;
+					float Turn = (Sprig ? SprigTurn : LeafTurn) * (2.0 * Random.x - 1.0);
+					float2 Tip = float2(Inward.x * cos(Turn) - Inward.y * sin(Turn), Inward.x * sin(Turn) + Inward.y * cos(Turn));
+					float2 Blade = float2(dot(Delta, Tip), dot(Delta, float2(-Tip.y, Tip.x))) / (0.5 * Length * Size);
+					float FromStalk = 0.5 + 0.5 * Blade.x;
+					float SprigHalf = SprigWidth * (1.0 - FromStalk) * (1.0 - SprigNotch * frac(SprigTiers * FromStalk));
+					bool Outside = Sprig ? FromStalk <= 0.0 || abs(Blade.y) >= SprigHalf : LeafAspect * abs(Blade.y) + Blade.x * Blade.x >= 1.0;
+					if (Outside) continue;
+					Best = Random.w;
+					LeafTone = 1.0 + LeafShape.z * (Random.y - 0.25 + (Blade.y > 0.0 ? 0.4 : -0.4));
+				}
 			}
+			if (Best >= 0.0) Open = false;
 		}
+		if (Open) Cut = true;
 	}
 }
-)HLSL");
-
-	// Computes D39 cone opacity from P (world position), Camera, Pawn, Cursor, Shape and the
-	// material's MinRise in cm. Terrain and tree wood share this code and the dither below.
-	inline const TCHAR* ConeOpacityShaderCode = TEXT(R"HLSL(
-float Hide = 0.0;
-for (int i = 0; i < 2; ++i)
-{
-	float4 T = i == 0 ? Pawn : Cursor;
-	if (T.w <= 0.0) continue;
-	float3 Axis = T.xyz - Camera.xyz;
-	float Len = length(Axis);
-	if (Len < 1.0) continue;
-	float3 Dir = Axis / Len;
-	float3 V = P - Camera.xyz;
-	float Along = dot(V, Dir);
-	if (Along <= 0.0) continue;
-	// 0 on the axis, 1 on the cone's edge.
-	float Ratio = length(V - Along * Dir) / (Along * T.w);
-	float Soft = max(Shape.x, 0.001);
-	float Edge = 1.0 - saturate((Ratio - (1.0 - Soft)) / Soft);
-	// Only what is in front of the target, fully from DepthSoft in front of it.
-	float Front = saturate((Len - Along) / max(Shape.y, 1.0));
-	Hide = max(Hide, Edge * Front);
-}
-float Rise = saturate((P.z - Shape.z - MinRise) / 30.0);
-Hide *= Rise * saturate(Camera.w);
-float Opacity = lerp(1.0, Shape.w, Hide);
-)HLSL");
-
-	inline const TCHAR* DitherShaderCode = TEXT(R"HLSL(
-// Screen-door dither (interleaved gradient noise), moved every frame so temporal AA blends it into a
-// see-through look. The output goes to the opacity mask: 1 kept, 0 cut.
-float2 Pixel = Parameters.SvPosition.xy + float(View.StateFrameIndexMod8) * float2(47.0, 17.0) * 0.695;
-float Noise = frac(52.9829189 * frac(dot(Pixel, float2(0.06711056, 0.00583715))));
-return Opacity > Noise ? 1.0 : 0.0;
 )HLSL");
 }

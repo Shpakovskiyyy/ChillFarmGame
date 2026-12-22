@@ -6,7 +6,7 @@ namespace MilkYield
 	{
 		if (!bFed) return 0;
 		const int32 Hearts = FMath::Clamp(InHearts, 0, MaxHearts);
-		int32 LitresThisDay = BaseYield + Hearts / 3;
+		int32 LitresThisDay = BaseYield + Hearts / HeartsPerExtraLitre;
 		if (bBrushed) ++LitresThisDay;
 		return LitresThisDay;
 	}

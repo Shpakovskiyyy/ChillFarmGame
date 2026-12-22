@@ -12,7 +12,11 @@ class UCropSubsystem;
 class UDayCycleSubsystem;
 class UFarmSaveGame;
 class UFarmlandRevertSubsystem;
+class UPathWearSubsystem;
+class UPlaceableSubsystem;
+class UResourceSubsystem;
 class UTileWorldSubsystem;
+class UVillageSubsystem;
 struct FTileChange;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmSave, Log, All);
@@ -29,9 +33,11 @@ struct FFarmLoadReport
 	int32 TilesRedone = 0;
 	int32 TilesDropped = 0;
 
-	// A seed for every crop whose field could not be carried over.
+	// A seed for every crop whose field could not be carried over, and every placed thing without a place on
+	// the new ground, with what was in it.
 	FFarmInventory ReturnedSeeds;
 	int32 CropsReturned = 0;
+	int32 ThingsReturned = 0;
 };
 
 
@@ -66,9 +72,13 @@ public:
 	virtual void Deinitialize() override;
 
 	// Follows these systems. Done by Initialize in a real world; tests call it on their own.
-	// The day cycle and the farmland revert tracker are optional (only game worlds have one).
+	// All but the first two are optional (only game worlds have them).
 	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UDayCycleSubsystem* InDays,
-		UFarmlandRevertSubsystem* InRevert = nullptr);
+		UFarmlandRevertSubsystem* InRevert = nullptr, UResourceSubsystem* InResources = nullptr,
+		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr);
+
+	// Nothing a save holds is put back under these villages' buildings. Optional, like the day cycle.
+	void SetVillages(const UVillageSubsystem* InVillages);
 
 public:
 	// Hash of the tiles as generation left them. 0 when there is no map.
@@ -123,6 +133,10 @@ private:
 	TWeakObjectPtr<UCropSubsystem> Crops;
 	TWeakObjectPtr<UDayCycleSubsystem> Days;
 	TWeakObjectPtr<UFarmlandRevertSubsystem> Revert;
+	TWeakObjectPtr<UResourceSubsystem> Resources;
+	TWeakObjectPtr<UPlaceableSubsystem> Placeables;
+	TWeakObjectPtr<UPathWearSubsystem> PathWear;
+	TWeakObjectPtr<const UVillageSubsystem> Villages;
 
 	// Generated value of every tile something other than generation has changed since the map was set.
 	TMap<FIntPoint, FTileData> GeneratedTiles;

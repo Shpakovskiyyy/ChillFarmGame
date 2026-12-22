@@ -50,9 +50,10 @@
 #include "FishType.h"
 #include "HenhouseStation.h"
 #include "ItemRules.h"
+#include "ItemType.h"
+#include "PlaceableType.h"
 #include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
-#include "ShippingSubsystem.h"
 #include "TileFarming.h"
 #include "TileInfo.h"
 #include "TileWorldSubsystem.h"
@@ -131,24 +132,22 @@ void AChillFarmGamePlayerController::BeginPlay()
 
 void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 {
-	// The night has run by now: tell the player what the bin brought.
+	// The night has run by now: tell the player what it brought.
 	if (!Hud || !Farmer) return;
 
-	const auto& Payout = Farmer->GetLastNightPayout();
 	TArray<FText> Lines;
 	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (Weather && Weather->HasSeed())
 	{
 		Lines.Add(FText::Format(LOCTEXT("WeatherToday", "Weather: {0}"), WeatherRules::DescribeDay(Weather->GetToday())));
 	}
-	for (const auto& Stack : Payout.Sold)
-	{
-		if (!Stack.GetKey().IsValid()) continue;
-		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), ItemRules::GetName(Stack.GetKey()),
-			FText::AsNumber(UShippingSubsystem::GetSellPrice(Stack.GetKey()) * Stack.Count)));
-	}
-	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
+	Lines.Append(Farmer->GetLastNight().GetLines());
 	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
+	const auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	if (const int32 Visits = DayCycle ? DayCycle->GetBirdVisits() : 0; Visits > 0)
+	{
+		Lines.Add(FText::Format(LOCTEXT("BirdsVisited", "Birds visited {0} {0}|plural(one=crop,other=crops)"), Visits));
+	}
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{
 		const auto& Night = Animals->GetLastNight();
@@ -208,6 +207,17 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 			ShowMessage(FText::Format(LOCTEXT("Upgraded", "{0}: level {1}"), FarmTools::GetToolName(FFarmToolSlot::MakeTool(InOption.Tool)),
 				FText::AsNumber(Farmer->GetToolLevel(InOption.Tool))));
 			break;
+		case EStationVerb::Craft:
+			ShowMessage(FText::Format(LOCTEXT("Crafted", "+{0} {1}"), FText::AsNumber(InOption.Count), InOption.Label));
+			break;
+		case EStationVerb::Deposit:
+		case EStationVerb::Withdraw:
+			ShowMessage(FText::Format(LOCTEXT("SavingsNow", "Savings: {0}g"), FText::AsNumber(Farmer->GetAccounts().Savings)));
+			break;
+		case EStationVerb::Borrow:
+		case EStationVerb::Repay:
+			ShowMessage(FText::Format(LOCTEXT("DebtNow", "Debt: {0}g"), FText::AsNumber(Farmer->GetAccounts().Debt)));
+			break;
 		default:
 			ShowMessage(HenhouseStation::GetMessage(InOption));
 			break;
@@ -251,6 +261,13 @@ void AChillFarmGamePlayerController::HandleFishingNews(const FFishingNews& InNew
 		: LOCTEXT("Caught", "+1 {0}, {1} cm");
 	ShowMessage(FText::Format(Format, InNews.Fish->DisplayName, FText::AsNumber(InNews.Cm)));
 	if (InNews.bLevelUp) ShowMessage(FText::Format(LOCTEXT("LevelUp", "Level {0}!"), FText::AsNumber(Farmer->GetLevel())));
+}
+
+bool AChillFarmGamePlayerController::TapStation(AFarmStation& InStation)
+{
+	// The first choice: ship all, buy one, sleep.
+	const auto Options = FarmStations::GetOptions(InStation.GetKind(), InStation.GetStallSeeds(), InStation.MakeContext(Farmer));
+	return !Options.IsEmpty() && UseStation(InStation, Options[0]);
 }
 
 void AChillFarmGamePlayerController::OpenStationWheel(AFarmStation& InStation)
@@ -421,6 +438,8 @@ void AChillFarmGamePlayerController::PlayerTick(float DeltaTime)
 
 	CheckPathEnded();
 	UpdateSprint(DeltaTime);
+	UpdatePathSteps();
+	UpdatePlacingGhost();
 
 	// The keys go through the machine every frame, so releasing them is noticed as well as pressing.
 	ApplyMoveCommand(MoveMachine.OnKeys(IsWheelOpen() ? FVector2D::ZeroVector : MoveKeys));
@@ -692,8 +711,7 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarSeeThrough(
 		TEXT("CFG.SeeThrough.Enable"), 1,
-		TEXT("1: crown pads open and tree wood and terrain partially fade around the farmer and cursor. ")
-		TEXT("Loose leaves rim the farmer's opening. 0: off."));
+		TEXT("1: a clean opening is cut through trees and terrain around the farmer and cursor. 0: off."));
 
 	// A world position and one more value as a collection vector. The map is about a kilometre across,
 	// well inside float precision.
@@ -716,61 +734,33 @@ void AChillFarmGamePlayerController::UpdateSeeThrough()
 		return;
 	}
 
-	constexpr float FallbackViewportAspect = 16.f / 9.f;
-	auto Aspect = FallbackViewportAspect;
-	if (const auto* ViewingPlayer = GetLocalPlayer(); ViewingPlayer && ViewingPlayer->ViewportClient)
-	{
-		FVector2D Size;
-		ViewingPlayer->ViewportClient->GetViewportSize(Size);
-		if (Size.Y > 0.0) Aspect = static_cast<float>(Size.X / Size.Y);
-	}
-	const auto Fov = PlayerCameraManager->GetFOVAngle();
-
-	// The cone aims at the middle of the farmer; the feet keep the ground under them from fading.
+	// The opening wraps the farmer from the feet up; the feet also keep the ground under them whole.
 	const FVector Focus = ControlledPawn->GetActorLocation();
 	float FeetZ = static_cast<float>(Focus.Z);
 	if (const auto* PawnCharacter = Cast<ACharacter>(ControlledPawn)) FeetZ -= PawnCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 
-	const auto Camera = PlayerCameraManager->GetCameraLocation();
-	// As the arm comes down, the sweep keeps terrain clear. Only trees still need an opening.
+	// Trees open the same way at every zoom. The terrain and cursor openings close on the way down to the shoulder view:
+	// there the camera's sweep keeps terrain clear, and a shallow ray to the cursor would bore through every trunk.
 	const auto* FarmerCharacter = GetFarmerCharacter();
 	const auto Weight = FarmerCharacter ? FarmerCharacter->GetShoulderWeight() : 0.f;
-	constexpr float TerrainFadeEndShoulderWeight = 0.45f;
-	const auto Farm = 1.f - FMath::SmoothStep(0.f, TerrainFadeEndShoulderWeight, Weight);
-	const auto TerrainRadius = SeeThroughScreenRadius * Farm;
-	// A crown can surround the lens. Project from a little behind it so even pads centred just
-	// behind the camera are in front of the fade origin. Only the material uses this position.
-	const auto Forward = PlayerCameraManager->GetCameraRotation().Vector();
-	constexpr float ShoulderFadeOriginBackOffsetCm = 180.f;
-	const auto FadeOrigin = Camera - Forward * (ShoulderFadeOriginBackOffsetCm * (1.f - Farm));
-	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(FadeOrigin, 1.f));
-	Instance->SetVectorParameterValue(OcclusionRules::PawnParameter,
-		ToParameter(Focus, OcclusionRules::TanForScreenFraction(TerrainRadius, Fov, Aspect)));
+	constexpr float FarmEndShoulderWeight = 0.45f;
+	const auto Farm = 1.f - FMath::SmoothStep(0.f, FarmEndShoulderWeight, Weight);
+	Instance->SetVectorParameterValue(OcclusionRules::CameraParameter, ToParameter(PlayerCameraManager->GetCameraLocation(), 1.f));
+	Instance->SetVectorParameterValue(OcclusionRules::PawnParameter, ToParameter(Focus, SeeThroughTerrainOpening * Farm));
 
 	FVector Cursor;
-	// The close view has no cursor cone. A shallow centre ray would bore a hole through every trunk.
-	const auto ConeCursorRadius = TerrainRadius > 0.f ? SeeThroughCursorRadius * Farm : 0.f;
-	const auto bCursor = Farm > 0.f
-		&& (ConeCursorRadius > 0.f || SeeThroughPadCursorRadius > 0.f || SeeThroughWoodCursorRadius > 0.f)
-		&& !IsWheelOpen() && GetGroundUnderCursor(Cursor);
+	const auto CursorOpening = SeeThroughCursorOpening * Farm;
+	const auto bCursor = CursorOpening > 0.f && !IsWheelOpen() && GetGroundUnderCursor(Cursor);
 	Instance->SetVectorParameterValue(OcclusionRules::CursorParameter,
-		bCursor ? ToParameter(Cursor, OcclusionRules::TanForScreenFraction(
-			ConeCursorRadius, Fov, Aspect)) : FLinearColor::Transparent);
+		bCursor ? ToParameter(Cursor, CursorOpening) : FLinearColor::Transparent);
+	Instance->SetVectorParameterValue(OcclusionRules::TreeOpeningParameter, FLinearColor(
+		FMath::Lerp(SeeThroughShoulderOpening, SeeThroughFarmerOpening, Farm), bCursor ? CursorOpening : 0.f, 0.f, 0.f));
+	Instance->SetVectorParameterValue(OcclusionRules::ShapeParameter,
+		FLinearColor(SeeThroughScallop, SeeThroughFrontMargin, FeetZ, 0.f));
 
-	Instance->SetVectorParameterValue(OcclusionRules::ShapeParameter, FLinearColor(SeeThroughSoftEdge, SeeThroughDepthSoft, FeetZ, SeeThroughMinOpacity));
-	Instance->SetVectorParameterValue(OcclusionRules::PadViewParameter,
-		ToParameter(Forward, SeeThroughPadOverlapShare * Farm));
-	Instance->SetVectorParameterValue(OcclusionRules::PadShapeParameter, FLinearColor(
-		OcclusionRules::TanForScreenFraction(SeeThroughPadPawnRadius, Fov, Aspect),
-		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughPadCursorRadius * Farm, Fov, Aspect) : 0.f,
-		OcclusionRules::TanForScreenFraction(SeeThroughPadTransitionWidth, Fov, Aspect), 0.f));
-	Instance->SetVectorParameterValue(OcclusionRules::WoodShapeParameter, FLinearColor(
-		OcclusionRules::TanForScreenFraction(SeeThroughWoodScreenRadius, Fov, Aspect),
-		bCursor ? OcclusionRules::TanForScreenFraction(SeeThroughWoodCursorRadius * Farm, Fov, Aspect) : 0.f,
-		SeeThroughWoodMinOpacity, SeeThroughWoodDepthSoft));
-	Instance->SetVectorParameterValue(OcclusionRules::LeafShapeParameter, FLinearColor(
-		SeeThroughLeafAmount * Farm,
-		OcclusionRules::TanForScreenFraction(SeeThroughLeafLength, Fov, Aspect), 0.f, 0.f));
+	Instance->SetVectorParameterValue(OcclusionRules::LeafShapeParameter,
+		FLinearColor(SeeThroughRimLeafLength, SeeThroughRimLeafSpread, SeeThroughRimLeafTone, 1.f));
+	Instance->SetVectorParameterValue(OcclusionRules::PadViewParameter, ToParameter(PlayerCameraManager->GetCameraRotation().Vector(), 0.f));
 }
 
 void AChillFarmGamePlayerController::OnInputStarted()
@@ -891,11 +881,9 @@ void AChillFarmGamePlayerController::OnUseTool()
 	// With the line out the button belongs to the rod, wherever it points.
 	if (auto* Rod = UFishingAbility::Find(*Farmer); Rod && Rod->Press(FMath::FRand(), FMath::FRand())) return;
 
-	// A tap on a station does its first choice: ship all, buy one, sleep.
 	if (auto* Station = FindStationUnderCursor())
 	{
-		const auto Options = FarmStations::GetOptions(Station->GetKind(), Station->GetStallSeeds(), Station->MakeContext(Farmer));
-		if (!Options.IsEmpty()) UseStation(*Station, Options[0]);
+		TapStation(*Station);
 		return;
 	}
 
@@ -909,6 +897,8 @@ void AChillFarmGamePlayerController::OnUseTool()
 		return;
 	}
 
+	if (TapThingUnderCursor()) return;
+
 	FIntPoint Target;
 	const auto* Tile = FindTileUnderCursor(Target);
 	if (!Tile) return;
@@ -920,6 +910,11 @@ void AChillFarmGamePlayerController::OnUseTool()
 	}
 
 	const auto Slot = Farmer->GetSelectedSlot();
+	if (Slot.Tool == EFarmTool::Placeable)
+	{
+		if (Slot.Item) PlaceFromHand(*Slot.Item, Target);
+		return;
+	}
 	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, FarmActions::MakeInput(*Farmer, Target, Slot));
 	if (Action == TileFarming::EFarmAction::None) return;
 	if (Action == TileFarming::EFarmAction::Fish)
@@ -954,6 +949,8 @@ bool AChillFarmGamePlayerController::PerformFarmAction(TileFarming::EFarmAction 
 	const auto Result = Farmer->DoFarmAction(InAction, InTile, InSlot, Facing);
 	if (Result.bDone && InAction == TileFarming::EFarmAction::Refill) ShowMessage(LOCTEXT("CanFilled", "The can is full"));
 	if (Result.Crop) ShowMessage(FText::Format(LOCTEXT("Harvested", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Crop->DisplayName));
+	if (Result.Item) ShowMessage(FText::Format(LOCTEXT("Gathered", "+{0} {1}"), FText::AsNumber(Result.Yield), Result.Item->DisplayName));
+	if (Result.HitsLeft > 0) ShowMessage(FText::Format(LOCTEXT("HitsLeft", "{0} more {0}|plural(one=hit,other=hits)"), Result.HitsLeft));
 	if (Result.bLevelUp) ShowMessage(FText::Format(LOCTEXT("LevelUp", "Level {0}!"), FText::AsNumber(Farmer->GetLevel())));
 	return Result.bDone;
 }
@@ -995,6 +992,7 @@ void AChillFarmGamePlayerController::OnToolWheelOpened()
 		{
 			Entry.Label = FarmTools::GetToolName(Slot);
 			int32 Now = 0, Max = 0;
+			if (Slot.Tool == EFarmTool::Placeable) Entry.Detail = FText::Format(LOCTEXT("PlaceableCount", "x{0}"), FText::AsNumber(Farmer->GetInventory().Count(FItemKey::OfGoods(Slot.Item))));
 			if (Farmer->GetToolMeter(Slot.Tool, Now, Max)) Entry.Detail = FText::Format(LOCTEXT("ToolMeter", "{0} / {1}"), FText::AsNumber(Now), FText::AsNumber(Max));
 		}
 	}
@@ -1058,6 +1056,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		OpenStationWheel(*Station);
 		return;
 	}
+	ThingChoices.Reset();
+	if (OpenThingWheel()) return;
 
 	const auto* Crops = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr;
 	FIntPoint Target;
@@ -1081,6 +1081,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
 			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
 			case TileFarming::EFarmAction::Refill:  TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
+			case TileFarming::EFarmAction::Chop:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Axe) }); break;
+			case TileFarming::EFarmAction::Mine:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Pickaxe) }); break;
 			case TileFarming::EFarmAction::Plant:
 				for (const UCropType* Seed : Seeds) TileWheelChoices.Add({ Action, FFarmToolSlot::MakeSeeds(Seed) });
 				break;
@@ -1107,6 +1109,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Refill:  Entry.Label = LOCTEXT("Refill", "Fill the can"); break;
+			case TileFarming::EFarmAction::Chop:    Entry.Label = LOCTEXT("Chop", "Chop");       Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::Mine:    Entry.Label = LOCTEXT("Mine", "Mine");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Plant:
 				Entry.Label = FText::Format(LOCTEXT("PlantSeed", "Plant {0}"), Choice.Slot.Seed->DisplayName);
 				Entry.Detail = FText::Format(LOCTEXT("PlantDetail", "x{0}, {1}"),
@@ -1153,6 +1157,10 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 	{
 		if (StationChoices.IsValidIndex(Chosen)) UseStation(*Station, StationChoices[Chosen]);
 	}
+	else if (ThingChoices.IsValidIndex(Chosen))
+	{
+		UseThing(TileWheelTarget, ThingChoices[Chosen]);
+	}
 	else if (TileWheelChoices.IsValidIndex(Chosen))
 	{
 		const auto Choice = TileWheelChoices[Chosen];
@@ -1160,6 +1168,7 @@ void AChillFarmGamePlayerController::CloseTileWheel()
 	}
 	TileWheelChoices.Reset();
 	StationChoices.Reset();
+	ThingChoices.Reset();
 	WheelStation.Reset();
 }
 

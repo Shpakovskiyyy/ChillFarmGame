@@ -80,6 +80,20 @@ struct FTileGenerationContext
 	// the good sites, whatever its score.
 	FIntPoint ChosenFarmSite = FIntPoint::NoneValue;
 
+	// The tile of the PlayerStart, where the farm is when no plot is chosen. NoneValue when there is none.
+	FIntPoint HomeTile = FIntPoint::NoneValue;
+
+	// Without a chosen plot, the farm takes this many tiles around the start, where the ground is flat enough.
+	// Its stations stand there.
+	static inline constexpr int32 HomeRadiusTiles = 5;
+
+	// Where the player's farm is: the chosen plot, else the largest flat square around the start, else the
+	// best site. Villages and their roads stay off it. Unset on a map without land for one.
+	TOptional<FTileFarmSite> FindHomePlot() const;
+
+	// Every tile of the farm's plot and the good sites' plots, which no village building may take.
+	TArray<FIntPoint> GetReservedTiles() const;
+
 	// Written by the Resources pass: every placed resource, in grid order (row by row).
 	TArray<FTileResource> Resources;
 

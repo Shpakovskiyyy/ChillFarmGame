@@ -6,8 +6,8 @@
 // inventory, no saving. The caller owns the water count.
 namespace WateringCan
 {
-	// The units of water a can of this tier holds when full. Tiers 1, 2 and 3 hold 20, 40 and 70;
-	// any other tier holds 0.
+	// The units of water a can of this tier holds when full: the tier's entry in the capacity
+	// table; any other tier holds 0.
 	CHILLFARMGAME_API int32 Capacity(int32 InTier);
 
 	// Waters as many tiles as there is water for, one unit a tile. Returns the tiles watered and

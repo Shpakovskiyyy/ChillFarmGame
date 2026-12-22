@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-// A pure record of what the farmer earned on which day. Nothing in the game uses it yet.
+// A pure record of what the farmer earned on which day. Part of FFarmAccounts.
 struct CHILLFARMGAME_API FEarningsLedger
 {
 	TMap<int32, int32> Totals;

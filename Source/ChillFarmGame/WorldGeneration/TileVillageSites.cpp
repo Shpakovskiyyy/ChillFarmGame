@@ -1,6 +1,7 @@
 #include "TileVillageSites.h"
 
 #include "TileGrid.h"
+#include "TileReachability.h"
 #include "VillageSites.h"
 
 
@@ -21,7 +22,7 @@ float TileVillageSites::ScoreTile(int32 InRoadDistance, int32 InWaterDistance, f
 }
 
 TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const FVillageSettings& InSettings,
-	TConstArrayView<FTileFarmSite> InExcludeSites)
+	TConstArrayView<FTileFarmSite> InExcludeSites, const TOptional<FTileFarmSite>& InHome)
 {
 	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
@@ -59,6 +60,25 @@ TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const 
 				Data.Fertility, InSettings);
 			Candidates.Add({ Tile, Score });
 		}
+	}
+
+	if (InHome.IsSet())
+	{
+		TArray<int32> WalkRegions;
+		TileReachability::ComputeWalkRegions(InGrid, WalkRegions);
+		const auto Home = InHome->GetCenter();
+		const int32 HomeRegion = WalkRegions[Layout.ToIndex(Home)];
+		const int64 Near = InSettings.HomeNear;
+		const int64 Far = InSettings.HomeFar;
+		const auto Nearby = Candidates.FilterByPredicate([&](const VillageSites::FVillageCandidate& Candidate)
+		{
+			const auto Offset = Candidate.Tile - Home;
+			const int64 Distance = static_cast<int64>(Offset.X) * Offset.X + static_cast<int64>(Offset.Y) * Offset.Y;
+			return Distance >= Near * Near && Distance <= Far * Far && WalkRegions[Layout.ToIndex(Candidate.Tile)] == HomeRegion;
+		});
+		// The best of them goes before every other candidate.
+		const auto HomeVillage = VillageSites::Pick(Nearby, 1, 0);
+		for (auto& Candidate : Candidates) if (HomeVillage.Contains(Candidate.Tile)) Candidate.Score = MAX_flt;
 	}
 
 	const int32 Side = FMath::Max(1, InSettings.DensitySide);

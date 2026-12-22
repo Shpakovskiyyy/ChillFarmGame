@@ -1,0 +1,370 @@
+#include "PlaceableSubsystem.h"
+
+#include "Campfire.h"
+#include "CraftBook.h"
+#include "CropSubsystem.h"
+#include "CropType.h"
+#include "DayCycleSubsystem.h"
+#include "FarmInventory.h"
+#include "FarmSaveGame.h"
+#include "FenceShape.h"
+#include "PlaceableVisuals.h"
+#include "ResourceRules.h"
+#include "ResourceSubsystem.h"
+#include "SoilWater.h"
+#include "Sprinklers.h"
+#include "TileMutation.h"
+#include "TileWorldSubsystem.h"
+
+#include "Engine/World.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogPlaceables, Log, All);
+
+
+namespace PlaceableSubsystemPrivate
+{
+	const FName SprinklerStep(TEXT("Sprinkler"));
+
+	bool JoinsFences(const FPlacedThing* InThing)
+	{
+		return InThing && InThing->Type && (InThing->Type->Kind == EPlaceableKind::Fence || InThing->Type->Kind == EPlaceableKind::Gate);
+	}
+}
+
+
+bool UPlaceableSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	// Things are only placed while playing.
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UPlaceableSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+
+	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
+	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
+	auto* ResourceWorld = Collection.InitializeDependency<UResourceSubsystem>();
+	if (Tiles) Bind(*Tiles, CropWorld, ResourceWorld);
+}
+
+void UPlaceableSubsystem::Deinitialize()
+{
+	UnbindFromTileWorld();
+	Things.Reset();
+	Super::Deinitialize();
+}
+
+void UPlaceableSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Visuals = InWorld.SpawnActor<APlaceableVisuals>(Params);
+	if (Visuals) Visuals->Bind(*this);
+}
+
+TStatId UPlaceableSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UPlaceableSubsystem, STATGROUP_Tickables);
+}
+
+void UPlaceableSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem* InCrops, UResourceSubsystem* InResources)
+{
+	UnbindFromTileWorld();
+	TileWorld = &InTileWorld;
+	Crops = InCrops;
+	Resources = InResources;
+	InTileWorld.OnTileChanged.AddUObject(this, &UPlaceableSubsystem::HandleTileChanged);
+	InTileWorld.OnWorldCleared.AddUObject(this, &UPlaceableSubsystem::HandleWorldReset);
+	InTileWorld.OnWorldRebuilt.AddUObject(this, &UPlaceableSubsystem::HandleWorldReset);
+}
+
+void UPlaceableSubsystem::UnbindFromTileWorld()
+{
+	if (auto* Tiles = TileWorld.Get())
+	{
+		Tiles->OnTileChanged.RemoveAll(this);
+		Tiles->OnWorldCleared.RemoveAll(this);
+		Tiles->OnWorldRebuilt.RemoveAll(this);
+	}
+	TileWorld.Reset();
+}
+
+void UPlaceableSubsystem::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	const auto* World = GetWorld();
+	const auto* DayCycle = World && World->HasBegunPlay() ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	if (!DayCycle) return;
+
+	constexpr float MinutesPerDay = (FarmCalendar::DayEndHour - FarmCalendar::DayStartHour) * 60.f;
+	const int32 Minute = FMath::FloorToInt32(DayCycle->GetTimeOfDay01() * MinutesPerDay);
+	// Below 0 on a new morning: the night has put the fires out.
+	const int32 Passed = BurntToMinute.IsSet() ? Minute - BurntToMinute.GetValue() : 0;
+	BurntToMinute = Minute;
+	if (Passed > 0) Burn(Passed);
+}
+
+TArray<FIntPoint> UPlaceableSubsystem::GetTilesOf(EPlaceableKind InKind) const
+{
+	TArray<FIntPoint> Tiles;
+	for (const auto& Pair : Things) if (Pair.Value.Type && Pair.Value.Type->Kind == InKind) Tiles.Add(Pair.Key);
+	return Tiles;
+}
+
+uint8 UPlaceableSubsystem::GetFenceMask(const FIntPoint& InTile) const
+{
+	using namespace PlaceableSubsystemPrivate;
+	TSet<FIntPoint> Fences;
+	for (const auto& Offset : { FIntPoint(0, -1), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0) })
+	{
+		if (JoinsFences(FindThing(InTile + Offset))) Fences.Add(InTile + Offset);
+	}
+	return FenceShape::GetMask(InTile, Fences);
+}
+
+bool UPlaceableSubsystem::CanPlace(const FIntPoint& InTile, const FIntPoint& InFarmerTile) const
+{
+	const auto* Tiles = TileWorld.Get();
+	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
+	if (!Tile || Things.Contains(InTile)) return false;
+	if (Resources.IsValid() && Resources->GetKeepClear().Contains(InTile)) return false;
+	return PlaceableRules::CanPlaceOn(*Tile, Crops.IsValid() && Crops->HasCrop(InTile), InTile == InFarmerTile);
+}
+
+bool UPlaceableSubsystem::Place(const FIntPoint& InTile, const UPlaceableType& InType, const FTileChangeContext& InContext,
+	const FIntPoint& InFarmerTile)
+{
+	if (!CanPlace(InTile, InFarmerTile)) return false;
+
+	FPlacedThing Thing;
+	Thing.Type = &InType;
+	SetThing(InTile, Thing, InContext);
+	return true;
+}
+
+TOptional<FPlacedThing> UPlaceableSubsystem::Remove(const FIntPoint& InTile, const FTileChangeContext& InContext)
+{
+	FPlacedThing Thing;
+	if (!Things.RemoveAndCopyValue(InTile, Thing)) return {};
+
+	SetOccupied(InTile, false, InContext);
+	Notify(InTile);
+	return Thing;
+}
+
+bool UPlaceableSubsystem::Change(const FIntPoint& InTile, TFunctionRef<void(FPlacedThing&)> InChange)
+{
+	auto* Thing = Things.Find(InTile);
+	if (!Thing) return false;
+	InChange(*Thing);
+	Notify(InTile);
+	return true;
+}
+
+void UPlaceableSubsystem::PassNight(int32 InDay, EWeatherType InWeather)
+{
+	TArray<FIntPoint> Changed;
+	for (auto& Pair : Things)
+	{
+		FPlaceableNight Night;
+		Night.Season = FarmCalendar::GetSeason(InDay);
+		Night.Weather = InWeather;
+		if (Pair.Value.Type && Pair.Value.Type->Kind == EPlaceableKind::Beehive) Night.Flowers = CountFlowers(Pair.Key, Night.Season);
+
+		const int32 AmountBefore = Pair.Value.Amount;
+		const int32 NightsBefore = Pair.Value.NightsLeft;
+		PlaceableRules::PassNight(Pair.Value, Night);
+		if (Pair.Value.Amount != AmountBefore || Pair.Value.NightsLeft != NightsBefore) Changed.Add(Pair.Key);
+	}
+	if (!Changed.IsEmpty()) OnPlaceablesChanged.Broadcast(Changed);
+}
+
+int32 UPlaceableSubsystem::WaterFields(int32 InComingRain)
+{
+	auto* Tiles = TileWorld.Get();
+	if (!Tiles || !Tiles->HasTiles()) return 0;
+
+	const auto& Grid = Tiles->GetGrid();
+	TMap<FIntPoint, FTileMutation> Dry;
+	for (const auto& Pair : Things)
+	{
+		if (!Pair.Value.Type || Pair.Value.Type->Kind != EPlaceableKind::Sprinkler) continue;
+		for (const auto& Covered : Sprinklers::GetCovered(Pair.Key, Pair.Value.Type->Tier, Grid.GetSize()))
+		{
+			const auto& Tile = Grid.GetTile(Covered);
+			if (Tile.Type != ETileType::Farmland) continue;
+
+			const auto* Crop = Crops.IsValid() ? Crops->FindCrop(Covered) : nullptr;
+			const auto Range = Crop && Crop->Type ? Crop->Type->WaterRange : FSoilWaterRange();
+			const int32 Wanted = SoilWater::Add(Range.Min, -InComingRain);
+			if (Tile.Water < Wanted) Dry.Add(Covered, FTileMutation().SetWater(static_cast<uint8>(Wanted)));
+		}
+	}
+	if (Dry.IsEmpty()) return 0;
+
+	FTileChangeContext Context;
+	Context.Source = ETileMutationSource::Simulation;
+	Context.Step = PlaceableSubsystemPrivate::SprinklerStep;
+	Context.Instigator = this;
+	return Tiles->MutateTiles(Dry.Array(), Context);
+}
+
+void UPlaceableSubsystem::Burn(int32 InMinutes)
+{
+	TArray<FIntPoint> WentOut;
+	for (auto& Pair : Things)
+	{
+		if (!PlaceableRules::IsFireLit(Pair.Value)) continue;
+		FCampfire Fire;
+		Fire.Fuel = Pair.Value.Amount;
+		Fire.Tick(InMinutes);
+		Pair.Value.Amount = Fire.Fuel;
+		if (!Fire.IsLit()) WentOut.Add(Pair.Key);
+	}
+	if (!WentOut.IsEmpty()) OnPlaceablesChanged.Broadcast(WentOut);
+}
+
+void UPlaceableSubsystem::CaptureTo(TArray<FSavedPlaceable>& OutSaved) const
+{
+	OutSaved.Reset();
+	for (const auto& Pair : Things)
+	{
+		if (!Pair.Value.Type) continue;
+		auto& Saved = OutSaved.AddDefaulted_GetRef();
+		Saved.Coordinates = Pair.Key;
+		Saved.Type = FSoftObjectPath(Pair.Value.Type.Get());
+		Saved.Amount = Pair.Value.Amount;
+		Saved.Crop = FSoftObjectPath(Pair.Value.Crop.Get());
+		Saved.NightsLeft = Pair.Value.NightsLeft;
+	}
+}
+
+void UPlaceableSubsystem::RemoveAll(const FTileChangeContext& InContext)
+{
+	TArray<FIntPoint> Tiles;
+	Things.GetKeys(Tiles);
+	Things.Reset();
+	for (const auto& Tile : Tiles) SetOccupied(Tile, false, InContext);
+	OnPlaceablesReset.Broadcast();
+}
+
+int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap,
+	TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding, const FTileChangeContext& InContext, FFarmInventory& OutReturned)
+{
+	// The clock moves with a load, and no fire burnt in between.
+	BurntToMinute.Reset();
+
+	const auto* Tiles = TileWorld.Get();
+	if (!Tiles) return 0;
+
+	int32 Returned = 0;
+	int32 Missing = 0;
+	for (const auto& Saved : InSaved)
+	{
+		const auto* Tile = Tiles->GetGrid().FindTile(Saved.Coordinates);
+		const auto bHasResource = Resources.IsValid() && Resources->HasResource(Saved.Coordinates);
+		const auto bUnderBuilding = InIsUnderBuilding(Saved.Coordinates);
+		const auto* Type = Cast<UPlaceableType>(FarmSave::ResolveItem(Saved.Type));
+		if (!Type)
+		{
+			// Nothing stands there any more, so nothing may hold the tile either.
+			++Missing;
+			if (bInSameMap && Tile && !bHasResource && !bUnderBuilding && !Things.Contains(Saved.Coordinates)) SetOccupied(Saved.Coordinates, false, InContext);
+			continue;
+		}
+
+		FPlacedThing Thing;
+		Thing.Type = Type;
+		Thing.Amount = FMath::Max(0, Saved.Amount);
+		Thing.Crop = FarmSave::ResolveCrop(Saved.Crop);
+		Thing.NightsLeft = FMath::Max(0, Saved.NightsLeft);
+
+		// On the same map the tile is already as it was saved, Occupied included, so only the ground is asked.
+		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates);
+		if (!bFits || bUnderBuilding)
+		{
+			AddAsItems(Thing, OutReturned);
+			++Returned;
+			continue;
+		}
+		if (bHasResource) Resources->RemoveResource(Saved.Coordinates, InContext);
+		SetThing(Saved.Coordinates, Thing, InContext);
+	}
+	if (Missing > 0) UE_LOG(LogPlaceables, Warning, TEXT("%d saved placed things were dropped: their item type no longer exists"), Missing);
+	return Returned;
+}
+
+void UPlaceableSubsystem::AddAsItems(const FPlacedThing& InThing, FFarmInventory& OutItems)
+{
+	if (!InThing.Type) return;
+	OutItems.Add(FItemKey::OfGoods(InThing.Type), 1);
+
+	if (InThing.Type->Kind == EPlaceableKind::Beehive)
+	{
+		OutItems.Add(FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::HoneyId)), InThing.Amount);
+	}
+	if (InThing.Crop) OutItems.Add(PlaceableRules::IsJarReady(InThing) ? EItemKind::Preserves : EItemKind::Produce, InThing.Crop, 1);
+}
+
+void UPlaceableSubsystem::HandleTileChanged(const FTileChange& InChange)
+{
+	if (bChangingTiles || !Things.Contains(InChange.Coordinates)) return;
+
+	// Someone else changed the ground under a thing: it goes when the tile can no longer hold it.
+	if (ResourceRules::CanStandOn(InChange.After) && InChange.After.HasFlag(ETileFlags::Occupied)) return;
+
+	Things.Remove(InChange.Coordinates);
+	Notify(InChange.Coordinates);
+}
+
+void UPlaceableSubsystem::HandleWorldReset()
+{
+	if (Things.IsEmpty()) return;
+	Things.Reset();
+	OnPlaceablesReset.Broadcast();
+}
+
+void UPlaceableSubsystem::SetThing(const FIntPoint& InTile, const FPlacedThing& InThing, const FTileChangeContext& InContext)
+{
+	Things.Add(InTile, InThing);
+	SetOccupied(InTile, true, InContext);
+	Notify(InTile);
+}
+
+void UPlaceableSubsystem::SetOccupied(const FIntPoint& InTile, bool bInOccupied, const FTileChangeContext& InContext)
+{
+	auto* Tiles = TileWorld.Get();
+	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
+	if (!Tile) return;
+
+	FTileMutation Mutation;
+	Mutation.SetFlag(ETileFlags::Occupied, bInOccupied);
+	// Planting only asks for farmland, so no field may stay under a thing.
+	if (bInOccupied && Tile->Type == ETileType::Farmland) Mutation.SetType(ETileType::Dirt).SetWater(0);
+
+	TGuardValue<bool> Guard(bChangingTiles, true);
+	Tiles->MutateTile(InTile, Mutation, InContext);
+}
+
+void UPlaceableSubsystem::Notify(const FIntPoint& InTile) const
+{
+	const FIntPoint Changed[] = { InTile };
+	OnPlaceablesChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+}
+
+int32 UPlaceableSubsystem::CountFlowers(const FIntPoint& InHive, EFarmSeason InSeason) const
+{
+	const auto* CropWorld = Crops.Get();
+	if (!CropWorld) return 0;
+
+	int32 Flowers = 0;
+	for (const auto& Pair : CropWorld->GetCrops())
+	{
+		if (Pair.Value.Type && Pair.Value.Type->GrowsIn(InSeason) && PlaceableRules::IsFlowerOf(Pair.Key, InHive)) ++Flowers;
+	}
+	return Flowers;
+}

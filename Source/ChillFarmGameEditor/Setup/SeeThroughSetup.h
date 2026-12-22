@@ -5,17 +5,17 @@
 class UMaterial;
 class UMaterialParameterCollection;
 
-// Sets up the terrain and tree wood cones and the crown-pad mask with its leaf garland.
+// Sets up the opening around the farmer in the terrain and tree materials, with its leaf rim.
 // OcclusionRules holds the rule twins.
 namespace SeeThroughSetup
 {
 	// Adds the SeeThrough* vectors MPC_World lacks and keeps Reserved last. True when it changed.
 	bool AddParameters(UMaterialParameterCollection& InWorld);
 
-	// Builds the D39 cone mask for M_Terrain. True when the material changed.
+	// Builds the opening's mask for M_Terrain. True when the material changed.
 	bool SetUpTerrainMaterial(UMaterial& InMaterial, UMaterialParameterCollection& InWorld);
 
-	// Fades baked wood and parts whole crown pads with a leaf garland around the farmer,
+	// Cuts the opening through baked crowns and wood, with a leaf rim on the crowns,
 	// preserving the original mask and shadows. Upgrades existing nodes in place.
 	// True when the material changed.
 	bool SetUpTreeMaterial(UMaterial& InMaterial, UMaterialParameterCollection& InWorld);

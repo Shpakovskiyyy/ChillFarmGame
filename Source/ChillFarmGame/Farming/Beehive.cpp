@@ -7,7 +7,7 @@ namespace Beehive
 		int32 Gained = 0;
 		if (InSeason != EFarmSeason::Winter && !bInWetDay)
 		{
-			Gained = InFlowers >= 4 ? 2 : 1;
+			Gained = InFlowers >= BigGainFlowers ? BigGain : 1;
 		}
 		return FMath::Min(InHoney + Gained, Capacity);
 	}

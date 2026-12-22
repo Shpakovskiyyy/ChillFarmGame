@@ -6,7 +6,6 @@
 // at noon, so shadows are shortest then and longest in the morning and evening. Pure rule: no state.
 namespace ShadowLength
 {
-	// Shadow length multiplier at a clock hour (0..24). Between 6:00 and 18:00 it is 0.5 plus
-	// 2.5 times the hours from noon divided by 6; outside that it is 3.0.
+	// The multiplier grows linearly from noon to sunrise or sunset and stays at its maximum overnight.
 	CHILLFARMGAME_API float Multiplier(float InClockHour);
 }

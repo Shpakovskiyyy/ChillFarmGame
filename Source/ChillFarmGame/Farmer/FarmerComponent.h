@@ -3,12 +3,13 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 
+#include "FarmAccounts.h"
 #include "FarmActions.h"
 #include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "FarmTool.h"
 #include "FishLog.h"
-#include "ShippingSubsystem.h"
+#include "NightReport.h"
 #include "TileFarming.h"
 #include "ToolWear.h"
 
@@ -56,7 +57,7 @@ public:
 	// What a new farm starts with. Done at BeginPlay; a loaded save replaces it.
 	void GiveStartingKit();
 
-	// Tools. The wheel shows the tools first, then one slot per carried seed.
+	// Tools. The wheel shows the tools first, then one slot per carried seed and per thing to place.
 	TArray<FFarmToolSlot> GetToolSlots() const;
 	const FFarmToolSlot& GetSelectedSlot() const { return Selected; }
 	void SelectSlot(const FFarmToolSlot& InSlot);
@@ -74,6 +75,8 @@ public:
 	int32 GetCanCapacity() const;
 	// Fills the can and returns the units added.
 	int32 RefillCan();
+	// Pours this much into the can, as far as it fits. Returns the units added.
+	int32 AddCanWater(int32 InAmount);
 	// The number the HUD shows with a tool: the hoe's wear or the can's water. False for other tools.
 	bool GetToolMeter(EFarmTool InTool, int32& OutNow, int32& OutMax) const;
 
@@ -82,6 +85,11 @@ public:
 	EFarmActionBlock GetActionBlock(TileFarming::EFarmAction InAction) const;
 	// What an action that was done on this many tiles takes from its tool. The ability's cost calls it.
 	void UseTool(TileFarming::EFarmAction InAction, int32 InTiles);
+
+	// Hits on the tree or rock being worked. Turning to another one starts over; nothing is saved. Returns the
+	// hits so far, this one included.
+	int32 AddGatherHit(const FIntPoint& InTile);
+	void ResetGatherHits() { GatherHits = 0; }
 
 	// Experience. Only grows; the level follows from it (Experience::LevelFor).
 	int32 GetXp() const { return Xp; }
@@ -94,17 +102,25 @@ public:
 	const FFishLog& GetFishLog() const { return FishLog; }
 
 	// Money.
-	int32 GetMoney() const { return Money; }
-	void AddMoney(int32 InAmount) { Money += FMath::Max(0, InAmount); }
-	// Takes the money, or nothing when there is not enough.
+	const FFarmAccounts& GetAccounts() const { return Accounts; }
+	int32 GetMoney() const { return Accounts.Wallet.Gold; }
+	void AddMoney(int32 InAmount) { Accounts.Wallet.Earn(InAmount); }
+	// Takes the money, or nothing when there is not enough. Something free is always affordable.
 	bool TrySpend(int32 InAmount);
+	// The bank. Each does all of it or nothing; Repay pays what it can and returns that (FFarmAccounts).
+	bool Deposit(int32 InAmount) { return Accounts.Deposit(InAmount); }
+	bool Withdraw(int32 InAmount) { return Accounts.Withdraw(InAmount); }
+	bool Borrow(int32 InAmount) { return Accounts.Borrow(InAmount); }
+	int32 Repay(int32 InAmount) { return Accounts.Repay(InAmount); }
 
-	// The night: the shipping bin's payout goes into the wallet, the day's effects end, the can is filled and
-	// the farmer wakes with the energy their bedtime gives (Stamina::GetMorningStamina). The bedtime is a clock
-	// hour; at DayEndHour the clock ran out on them and they wake up tired. Bound to the day cycle's OnNight
-	// at BeginPlay; tests call it directly.
-	void RunNight(UShippingSubsystem* InShipping, float InBedHour = 22.f);
-	const FShippingPayout& GetLastNightPayout() const { return LastNightPayout; }
+	// The night of InDay, the day that is ending. The money first: the shipping bin's payout goes into the wallet
+	// and the earnings ledger, savings earn interest and a season's last night takes its tax. Then the farmer: the
+	// day's effects end, the can is filled and they wake with the energy their bedtime gives
+	// (Stamina::GetMorningStamina). The bedtime is a clock hour; at DayEndHour the clock ran out on them and they
+	// wake up tired. Bound to the day cycle's OnNight at BeginPlay; tests call it directly.
+	void RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour = 22.f);
+	const FNightReport& GetLastNight() const { return LastNight; }
+	const FShippingPayout& GetLastNightPayout() const { return LastNight.Payout; }
 
 	// Energy.
 	float GetEnergy() const;
@@ -121,6 +137,8 @@ public:
 	// energy for it and sets the speed (Sprint::Step).
 	void UpdateSprint(bool bInWantsSprint, float InDeltaSeconds);
 	bool IsSprinting() const { return SprintSpeed.Factor > 1.f; }
+	// Walking on a worn path is faster (PathSpeed).
+	void SetOnPath(bool bInOnPath);
 	// What the inventory weighs. Past half of CarryCapacity it slows the farmer down (CarryLoad::SpeedFor).
 	float GetCarriedLoad() const;
 
@@ -158,6 +176,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
 	float HarvestCost = 1.f;
 
+	// One hit with the axe or the pickaxe.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
+	float GatherCost = 2.f;
+
 	// One cast of the rod, however long the wait.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
 	float FishCost = 5.f;
@@ -190,7 +212,9 @@ private:
 	void UpdateLoad();
 
 	void HandleNight(int32 InDay);
-	// A seed slot whose seeds ran out falls back to the hand.
+	// The night's money, in its fixed order.
+	void RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping);
+	// A slot of seeds or things to place that ran out falls back to the hand.
 	void ValidateSelection();
 
 	UAbilitySystemComponent* GetAbilitySystem() const;
@@ -204,9 +228,6 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	FFarmToolSlot Selected;
-
-	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
-	int32 Money = 0;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	int32 Xp = 0;
@@ -226,8 +247,15 @@ private:
 
 	FToolWear HoeWear = FToolWear(100);
 
+	// Everything that is money.
+	FFarmAccounts Accounts;
+
 	FSpeedSource SprintSpeed;
 	FSpeedSource LoadSpeed;
+	FSpeedSource PathSpeedSource;
 
-	FShippingPayout LastNightPayout;
+	FIntPoint GatherTile = FIntPoint::ZeroValue;
+	int32 GatherHits = 0;
+
+	FNightReport LastNight;
 };

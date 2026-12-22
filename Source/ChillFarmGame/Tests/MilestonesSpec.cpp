@@ -56,6 +56,17 @@ void FMilestonesSpec::Define()
 			TestEq(*this, TEXT("No next"), Milestones::GetNext(Total), 0);
 		});
 	});
+
+	Describe("GetThreshold", [this]()
+	{
+		It("gives each milestone's gold, counted from 1", [this]()
+		{
+			TestEq(*this, TEXT("First"), Milestones::GetThreshold(1), 1000);
+			TestEq(*this, TEXT("Last"), Milestones::GetThreshold(4), 100000);
+			TestEq(*this, TEXT("None before the first"), Milestones::GetThreshold(0), 0);
+			TestEq(*this, TEXT("None after the last"), Milestones::GetThreshold(5), 0);
+		});
+	});
 }
 
 #endif

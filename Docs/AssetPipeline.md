@@ -61,12 +61,17 @@ Lives in `W:\Dev\Hunyuan3D-2\tools\blender_prep_prop.py`; `blender_prep.py` hand
 | Rocks | 1.2 m | 1.8 m | 1,000 | limestone top, face, side, palette only | 30° | convex hull (about 32 vertices) |
 | Bushes | 0.9 m | 1.3 m | 2,000 | foliage 3 + twig, palette only | 60° | box |
 | Props | 0.8 m | 1.0 m | 600 | 6 fitted (k-means), snapped to the palette within 40 | 40° | box |
+| Structures | 3.0 m | no cap | 5,000 | 8 fitted, snapped to the meadow building colours within 40 | 35° | box (too coarse for a building with a door) |
 
 What it does: welds the glTF's UV seams, drops loose parts under 0.5% of the faces, merges close vertices, fills holes, decimates (collapse, repeated until under budget), puts the origin at the centre of the base (the foot of the trunk for trees) with Z up and the front at -Y, scales to the height in centimetres or smaller to fit the footprint, flattens the texture (box blur, then each texel to the nearest allowed colour, then a majority filter against blotches, 512 px), bakes smooth-by-angle normals, adds a `UCX_SM_<Name>_00` hull, and writes `<out_root>/<Category>/SM_<Name>.fbx` with the texture embedded, a `.blend`, three Workbench previews and `SM_<Name>.json` (triangles, size, colours).
 
 Why "palette only" for trees, rocks and bushes: the generator paints shading into the texture and invents colours for the sides it never saw; fitted colours kept those as sage blotches on the rock and over-saturated greens on the foliage. Mapping every texel to a short list (no shadow tones; the toon post-process shades) removed both.
 
 First run on the test batch (`outputs\ue\props\`): `SM_PineUmbrellaA` 4,410 triangles, 4.4 x 2.2 x 4.5 m; `SM_BushScrubA` 1,960, 1.3 x 1.3 x 0.5 m; `SM_RockLimestoneA` 980, 1.8 x 1.1 x 1.1 m. Previews side by side: `Saved/Reports/Hunyuan/Prop_Prep.png`.
+
+First structure, 2026-12-17: the village well, generated in Tripo (H3.5, four views, 20,000 faces, `outputs\tripo\props\VillageWell\`), run with `--height 2.5`: 4,900 triangles, 2.1 x 1.6 x 2.5 m, front already at -Y. Tripo's licence and plan terms have not been checked for shipping.
+
+Batches: `python tools/prop_batch.py manifests/<batch>.json [--force]` (run from `Hunyuan3D-2`) cleans every GLB listed in a manifest and skips ones already done. GLBs go in `outputs\tripo\props\<Name>\<Name>.glb`; `manifests/tripo_wave1.json` is the first batch. It runs `blender_prep.py prop` with `--fitted 1`, which keeps the generator's own colours. Assets with a null category (animals, not yet rigged) stay as raw GLB. In Chrome, allow multiple downloads for studio.tripo3d.ai before a bulk export.
 
 Known limits: collapse decimation stalls on the bush at about 1,900 triangles (hence its budget of 2,000); the bush came out low (0.5 m) because its concept is wide and the footprint wins; nothing is imported into Unreal yet (step 3).
 
@@ -81,6 +86,29 @@ Imports every prop the prop mode wrote (found through its `SM_<Name>.json`) into
 Gotchas found on the way: the pythonscript commandlet has no static mesh editor subsystem (LODs and collision queries fail), so the script runs in the editor with `-ExecutePythonScript` and quits itself when `-unattended`; a script-made material lacks the "used with instanced static meshes" flag, which the editor would set on the fly, and the game then draws every resource with the default material (dark grey).
 
 In the game (GenerationTest, starter set): `DA_Resource_Pine` uses `SM_PineUmbrellaA` (scale 0.7 to 1, spacing 3), `DA_Resource_Bush` `SM_BushScrubA` (0.8 to 1.2, spacing 2), `DA_Resource_Rock` `SM_RockLimestoneA` (0.5 to 1, spacing 3); the oak is still a placeholder cone. The palette props sit well together; the ground tiles were retuned to the same palette afterwards (D15 in Architecture.md).
+
+## Adding a tree (`.claude/scripts/add-tree.ps1`)
+
+One command takes a tree from model to game and ends with a picture of the farmer behind it. Close Unreal first.
+
+```
+pwsh -NoProfile -File .claude/scripts/add-tree.ps1 -Names Maple -Glb W:\models\Maple.glb -Style broadleaf -Height 5
+```
+
+It prepares the model, splits the crown into pads (next section), makes `MI_Maple` from the shared `M_ToonProp`, sets its rim style, imports the mesh with its LODs, checks the pad data and photographs the result. Logs, pictures and `sheet.png` go to `Saved/TestReports/add-tree/<time>/`. Without `-Glb` it re-imports trees that are already prepared (`-Names Oak,Spruce`); `-Split` cuts their crowns again; `-PicturesOnly` only takes pictures; `-StylesOnly` only applies the table. It does not make the tree grow in the world: add the mesh to a `DA_Resource_*` for that.
+
+**Rim styles.** The rim of the see-through opening is one shader with a few shapes. `tools/tree_styles.json` gives each tree one: `broadleaf`, `needles` or `plain` (the clean edge, also for any tree that is not listed). It ends up as the `RimStyle` number on `MI_<Name>`. A new shape needs a new `OcclusionRules::ERimStyle`, its outline in `OpeningShaderCode` and `ComputeLeafRim`, its number in `ue_add_trees.py` and its name in `add-tree.ps1`, then `-run=SeeThroughSetup`.
+
+## Tripo trees: crown pads (`tools/blender_tree_pads.py`)
+
+A Tripo tree is one closed mesh, so the see-through effect has no crown pads to part. The split step runs after the prop mode:
+
+1. `blender -b -P tools/blender_tree_pads.py -- <folder with SM_<Name>.blend/.json> outputs/ue/props_pads <Name ...>` sorts faces into wood and leaf by texture hue, grows 7 to 26 pads that prefer to meet in creases, closes every pad and the wood with inward caps (sunk below the leaves; caps that would still show from outside are found by drawing the tree from 50 sides and left out), tones the colours down, and writes each corner's pad centre and radius into UV2 and UV3 in `TreePadSetup.h`'s encoding. Pictures (whole, pads, opened) go to `props_pads/check/`. HoneyTree and SkeletonTree have no crown and are all wood. A new species may need an entry in `OVERRIDES`. `blender -b -P tools/blender_check_tree_caps.py -- outputs/ue/props_pads <Name ...>` then checks that no cap shows as a dark notch on the closed crown; WeepingWillow misses the limit by one speck.
+2. `tools/ue_import_tree_pads.py` (same command line as the prop import; `TREE_NAMES="Oak;Spruce"` limits it) replaces the mesh and texture, keeps `MI_<Name>`, sets full-precision UVs and makes the three LODs. It never saves `M_ToonProp`. Import trees that `DA_Resource_*` spawns in a single editor process: with parallel ones, saving their textures failed on 2026-12-22.
+3. `blender -b -P tools/blender_check_tree_pads.py -- outputs/ue/props_pads <Name ...>` reads the LODs back from Unreal and checks that no pad data was mixed or lost.
+4. `tools/ue_spawn_tripo_trees.py` points `DA_Resource_Oak` and `DA_Resource_Pine` at the trees (`TREES_REVERT=1` undoes it).
+
+`TreePadSetup` only bakes the tree families it knows by name and skips these. Do not add the Tripo names there: its shape rules do not fit spruces or willows and would overwrite the records. Re-importing one of these trees with `ue_import_props.py` loses the pads; run step 2 again afterwards. The files from before the split are in `W:\Dev\Hunyuan3D-2\backups\20261222_tripo_trees`.
 
 ## TRELLIS.2 trial (2026-12-05)
 

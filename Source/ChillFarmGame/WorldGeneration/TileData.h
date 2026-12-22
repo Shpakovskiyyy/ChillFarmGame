@@ -15,8 +15,7 @@ enum class ETileFlags : uint8
 	// Something stands on the tile (a building, a rock, a tree) and nothing else can be placed there.
 	Occupied	= 1 << 0,
 
-	// Watered by the player today. Daily state, cleared overnight by the day cycle; separate from the
-	// natural ground Moisture that generation stores.
+	// Reserved for old saves. Gameplay reads the Water level.
 	Watered		= 1 << 1,
 };
 ENUM_CLASS_FLAGS(ETileFlags)
@@ -137,9 +136,7 @@ struct FTileData
 	bool IsSlope() const { return Slope != 0; }
 	bool HasRaisedCorner(ETileCorner InCorner) const { return (Slope & static_cast<uint8>(InCorner)) != 0; }
 
-	// True when the tile counts as wet. For now that is the daily Watered flag alone; the Water
-	// level does not feed into it yet.
-	bool IsWet() const { return HasFlag(ETileFlags::Watered); }
+	bool IsWet() const { return Water > 0; }
 
 	bool operator==(const FTileData& Other) const
 	{

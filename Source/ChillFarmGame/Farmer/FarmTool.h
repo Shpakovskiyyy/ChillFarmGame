@@ -5,6 +5,7 @@
 #include "FarmTool.generated.h"
 
 class UCropType;
+class UPlaceableType;
 
 
 // What the player holds. The tools are always carried; seeds come from the inventory.
@@ -15,11 +16,15 @@ enum class EFarmTool : uint8
 	Hoe,
 	WateringCan,
 	Seeds,
+	Axe,
+	Pickaxe,
+	// Something carried that can be put on a tile: a fence, a sprinkler.
+	Placeable,
 	Rod,
 };
 
 
-// One choice on the tool wheel: a tool, or the seeds of one crop.
+// One choice on the tool wheel: a tool, the seeds of one crop, or a thing to place.
 USTRUCT(BlueprintType)
 struct FFarmToolSlot
 {
@@ -32,10 +37,15 @@ struct FFarmToolSlot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farmer")
 	TObjectPtr<const UCropType> Seed = nullptr;
 
+	// Only for Placeable: what gets placed.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Farmer")
+	TObjectPtr<const UPlaceableType> Item = nullptr;
+
 	static FFarmToolSlot MakeTool(EFarmTool InTool) { FFarmToolSlot Slot; Slot.Tool = InTool; return Slot; }
 	static FFarmToolSlot MakeSeeds(const UCropType* InCrop) { FFarmToolSlot Slot; Slot.Tool = EFarmTool::Seeds; Slot.Seed = InCrop; return Slot; }
+	static FFarmToolSlot MakePlaceable(const UPlaceableType* InItem) { FFarmToolSlot Slot; Slot.Tool = EFarmTool::Placeable; Slot.Item = InItem; return Slot; }
 
-	bool operator==(const FFarmToolSlot& Other) const { return Tool == Other.Tool && Seed == Other.Seed; }
+	bool operator==(const FFarmToolSlot& Other) const { return Tool == Other.Tool && Seed == Other.Seed && Item == Other.Item; }
 };
 
 
@@ -43,7 +53,8 @@ struct FFarmToolSlot
 namespace FarmTools
 {
 	// The one action this tool can do: the hand harvests, the hoe tills, the can waters (or is filled, at
-	// a water tile), seeds are planted. None when the tile does not allow it.
+	// a water tile), seeds are planted, the axe fells trees, the pickaxe breaks rocks. None when the tile does not
+	// allow it, and always for a thing to place: that is not a farm action (PlacedThings::Place).
 	CHILLFARMGAME_API TileFarming::EFarmAction ActionFor(EFarmTool InTool, const FTileData& InTile, const TileFarming::FFarmActionInput& InInput);
 
 	// The tool an action is done with.

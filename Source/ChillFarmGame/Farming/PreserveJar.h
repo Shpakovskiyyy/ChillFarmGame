@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 
-// One jar of preserves on the shelf. A pure rule: nothing owns a jar yet, and nothing here touches
-// the world, so a spec can wire one with a plain struct.
+// One jar of preserves on the shelf. A pure rule that never touches the world: a placed jar keeps
+// its crop and nights left in FPlacedThing.
 struct FPreserveJar
 {
 	bool bFull = false;
