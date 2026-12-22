@@ -82,6 +82,17 @@ Gotchas found on the way: the pythonscript commandlet has no static mesh editor 
 
 In the game (GenerationTest, starter set): `DA_Resource_Pine` uses `SM_PineUmbrellaA` (scale 0.7 to 1, spacing 3), `DA_Resource_Bush` `SM_BushScrubA` (0.8 to 1.2, spacing 2), `DA_Resource_Rock` `SM_RockLimestoneA` (0.5 to 1, spacing 3); the oak is still a placeholder cone. The palette props sit well together; the ground tiles were retuned to the same palette afterwards (D15 in Architecture.md).
 
+## Tripo trees: crown pads (`tools/blender_tree_pads.py`)
+
+A Tripo tree is one closed mesh, so the see-through effect has no crown pads to part. The split step runs after the prop mode:
+
+1. `blender -b -P tools/blender_tree_pads.py -- <folder with SM_<Name>.blend/.json> outputs/ue/props_pads <Name ...>` sorts faces into wood and leaf by texture hue, grows 7 to 26 pads that prefer to meet in creases, closes every pad and the wood with inward caps (sunk below the leaves; caps that would still show from outside are found by drawing the tree from 50 sides and left out), tones the colours down, and writes each corner's pad centre and radius into UV2 and UV3 in `TreePadSetup.h`'s encoding. Pictures (whole, pads, opened) go to `props_pads/check/`. HoneyTree and SkeletonTree have no crown and are all wood. A new species may need an entry in `OVERRIDES`. `blender -b -P tools/blender_check_tree_caps.py -- outputs/ue/props_pads <Name ...>` then checks that no cap shows as a dark notch on the closed crown; WeepingWillow misses the limit by one speck.
+2. `tools/ue_import_tree_pads.py` (same command line as the prop import; `TREE_NAMES="Oak;Spruce"` limits it) replaces the mesh and texture, keeps `MI_<Name>`, sets full-precision UVs and makes the three LODs. It never saves `M_ToonProp`. Import trees that `DA_Resource_*` spawns in a single editor process: with parallel ones, saving their textures failed on 2026-12-22.
+3. `blender -b -P tools/blender_check_tree_pads.py -- outputs/ue/props_pads <Name ...>` reads the LODs back from Unreal and checks that no pad data was mixed or lost.
+4. `tools/ue_spawn_tripo_trees.py` points `DA_Resource_Oak` and `DA_Resource_Pine` at the trees (`TREES_REVERT=1` undoes it).
+
+`TreePadSetup` only bakes the tree families it knows by name and skips these. Do not add the Tripo names there: its shape rules do not fit spruces or willows and would overwrite the records. Re-importing one of these trees with `ue_import_props.py` loses the pads; run step 2 again afterwards. The files from before the split are in `W:\Dev\Hunyuan3D-2\backups\20261222_tripo_trees`.
+
 ## TRELLIS.2 trial (2026-12-05)
 
 The same three concepts through TRELLIS.2 on the RTX 2060 Super (32 GB RAM): IgorAherne's one-click package v24 in `W:\trellis2`, 1024 cascade, seed 12345, about 20,000 faces, then the prop mode unchanged. Headless script, inputs and outputs in `W:\trellis2\trial\`; comparison sheets in `Saved/Reports/Trellis/` (not in git).
