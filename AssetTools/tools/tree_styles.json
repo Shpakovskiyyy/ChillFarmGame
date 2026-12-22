@@ -1,0 +1,33 @@
+{
+  "Oak": "broadleaf",
+  "OakYoung": "broadleaf",
+  "AncientOak": "broadleaf",
+  "Birch": "broadleaf",
+  "BirchYoung": "broadleaf",
+  "AppleTree": "broadleaf",
+  "AppleSapling": "broadleaf",
+  "OliveTree": "broadleaf",
+  "Willow": "broadleaf",
+  "WeepingWillow": "broadleaf",
+  "BroadleafTree01": "broadleaf",
+  "BroadleafTree02": "broadleaf",
+  "BroadleafTree03": "broadleaf",
+
+  "ScotsPine": "needles",
+  "MountainPine": "needles",
+  "MaritimePine": "needles",
+  "PineYoung": "needles",
+  "Spruce": "needles",
+  "SpruceYoung": "needles",
+  "SnowSpruce": "needles",
+  "Larch": "needles",
+  "Juniper": "needles",
+  "BaldCypress": "needles",
+  "JoshuaTree": "needles",
+  "PineUmbrella01": "needles",
+  "PineUmbrella02": "needles",
+  "PineUmbrella03": "needles",
+
+  "HoneyTree": "plain",
+  "SkeletonTree": "plain"
+}

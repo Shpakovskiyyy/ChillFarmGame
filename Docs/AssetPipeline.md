@@ -82,6 +82,18 @@ Gotchas found on the way: the pythonscript commandlet has no static mesh editor 
 
 In the game (GenerationTest, starter set): `DA_Resource_Pine` uses `SM_PineUmbrellaA` (scale 0.7 to 1, spacing 3), `DA_Resource_Bush` `SM_BushScrubA` (0.8 to 1.2, spacing 2), `DA_Resource_Rock` `SM_RockLimestoneA` (0.5 to 1, spacing 3); the oak is still a placeholder cone. The palette props sit well together; the ground tiles were retuned to the same palette afterwards (D15 in Architecture.md).
 
+## Adding a tree (`.claude/scripts/add-tree.ps1`)
+
+One command takes a tree from model to game and ends with a picture of the farmer behind it. Close Unreal first.
+
+```
+pwsh -NoProfile -File .claude/scripts/add-tree.ps1 -Names Maple -Glb W:\models\Maple.glb -Style broadleaf -Height 5
+```
+
+It prepares the model, splits the crown into pads (next section), makes `MI_Maple` from the shared `M_ToonProp`, sets its rim style, imports the mesh with its LODs, checks the pad data and photographs the result. Logs, pictures and `sheet.png` go to `Saved/TestReports/add-tree/<time>/`. Without `-Glb` it re-imports trees that are already prepared (`-Names Oak,Spruce`); `-Split` cuts their crowns again; `-PicturesOnly` only takes pictures; `-StylesOnly` only applies the table. It does not make the tree grow in the world: add the mesh to a `DA_Resource_*` for that.
+
+**Rim styles.** The rim of the see-through opening is one shader with a few shapes. `tools/tree_styles.json` gives each tree one: `broadleaf`, `needles` or `plain` (the clean edge, also for any tree that is not listed). It ends up as the `RimStyle` number on `MI_<Name>`. A new shape needs a new `OcclusionRules::ERimStyle`, its outline in `OpeningShaderCode` and `ComputeLeafRim`, its number in `ue_add_trees.py` and its name in `add-tree.ps1`, then `-run=SeeThroughSetup`.
+
 ## Tripo trees: crown pads (`tools/blender_tree_pads.py`)
 
 A Tripo tree is one closed mesh, so the see-through effect has no crown pads to part. The split step runs after the prop mode:
