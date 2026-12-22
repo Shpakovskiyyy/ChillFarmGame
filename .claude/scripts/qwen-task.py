@@ -1,6 +1,7 @@
 """Runs a coding task on the local Qwen model: plan, draft, then build and test until it passes.
-The model runs on llama-server (shipped with Ollama, started and stopped by this script); QWEN_BACKEND=ollama, or a
-llama-server that cannot start, uses the Ollama server instead.
+The model runs on Strata (Q3_K build, started and stopped by this script); QWEN_SERVER=llama uses llama-server (shipped
+with Ollama) instead, and so does a Strata that cannot start. QWEN_BACKEND=ollama, or a llama-server that cannot start,
+uses the Ollama server.
 
     python .claude/scripts/qwen-task.py plan  QWEN-002           writes PLAN.md (and the acceptance spec), then stops
     python .claude/scripts/qwen-task.py build QWEN-002 [ID...]   drafts, builds, tests and fixes; several IDs run in turn
@@ -54,6 +55,7 @@ CONTEXT = 65536
 # The model runs on llama-server (about 1.7x faster than Ollama on this PC: the busiest MoE experts are cached in VRAM).
 # QWEN_BACKEND=ollama forces the old path, and a llama-server that will not start or answer falls back to it.
 BACKEND = os.environ.get("QWEN_BACKEND", "llama")
+NO_SPECS = os.environ.get("QWEN_NO_SPECS") == "1"  # checks then only build both targets
 MODELS = Path(os.environ.get("OLLAMA_MODELS", r"W:\Ollama Models"))
 MODEL_MANIFEST = ("registry.ollama.ai", "library", "qwen4", "35b-a3b")
 LLAMA_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "lib" / "ollama"  # ships with Ollama
@@ -64,6 +66,15 @@ LLAMA_START_SECONDS = 600  # reading 36 GB from disk
 # context and slowed everything); batches of 2048 make reading the prompt about twice as fast.
 LLAMA_ARGS = ["-c", str(CONTEXT), "-np", "1", "-ngl", "99", "-ncmoe", "99", "--moe-cache-mib", "3000",
               "--moe-cache-cpu-share", "0.5", "-ub", "2048", "-b", "2048"]
+# Strata (W:\Dev\Strata, not on PATH) serves the same OpenAI-style API on the same port. Its ISTA Q3_K build passed 19 of
+# 20 hidden-test tasks (llama-server 20) at 2.5x the speed per task, 2026-12-21. A Strata that will not start falls
+# back to llama-server for the rest of the run.
+SERVER = os.environ.get("QWEN_SERVER", "strata")
+STRATA = Path(r"W:\Dev\Strata\terminal\current\bin\strata.cmd")
+STRATA_ENV = {**os.environ, "STRATA_DATA_DIR": r"W:\Dev\Strata", "STRATA_UPDATE_CHECK": "0"}
+STRATA_ARGS = ["launch", "--family", "qwen4-35b-a3b", "--model", os.environ.get("QWEN_STRATA_MODEL", "GSQ-RCO-Q3_K"),
+               "--context", "64k", "--vision", "off", "--parallel", "1", "--mtp", "auto", "--data-dir", r"W:\Dev\Strata",
+               "--access", "local", "--port", str(LLAMA_PORT), "--yes", "--no-tui"]
 # The chat template knows only these three levels; medium is the nearest to high, which is the template's own default.
 REASONING = {"low": "low", "medium": "high", "high": "high", "xhigh": "xhigh", "max": "xhigh"}
 SAMPLING = {"temperature": 1, "top_k": 20, "top_p": 0.95, "min_p": 0}  # the model's own settings in Ollama
@@ -205,6 +216,7 @@ def start_ollama():
 
 
 llama_process = None
+strata_model = None  # the model id Strata serves; set while this run has it started
 
 
 def model_file():
@@ -216,17 +228,64 @@ def model_file():
 
 def llama_ready():
     try:
+        if SERVER == "strata":
+            with urllib.request.urlopen(LLAMA + "/v1/models", timeout=5) as response:
+                return bool(json.load(response)["data"])
         with urllib.request.urlopen(LLAMA + "/health", timeout=5) as response:
             return json.load(response).get("status") == "ok"
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
         return False
 
 
-def start_llama():
-    """True when llama-server answers. False means it cannot be used and the run falls back to Ollama."""
-    global llama_process
-    if llama_ready():
+def strata(*args, timeout=120):
+    """One Strata command; its output goes to a file, since the server it launches would hold a pipe open."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    with open(LOGS / "strata.log", "a", encoding="utf-8") as log:
+        return subprocess.run(["cmd", "/c", str(STRATA), *args], env=STRATA_ENV, stdin=subprocess.DEVNULL, stdout=log,
+                              stderr=subprocess.STDOUT, timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW).returncode
+
+
+def start_strata():
+    """True when Strata answers; `launch` returns once the model is loaded."""
+    global strata_model
+    print("starting Strata (the model takes a minute or two to load)", flush=True)
+    try:
+        if not STRATA.is_file():
+            raise OSError(f"missing {STRATA}")
+        code = strata(*STRATA_ARGS, timeout=LLAMA_START_SECONDS)
+        deadline = time.time() + 120
+        while not llama_ready() and time.time() < deadline:
+            time.sleep(5)
+        with urllib.request.urlopen(LLAMA + "/v1/models", timeout=10) as response:
+            strata_model = json.load(response)["data"][0]["id"]
         return True
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, IndexError) as error:
+        print(f"Strata did not start ({error!r}, exit {locals().get('code')}; see {LOGS / 'strata.log'})", flush=True)
+        stop_strata()
+        return False
+
+
+def stop_strata():
+    global strata_model
+    try:
+        strata("launch", "--stop")
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Strata did not stop: {error!r}", flush=True)
+    strata_model = None
+
+
+def start_llama():
+    """True when the local server answers. False means it cannot be used and the run falls back to Ollama."""
+    global llama_process, SERVER
+    if llama_ready() and (SERVER != "strata" or strata_model):
+        return True
+    if SERVER == "strata":
+        if start_strata():
+            return True
+        print("going on with llama-server", flush=True)
+        SERVER = "llama"
+        if llama_ready():
+            return True
     try:
         weights, program = model_file(), LLAMA_DIR / "llama-server.exe"
         if not weights.is_file() or not program.is_file():
@@ -257,6 +316,8 @@ def start_llama():
 def stop_llama():
     """Stops the server this script started, or a leftover one from an earlier run, and frees its memory."""
     global llama_process
+    if SERVER == "strata" or strata_model:
+        stop_strata()
     pid_file = LOGS / "llama.pid"
     pids = {llama_process.pid} if llama_process else set()
     if pid_file.exists():
@@ -274,7 +335,13 @@ def stop_llama():
     pid_file.unlink(missing_ok=True)
 
 
-atexit.register(stop_llama)
+def stop_own_llama():
+    """At exit, only the run that started a server stops it: `status` must not kill the queue's one."""
+    if llama_process or strata_model:
+        stop_llama()
+
+
+atexit.register(stop_own_llama)
 
 
 def llama_messages(messages):
@@ -308,6 +375,8 @@ def llama_ask(messages, think, tools, limit, timeout):
             **SAMPLING}
     if tools:
         body["tools"] = tools
+    if strata_model:
+        body["model"] = strata_model
     request = urllib.request.Request(LLAMA + "/v1/chat/completions", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     try:
@@ -595,9 +664,10 @@ def agent(task, request, writable, think, label):
 
 # ---------------------------------------------------------------- build and test
 
-def editor_running():
+def editor_running(headless=True):
+    """With headless=False only an editor with a window counts, not UnrealEditor-Cmd."""
     out = subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace").stdout
-    return "UnrealEditor" in out
+    return ("UnrealEditor" if headless else "UnrealEditor.exe") in out
 
 
 def refresh_mirror(task):
@@ -705,16 +775,28 @@ def run_spec(task):
 def check(task):
     """Returns (stage, errors); no errors means everything passed."""
     wait_for_ci(task)  # first: CI runs its own UnrealEditor-Cmd
-    if editor_running():
+    if not NO_SPECS and editor_running():
         raise SystemExit("close the Unreal editor first")
     unload()
+    # Without specs, another session's headless run is no obstacle (UBT waits its turn), but an open editor's
+    # Live Coding would fail the build, so that one is waited out.
+    if NO_SPECS and editor_running(headless=False):
+        task.log("paused: the Unreal editor is open")
+        started = time.time()
+        while editor_running(headless=False):
+            time.sleep(60)
+        task.deadline += time.time() - started
+        task.log("resumed")
     refresh_mirror(task)
     errors = build(task, "ChillFarmGameEditor")
     if errors:
         return "editor build", errors
-    errors = run_spec(task)
-    if errors:
-        return "spec", errors
+    if NO_SPECS:
+        task.log("specs skipped (QWEN_NO_SPECS)")
+    else:
+        errors = run_spec(task)
+        if errors:
+            return "spec", errors
     errors = build(task, "ChillFarmGame")
     return ("game build", errors) if errors else ("all checks", [])
 
@@ -831,7 +913,8 @@ def report(task, status, stage, errors, rounds, started):
     if diffs:
         lines += ["", "## Changes to existing files", "```diff", *diffs, "```"]
     lines += ["", "## Notes for Reviewer",
-              "- Passing means it builds and the spec passes, not that the design is right.",
+              ("- Specs were NOT run (QWEN_NO_SPECS): passing only means it builds." if NO_SPECS else
+               "- Passing means it builds and the spec passes, not that the design is right."),
               "- Check the spec's expected values: unless it is the locked acceptance spec, the model wrote them."]
     (task.sandbox / "RESULT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     task.log(f"{status}: {task.sandbox / 'RESULT.md'}")

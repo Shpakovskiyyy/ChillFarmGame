@@ -160,7 +160,7 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-106 | [x] | Soil water 1/4: Water value on a tile | qwen | https://trello.com/c/i7O0t3wa | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
 | QWEN-107 | [x] | Soil water 2/4: ask IsWet | qwen | https://trello.com/c/5QpPoY8d | Applied 2026-12-18, committed 41ed0bc; both targets built, spec passed. |
 | QWEN-108 | [x] | Soil water 3/4: crop water range and factor | qwen | https://trello.com/c/Sv8yUKvJ | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
-| QWEN-109 | [ ] | Soil water 4/4: switch to water levels | qwen | https://trello.com/c/yI01hqRs | Written 2026-12-16, not approved yet. Build after 106-108 are applied. |
+| QWEN-109 | [x] | Soil water 4/4: switch to water levels | qwen | https://trello.com/c/yI01hqRs | Written 2026-12-16, not approved yet. Build after 106-108 are applied. |
 | QWEN-110 | [x] | Cheese aging grade | qwen | https://trello.com/c/XznhCVQA | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
 | QWEN-111 | [x] | Wine cellar value | qwen | https://trello.com/c/LBZ8u01O | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
 | QWEN-112 | [x] | Flour mill | qwen | https://trello.com/c/yoXMwe1p | Applied 2026-12-17, committed de95b55; both targets built, spec passed. |
@@ -233,6 +233,20 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-179 | [ ] | Star rating text | qwen | https://trello.com/c/vEtkIG5c | Written 2026-12-17; not built, approval withdrawn 2026-12-18 |
 | QWEN-180 | [ ] | Name the magic numbers: farmer, crop, tree and sky rules | qwen | https://trello.com/c/6tQTczWA | Written and approved 2026-12-18; restyle only, existing specs must pass. |
 | QWEN-181 | [ ] | Name the magic numbers: farming rules | qwen | https://trello.com/c/3SeBquWl | Written and approved 2026-12-18; restyle only, existing specs must pass. |
+| QWEN-182 | [ ] | Animal barn state and night step | qwen | https://trello.com/c/w1DBO5mj | Written 2026-12-18; bigger task for the Qwen speed comparison; planned and approved 2026-12-19. |
+| QWEN-183 | [ ] | Village friendships over time | qwen | https://trello.com/c/MHQH4PTS | Written 2026-12-18; bigger task for the Qwen speed comparison; planned and approved 2026-12-19. |
+| QWEN-184 | [ ] | Daily contract board | qwen | https://trello.com/c/WlzOUNd5 | SUCCESS 2026-12-21 plus 2 fix rounds on Strata Q3_K (16/16 specs). Ready to apply; rename the clamp spec. |
+| QWEN-185 | [ ] | Processing stations with timers | qwen | https://trello.com/c/uLghHFSK | Written 2026-12-18; bigger task for the Qwen speed comparison; planned and approved 2026-12-19. |
+| QWEN-186 | [ ] | Farmer needs: hunger, stamina, wetness | qwen | https://trello.com/c/fsrBtvk4 | Written 2026-12-18; bigger task for the Qwen speed comparison; planned and approved 2026-12-19. |
+| QWEN-187 | [x] | Village layout: which building goes on which tiles | qwen | https://trello.com/c/29nfs9eA | Applied 2026-12-20, uncommitted; both targets built, specs passed. Not wired into the game. |
+| QWEN-188 | [x] | Villager daily schedule | qwen | https://trello.com/c/Qxb81Utc | Applied 2026-12-20, uncommitted; both targets built, specs passed. Not wired into the game. |
+| QWEN-189 | [x] | Shop counter: buying and selling | qwen | https://trello.com/c/eCp7X8gP | Applied 2026-12-20, uncommitted; both targets built, specs passed. Not wired into the game. |
+| QWEN-190 | [ ] | Orchard: fruit trees on tiles | qwen | https://trello.com/c/vYMqzipx | Written 2026-12-20; not yet planned. |
+| QWEN-191 | [ ] | Gathering spots: berries, sap, crab pots, forage | qwen | https://trello.com/c/BKDPaCEf | Written 2026-12-20; not yet planned. |
+| QWEN-192 | [ ] | Mine visit: breaking rocks and the haul | qwen | https://trello.com/c/SM5wzEho | Written 2026-12-20; not yet planned. |
+| QWEN-193 | [ ] | Farm books: bank, loan, tax and storm claims | qwen | https://trello.com/c/BaUObl66 | Written 2026-12-20; not yet planned. |
+| QWEN-194 | [ ] | Smithy orders: tool upgrades and repairs | qwen | https://trello.com/c/nCcs11aW | Written 2026-12-20; not yet planned. |
+| QWEN-195 | [ ] | Village letters: festival and birthday reminders | qwen | https://trello.com/c/9kzW5KWl | Written 2026-12-20; not yet planned. |
 | T-045 | [x] | World asset list: what to generate to fill the world | codex:gpt-6.3-astra/medium + qwen + claude | https://trello.com/c/ipSxEmEy | Docs/AssetList.md: 185 families. First wave approved; concepts in T-046..048. |
 | T-046 | [!] | First-wave concepts: trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 10 subjects, meadow/pine palette. |
 | T-047 | [!] | First-wave concepts: farm and village structures | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | 9 subjects. Sheet ready, awaiting your verdict. |
@@ -245,13 +259,30 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | T-054 | [x] | Regions step A: four regions, layout and blending | codex:gpt-6.3-astra/high | https://trello.com/c/dd4QcsW6 | Borders and range end fixed; specs pass. Not committed; T-055 builds on it. |
 | T-055 | [x] | Regions as inputs to the existing passes: one generator | codex:gpt-6.3-astra/high+claude | https://trello.com/c/465eDzj6 | One generator; Claude folded tree thinning in. 81/81 specs. Ponds and short rivers, tune if wanted. Not committed. |
 | T-056 | [x] | Water with a mix of sizes: a few big lakes and long rivers, ponds and streams | codex:gpt-6.3-astra/high | https://trello.com/c/94lW47gK | 81/81; Astra: PARTIAL, straight-run rule now skips big lakes. Big lakes are noisy ovals on basins. Not tried in game or committed. |
-| T-057 | [!] | Four views: five trees and granite boulder | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
-| T-058 | [!] | Four views: new trees, rocks, landmarks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
-| T-059 | [!] | Four views: new structures and props | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
-| T-060 | [!] | Four views: young tree stages and badlands trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
-| T-061 | [!] | Four views: wetland, coast and snow trees, landmarks and props | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled in Tripo, awaiting your verdict. |
+| T-057 | [!] | Four views: five trees and granite boulder | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled and imported into UE 2026-12-19, awaiting your verdict. |
+| T-058 | [!] | Four views: new trees, rocks, landmarks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled and imported into UE 2026-12-19, awaiting your verdict. |
+| T-059 | [!] | Four views: new structures and props | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled and imported into UE 2026-12-19, awaiting your verdict. |
+| T-060 | [!] | Four views: young tree stages and badlands trees and rocks | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled and imported into UE 2026-12-19, awaiting your verdict. |
+| T-061 | [!] | Four views: wetland, coast and snow trees, landmarks and props | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | Modeled and imported into UE 2026-12-19, awaiting your verdict. |
 | T-062 | [x] | Four views: third batch, coast, snow, badlands and variants | codex:gpt-6.2-sol/medium | https://trello.com/c/PYynQHBU | AncientOak and WeepingWillow accepted; 14 concepts wait for Tripo credits. |
 | T-063 | [x] | Ground material concepts: now, A, A+B, A+B+C | codex:gpt-6.2-sol/medium | https://trello.com/c/KdSrfkfB | Painterly picked; Claude built it into M_Terrain (D43), awaiting a verdict in game. |
 | T-064 | [x] | Name magic numbers in Codex C++: world generation | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
 | T-065 | [x] | Name magic numbers in Codex C++: player, camera, UI, game mode | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
 | T-066 | [x] | Name magic numbers in Codex C++: sky, wind, snow, editor setup | codex:gpt-6.2-sol/high+claude | https://trello.com/c/As47BiqE | Reviewed; over-naming trimmed. Not built or tested (user). |
+| T-067 | [x] | Main menu 3D signpost planks: concepts (4 states, thick ropes, one lettering style) | codex:gpt-6.2-sol/medium | https://trello.com/c/42uoaZF3 | Accepted 2026-12-18: ladder layout (each plank hangs from the one above). Farmer in scenes is mood only. |
+| T-068 | [x] | Lake shapes: smooth natural outlines for the big lakes | codex:gpt-6.3-astra/high | https://trello.com/c/94lW47gK | Round 2: lakes differ in kind. 81/81 specs, regions off unchanged, roughness cut ~80%. Not tried in game or committed. |
+| T-069 | [ ] | Regions step B: colour, rock, tree line and snow per region | codex:gpt-6.3-astra/high | https://trello.com/c/i8jCDIY8 | Brief written 2026-12-18, not started. Four looks, near and far terrain. |
+| QWEN-200 | [ ] | Village plan: lay out every village and hold its buildings | qwen | https://trello.com/c/5QnHZvb9 | Plan approved 2026-12-20; not built. |
+| T-070 | [x] | Fix the applied Qwen drafts until they build and specs pass | codex:gpt-6.3-astra/high | https://trello.com/c/8od6EbTZ | Fixed by Codex; editor build and all 231 specs passed 2026-12-21. Uncommitted. |
+| T-071 | [x] | Soil water 4/4: watering, rain and nights use the water level (was QWEN-109) | codex:gpt-6.3-astra/high | https://trello.com/c/yI01hqRs | Build + 1036 specs pass 2026-12-22. Uncommitted. Not tried in editor. QWEN-034 unblocked. |
+| QWEN-201 | [ ] | Keep doors and the well free of trees and rocks | qwen | https://trello.com/c/1ZcueVRz | Built on Strata Q3_K 2026-12-21: SUCCESS, specs passed. Not yet reviewed or applied. |
+| QWEN-204 | [ ] | Which tile each villager stands on | qwen | https://trello.com/c/Zb1OM5OA | Built on Strata Q3_K 2026-12-21: SUCCESS, specs passed. Not yet reviewed or applied. |
+| QWEN-205 | [ ] | Placeholder boxes for village buildings | qwen | https://trello.com/c/24TmtLRa | Planned and approved 2026-12-21; queue stopped before its build finished. |
+| QWEN-206 | [ ] | Road path from a village to the road network | qwen | https://trello.com/c/ysnlnSJL | Planned and approved 2026-12-21; queue stopped before its build finished. |
+| QWEN-207 | [ ] | Walking route between two tiles inside a village | qwen | https://trello.com/c/FuP6IVPq | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-208 | [ ] | What the village seed stall sells | qwen | https://trello.com/c/dMpwfNt1 | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-209 | [ ] | Buying and selling several at once | qwen | https://trello.com/c/LhjgyeOr | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-210 | [ ] | Shop sign text: open, closed, and when it opens again | qwen | https://trello.com/c/9loMXUcy | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-211 | [ ] | Daily purchase limits at a shop | qwen | https://trello.com/c/Z63aLwYc | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-212 | [ ] | When a villager must leave to arrive on time | qwen | https://trello.com/c/GdDEHElY | Written 2026-12-22; plan approval delegated by the user for the night queue. |
+| QWEN-213 | [ ] | Which village buildings open at which rank | qwen | https://trello.com/c/htBhpw9k | Written 2026-12-22; plan approval delegated by the user for the night queue. |
