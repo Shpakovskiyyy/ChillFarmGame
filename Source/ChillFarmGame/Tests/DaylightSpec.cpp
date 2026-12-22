@@ -19,13 +19,13 @@ namespace DaylightSpecPrivate
 	}
 }
 
-using namespace DaylightSpecPrivate;
-
 BEGIN_DEFINE_SPEC(FDaylightSpec, "ChillFarmGame.Sky.Daylight", TileTestUtils::SpecFlags)
 END_DEFINE_SPEC(FDaylightSpec)
 
 void FDaylightSpec::Define()
 {
+	using namespace DaylightSpecPrivate;
+
 	Describe("Sunrise and sunset", [this]()
 	{
 		It("gives the season's sunrise and sunset", [this]()

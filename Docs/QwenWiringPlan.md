@@ -2,7 +2,7 @@
 
 Qwen wrote about 200 small rules with specs. A rule only counts as in the game when code the engine runs can reach it.
 This list was made on 2026-12-22, after crafting was merged with `development`, by following includes from every `UCLASS`.
-About 129 rules are not reached yet.
+About 129 rules were not reached then; batch 3 has been wired since.
 
 ## Order
 
@@ -10,7 +10,8 @@ About 129 rules are not reached yet.
 |---|---|---|---|
 | 1. Economy | market, bank, tax, stall seasons | done (D47) | |
 | 2. Crafting | goods, placed things, birds, worn paths | done (D49), not played yet | a play test |
-| 3. Animals and fishing | hens, dog, fishing, eggs | `AnimalCare`, `AnimalProduce`, `EggGrade`, `FeedStore`, `Fishing`, `FishSize`, `PetAffection`, `AnimalBarn`, `MilkYield`, `WoolRegrowth`, `Incubator` | merging the animals worktree, whose work is uncommitted. Which of these it uses is checked then |
+| 3. Animals and fishing | hens, dog, fishing, eggs | done (D50): `AnimalCare`, `AnimalProduce`, `FeedStore`, `Fishing`, `FishSize`, `Incubator`, `PetAffection` | a play test |
+| 3b. Cows and sheep | milk and wool | `MilkYield`, `WoolRegrowth` | a barn, and more kinds of animal in `FAnimalYard` |
 | 4. Weather you feel | slower in snow, cold, soaked, frost | `SnowWalking`, `Temperature`, `FrostRisk`, `Heatwave`, `Chill`, `Wetness` | decision 1 |
 | 5. The field | soil gets tired, crops rot, quality matters | `SoilFertility`, `CropRotation`, `CropGrowthPoints`, `CropRipeness`, `HarvestQuality`, `FertilizerBoost`, `CompostBin`, `SeedMaker`, `Companions`, `CropShade`, `PestSpread`, `StormDamage`, `StormShelter`, `GiantCrop` | decision 2; new save fields |
 | 6. The wild | trees grow back, berries, mushrooms, sap | `TreeRegrowth`, `Gathering`, `BerryRegrowth`, `Forage`, `SapTap`, `CrabPot`, `Mushrooms`, `Orchard`, `FruitTree`, `Perennials` | meshes for saplings, bushes and fruit trees |
@@ -30,6 +31,8 @@ Something in the game already does their job. Wiring them too would give the far
 |---|---|
 | `ShopCounter` | the stall (`AFarmStation`, D48) |
 | `FarmBooks` | `FFarmAccounts` (D47) |
+| `AnimalBarn` | `FAnimalYard` (D50), which has the hens. Its cows can move there with batch 3b |
+| `EggGrade` | one price for all eggs (D50): graded eggs would not pay for a hen |
 | `SmithyOrders` | the workbench upgrades, unless upgrades should take days |
 | `FarmerNeeds`, `Hunger` | energy in the ability system (D45), unless hunger is wanted |
 

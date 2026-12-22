@@ -4,6 +4,8 @@
 #include "ChillFarmGameCharacter.h"
 #include "FarmStation.h"
 #include "FarmSaveSubsystem.h"
+#include "AnimalSubsystem.h"
+#include "AnimalWalk.h"
 #include "PlaceableSubsystem.h"
 #include "ResourceSubsystem.h"
 #include "TileWorldGenerator.h"
@@ -176,7 +178,7 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 
 	// A spot is flat dry land that is not farmed or a road, with no tree, rock, placed thing or village building on it.
 	// Occupied alone is fine: that is a station's own tile from a loaded save.
-	const auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
+	auto* ResourceWorld = GetWorld()->GetSubsystem<UResourceSubsystem>();
 	const auto* PlaceableWorld = GetWorld()->GetSubsystem<UPlaceableSubsystem>();
 	const auto* VillageWorld = GetWorld()->GetSubsystem<UVillageSubsystem>();
 	auto IsGoodSpot = [&Grid, ResourceWorld, PlaceableWorld, VillageWorld](const FIntPoint& InTile)
@@ -235,6 +237,52 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 			Station->FinishSpawning(Transform);
 		}
 		if (!Tile.HasFlag(ETileFlags::Occupied)) Occupy.Add(Spot.GetValue());
+	}
+
+	// The henhouse after all of them, so it never moves one on an older farm. Its ground is kept free from the
+	// first day, before it is built.
+	if (auto* Animals = GetWorld()->GetSubsystem<UAnimalSubsystem>())
+	{
+		constexpr int32 HenhouseSideOffsetTiles = -7;
+		constexpr int32 HenhouseSearchRadiusTiles = 12;
+		// It is big enough to block a village door or the well, so it keeps off their ground too.
+		auto IsFree = [&IsGoodSpot, &Taken, &InHome, ResourceWorld](const FIntPoint& InTile)
+		{
+			if (InTile == InHome || Taken.Contains(InTile) || (ResourceWorld && ResourceWorld->GetKeepClear().Contains(InTile))) return false;
+			return IsGoodSpot(InTile);
+		};
+		auto Corner = Animals->GetYard().HouseTile;
+		if (Corner != FIntPoint::NoneValue && ResourceWorld)
+		{
+			// A tree felled before the lot was chosen stands again after a load. The saved lot was free, so the tree goes.
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::SaveGame;
+			Context.Step = TEXT("ClearHenhouseLot");
+			Context.Instigator = this;
+			for (const auto& Tile : HenhouseLot::GetTiles(Corner)) ResourceWorld->RemoveResource(Tile, Context);
+		}
+		if (Corner == FIntPoint::NoneValue || !HenhouseLot::Fits(Grid, Corner, IsFree))
+		{
+			Corner = HenhouseLot::Find(Grid, InHome + FIntPoint(HenhouseSideOffsetTiles, StationRowOffsetTiles), HenhouseSearchRadiusTiles, IsFree);
+		}
+		Animals->Change([&Corner](FAnimalYard& InOutYard) { InOutYard.HouseTile = Corner; return true; });
+		if (Corner == FIntPoint::NoneValue)
+		{
+			UE_LOG(LogCFGGameMode, Warning, TEXT("No flat land near (%d, %d) for the henhouse"), InHome.X, InHome.Y);
+		}
+		else
+		{
+			UE_LOG(LogCFGGameMode, Log, TEXT("The henhouse's lot is at (%d, %d)"), Corner.X, Corner.Y);
+			for (const auto& Tile : HenhouseLot::GetTiles(Corner)) if (!Grid.FindTile(Tile)->HasFlag(ETileFlags::Occupied)) Occupy.Add(Tile);
+			const auto Front = Corner + HenhouseLot::GetFrontOffset();
+			const FTransform Transform(TileWorld->GetLayout().TileCenter(Front, Grid.FindTile(Front)->Height));
+			if (auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform))
+			{
+				Station->SetKind(EFarmStationKind::Henhouse);
+				Station->FinishSpawning(Transform);
+			}
+		}
+		Animals->StartActors();
 	}
 
 	// Nothing can be tilled or planted under a station.

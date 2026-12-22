@@ -1,5 +1,6 @@
 #include "FarmSaveSubsystem.h"
 
+#include "AnimalSubsystem.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
@@ -250,6 +251,8 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 		FarmSave::SaveItems(Shipping->GetRecentlySold(), OutSave.RecentlySold);
 	}
 
+	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr) OutSave.Yard = Animals->GetYard();
+
 	const auto* DayCycle = Days.Get();
 	if (!DayCycle) return;
 
@@ -407,6 +410,23 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		FFarmInventory RecentlySold;
 		FarmSave::LoadItems(InSave.RecentlySold, RecentlySold);
 		Shipping->Restore(Bin, RecentlySold);
+	}
+
+	if (auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
+	{
+		auto Yard = InSave.Yard;
+		// The place belongs to the map it was chosen on. The henhouse that stands now (a load in the middle of
+		// play) stays where it is.
+		const auto Standing = Animals->GetYard().HouseTile;
+		if (Standing != FIntPoint::NoneValue)
+		{
+			Yard.HouseTile = Standing;
+		}
+		else if (!bSameMap)
+		{
+			Yard.HouseTile = FIntPoint::NoneValue;
+		}
+		Animals->Restore(Yard);
 	}
 
 	if (OutReport) *OutReport = Report;

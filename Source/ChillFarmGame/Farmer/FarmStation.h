@@ -13,9 +13,11 @@
 
 struct FStreamableHandle;
 
+class UAnimalSubsystem;
 class UCropType;
 class UDayCycleSubsystem;
 class UFarmerComponent;
+class UItemType;
 class UShippingSubsystem;
 class UWeatherSubsystem;
 class UStaticMeshComponent;
@@ -35,6 +37,8 @@ enum class EFarmStationKind : uint8
 	Workbench,
 	// Keeps savings and lends money.
 	Bank,
+	// Hens, their feed and eggs. Until it is built, a sign where it can be (HenhouseStation).
+	Henhouse,
 };
 
 
@@ -52,6 +56,13 @@ enum class EStationVerb : uint8
 	Withdraw,
 	Borrow,
 	Repay,
+	// The henhouse's.
+	BuildHenhouse,
+	TakeEggs,
+	BuyFeed,
+	BuyHen,
+	BuyIncubator,
+	PlaceEgg,
 };
 
 
@@ -89,6 +100,9 @@ struct FStationContext
 
 	// When the shop is open. Unset: always.
 	TOptional<FShopHours> Hours;
+
+	// For the henhouse.
+	UAnimalSubsystem* Animals = nullptr;
 };
 
 
@@ -139,6 +153,12 @@ public:
 
 protected:
 	void BuildLook();
+
+	bool IsHenhouseBuilt() const;
+	void UpdateHenhouse();
+
+	// The henhouse is drawn as the house, not as the sign.
+	bool bShowsHenhouse = false;
 
 	// The seed stall loads the art of the crops it sells in the background, so the first crop the
 	// player plants doesn't wait for its meshes.

@@ -10,8 +10,8 @@ struct FAnimalNight
 	bool bInRain = false;
 };
 
-// How care changes an animal's happiness and how many eggs a happy animal lays. Pure rules: no world,
-// no subsystem, no saving.
+// How care changes an animal's happiness. A pure rule: no world, no subsystem, no saving.
+// The eggs are AnimalProduce's.
 namespace AnimalCare
 {
 	// Upper bound for an animal's happiness.

@@ -1,5 +1,7 @@
 #include "FarmStation.h"
 
+#include "AnimalSubsystem.h"
+#include "AnimalWalk.h"
 #include "ClockText.h"
 #include "CraftingBench.h"
 #include "CropType.h"
@@ -7,6 +9,7 @@
 #include "FarmerComponent.h"
 #include "Experience.h"
 #include "FarmCalendar.h"
+#include "HenhouseStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "Loan.h"
@@ -316,6 +319,7 @@ namespace FarmStations
 			case EFarmStationKind::Bed:         return LOCTEXT("Bed", "Bed");
 			case EFarmStationKind::Workbench:   return LOCTEXT("Workbench", "Workbench");
 			case EFarmStationKind::Bank:        return LOCTEXT("Bank", "Bank");
+			case EFarmStationKind::Henhouse:    return LOCTEXT("Henhouse", "Henhouse");
 		}
 		return FText::GetEmpty();
 	}
@@ -330,6 +334,7 @@ namespace FarmStations
 			case EFarmStationKind::Bed:         return BedOptions(InContext);
 			case EFarmStationKind::Workbench:   return WorkbenchOptions(InContext);
 			case EFarmStationKind::Bank:        return BankOptions(InContext);
+			case EFarmStationKind::Henhouse:    return HenhouseStation::GetOptions(InContext);
 		}
 		return {};
 	}
@@ -374,6 +379,9 @@ namespace FarmStations
 				Description.Lines.Add(FText::Format(LOCTEXT("BankDebt", "Debt: {0}"), Money(Farmer->GetAccounts().Debt)));
 				Description.Lines.Add(FText::Format(LOCTEXT("BankIncome", "Earned this season: {0}"), Money(Farmer->GetAccounts().GetSeasonIncome(GetDay(InContext)))));
 				Description.Lines.Add(FText::Format(LOCTEXT("BankTax", "Season tax so far: {0}"), Money(Farmer->GetAccounts().GetTaxSoFar(GetDay(InContext)))));
+				break;
+			case EFarmStationKind::Henhouse:
+				HenhouseStation::Describe(InContext, Description);
 				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
@@ -454,8 +462,8 @@ namespace FarmStations
 			case EStationVerb::Withdraw: return Farmer->Withdraw(InOption.Money);
 			case EStationVerb::Borrow:   return Farmer->Borrow(InOption.Money);
 			case EStationVerb::Repay:    return Farmer->Repay(InOption.Money) > 0;
+			default:                    return HenhouseStation::Do(InOption, InContext);
 		}
-		return false;
 	}
 }
 
@@ -510,11 +518,27 @@ void AFarmStation::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (auto* Animals = GetWorld()->GetSubsystem<UAnimalSubsystem>(); Animals && Kind == EFarmStationKind::Henhouse)
+	{
+		// Building it, or loading a farm that has one, turns the sign into the house.
+		Animals->OnChanged.AddUObject(this, &AFarmStation::UpdateHenhouse);
+	}
 	if (Kind != EFarmStationKind::SeedStall) return;
 
 	TArray<FSoftObjectPath> Paths;
 	for (const auto* Crop : GetStallSeeds()) Crop->GetAssetPaths(Paths);
 	if (!Paths.IsEmpty()) SeedArtHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+}
+
+bool AFarmStation::IsHenhouseBuilt() const
+{
+	const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr;
+	return Animals && Animals->GetYard().bBuilt;
+}
+
+void AFarmStation::UpdateHenhouse()
+{
+	if (bShowsHenhouse != IsHenhouseBuilt()) BuildLook();
 }
 
 TArray<const UCropType*> AFarmStation::GetStallSeeds() const
@@ -533,6 +557,7 @@ FStationContext AFarmStation::MakeContext(UFarmerComponent* InFarmer) const
 	Context.DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	Context.Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (Kind == EFarmStationKind::SeedStall && bKeepsHours) Context.Hours = Hours;
+	Context.Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr;
 	return Context;
 }
 
@@ -577,6 +602,19 @@ void AFarmStation::BuildLook()
 		case EFarmStationKind::Bank:
 			Shape(Body, Cube, FVector(0.0, 0.0, 45.0), FVector(0.7, 0.55, 0.9), FLinearColor(0.52f, 0.53f, 0.56f));
 			Shape(Top, Cube, FVector(0.0, 0.0, 95.0), FVector(0.8, 0.65, 0.1), FLinearColor(0.85f, 0.62f, 0.15f));
+			break;
+		case EFarmStationKind::Henhouse:
+			bShowsHenhouse = IsHenhouseBuilt();
+			if (bShowsHenhouse)
+			{
+				// The actor stands on the middle of the front row; the house covers the whole lot.
+				constexpr auto Back = -50.0 * (HenhouseLot::Depth - 1);
+				Shape(Body, Cube, FVector(0.0, Back, 60.0), FVector(2.6, 1.5, 1.2), FLinearColor(0.6f, 0.2f, 0.14f));
+				Shape(Top, Cone, FVector(0.0, Back, 165.0), FVector(3.0, 2.0, 0.9), FLinearColor(0.3f, 0.19f, 0.1f));
+				break;
+			}
+			Shape(Body, Cube, FVector(0.0, 0.0, 35.0), FVector(0.1, 0.1, 0.7), FLinearColor(0.45f, 0.28f, 0.12f));
+			Shape(Top, Cube, FVector(0.0, 0.0, 85.0), FVector(0.9, 0.1, 0.5), FLinearColor(0.75f, 0.58f, 0.34f));
 			break;
 	}
 }

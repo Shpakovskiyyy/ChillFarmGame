@@ -25,6 +25,8 @@ namespace TileFarming
 		// Hits the tree on the tile with the axe, or the rock with the pickaxe. The last hit clears the tile.
 		Chop,
 		Mine,
+		// Casts the rod onto a water tile (UFishingAbility). The tile does not change.
+		Fish,
 	};
 
 	// What the use action knows about the tile besides its data.

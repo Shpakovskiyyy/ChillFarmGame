@@ -5,22 +5,27 @@
 #include "ItemType.h"
 
 
+namespace FarmSaveGamePrivate
+{
+	UObject* LoadAsset(const FSoftObjectPath& InPath)
+	{
+		if (InPath.IsNull()) return nullptr;
+		auto* Object = InPath.ResolveObject();
+		return Object ? Object : InPath.TryLoad();
+	}
+}
+
+
 namespace FarmSave
 {
 	const UCropType* ResolveCrop(const FSoftObjectPath& InPath)
 	{
-		if (InPath.IsNull()) return nullptr;
-		auto* Object = InPath.ResolveObject();
-		if (!Object) Object = InPath.TryLoad();
-		return Cast<UCropType>(Object);
+		return Cast<UCropType>(FarmSaveGamePrivate::LoadAsset(InPath));
 	}
 
 	const UItemType* ResolveItem(const FSoftObjectPath& InPath)
 	{
-		if (InPath.IsNull()) return nullptr;
-		auto* Object = InPath.ResolveObject();
-		if (!Object) Object = InPath.TryLoad();
-		const auto* Item = Cast<UItemType>(Object);
+		const auto* Item = Cast<UItemType>(FarmSaveGamePrivate::LoadAsset(InPath));
 		if (!Item) return nullptr;
 
 		// The book may have been replaced since, by one with the same item under the same id.

@@ -22,6 +22,7 @@ namespace FarmTools
 			case EFarmTool::Axe:         Action = EFarmAction::Chop;    break;
 			case EFarmTool::Pickaxe:     Action = EFarmAction::Mine;    break;
 			case EFarmTool::Placeable:   break;
+			case EFarmTool::Rod:         Action = EFarmAction::Fish;    break;
 		}
 		return TileFarming::IsActionAllowed(Action, InTile, InInput) ? Action : EFarmAction::None;
 	}
@@ -36,6 +37,7 @@ namespace FarmTools
 			case TileFarming::EFarmAction::Plant:  return EFarmTool::Seeds;
 			case TileFarming::EFarmAction::Chop:   return EFarmTool::Axe;
 			case TileFarming::EFarmAction::Mine:   return EFarmTool::Pickaxe;
+			case TileFarming::EFarmAction::Fish:   return EFarmTool::Rod;
 			default:                               return EFarmTool::Hand;
 		}
 	}
@@ -47,6 +49,7 @@ namespace FarmTools
 			case EFarmTool::Hand:        return LOCTEXT("Hand", "Hand");
 			case EFarmTool::Hoe:         return LOCTEXT("Hoe", "Hoe");
 			case EFarmTool::WateringCan: return LOCTEXT("WateringCan", "Watering can");
+			case EFarmTool::Rod:         return LOCTEXT("Rod", "Fishing rod");
 			case EFarmTool::Seeds:
 				return InSlot.Seed
 					? FText::Format(LOCTEXT("SeedsOf", "{0} seeds"), InSlot.Seed->DisplayName)
@@ -69,6 +72,7 @@ namespace FarmTools
 			case EFarmTool::Axe:         return LOCTEXT("AxeDesc", "Fells trees for wood");
 			case EFarmTool::Pickaxe:     return LOCTEXT("PickaxeDesc", "Breaks rocks for stone");
 			case EFarmTool::Placeable:   return LOCTEXT("PlaceableDesc", "Put it on a free tile. Hold the use button on it to pick it up");
+			case EFarmTool::Rod:         return LOCTEXT("RodDesc", "Casts into water. Use it again when a fish bites");
 		}
 		return FText::GetEmpty();
 	}

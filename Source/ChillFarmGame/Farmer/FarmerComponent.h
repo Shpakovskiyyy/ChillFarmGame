@@ -8,6 +8,7 @@
 #include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "FarmTool.h"
+#include "FishLog.h"
 #include "NightReport.h"
 #include "TileFarming.h"
 #include "ToolWear.h"
@@ -20,6 +21,7 @@ class UAbilitySystemComponent;
 class UCropType;
 class UFarmerAttributeSet;
 class UFarmerEffect;
+class UFishType;
 class UShippingSubsystem;
 struct FSavedFarmer;
 
@@ -94,6 +96,10 @@ public:
 	int32 GetLevel() const;
 	// Returns whether it brought the next level.
 	bool AddXp(int32 InXp);
+
+	// Fishing. A catch goes into the inventory and the log; returns whether it is the biggest of its kind.
+	bool AddCatch(const UFishType& InFish, int32 InCm);
+	const FFishLog& GetFishLog() const { return FishLog; }
 
 	// Money.
 	const FFarmAccounts& GetAccounts() const { return Accounts; }
@@ -174,6 +180,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
 	float GatherCost = 2.f;
 
+	// One cast of the rod, however long the wait.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Energy", meta = (ClampMin = "0"))
+	float FishCost = 5.f;
+
 	// The load the farmer carries at 0.7 of their speed; more than that halves it. Produce weighs 1.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Farmer|Load", meta = (ClampMin = "1"))
 	float CarryCapacity = 100.f;
@@ -221,6 +231,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	int32 Xp = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
+	FFishLog FishLog;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
 	int32 HoeLevel = 0;

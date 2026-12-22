@@ -155,10 +155,10 @@ void FFarmerSpec::Define()
 			Farmer->AddItem(EItemKind::Seed, Carrot, 2);
 
 			const auto Slots = Farmer->GetToolSlots();
-			TestEqual(TEXT("Slots"), Slots.Num(), 6);
-			TestTrue(TEXT("Hand, hoe, can"), Slots.Num() == 6 && Slots[0].Tool == EFarmTool::Hand && Slots[1].Tool == EFarmTool::Hoe && Slots[2].Tool == EFarmTool::WateringCan);
-			TestTrue(TEXT("Axe, pickaxe"), Slots.Num() == 6 && Slots[3].Tool == EFarmTool::Axe && Slots[4].Tool == EFarmTool::Pickaxe);
-			TestTrue(TEXT("Carrot seeds last"), Slots.Num() == 6 && Slots[5] == FFarmToolSlot::MakeSeeds(Carrot));
+			TestEqual(TEXT("Slots"), Slots.Num(), 7);
+			TestTrue(TEXT("Hand, hoe, can"), Slots.Num() == 7 && Slots[0].Tool == EFarmTool::Hand && Slots[1].Tool == EFarmTool::Hoe && Slots[2].Tool == EFarmTool::WateringCan);
+			TestTrue(TEXT("Axe, pickaxe, rod"), Slots.Num() == 7 && Slots[3].Tool == EFarmTool::Axe && Slots[4].Tool == EFarmTool::Pickaxe && Slots[5].Tool == EFarmTool::Rod);
+			TestTrue(TEXT("Carrot seeds last"), Slots.Num() == 7 && Slots[6] == FFarmToolSlot::MakeSeeds(Carrot));
 		});
 
 		It("goes back to the hand when the selected seeds run out", [this]()

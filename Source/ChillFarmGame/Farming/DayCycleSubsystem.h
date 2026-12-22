@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "DayCycleSubsystem.generated.h"
 
+class UAnimalSubsystem;
 class UCropSubsystem;
 class UFarmlandRevertSubsystem;
 class UPathWearSubsystem;
@@ -26,8 +27,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
 // crops grow, except those the birds visit, and empty dry farmland collects a neglected night, both
 // before any water evaporates. After evaporation the placed things do their night's work, worn paths
 // heal and the sprinklers water for the new day, less the rain it will bring; on a wet day they make
-// up first for rain that had not started yet. Then OnNight runs (payout, sleep), then the day
-// number goes up and OnDayStarted runs (the autosave).
+// up first for rain that had not started yet. Then the animals eat, lay and hatch, OnNight runs
+// (payout, sleep), the day number goes up and OnDayStarted runs (the autosave).
 UCLASS()
 class CHILLFARMGAME_API UDayCycleSubsystem : public UTickableWorldSubsystem
 {
@@ -41,7 +42,7 @@ public:
 
 	// Uses these systems for the night. Done by Initialize in a real world; tests call it on their own.
 	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert = nullptr,
-		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr);
+		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr, UAnimalSubsystem* InAnimals = nullptr);
 
 public:
 	int32 GetDay() const { return Day; }
@@ -80,6 +81,7 @@ private:
 	TWeakObjectPtr<UFarmlandRevertSubsystem> Revert;
 	TWeakObjectPtr<UPlaceableSubsystem> Placeables;
 	TWeakObjectPtr<UPathWearSubsystem> PathWear;
+	TWeakObjectPtr<UAnimalSubsystem> Animals;
 
 	int32 BirdVisits = 0;
 };

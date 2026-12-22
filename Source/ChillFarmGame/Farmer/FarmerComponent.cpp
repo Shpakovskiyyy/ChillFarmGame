@@ -10,6 +10,8 @@
 #include "FarmerRules.h"
 #include "FarmerTags.h"
 #include "FarmSaveGame.h"
+#include "FishingAbility.h"
+#include "FishType.h"
 #include "ItemType.h"
 #include "PathSpeed.h"
 #include "PlaceableType.h"
@@ -65,6 +67,7 @@ void UFarmerComponent::BeginPlay()
 	{
 		AbilitySystem->SetNumericAttributeBase(UFarmerAttributeSet::GetMaxEnergyAttribute(), MaxEnergy);
 		UFarmActionAbility::GiveAll(*AbilitySystem);
+		if (!AbilitySystem->FindAbilitySpecFromClass(UFishingAbility::StaticClass())) AbilitySystem->GiveAbility(FGameplayAbilitySpec(UFishingAbility::StaticClass()));
 	}
 	RefillEnergy();
 	if (Inventory.IsEmpty()) GiveStartingKit();
@@ -165,6 +168,7 @@ TArray<FFarmToolSlot> UFarmerComponent::GetToolSlots() const
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::WateringCan));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Axe));
 	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Pickaxe));
+	Slots.Add(FFarmToolSlot::MakeTool(EFarmTool::Rod));
 	for (const auto* Crop : Inventory.GetSeedCrops()) Slots.Add(FFarmToolSlot::MakeSeeds(Crop));
 	for (const auto* Item : Inventory.GetGoods())
 	{
@@ -286,6 +290,12 @@ bool UFarmerComponent::AddXp(int32 InXp)
 	return GetLevel() > Before;
 }
 
+bool UFarmerComponent::AddCatch(const UFishType& InFish, int32 InCm)
+{
+	AddItem(FItemKey::OfGoods(&InFish), 1);
+	return FishLog.Add(FSoftObjectPath(&InFish), InCm);
+}
+
 UAbilitySystemComponent* UFarmerComponent::GetAbilitySystem() const
 {
 	return UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
@@ -320,6 +330,7 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 		case TileFarming::EFarmAction::Harvest: Base = HarvestCost; break;
 		case TileFarming::EFarmAction::Chop:
 		case TileFarming::EFarmAction::Mine:    Base = GatherCost;  break;
+		case TileFarming::EFarmAction::Fish:    Base = FishCost;    break;
 		default:                                break;
 	}
 
@@ -448,6 +459,7 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 	// The same ledger always gives the same save.
 	OutSaved.Earnings.Sort([](const FSavedEarning& A, const FSavedEarning& B) { return A.Day < B.Day; });
 	OutSaved.Xp = Xp;
+	OutSaved.FishLog = FishLog;
 	OutSaved.HoeLevel = HoeLevel;
 	OutSaved.HoeDurability = HoeWear.Durability;
 	OutSaved.CanLevel = CanLevel;
@@ -486,6 +498,7 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 
 	// Saves from before tools had a state get a whole hoe and a full can.
 	Xp = FMath::Max(0, InSaved.Xp);
+	FishLog = InSaved.FishLog;
 	HoeLevel = FMath::Clamp(InSaved.HoeLevel, 0, ToolUpgrade::MaxLevel);
 	CanLevel = FMath::Clamp(InSaved.CanLevel, 0, ToolUpgrade::MaxLevel);
 	HoeWear.Durability = InSaved.HoeDurability < 0 ? HoeWear.Max : FMath::Min(InSaved.HoeDurability, HoeWear.Max);

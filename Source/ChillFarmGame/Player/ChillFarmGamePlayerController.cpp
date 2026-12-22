@@ -30,6 +30,7 @@
 #include "AbilitySystemComponent.h"
 
 #include "AimDotWidget.h"
+#include "AnimalSubsystem.h"
 #include "CFGCollision.h"
 #include "ChillFarmGameCharacter.h"
 #include "OcclusionRules.h"
@@ -38,11 +39,16 @@
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
+#include "FarmAnimal.h"
 #include "FarmActions.h"
 #include "FarmerAttributeSet.h"
 #include "FarmerComponent.h"
 #include "FarmerEffects.h"
 #include "FarmerHudWidget.h"
+#include "FarmItems.h"
+#include "FishingAbility.h"
+#include "FishType.h"
+#include "HenhouseStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
 #include "PlaceableType.h"
@@ -142,6 +148,13 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	{
 		Lines.Add(FText::Format(LOCTEXT("BirdsVisited", "Birds visited {0} {0}|plural(one=crop,other=crops)"), Visits));
 	}
+	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
+	{
+		const auto& Night = Animals->GetLastNight();
+		if (Night.Laid > 0) Lines.Add(FText::Format(LOCTEXT("EggsLaid", "Eggs in the nest: {0}"), FText::AsNumber(Animals->GetYard().Eggs)));
+		if (Night.Hatched > 0) Lines.Add(LOCTEXT("Hatched", "A chick has hatched"));
+		if (Night.Hungry > 0) Lines.Add(FText::Format(LOCTEXT("Hungry", "Hungry hens: {0}. Buy feed"), FText::AsNumber(Night.Hungry)));
+	}
 	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
 	{
 		Lines.Add(FText::Format(LOCTEXT("ShortNight", "A short night: energy {0}"), FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy()))));
@@ -205,8 +218,49 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 		case EStationVerb::Repay:
 			ShowMessage(FText::Format(LOCTEXT("DebtNow", "Debt: {0}g"), FText::AsNumber(Farmer->GetAccounts().Debt)));
 			break;
+		default:
+			ShowMessage(HenhouseStation::GetMessage(InOption));
+			break;
 	}
 	return true;
+}
+
+AFarmAnimal* AChillFarmGamePlayerController::FindAnimalUnderCursor() const
+{
+	FHitResult Hit;
+	return TraceTarget(ECC_Visibility, Hit) ? Cast<AFarmAnimal>(Hit.GetActor()) : nullptr;
+}
+
+void AChillFarmGamePlayerController::CastRod(const FIntPoint& InTile)
+{
+	auto* Rod = UFishingAbility::Find(*Farmer);
+	if (!Rod) return;
+
+	if (!Rod->OnNews.IsBoundToObject(this)) Rod->OnNews.AddUObject(this, &AChillFarmGamePlayerController::HandleFishingNews);
+	switch (Rod->StartCast(InTile, FarmItems::GetFish()))
+	{
+		case EFishingStart::Cast:     ShowMessage(LOCTEXT("RodCast", "Wait for a bite")); break;
+		case EFishingStart::NoFish:   ShowMessage(LOCTEXT("NoFishHere", "No fish live here")); break;
+		case EFishingStart::TooTired: ShowMessage(DescribeBlock(EFarmActionBlock::TooTired)); break;
+		default:                      break;
+	}
+}
+
+void AChillFarmGamePlayerController::HandleFishingNews(const FFishingNews& InNews)
+{
+	switch (InNews.Kind)
+	{
+		case EFishingNews::Bite:     ShowMessage(LOCTEXT("Bite", "A bite!")); return;
+		case EFishingNews::GotAway:  ShowMessage(LOCTEXT("GotAway", "It got away. The line is still out")); return;
+		case EFishingNews::PulledIn: ShowMessage(LOCTEXT("PulledIn", "The line is in")); return;
+		case EFishingNews::Caught:   break;
+	}
+
+	const auto Format = InNews.bTrophy ? LOCTEXT("CaughtTrophy", "+1 {0}, {1} cm. A trophy!")
+		: InNews.bBiggest ? LOCTEXT("CaughtBiggest", "+1 {0}, {1} cm. Your biggest yet")
+		: LOCTEXT("Caught", "+1 {0}, {1} cm");
+	ShowMessage(FText::Format(Format, InNews.Fish->DisplayName, FText::AsNumber(InNews.Cm)));
+	if (InNews.bLevelUp) ShowMessage(FText::Format(LOCTEXT("LevelUp", "Level {0}!"), FText::AsNumber(Farmer->GetLevel())));
 }
 
 bool AChillFarmGamePlayerController::TapStation(AFarmStation& InStation)
@@ -824,9 +878,22 @@ void AChillFarmGamePlayerController::OnUseTool()
 {
 	if (!CanAimAtWorld() || !Farmer) return;
 
+	// With the line out the button belongs to the rod, wherever it points.
+	if (auto* Rod = UFishingAbility::Find(*Farmer); Rod && Rod->Press(FMath::FRand(), FMath::FRand())) return;
+
 	if (auto* Station = FindStationUnderCursor())
 	{
 		TapStation(*Station);
+		return;
+	}
+
+	// Petting works with any tool and takes no energy.
+	if (auto* Animal = FindAnimalUnderCursor())
+	{
+		FIntPoint AnimalTile;
+		const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+		const auto bInReach = TileWorld && TileWorld->FindTileAt(Animal->GetActorLocation(), &AnimalTile) && IsInReach(AnimalTile);
+		ShowMessage(bInReach ? Animal->Pet() : LOCTEXT("AnimalOutOfReach", "Too far away: walk closer"));
 		return;
 	}
 
@@ -850,6 +917,11 @@ void AChillFarmGamePlayerController::OnUseTool()
 	}
 	const auto Action = FarmTools::ActionFor(Slot.Tool, *Tile, FarmActions::MakeInput(*Farmer, Target, Slot));
 	if (Action == TileFarming::EFarmAction::None) return;
+	if (Action == TileFarming::EFarmAction::Fish)
+	{
+		CastRod(Target);
+		return;
+	}
 
 	PerformFarmAction(Action, Target, Slot);
 }

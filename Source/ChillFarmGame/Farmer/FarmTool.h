@@ -20,6 +20,7 @@ enum class EFarmTool : uint8
 	Pickaxe,
 	// Something carried that can be put on a tile: a fence, a sprinkler.
 	Placeable,
+	Rod,
 };
 
 

@@ -1,5 +1,6 @@
 #include "DayCycleSubsystem.h"
 
+#include "AnimalSubsystem.h"
 #include "Birds.h"
 #include "CropSubsystem.h"
 #include "FarmlandRevert.h"
@@ -54,19 +55,21 @@ void UDayCycleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
 	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
 	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
+	auto* AnimalSystem = Collection.InitializeDependency<UAnimalSubsystem>();
 	auto* PlaceableWorld = Collection.InitializeDependency<UPlaceableSubsystem>();
 	auto* WearSystem = Collection.InitializeDependency<UPathWearSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem, PlaceableWorld, WearSystem);
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem, PlaceableWorld, WearSystem, AnimalSystem);
 }
 
 void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert,
-	UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear)
+	UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear, UAnimalSubsystem* InAnimals)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
 	Revert = InRevert;
 	Placeables = InPlaceables;
 	PathWear = InPathWear;
+	Animals = InAnimals;
 }
 
 TStatId UDayCycleSubsystem::GetStatId() const
@@ -153,6 +156,9 @@ void UDayCycleSubsystem::StartNextDay()
 	if (PathWear.IsValid()) PathWear->PassNight();
 	const auto bRainTomorrow = bHasWeather && WeatherRules::IsWet(Weather->GetTomorrow().Type);
 	if (Placeables.IsValid()) Placeables->WaterFields(bRainTomorrow ? TileFarming::GetRainWaterAmount() : 0);
+
+	// Before OnNight and the morning's autosave, so the save has the eggs.
+	if (Animals.IsValid()) Animals->RunNight(Day);
 
 	OnNight.Broadcast(Day);
 

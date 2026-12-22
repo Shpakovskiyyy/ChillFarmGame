@@ -4,10 +4,12 @@
 #include "GameFramework/SaveGame.h"
 #include "UObject/SoftObjectPath.h"
 
+#include "AnimalYard.h"
 #include "CropGrowth.h"
 #include "FarmInventory.h"
 #include "FarmlandRevert.h"
 #include "FarmTool.h"
+#include "FishLog.h"
 #include "TileData.h"
 
 #include "FarmSaveGame.generated.h"
@@ -67,7 +69,7 @@ struct FSavedNeglect
 };
 
 
-// A pile of items. The crop is stored as an asset path, like a planted crop's type.
+// A pile of items. The crop, or the item type for goods, is stored as an asset path.
 USTRUCT()
 struct FSavedItemStack
 {
@@ -198,6 +200,10 @@ struct FSavedFarmer
 	UPROPERTY()
 	int32 Xp = 0;
 
+	// Empty in saves made before fishing existed.
+	UPROPERTY()
+	FFishLog FishLog;
+
 	UPROPERTY()
 	int32 HoeLevel = 0;
 
@@ -309,4 +315,8 @@ public:
 	// The produce the market remembers buying. Empty in saves made before prices moved: full prices.
 	UPROPERTY()
 	TArray<FSavedItemStack> RecentlySold;
+
+	// The henhouse, its animals and the dog. Not built and empty in saves made before animals existed.
+	UPROPERTY()
+	FAnimalYard Yard;
 };
