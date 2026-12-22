@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 
-// Pure rules that turn a fence tile's neighbours into a joining shape. Nothing in the game uses
-// these yet; they read a set of fence tiles and say what one tile looks like.
+// Pure rules that turn a fence tile's neighbours into a joining shape. They read a set
+// of fence tiles and say what one tile looks like; UPlaceableSubsystem has the fences.
 enum class EFenceShape : uint8
 {
 	Post,     // no neighbours
@@ -28,4 +28,8 @@ namespace FenceShape
 
 	// The shape a mask describes. Bits above the low four do not change the answer.
 	CHILLFARMGAME_API EFenceShape GetShape(uint8 InMask);
+
+	// How far to turn the shape's mesh, in degrees of yaw: 0, 90, 180 or 270. At yaw 0 a mesh joins these
+	// sides: End north; Straight north and south; Corner north and east; Tee north, east and south.
+	CHILLFARMGAME_API int32 GetYaw(uint8 InMask);
 }

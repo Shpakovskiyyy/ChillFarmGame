@@ -4,7 +4,7 @@
 #include "FarmCalendar.h"
 
 // Which tiles the scarecrows keep birds off. Pure rules over a list of scarecrow tiles: nothing
-// here touches the world, and the game does not use it yet.
+// here touches the world. The scarecrows are UPlaceableSubsystem's, the visits Birds'.
 namespace Scarecrow
 {
 	// Tiles this far from a scarecrow or closer (straight line, in tiles) stay bird-free.

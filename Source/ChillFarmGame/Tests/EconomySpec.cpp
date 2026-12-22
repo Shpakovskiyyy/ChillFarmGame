@@ -6,6 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "CraftBook.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
@@ -234,6 +235,35 @@ void FEconomySpec::Define()
 			Older->RecentlySold.Reset();
 			TestTrue(TEXT("Older applied"), Fresh.World->GetSubsystem<UFarmSaveSubsystem>()->Apply(*Older));
 			TestTrue(TEXT("Full prices"), FreshShipping->GetRecentlySold().IsEmpty());
+		});
+
+		It("remembers goods and preserves apart from the crop they came from", [this]()
+		{
+			const auto* Crop = GetDefault<UCropType>();
+			const auto Honey = FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::HoneyId));
+			const auto Preserves = FItemKey::OfCrop(EItemKind::Preserves, Crop);
+			FFarmerTestWorld Test;
+			Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MakeGrid({ TEXT("GG") }));
+			auto* Shipping = Test.World->GetSubsystem<UShippingSubsystem>();
+			const int32 FullPrice = Shipping->GetShipValue(Honey, 1);
+			const int32 CropPrice = Shipping->GetShipValue(Crop, 1);
+			Shipping->Ship(Honey, 40);
+			Shipping->Ship(Preserves, 15);
+			const auto Payout = Shipping->SellAll();
+			if (!TestEqual(TEXT("Two lines"), Payout.Sold.Num(), 2)) return;
+			TestTrue(TEXT("Honey, then preserves"), Payout.Sold[0].Item == Honey && Payout.Sold[1].Item == Preserves);
+			TestEq(*this, TEXT("The lines add up"), Payout.Sold[0].Gold + Payout.Sold[1].Gold, Payout.Total);
+			TestTrue(TEXT("Flooded"), Shipping->GetShipValue(Honey, 1) < FullPrice);
+			TestEq(*this, TEXT("The crop itself is not"), Shipping->GetShipValue(Crop, 1), CropPrice);
+
+			auto* Save = NewObject<UFarmSaveGame>();
+			Test.World->GetSubsystem<UFarmSaveSubsystem>()->Capture(*Save);
+			Shipping->Restore({}, {});
+			TestTrue(TEXT("Applied"), Test.World->GetSubsystem<UFarmSaveSubsystem>()->Apply(*Save));
+			TestEq(*this, TEXT("Honey"), Shipping->GetRecentlySold().Count(Honey), 40);
+			TestEq(*this, TEXT("Preserves"), Shipping->GetRecentlySold().Count(Preserves), 15);
+			Shipping->RecoverMarket();
+			TestEq(*this, TEXT("A day later"), Shipping->GetRecentlySold().Count(Honey), 30);
 		});
 	});
 

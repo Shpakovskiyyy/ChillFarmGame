@@ -50,6 +50,7 @@ public:
 	float GetPuddleLevel() const;
 
 	bool HasSeed() const { return bHasSeed; }
+	int32 GetSeed() const { return Seed; }
 
 public:
 	FWeatherWeights Weights;

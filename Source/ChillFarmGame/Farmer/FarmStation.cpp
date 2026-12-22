@@ -1,11 +1,14 @@
 #include "FarmStation.h"
 
 #include "ClockText.h"
+#include "CraftingBench.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "Experience.h"
 #include "FarmCalendar.h"
+#include "ItemRules.h"
+#include "ItemType.h"
 #include "Loan.h"
 #include "ProfitPerDay.h"
 #include "Savings.h"
@@ -121,24 +124,29 @@ namespace FarmStationPrivate
 		All.Label = LOCTEXT("ShipAll", "Ship all");
 		for (const auto& Stack : Farmer->GetInventory().GetStacks())
 		{
-			if (Stack.Kind != EItemKind::Produce || !Stack.Crop) continue;
+			const auto Item = Stack.GetKey();
+			if (!ItemRules::CanShip(Item)) continue;
 
-			// One choice per crop, however many stacks of it there are. ShipAll's own entry has no crop.
-			if (Options.ContainsByPredicate([&Stack](const FStationOption& InOption) { return InOption.Crop == Stack.Crop; })) continue;
+			// One choice per item, however many stacks of it there are. ShipAll's own entry has no item.
+			if (Options.ContainsByPredicate([&Item](const FStationOption& InOption) { return InOption.Item == Item; })) continue;
 
-			const int32 Count = Farmer->GetInventory().Count(Stack.Kind, Stack.Crop);
-			const int32 Value = InContext.Shipping ? InContext.Shipping->GetShipValue(Stack.Crop, Count) : 0;
-			Options[0].Count += Count;
-			Options[0].Money += Value;
+			const int32 Count = Farmer->GetInventory().Count(Item);
+			const int32 Value = InContext.Shipping ? InContext.Shipping->GetShipValue(Item, Count) : 0;
+			if (ItemRules::ShipsWithAll(Item))
+			{
+				Options[0].Count += Count;
+				Options[0].Money += Value;
+			}
 
 			auto& One = Options.AddDefaulted_GetRef();
 			One.Verb = EStationVerb::Ship;
 			One.Crop = Stack.Crop;
+			One.Item = Item;
 			One.Count = Count;
 			One.Money = Value;
-			One.Label = Stack.Crop->DisplayName;
+			One.Label = ItemRules::GetName(Item);
 			One.Detail = FText::Format(LOCTEXT("ShipDetail", "x{0}, {1}"), FText::AsNumber(Count), Money(Value));
-			One.Description = FText::Format(LOCTEXT("ShipDesc", "Ship every {0}: paid overnight"), Stack.Crop->DisplayName);
+			One.Description = FText::Format(LOCTEXT("ShipDesc", "Ship every {0}: paid overnight"), One.Label);
 		}
 		// The reference may have moved while stacks were added.
 		auto& First = Options[0];
@@ -209,6 +217,20 @@ namespace FarmStationPrivate
 		return Option;
 	}
 
+	FStationOption CraftOption(const UFarmerComponent& InFarmer, const FCraftRecipe& InRecipe)
+	{
+		FStationOption Option;
+		Option.Verb = EStationVerb::Craft;
+		Option.Recipe = InRecipe;
+		Option.Count = InRecipe.OutputCount;
+		Option.bEnabled = CraftingBench::CanCraft(InFarmer.GetInventory(), InRecipe);
+		Option.Label = InRecipe.Output->DisplayName;
+		Option.Detail = CraftingBench::DescribeNeeds(InFarmer.GetInventory(), InRecipe);
+		Option.Description = Option.bEnabled ? LOCTEXT("CraftDesc", "Make it, then pick it on the tool wheel to place it")
+			: FText::Format(LOCTEXT("CraftMissing", "Not enough: {0}"), Option.Detail);
+		return Option;
+	}
+
 	TArray<FStationOption> WorkbenchOptions(const FStationContext& InContext)
 	{
 		const auto* Farmer = InContext.Farmer;
@@ -224,7 +246,9 @@ namespace FarmStationPrivate
 		Repair.Description = Repair.Money <= 0 ? LOCTEXT("NothingToRepair", "The hoe is as good as new")
 			: Repair.bEnabled ? LOCTEXT("RepairDesc", "Makes the hoe as good as new")
 			: LOCTEXT("TooPoorToRepair", "Not enough money to repair the hoe");
-		return { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan) };
+		TArray<FStationOption> Options = { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan) };
+		for (const auto& Recipe : UCraftBook::Get().Recipes) if (Recipe.Output) Options.Add(CraftOption(*Farmer, Recipe));
+		return Options;
 	}
 
 	FStationOption BankOption(EStationVerb InVerb, int32 InAmount, const FText& InLabel, bool bInEnabled, const FText& InDescription)
@@ -400,15 +424,16 @@ namespace FarmStations
 				const auto Stacks = Farmer->GetInventory().GetStacks();
 				for (const auto& Stack : Stacks)
 				{
-					if (Stack.Kind != EItemKind::Produce) continue;
-					if (Farmer->RemoveItem(Stack.Kind, Stack.Crop, Stack.Count)) bShipped |= InContext.Shipping->Ship(Stack.Kind, Stack.Crop, Stack.Count);
+					const auto Item = Stack.GetKey();
+					if (!ItemRules::ShipsWithAll(Item)) continue;
+					if (Farmer->RemoveItem(Item, Stack.Count)) bShipped |= InContext.Shipping->Ship(Item, Stack.Count);
 				}
 				return bShipped;
 			}
 			case EStationVerb::Ship:
 			{
-				if (!InContext.Shipping || !Farmer->RemoveItem(EItemKind::Produce, InOption.Crop, InOption.Count)) return false;
-				return InContext.Shipping->Ship(EItemKind::Produce, InOption.Crop, InOption.Count);
+				if (!InContext.Shipping || !ItemRules::CanShip(InOption.Item) || !Farmer->RemoveItem(InOption.Item, InOption.Count)) return false;
+				return InContext.Shipping->Ship(InOption.Item, InOption.Count);
 			}
 			case EStationVerb::Buy:
 			{
@@ -424,6 +449,7 @@ namespace FarmStations
 			}
 			case EStationVerb::Repair:  return Farmer->RepairHoe();
 			case EStationVerb::Upgrade: return Farmer->UpgradeTool(InOption.Tool);
+			case EStationVerb::Craft:   return CraftingBench::Craft(*Farmer, InOption.Recipe);
 			case EStationVerb::Deposit:  return Farmer->Deposit(InOption.Money);
 			case EStationVerb::Withdraw: return Farmer->Withdraw(InOption.Money);
 			case EStationVerb::Borrow:   return Farmer->Borrow(InOption.Money);

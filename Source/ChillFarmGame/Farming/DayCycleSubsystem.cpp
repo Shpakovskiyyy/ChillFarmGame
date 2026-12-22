@@ -1,10 +1,14 @@
 #include "DayCycleSubsystem.h"
 
+#include "Birds.h"
 #include "CropSubsystem.h"
 #include "FarmlandRevert.h"
+#include "PathWearSubsystem.h"
+#include "PlaceableSubsystem.h"
 #include "SoilWater.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
+#include "WeatherSubsystem.h"
 
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -50,14 +54,19 @@ void UDayCycleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	auto* Tiles = Collection.InitializeDependency<UTileWorldSubsystem>();
 	auto* CropWorld = Collection.InitializeDependency<UCropSubsystem>();
 	auto* RevertSystem = Collection.InitializeDependency<UFarmlandRevertSubsystem>();
-	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem);
+	auto* PlaceableWorld = Collection.InitializeDependency<UPlaceableSubsystem>();
+	auto* WearSystem = Collection.InitializeDependency<UPathWearSubsystem>();
+	if (Tiles && CropWorld) Bind(*Tiles, *CropWorld, RevertSystem, PlaceableWorld, WearSystem);
 }
 
-void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert)
+void UDayCycleSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert,
+	UPlaceableSubsystem* InPlaceables, UPathWearSubsystem* InPathWear)
 {
 	TileWorld = &InTileWorld;
 	Crops = &InCrops;
 	Revert = InRevert;
+	Placeables = InPlaceables;
+	PathWear = InPathWear;
 }
 
 TStatId UDayCycleSubsystem::GetStatId() const
@@ -97,9 +106,23 @@ void UDayCycleSubsystem::Tick(float DeltaTime)
 
 void UDayCycleSubsystem::StartNextDay()
 {
-	// Both growth and neglect use the water left at the end of the day, before evaporation.
+	// Growth, birds and neglect all use the water left at the end of the day, before evaporation.
 	// Crops judge the season by the day that is ending.
-	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day) : 0;
+	// The weather depends on this clock, so it is looked up now rather than in Initialize.
+	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	const auto bHasWeather = Weather && Weather->HasSeed();
+
+	// The sprinklers left room for today's rain, but whoever goes to bed before it starts never gets it.
+	if (Placeables.IsValid() && bHasWeather && WeatherRules::IsWet(Weather->GetToday().Type)) Placeables->WaterFields();
+
+	TSet<FIntPoint> Visited;
+	if (bHasWeather && Crops.IsValid())
+	{
+		const auto Scarecrows = Placeables.IsValid() ? Placeables->GetTilesOf(EPlaceableKind::Scarecrow) : TArray<FIntPoint>();
+		Visited = Birds::GetVisited(Weather->GetSeed(), Day, Crops->GetGrowingTonight(Day), Scarecrows);
+	}
+	BirdVisits = Visited.Num();
+	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day, Visited) : 0;
 	const int32 Reverted = Revert.IsValid() ? Revert->ProcessOvernight() : 0;
 
 	int32 Evaporated = 0;
@@ -123,6 +146,13 @@ void UDayCycleSubsystem::StartNextDay()
 		Context.Instigator = this;
 		Evaporated = Tiles->MutateTiles(Edits, Context);
 	}
+
+	// Placed things judge the day that is ending. The sprinklers come last: the land has just dried.
+	// They leave room for tomorrow's rain, which would drown a field that is already wet enough.
+	if (Placeables.IsValid()) Placeables->PassNight(Day, bHasWeather ? Weather->GetToday().Type : EWeatherType::Clear);
+	if (PathWear.IsValid()) PathWear->PassNight();
+	const auto bRainTomorrow = bHasWeather && WeatherRules::IsWet(Weather->GetTomorrow().Type);
+	if (Placeables.IsValid()) Placeables->WaterFields(bRainTomorrow ? TileFarming::GetRainWaterAmount() : 0);
 
 	OnNight.Broadcast(Day);
 

@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // Which tiles a sprinkler waters. A pure rule over the tile coordinates: the sprinkler's own tile is
-// never included, and tiles outside the grid are left out. Nothing is saved or wired into the game yet.
+// never included, and tiles outside the grid are left out. UPlaceableSubsystem::WaterFields uses it.
 namespace Sprinklers
 {
 	// The tiles a sprinkler waters, sorted by Y then X: tier 1 the 4 orthogonal neighbours,

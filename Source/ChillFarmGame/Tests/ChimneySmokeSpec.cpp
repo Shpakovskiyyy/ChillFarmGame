@@ -14,7 +14,7 @@ namespace ChimneySmokeSpecPrivate
 	// Floats from the rule must land on the expected value within this tolerance.
 	constexpr float ChimneySmokeTolerance = 0.001f;
 
-	bool Near(float Actual, float Expected)
+	bool ChimneySmokeNear(float Actual, float Expected)
 	{
 		return FMath::Abs(Actual - Expected) <= ChimneySmokeTolerance;
 	}
@@ -31,27 +31,27 @@ void FChimneySmokeSpec::Define()
 	{
 		It("is 0 when nobody is home", [this]()
 		{
-			TestTrue(TEXT("0 degrees, nobody home"), Near(ChimneySmoke::Amount(0.f, false), 0.f));
-			TestTrue(TEXT("cold and nobody home is still 0"), Near(ChimneySmoke::Amount(-10.f, false), 0.f));
+			TestTrue(TEXT("0 degrees, nobody home"), ChimneySmokeNear(ChimneySmoke::Amount(0.f, false), 0.f));
+			TestTrue(TEXT("cold and nobody home is still 0"), ChimneySmokeNear(ChimneySmoke::Amount(-10.f, false), 0.f));
 		});
 
 		It("is the thin warm amount at 15 degrees or warmer", [this]()
 		{
-			TestTrue(TEXT("15 degrees"), Near(ChimneySmoke::Amount(15.f, true), 0.2f));
-			TestTrue(TEXT("20 degrees"), Near(ChimneySmoke::Amount(20.f, true), 0.2f));
+			TestTrue(TEXT("15 degrees"), ChimneySmokeNear(ChimneySmoke::Amount(15.f, true), 0.2f));
+			TestTrue(TEXT("20 degrees"), ChimneySmokeNear(ChimneySmoke::Amount(20.f, true), 0.2f));
 		});
 
 		It("smokes fully at 0 degrees or colder", [this]()
 		{
-			TestTrue(TEXT("0 degrees"), Near(ChimneySmoke::Amount(0.f, true), 1.f));
-			TestTrue(TEXT("-10 degrees"), Near(ChimneySmoke::Amount(-10.f, true), 1.f));
+			TestTrue(TEXT("0 degrees"), ChimneySmokeNear(ChimneySmoke::Amount(0.f, true), 1.f));
+			TestTrue(TEXT("-10 degrees"), ChimneySmokeNear(ChimneySmoke::Amount(-10.f, true), 1.f));
 		});
 
 		It("blends evenly between cold and warm", [this]()
 		{
-			TestTrue(TEXT("7.5 degrees is the midpoint"), Near(ChimneySmoke::Amount(7.5f, true), 0.6f));
-			TestTrue(TEXT("5 degrees leans cold"), Near(ChimneySmoke::Amount(5.f, true), 1.f - 0.8f * 5.f / 15.f));
-			TestTrue(TEXT("10 degrees leans warm"), Near(ChimneySmoke::Amount(10.f, true), 1.f - 0.8f * 10.f / 15.f));
+			TestTrue(TEXT("7.5 degrees is the midpoint"), ChimneySmokeNear(ChimneySmoke::Amount(7.5f, true), 0.6f));
+			TestTrue(TEXT("5 degrees leans cold"), ChimneySmokeNear(ChimneySmoke::Amount(5.f, true), 1.f - 0.8f * 5.f / 15.f));
+			TestTrue(TEXT("10 degrees leans warm"), ChimneySmokeNear(ChimneySmoke::Amount(10.f, true), 1.f - 0.8f * 10.f / 15.f));
 		});
 	});
 }

@@ -1,6 +1,6 @@
 #include "NightReport.h"
 
-#include "CropType.h"
+#include "ItemRules.h"
 #include "Milestones.h"
 
 #define LOCTEXT_NAMESPACE "NightReport"
@@ -11,7 +11,7 @@ TArray<FText> FNightReport::GetLines() const
 	TArray<FText> Lines;
 	for (const auto& Sold : Payout.Sold)
 	{
-		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Sold.Count), Sold.Crop->DisplayName, FText::AsNumber(Sold.Gold)));
+		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Sold.Count), ItemRules::GetName(Sold.Item), FText::AsNumber(Sold.Gold)));
 	}
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 

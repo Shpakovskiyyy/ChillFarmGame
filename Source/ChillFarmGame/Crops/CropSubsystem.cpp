@@ -97,7 +97,24 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 	return Yield;
 }
 
-int32 UCropSubsystem::GrowOvernight(int32 InDay)
+TArray<FIntPoint> UCropSubsystem::GetGrowingTonight(int32 InDay) const
+{
+	TArray<FIntPoint> Growing;
+	const auto* Tiles = TileWorld.Get();
+	if (!Tiles) return Growing;
+
+	const auto Season = FarmCalendar::GetSeason(InDay);
+	for (const auto& Pair : Crops)
+	{
+		const UCropType* Type = Pair.Value.Type;
+		if (!Type || !Type->GrowsIn(Season) || CropGrowth::IsRipe(Pair.Value.State, *Type)) continue;
+		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
+		if (Tile && SoilWater::GetWaterFactor(Tile->Water, Type->WaterRange) >= 1.f) Growing.Add(Pair.Key);
+	}
+	return Growing;
+}
+
+int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped)
 {
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
@@ -109,7 +126,7 @@ int32 UCropSubsystem::GrowOvernight(int32 InDay)
 	for (auto& Pair : Crops)
 	{
 		const auto* Type = Pair.Value.Type.Get();
-		if (!Type || !Type->GrowsIn(Season)) continue;
+		if (!Type || !Type->GrowsIn(Season) || InSkipped.Contains(Pair.Key)) continue;
 
 		const auto* Tile = Tiles->GetGrid().FindTile(Pair.Key);
 		if (!Tile) continue;

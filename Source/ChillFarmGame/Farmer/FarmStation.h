@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 
+#include "CraftBook.h"
+#include "FarmInventory.h"
 #include "FarmTool.h"
 #include "ShopHours.h"
 #include "TileInfo.h"
@@ -29,7 +31,7 @@ enum class EFarmStationKind : uint8
 	SeedStall,
 	// Ends the day.
 	Bed,
-	// Repairs the hoe and upgrades the tools for money.
+	// Repairs the hoe and upgrades the tools for money, and crafts things out of carried goods.
 	Workbench,
 	// Keeps savings and lends money.
 	Bank,
@@ -45,6 +47,7 @@ enum class EStationVerb : uint8
 	Sleep,
 	Repair,
 	Upgrade,
+	Craft,
 	Deposit,
 	Withdraw,
 	Borrow,
@@ -57,6 +60,10 @@ struct FStationOption
 {
 	EStationVerb Verb = EStationVerb::Sleep;
 	const UCropType* Crop = nullptr;
+	// What Ship ships: the crop above, or goods.
+	FItemKey Item;
+	// What Craft makes.
+	FCraftRecipe Recipe;
 	int32 Count = 0;
 	// What Upgrade makes better.
 	EFarmTool Tool = EFarmTool::Hand;

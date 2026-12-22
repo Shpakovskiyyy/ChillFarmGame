@@ -4,8 +4,8 @@
 #include "FarmCalendar.h"
 
 // How much honey a beehive gains overnight. Pure rules over numbers: the hive keeps its own count,
-// flowers are counted nearby, winter and rain stop the bees. Nothing is saved yet; a hive's honey
-// is one number next to the tile it stands on.
+// flowers are counted nearby, winter and rain stop the bees. A hive's honey is the Amount of its
+// FPlacedThing.
 namespace Beehive
 {
 	// The most honey a hive can hold before the keeper must harvest it.

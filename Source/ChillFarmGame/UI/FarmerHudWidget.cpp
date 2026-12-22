@@ -2,6 +2,7 @@
 
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
+#include "PlaceableType.h"
 #include "WeatherSubsystem.h"
 
 #include "Engine/World.h"
@@ -71,12 +72,16 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		FSlateDrawElement::MakeBox(OutDrawElements, InLayer, AllottedGeometry.ToPaintGeometry(InSize, FSlateLayoutTransform(InAt)), White, ESlateDrawEffect::None, InColor);
 	};
 
-	// What is in hand, with the count for seeds, the wear of the hoe and the water in the can.
+	// What is in hand, with the count for seeds and things to place, the wear of the hoe and the water in the can.
 	const auto& HeldSlot = Farmer->GetSelectedSlot();
 	auto ToolText = FarmTools::GetToolName(HeldSlot);
 	if (HeldSlot.Tool == EFarmTool::Seeds)
 	{
 		ToolText = FText::Format(LOCTEXT("ToolWithCount", "{0}  x{1}"), ToolText, FText::AsNumber(Farmer->GetInventory().Count(EItemKind::Seed, HeldSlot.Seed)));
+	}
+	if (HeldSlot.Tool == EFarmTool::Placeable)
+	{
+		ToolText = FText::Format(LOCTEXT("ToolWithCount", "{0}  x{1}"), ToolText, FText::AsNumber(Farmer->GetInventory().Count(FItemKey::OfGoods(HeldSlot.Item))));
 	}
 	int32 MeterNow = 0, MeterMax = 0;
 	if (Farmer->GetToolMeter(HeldSlot.Tool, MeterNow, MeterMax))

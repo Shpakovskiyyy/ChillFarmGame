@@ -22,6 +22,9 @@ namespace TileFarming
 		Water,
 		// Fills the watering can at a water tile. The tile does not change.
 		Refill,
+		// Hits the tree on the tile with the axe, or the rock with the pickaxe. The last hit clears the tile.
+		Chop,
+		Mine,
 	};
 
 	// What the use action knows about the tile besides its data.
@@ -32,6 +35,8 @@ namespace TileFarming
 		bool bHasSeed = false;
 		// The farmer's watering can is not full.
 		bool bCanHasRoom = false;
+		bool bHasTree = false;
+		bool bHasRock = false;
 	};
 
 	// Grass and dirt can be tilled into farmland, unless something stands on them or they are a slope.
@@ -49,14 +54,15 @@ namespace TileFarming
 	// Whether an action can be done on the tile now. None is never allowed.
 	CHILLFARMGAME_API bool IsActionAllowed(EFarmAction InAction, const FTileData& InTile, const FFarmActionInput& InInput);
 
-	// Every action the tile allows now, in loop order (harvest, till, plant, water, refill).
+	// Every action the tile allows now, in loop order (harvest, till, plant, water, refill, chop, mine).
 	CHILLFARMGAME_API TArray<EFarmAction> GetAllowedActions(const FTileData& InTile, const FFarmActionInput& InInput);
 
 	// The single "use" action: harvests a ripe crop, tills what can be tilled, plants on empty
 	// farmland, waters a field with room for more. One click is one step of the loop.
 	CHILLFARMGAME_API EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput);
 
-	// The tile change an action makes, if any (harvest and plant change crops, refill the can), and the
+	// The tile change an action makes, if any (harvest and plant change crops, refill the can, chop and mine
+	// remove the resource), and the
 	// step name for the tile history.
 	CHILLFARMGAME_API bool MakeActionMutation(EFarmAction InAction, const FTileData& InTile,
 		FTileMutation& OutMutation, FName& OutStep);

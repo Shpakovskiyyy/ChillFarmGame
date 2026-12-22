@@ -6,6 +6,8 @@
 
 class UCropSubsystem;
 class UFarmlandRevertSubsystem;
+class UPathWearSubsystem;
+class UPlaceableSubsystem;
 class UTileWorldSubsystem;
 
 
@@ -21,9 +23,11 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnNight, int32);
 //
 // A day lasts CFG.Farming.DayLengthSeconds of real time (0 stops the clock); "CFG.Farming.NextDay"
 // skips to the next morning. The night is one ordered step, because its parts depend on each other:
-// crops grow and empty dry farmland collects a neglected night before any water evaporates.
-// After evaporation OnNight runs (payout, sleep), then the day number goes up and OnDayStarted
-// runs (the autosave).
+// crops grow, except those the birds visit, and empty dry farmland collects a neglected night, both
+// before any water evaporates. After evaporation the placed things do their night's work, worn paths
+// heal and the sprinklers water for the new day, less the rain it will bring; on a wet day they make
+// up first for rain that had not started yet. Then OnNight runs (payout, sleep), then the day
+// number goes up and OnDayStarted runs (the autosave).
 UCLASS()
 class CHILLFARMGAME_API UDayCycleSubsystem : public UTickableWorldSubsystem
 {
@@ -36,10 +40,14 @@ public:
 	virtual TStatId GetStatId() const override;
 
 	// Uses these systems for the night. Done by Initialize in a real world; tests call it on their own.
-	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert = nullptr);
+	void Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops, UFarmlandRevertSubsystem* InRevert = nullptr,
+		UPlaceableSubsystem* InPlaceables = nullptr, UPathWearSubsystem* InPathWear = nullptr);
 
 public:
 	int32 GetDay() const { return Day; }
+
+	// How many crops the birds held back last night.
+	int32 GetBirdVisits() const { return BirdVisits; }
 
 	// 0 at dawn, 1 at the end of the day.
 	float GetTimeOfDay01() const;
@@ -70,4 +78,8 @@ private:
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 	TWeakObjectPtr<UCropSubsystem> Crops;
 	TWeakObjectPtr<UFarmlandRevertSubsystem> Revert;
+	TWeakObjectPtr<UPlaceableSubsystem> Placeables;
+	TWeakObjectPtr<UPathWearSubsystem> PathWear;
+
+	int32 BirdVisits = 0;
 };

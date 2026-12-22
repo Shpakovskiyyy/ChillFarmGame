@@ -1,26 +1,32 @@
 #include "ShippingSubsystem.h"
 
 #include "CropType.h"
+#include "ItemRules.h"
 #include "MarketPrice.h"
 #include "Wallet.h"
 
 
 int32 UShippingSubsystem::GetSellPrice(EItemKind InKind, const UCropType* InCrop)
 {
-	return InKind == EItemKind::Produce && InCrop ? FMath::Max(0, InCrop->SellPrice) : 0;
+	return GetSellPrice(FItemKey::OfCrop(InKind, InCrop));
 }
 
-bool UShippingSubsystem::Ship(EItemKind InKind, const UCropType* InCrop, int32 InCount)
+int32 UShippingSubsystem::GetSellPrice(const FItemKey& InItem)
 {
-	if (InKind != EItemKind::Produce || !InCrop || InCount < 1) return false;
-	Bin.Add(InKind, InCrop, InCount);
+	return ItemRules::GetSellPrice(InItem);
+}
+
+bool UShippingSubsystem::Ship(const FItemKey& InItem, int32 InCount)
+{
+	if (!ItemRules::CanShip(InItem) || InCount < 1) return false;
+	Bin.Add(InItem, InCount);
 	return true;
 }
 
-int32 UShippingSubsystem::GetShipValue(const UCropType* InCrop, int32 InCount) const
+int32 UShippingSubsystem::GetShipValue(const FItemKey& InItem, int32 InCount) const
 {
-	const int32 Before = RecentlySold.Count(EItemKind::Produce, InCrop) + Bin.Count(EItemKind::Produce, InCrop);
-	return MarketPrice::GetBatchValue(GetSellPrice(EItemKind::Produce, InCrop), Before, InCount);
+	const int32 Before = RecentlySold.Count(InItem) + Bin.Count(InItem);
+	return MarketPrice::GetBatchValue(GetSellPrice(InItem), Before, InCount);
 }
 
 FShippingPayout UShippingSubsystem::GetPayout() const
@@ -29,13 +35,14 @@ FShippingPayout UShippingSubsystem::GetPayout() const
 	int64 Total = 0;
 	for (const auto& Stack : Bin.GetStacks())
 	{
-		// The whole crop at once: priced stack by stack, each would start at the full price again.
-		if (Payout.Sold.ContainsByPredicate([&Stack](const FSoldCrop& InSold) { return InSold.Crop == Stack.Crop; })) continue;
+		// The whole item at once: priced stack by stack, each would start at the full price again.
+		const auto Item = Stack.GetKey();
+		if (Payout.Sold.ContainsByPredicate([&Item](const FSoldItem& InSold) { return InSold.Item == Item; })) continue;
 
 		auto& Sold = Payout.Sold.AddDefaulted_GetRef();
-		Sold.Crop = Stack.Crop;
-		Sold.Count = Bin.Count(Stack.Kind, Stack.Crop);
-		Sold.Gold = MarketPrice::GetBatchValue(GetSellPrice(Stack.Kind, Stack.Crop), RecentlySold.Count(Stack.Kind, Stack.Crop), Sold.Count);
+		Sold.Item = Item;
+		Sold.Count = Bin.Count(Item);
+		Sold.Gold = MarketPrice::GetBatchValue(GetSellPrice(Item), RecentlySold.Count(Item), Sold.Count);
 		Total += Sold.Gold;
 	}
 	Payout.Total = static_cast<int32>(FMath::Min<int64>(Total, FWallet::GoldCap));
@@ -50,7 +57,7 @@ int32 UShippingSubsystem::GetBinValue() const
 FShippingPayout UShippingSubsystem::SellAll()
 {
 	const auto Payout = GetPayout();
-	for (const auto& Sold : Payout.Sold) RecentlySold.Add(EItemKind::Produce, Sold.Crop, Sold.Count);
+	for (const auto& Sold : Payout.Sold) RecentlySold.Add(Sold.Item, Sold.Count);
 	Bin.Reset();
 	return Payout;
 }
@@ -60,8 +67,9 @@ void UShippingSubsystem::RecoverMarket()
 	FFarmInventory Remembered;
 	for (const auto& Stack : RecentlySold.GetStacks())
 	{
-		if (Remembered.Has(Stack.Kind, Stack.Crop)) continue;
-		Remembered.Add(Stack.Kind, Stack.Crop, MarketPrice::Recover(RecentlySold.Count(Stack.Kind, Stack.Crop), 1));
+		const auto Item = Stack.GetKey();
+		if (Remembered.Has(Item)) continue;
+		Remembered.Add(Item, MarketPrice::Recover(RecentlySold.Count(Item), 1));
 	}
 	RecentlySold = Remembered;
 }
