@@ -24,10 +24,9 @@ enum class EFarmlandRevertStage : uint8
 
 // Untended farmland going back to nature: farmland -> dirt -> grass.
 //
-// Pure rules and tunables, no world needed. A "neglected night" is a night that ends a day on
-// which the farmland had no crop and was not watered (player, rain, anything that sets the Watered
-// flag counts the same). After FarmlandRevert::GetNightsToDirt() neglected nights in a row the
-// farmland becomes Dirt; that Dirt becomes Grass after GetNightsToGrass() more neglected nights.
+// A neglected night ends a day on which the farmland had no crop and no water left.
+// After GetNightsToDirt() neglected nights in a row the farmland becomes Dirt.
+// That Dirt becomes Grass after GetNightsToGrass() more neglected nights.
 // A day with water or a crop on the tile puts the count back to zero. Dirt that was never farmland
 // is never tracked and never changes.
 namespace FarmlandRevert
@@ -61,9 +60,8 @@ namespace FarmlandRevert
 // and how many nights each has been left alone.
 //
 // Sparse tracking next to the tile map, like UCropSubsystem: most farmland is cared for and never
-// tracked. The day cycle runs ProcessOvernight once per night, before the land dries, so the Watered
-// flag of the day is still on the tiles when a night is judged. Tile changes go through
-// UTileWorldSubsystem::MutateTiles as a Simulation change.
+// tracked. The day cycle runs ProcessOvernight before evaporation, so water left from earlier
+// days counts too. Tile changes go through UTileWorldSubsystem::MutateTiles as a Simulation change.
 UCLASS()
 class CHILLFARMGAME_API UFarmlandRevertSubsystem : public UWorldSubsystem
 {
@@ -79,7 +77,7 @@ public:
 
 	// One night for every farmland tile of the grid: counts neglected nights, resets cared-for ones,
 	// applies Farmland -> Dirt and Dirt -> Grass through UTileWorldSubsystem::MutateTiles (a
-	// Simulation change). Called by the day cycle before the land dries. Returns the number of tiles
+	// Simulation change). Called by the day cycle before evaporation. Returns the number of tiles
 	// that changed.
 	int32 ProcessOvernight();
 

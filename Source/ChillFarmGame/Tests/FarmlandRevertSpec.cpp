@@ -45,7 +45,8 @@ namespace FarmlandRevertSpecPrivate
 
 		void Water(const FIntPoint& InTile) const
 		{
-			Tiles->MutateTile(InTile, TileFarming::MakeWater(), FTileChangeContext());
+			const auto& Tile = Tiles->GetGrid().GetTile(InTile);
+			Tiles->MutateTile(InTile, TileFarming::MakeWater(Tile, 40), FTileChangeContext());
 		}
 
 		void Plant(const FIntPoint& InTile) const
@@ -107,6 +108,10 @@ void FFarmlandRevertSpec::Define()
 			Farm.Water(Tile);
 			Farm.Days->StartNextDay();
 			TestEq(*this, TEXT("Night 3, watered"), Farm.TypeAt(Tile), ETileType::Farmland);
+			// Water goes from 25 to 10 to 0. Both nights start wet.
+			Farm.Days->StartNextDay();
+			Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("No neglect before evaporation"), Farm.Revert->GetTrackedCount(), 0);
 			Farm.Days->StartNextDay();
 			Farm.Days->StartNextDay();
 			TestEq(*this, TEXT("2 further neglected nights"), Farm.TypeAt(Tile), ETileType::Farmland);

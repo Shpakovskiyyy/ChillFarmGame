@@ -12,7 +12,7 @@ namespace FarmlandRevertPrivate
 	TAutoConsoleVariable<int32> CVarNightsToDirt(
 		TEXT("CFG.Farming.NeglectedNightsToDirt"),
 		3,
-		TEXT("Neglected nights in a row (no crop, not watered) before farmland reverts to dirt."));
+		TEXT("Neglected nights in a row (no crop, dry soil) before farmland reverts to dirt."));
 
 	TAutoConsoleVariable<int32> CVarNightsToGrass(
 		TEXT("CFG.Farming.NeglectedNightsToGrass"),
@@ -116,8 +116,7 @@ int32 UFarmlandRevertSubsystem::ProcessOvernight()
 		Tracked.Remove(Point);
 	}
 
-	// Every farmland tile of the grid: a day with water (the Watered flag, set by the player or rain
-	// alike) or a crop resets its count; an empty dry night adds one, and enough of them in a row revert it.
+	// Any water left in the soil or a crop resets the count. Only empty, dry nights count.
 	const auto NightsToDirt = FarmlandRevert::GetNightsToDirt();
 	TArray<FIntPoint> ToDirt;
 	for (int32 Index = 0; Index < AllTiles.Num(); ++Index)
@@ -125,8 +124,8 @@ int32 UFarmlandRevertSubsystem::ProcessOvernight()
 		const auto& Tile = AllTiles[Index];
 		if (Tile.Type != ETileType::Farmland) continue;
 
-		const FIntPoint Point = Grid.GetLayout().ToTile(Index);
-		const bool bCared = Tile.IsWet() || (CropWorld && CropWorld->HasCrop(Point));
+		const auto Point = Grid.GetLayout().ToTile(Index);
+		const auto bCared = Tile.IsWet() || (CropWorld && CropWorld->HasCrop(Point));
 		if (bCared)
 		{
 			Tracked.Remove(Point);

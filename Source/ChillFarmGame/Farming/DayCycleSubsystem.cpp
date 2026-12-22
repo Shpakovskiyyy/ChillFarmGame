@@ -2,6 +2,7 @@
 
 #include "CropSubsystem.h"
 #include "FarmlandRevert.h"
+#include "SoilWater.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
 
@@ -20,7 +21,7 @@ namespace DayCyclePrivate
 
 	FAutoConsoleCommandWithWorld NextDayCommand(
 		TEXT("CFG.Farming.NextDay"),
-		TEXT("Skips to the next morning: watered crops grow and the land dries."),
+		TEXT("Skips to the next morning: crops grow and soil water evaporates."),
 		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* InWorld)
 		{
 			auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
@@ -79,6 +80,7 @@ void UDayCycleSubsystem::RestoreTime(int32 InDay, float InSecondsIntoDay)
 {
 	Day = FMath::Max(1, InDay);
 	SecondsIntoDay = FMath::Max(0.f, InSecondsIntoDay);
+	RestoredTimeOfDay01 = GetTimeOfDay01();
 }
 
 void UDayCycleSubsystem::Tick(float DeltaTime)
@@ -95,36 +97,39 @@ void UDayCycleSubsystem::Tick(float DeltaTime)
 
 void UDayCycleSubsystem::StartNextDay()
 {
-	// Crops first: they grow from the water they got today, before the land dries. The night belongs
-	// to the day that is ending, so that is the day the crops judge the season by.
+	// Both growth and neglect use the water left at the end of the day, before evaporation.
+	// Crops judge the season by the day that is ending.
 	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day) : 0;
-
-	// Untended farmland next: it must judge the night while the day's watering is still on the tiles,
-	// before the drying block clears the Watered flag.
 	const int32 Reverted = Revert.IsValid() ? Revert->ProcessOvernight() : 0;
 
-	int32 Dried = 0;
+	int32 Evaporated = 0;
 	if (auto* Tiles = TileWorld.Get())
 	{
 		const auto& Grid = Tiles->GetGrid();
-		TArray<FIntPoint> Watered;
+		TArray<TPair<FIntPoint, FTileMutation>> Edits;
 		const auto AllTiles = Grid.GetTiles();
 		for (int32 Index = 0; Index < AllTiles.Num(); ++Index)
 		{
-			if (AllTiles[Index].IsWet()) Watered.Add(Grid.GetLayout().ToTile(Index));
+			const auto& Tile = AllTiles[Index];
+			if (Tile.Type != ETileType::Farmland || !Tile.IsWet()) continue;
+
+			const int32 Level = SoilWater::Evaporate(Tile.Water, Tile.Type, Tile.Moisture);
+			Edits.Emplace(Grid.GetLayout().ToTile(Index), FTileMutation().SetWater(static_cast<uint8>(Level)));
 		}
 
 		FTileChangeContext Context;
 		Context.Source = ETileMutationSource::Simulation;
 		Context.Step = TileFarming::OvernightStep;
 		Context.Instigator = this;
-		Dried = Tiles->MutateTiles(Watered, TileFarming::MakeDry(), Context);
+		Evaporated = Tiles->MutateTiles(Edits, Context);
 	}
 
 	OnNight.Broadcast(Day);
 
 	++Day;
 	SecondsIntoDay = 0.f;
-	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d tiles reverted, %d tiles dried"), Day, Grown, Reverted, Dried);
+	RestoredTimeOfDay01 = 0.f;
+	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d tiles reverted, %d tiles lost water"),
+		Day, Grown, Reverted, Evaporated);
 	OnDayStarted.Broadcast(Day);
 }

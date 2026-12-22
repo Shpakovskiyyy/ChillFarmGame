@@ -304,12 +304,16 @@ void FFarmerSpec::Define()
 			const auto* Placeholder = GetDefault<UCropType>();
 			FPlantedCrop Crop;
 			Crop.Type = Placeholder;
-			Tile.Flags |= static_cast<uint8>(ETileFlags::Watered);
+			Tile.Water = 80;
 			const auto Growing = TileInfo::Describe(Tile, &Crop);
 			TestEqual(TEXT("Lines: crop, water and soil"), Growing.Lines.Num(), 3);
 			const auto Expected = FString::Printf(TEXT("ripe in %d watered days"), CropGrowth::DaysUntilRipe(Crop.State, *Placeholder));
 			TestTrue(TEXT("Crop and days left"), Growing.Lines.Num() == 3 && Growing.Lines[0].ToString().Contains(Expected));
-			TestTrue(TEXT("Watered"), Growing.Lines.Num() == 3 && Growing.Lines[1].ToString().Contains(TEXT("Watered")));
+			TestTrue(TEXT("Watered"), Growing.Lines.Num() == 3 && Growing.Lines[1].ToString() == TEXT("Watered today"));
+
+			Tile.Water = 81;
+			const auto Soaked = TileInfo::Describe(Tile, &Crop);
+			TestTrue(TEXT("Waterlogged"), Soaked.Lines.Num() == 3 && Soaked.Lines[1].ToString() == TEXT("Waterlogged"));
 
 			Crop.State.Stage = static_cast<uint8>(Placeholder->GetLastStage());
 			const auto Ripe = TileInfo::Describe(Tile, &Crop);

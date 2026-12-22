@@ -112,7 +112,8 @@ void FFarmSaveMigrationSpec::Define()
 			const auto Played = FMigrationFarm(MakeGrid({ TEXT("GGG") }));
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Crops->Plant(FIntPoint(0, 0), MigratedCrop());
-			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			const auto Field = FIntPoint(0, 0);
+			Played.Play(Field, TileFarming::MakeWater(Played.Tile(Field), 40));
 			const auto* Save = Played.Capture();
 			TestEq(*this, TEXT("Version saved"), Save->GenerationVersion, TileGeneration::WorldVersion);
 
@@ -151,7 +152,8 @@ void FFarmSaveMigrationSpec::Define()
 			const auto Played = FMigrationFarm(MakeGrid({ TEXT("G") }));
 			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
 			Played.Crops->Plant(FIntPoint(0, 0), MigratedCrop());
-			Played.Play(FIntPoint(0, 0), TileFarming::MakeWater());
+			const auto Field = FIntPoint(0, 0);
+			Played.Play(Field, TileFarming::MakeWater(Played.Tile(Field), 40));
 			const auto* Save = Played.Capture();
 
 			auto Grid = MakeGrid({ TEXT("D") }, EBiomeType::Forest);
@@ -163,7 +165,7 @@ void FFarmSaveMigrationSpec::Define()
 			const auto& Tile = Fresh.Tile(FIntPoint(0, 0));
 			TestEq(*this, TEXT("Redone"), Report.TilesRedone, 1);
 			TestEq(*this, TEXT("Farmland"), Tile.Type, ETileType::Farmland);
-			TestTrue(TEXT("Still watered"), Tile.HasFlag(ETileFlags::Watered));
+			TestEq(*this, TEXT("Still watered"), Tile.Water, static_cast<uint8>(40));
 			TestEq(*this, TEXT("New biome"), Tile.Biome, EBiomeType::Forest);
 			TestEq(*this, TEXT("New height"), Tile.Height, static_cast<uint8>(2));
 			TestEq(*this, TEXT("New fertility"), Tile.Fertility, static_cast<uint8>(70));
@@ -375,8 +377,10 @@ void FFarmSaveMigrationSpec::Define()
 
 			FTileData Result;
 			TestTrue(TEXT("Redone"), FarmSaveMigration::CarryTile(Saved, Ground, Result) == ETileCarry::Redone);
-			TestTrue(TEXT("Watered"), Result.HasFlag(ETileFlags::Watered));
+			TestTrue(TEXT("Legacy bit preserved"), Result.HasFlag(ETileFlags::Watered));
 			TestEq(*this, TEXT("Water"), Result.Water, static_cast<uint8>(40));
+			Result.Water = 0;
+			TestFalse(TEXT("Legacy bit alone does not wet the soil"), Result.IsWet());
 		});
 
 		It("keeps a field gone back to dirt as dirt, but takes the new surface where only a tree was cleared", [this]()

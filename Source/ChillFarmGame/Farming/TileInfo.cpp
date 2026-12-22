@@ -48,9 +48,17 @@ namespace TileInfo
 
 		if (InTile.Type == ETileType::Farmland)
 		{
-			Description.Lines.Add(InTile.IsWet()
-				? LOCTEXT("Watered", "Watered today")
-				: LOCTEXT("Dry", "Dry: needs water today"));
+			constexpr uint8 MaxWateredLevel = 80;
+			if (InTile.Water > MaxWateredLevel)
+			{
+				Description.Lines.Add(LOCTEXT("Waterlogged", "Waterlogged"));
+			}
+			else
+			{
+				Description.Lines.Add(InTile.IsWet()
+					? LOCTEXT("Watered", "Watered today")
+					: LOCTEXT("Dry", "Dry: needs water today"));
+			}
 		}
 
 		// Soil only matters where something can grow.

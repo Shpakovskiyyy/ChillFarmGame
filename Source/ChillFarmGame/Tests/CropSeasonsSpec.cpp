@@ -45,7 +45,8 @@ namespace CropSeasonsSpecPrivate
 		void WateredNight(int32 InDay) const
 		{
 			Days->RestoreTime(InDay, 0.f);
-			Tiles->MutateTile(SeasonTile, TileFarming::MakeWater(), FTileChangeContext());
+			const auto& Tile = Tiles->GetGrid().GetTile(SeasonTile);
+			Tiles->MutateTile(SeasonTile, TileFarming::MakeWater(Tile, 40), FTileChangeContext());
 			Days->StartNextDay();
 		}
 
