@@ -1,6 +1,8 @@
 #include "WeatherSubsystem.h"
 
 #include "DayCycleSubsystem.h"
+#include "NightFrost.h"
+#include "SnowRules.h"
 #include "TileFarming.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
@@ -24,6 +26,11 @@ namespace WeatherSubsystemPrivate
 		TEXT("CFG.Weather.Force"),
 		0,
 		TEXT("Debug: today's weather from dawn, whatever the seed says. 0 off, 1 clear, 2 cloudy, 3 rain, 4 storm, 5 snow."));
+
+	TAutoConsoleVariable<bool> CVarForceFrost(
+		TEXT("CFG.Weather.ForceFrost"),
+		false,
+		TEXT("Debug: every night freezes, whatever the season."));
 
 	// Today's weather with CFG.Weather.Force applied.
 	FDayWeather ApplyForce(FDayWeather InWeather)
@@ -49,9 +56,9 @@ namespace WeatherSubsystemPrivate
 				return;
 			}
 			const auto Now = Weather->GetNow();
-			UE_LOG(LogCFGWeather, Log, TEXT("Today: %s; now %s (%.0f%% turned to %s), ground %.0f%% wet, puddles %.0f%% full; tomorrow: %s"),
-				*Describe(Weather->GetToday()), Now.bRaining ? TEXT("raining") : TEXT("dry"), Now.Blend * 100.f,
-				*WeatherRules::GetName(Now.To).ToString(), Weather->GetWetness() * 100.f, Weather->GetPuddleLevel() * 100.f,
+			UE_LOG(LogCFGWeather, Log, TEXT("Today: %s, %d C, %d C at night; now %s (%.0f%% turned to %s), ground %.0f%% wet, puddles %.0f%% full, snow %.0f%%; tomorrow: %s"),
+				*Describe(Weather->GetToday()), Weather->GetTemperature(), Weather->GetNightTemperature(), Now.bRaining ? TEXT("raining") : TEXT("dry"), Now.Blend * 100.f,
+				*WeatherRules::GetName(Now.To).ToString(), Weather->GetWetness() * 100.f, Weather->GetPuddleLevel() * 100.f, Weather->GetSnowCover() * 100.f,
 				*Describe(Weather->GetTomorrow()));
 		}));
 }
@@ -120,16 +127,25 @@ void UWeatherSubsystem::FindSeed()
 	}
 }
 
-FDayWeather UWeatherSubsystem::GetToday() const
+int32 UWeatherSubsystem::GetDay() const
 {
 	const auto* Days = DayCycle.Get();
-	return WeatherSubsystemPrivate::ApplyForce(WeatherRules::GetWeatherForDay(Seed, Days ? Days->GetDay() : 1, Weights));
+	return Days ? Days->GetDay() : 1;
+}
+
+FDayWeather UWeatherSubsystem::GetWeatherFor(int32 InDay) const
+{
+	return WeatherRules::GetWeatherForDay(Seed, InDay, Weights.IsSet() ? Weights.GetValue() : WeatherRules::GetSeasonWeights(FarmCalendar::GetSeason(InDay)));
+}
+
+FDayWeather UWeatherSubsystem::GetToday() const
+{
+	return WeatherSubsystemPrivate::ApplyForce(GetWeatherFor(GetDay()));
 }
 
 FDayWeather UWeatherSubsystem::GetTomorrow() const
 {
-	const auto* Days = DayCycle.Get();
-	return WeatherRules::GetWeatherForDay(Seed, (Days ? Days->GetDay() : 1) + 1, Weights);
+	return GetWeatherFor(GetDay() + 1);
 }
 
 FWeatherNow UWeatherSubsystem::GetNow() const
@@ -141,9 +157,8 @@ FWeatherNow UWeatherSubsystem::GetNow() const
 FDayWeather UWeatherSubsystem::GetYesterday() const
 {
 	// Before the first day there was no weather to remember.
-	const auto* Days = DayCycle.Get();
-	const int32 Day = Days ? Days->GetDay() : 1;
-	return Day > 1 ? WeatherRules::GetWeatherForDay(Seed, Day - 1, Weights) : FDayWeather();
+	const int32 Day = GetDay();
+	return Day > 1 ? GetWeatherFor(Day - 1) : FDayWeather();
 }
 
 float UWeatherSubsystem::GetWetness() const
@@ -156,6 +171,24 @@ float UWeatherSubsystem::GetPuddleLevel() const
 {
 	const auto* Days = DayCycle.Get();
 	return WeatherRules::GetPuddleLevel(GetYesterday(), GetToday(), Days ? Days->GetTimeOfDay01() : 0.f);
+}
+
+float UWeatherSubsystem::GetSnowCover() const
+{
+	const auto* Days = DayCycle.Get();
+	const auto Hour = FarmCalendar::ToClockHour(Days ? Days->GetTimeOfDay01() : 0.f);
+	return SnowRules::GetCover(GetYesterday().Type, GetToday().Type, Hour - FarmCalendar::DayStartHour);
+}
+
+int32 UWeatherSubsystem::GetTemperature() const
+{
+	return NightFrost::GetDayTemperature(Seed, GetDay(), GetToday().Type);
+}
+
+int32 UWeatherSubsystem::GetNightTemperature() const
+{
+	const int32 Night = NightFrost::GetNightTemperature(Seed, GetDay(), GetToday().Type);
+	return WeatherSubsystemPrivate::CVarForceFrost.GetValueOnGameThread() ? FMath::Min(Night, 0) : Night;
 }
 
 void UWeatherSubsystem::Update()

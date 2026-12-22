@@ -2,7 +2,7 @@
 
 Qwen wrote about 200 small rules with specs. A rule only counts as in the game when code the engine runs can reach it.
 This list was made on 2026-12-22, after crafting was merged with `development`, by following includes from every `UCLASS`.
-About 129 rules were not reached then; batch 3 has been wired since.
+About 129 rules were not reached then; batches 3 and 4 have been wired since.
 
 ## Order
 
@@ -12,8 +12,8 @@ About 129 rules were not reached then; batch 3 has been wired since.
 | 2. Crafting | goods, placed things, birds, worn paths | done (D49), not played yet | a play test |
 | 3. Animals and fishing | hens, dog, fishing, eggs | done (D50): `AnimalCare`, `AnimalProduce`, `FeedStore`, `Fishing`, `FishSize`, `Incubator`, `PetAffection` | a play test |
 | 3b. Cows and sheep | milk and wool | `MilkYield`, `WoolRegrowth` | a barn, and more kinds of animal in `FAnimalYard` |
-| 4. Weather you feel | slower in snow, cold, soaked, frost | `SnowWalking`, `Temperature`, `FrostRisk`, `Heatwave`, `Chill`, `Wetness` | decision 1 |
-| 5. The field | soil gets tired, crops rot, quality matters | `SoilFertility`, `CropRotation`, `CropGrowthPoints`, `CropRipeness`, `HarvestQuality`, `FertilizerBoost`, `CompostBin`, `SeedMaker`, `Companions`, `CropShade`, `PestSpread`, `StormDamage`, `StormShelter`, `GiantCrop` | decision 2; new save fields |
+| 4. Weather you feel | slower in snow, frost, season weather | done (D51): `SnowWalking`, `Temperature`, `FrostRisk` | a play test, and seasonal crops for the frost to matter |
+| 5. The field | soil gets tired, crops rot, quality matters | `SoilFertility`, `CropRotation`, `CropGrowthPoints`, `CropRipeness`, `HarvestQuality`, `FertilizerBoost`, `CompostBin`, `SeedMaker`, `Companions`, `CropShade`, `PestSpread`, `StormDamage`, `StormShelter`, `GiantCrop`, `Heatwave` | decision 2; new save fields |
 | 6. The wild | trees grow back, berries, mushrooms, sap | `TreeRegrowth`, `Gathering`, `BerryRegrowth`, `Forage`, `SapTap`, `CrabPot`, `Mushrooms`, `Orchard`, `FruitTree`, `Perennials` | meshes for saplings, bushes and fruit trees |
 | 7. Village life | friends, gifts, letters, festivals, orders | `VillageFriends`, `Friendship`, `Gifts`, `VillageLetters`, `Mailbox`, `Festivals`, `VillageRank`, `Quests`, `DeliveryRequest`, `DeliveryFee`, `ContractPayout`, `Bundle`, `CharityTier`, `Haggle`, `AuctionBid`, `Lottery`, `StallRent`, `ShippingStreak`, `Well` | a way to talk to villagers |
 | 8. Workshops | bread, cheese, cider, cloth | `StationBank`, `StationRecipes`, `BreadOven`, `ButterChurn`, `CheeseAging`, `CiderPress`, `DryingRack`, `Loom`, `Mill`, `SmokeHouse`, `WineCellar` | placeables and goods (batch 2), milk and wool (batch 3) |
@@ -34,7 +34,8 @@ Something in the game already does their job. Wiring them too would give the far
 | `AnimalBarn` | `FAnimalYard` (D50), which has the hens. Its cows can move there with batch 3b |
 | `EggGrade` | one price for all eggs (D50): graded eggs would not pay for a hen |
 | `SmithyOrders` | the workbench upgrades, unless upgrades should take days |
-| `FarmerNeeds`, `Hunger` | energy in the ability system (D45), unless hunger is wanted |
+| `FarmerNeeds`, `Hunger` | energy in the ability system (D45) |
+| `Chill`, `Wetness` | nothing: the farmer feels neither cold nor rain (D51) |
 
 ## Tasks that are not in `Source/` or not settled
 
@@ -52,7 +53,7 @@ Something in the game already does their job. Wiring them too would give the far
 
 ## Decisions for the user
 
-1. **Hunger, cold and wetness.** They add chores to a calm game. Suggestion: snow slows walking and frost can kill crops; no hunger bar.
+1. **Hunger, cold and wetness.** Settled on 2026-12-22 (D51): snow slows walking and frost can kill crops; no hunger, cold or wetness.
 2. **How hard the field is.** `CropGrowthPoints` replaces today's "watered nights" growth, and `CropRipeness` lets ripe crops rot. Suggestion:
    take soil, rotation, fertilizer and quality; let crops rot only after many days.
 3. **Smithy.** Upgrades are instant now. Should they take days?

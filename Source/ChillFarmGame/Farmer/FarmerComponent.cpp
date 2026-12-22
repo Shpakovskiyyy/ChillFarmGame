@@ -14,6 +14,7 @@
 #include "FishType.h"
 #include "ItemType.h"
 #include "PathSpeed.h"
+#include "SnowWalking.h"
 #include "PlaceableType.h"
 #include "SeasonEnd.h"
 #include "ShippingSubsystem.h"
@@ -359,6 +360,13 @@ void UFarmerComponent::UpdateSprint(bool bInWantsSprint, float InDeltaSeconds)
 void UFarmerComponent::SetOnPath(bool bInOnPath)
 {
 	SetSpeed(PathSpeedSource, PathSpeed::Multiplier(bInOnPath, false));
+}
+
+void UFarmerComponent::SetInSnow(float InCover, bool bInOnRoad)
+{
+	// The cover creeps every frame while it snows or melts. Whole percents keep the effect from being
+	// applied anew each time.
+	SetSpeed(SnowSpeed, FMath::RoundToFloat(SnowWalking::GetSpeedMultiplier(InCover, bInOnRoad) * 100.f) / 100.f);
 }
 
 float UFarmerComponent::GetCarriedLoad() const

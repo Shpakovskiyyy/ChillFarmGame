@@ -51,6 +51,7 @@
 #include "HenhouseStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
+#include "NightFrost.h"
 #include "PlaceableType.h"
 #include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
@@ -139,7 +140,8 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (Weather && Weather->HasSeed())
 	{
-		Lines.Add(FText::Format(LOCTEXT("WeatherToday", "Weather: {0}"), WeatherRules::DescribeDay(Weather->GetToday())));
+		Lines.Add(FText::Format(LOCTEXT("WeatherToday", "Weather: {0}, {1} \u00B0C"), WeatherRules::DescribeDay(Weather->GetToday()),
+			FText::AsNumber(Weather->GetTemperature())));
 	}
 	Lines.Append(Farmer->GetLastNight().GetLines());
 	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
@@ -147,6 +149,11 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 	if (const int32 Visits = DayCycle ? DayCycle->GetBirdVisits() : 0; Visits > 0)
 	{
 		Lines.Add(FText::Format(LOCTEXT("BirdsVisited", "Birds visited {0} {0}|plural(one=crop,other=crops)"), Visits));
+	}
+	if (const auto* CropWorld = GetWorld() ? GetWorld()->GetSubsystem<UCropSubsystem>() : nullptr)
+	{
+		const auto bFrostTonight = Weather && Weather->HasSeed() && Weather->IsFrostTonight();
+		Lines.Append(NightFrost::GetNews(DayCycle ? DayCycle->GetFrostKills() : 0, CropWorld->GetKilledBy(0).Num(), bFrostTonight, InDay));
 	}
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{

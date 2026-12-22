@@ -6,6 +6,7 @@ float SnowRules::GetCover(EWeatherType InYesterday, EWeatherType InToday, float 
 	constexpr auto BuildHours = 4.f;
 	constexpr auto MeltHours = 12.f;
 
+	if (InToday == EWeatherType::Snow && InYesterday == EWeatherType::Snow) return 1.f;
 	if (InToday == EWeatherType::Snow) return FMath::Clamp(InHoursSinceDawn / BuildHours, 0.f, 1.f);
 	if (InYesterday == EWeatherType::Snow) return FMath::Clamp(1.f - InHoursSinceDawn / MeltHours, 0.f, 1.f);
 	return 0.f;

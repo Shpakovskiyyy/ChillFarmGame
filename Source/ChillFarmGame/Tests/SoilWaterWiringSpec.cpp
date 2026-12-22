@@ -99,7 +99,7 @@ void FSoilWaterWiringSpec::Define()
 		auto* Weather = NewObject<UWeatherSubsystem>();
 		Weather->Bind(*Farm.Tiles, *Farm.Days);
 		Weather->SetSeed(1234);
-		Weather->Weights = { 0.f, 0.f, 1.f, 0.f, 0.f };
+		Weather->Weights = FWeatherWeights{ 0.f, 0.f, 1.f, 0.f, 0.f };
 		Farm.Days->RestoreTime(1, 0.95f * UDayCycleSubsystem::GetDayLengthSeconds());
 		int32 Batches = 0;
 		int32 Changed = 0;

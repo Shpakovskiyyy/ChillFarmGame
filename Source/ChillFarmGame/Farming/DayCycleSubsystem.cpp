@@ -127,6 +127,8 @@ void UDayCycleSubsystem::StartNextDay()
 	BirdVisits = Visited.Num();
 	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day, Visited) : 0;
 	const int32 Reverted = Revert.IsValid() ? Revert->ProcessOvernight() : 0;
+	// After the neglected land: a field the frost empties was not neglected tonight.
+	FrostKills = Crops.IsValid() && bHasWeather ? Crops->Freeze(Weather->GetNightTemperature()) : 0;
 
 	int32 Evaporated = 0;
 	if (auto* Tiles = TileWorld.Get())
@@ -165,7 +167,7 @@ void UDayCycleSubsystem::StartNextDay()
 	++Day;
 	SecondsIntoDay = 0.f;
 	RestoredTimeOfDay01 = 0.f;
-	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d tiles reverted, %d tiles lost water"),
-		Day, Grown, Reverted, Evaporated);
+	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d froze, %d tiles reverted, %d tiles lost water"),
+		Day, Grown, FrostKills, Reverted, Evaporated);
 	OnDayStarted.Broadcast(Day);
 }

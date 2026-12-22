@@ -4,6 +4,7 @@
 #include "CropVisuals.h"
 #include "FarmCalendar.h"
 #include "SoilWater.h"
+#include "Temperature.h"
 #include "TileWorldSubsystem.h"
 #include "Engine/World.h"
 
@@ -137,6 +138,27 @@ int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkippe
 
 	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
 	return Changed.Num();
+}
+
+TArray<FIntPoint> UCropSubsystem::GetKilledBy(int32 InNightTemperature) const
+{
+	TArray<FIntPoint> Killed;
+	for (const auto& Pair : Crops)
+	{
+		const UCropType* Type = Pair.Value.Type;
+		if (Type && Temperature::IsKilledByFrost(InNightTemperature, Type->GrowsIn(EFarmSeason::Winter))) Killed.Add(Pair.Key);
+	}
+	return Killed;
+}
+
+int32 UCropSubsystem::Freeze(int32 InNightTemperature)
+{
+	const auto Killed = GetKilledBy(InNightTemperature);
+	if (Killed.IsEmpty()) return 0;
+
+	for (const auto& Tile : Killed) Crops.Remove(Tile);
+	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Killed));
+	return Killed.Num();
 }
 
 bool UCropSubsystem::RestoreCrop(const FIntPoint& InTile, const UCropType& InType, const FCropState& InState)

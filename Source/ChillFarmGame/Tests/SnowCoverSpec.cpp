@@ -36,10 +36,10 @@ void FSnowCoverSpec::Define()
 		TestEqual(TEXT("After six hours of a rain day"), GetCover(Yesterday, EWeatherType::Rain, 6.f), 0.5f);
 	});
 
-	It("uses the buildup curve on consecutive snow days", [this]()
+	It("keeps full cover through a second snow day", [this]()
 	{
-		TestEqual(TEXT("At dawn"), GetCover(EWeatherType::Snow, EWeatherType::Snow, 0.f), 0.f);
-		TestEqual(TEXT("After two hours"), GetCover(EWeatherType::Snow, EWeatherType::Snow, 2.f), 0.5f);
+		TestEqual(TEXT("At dawn"), GetCover(EWeatherType::Snow, EWeatherType::Snow, 0.f), 1.f);
+		TestEqual(TEXT("After two hours"), GetCover(EWeatherType::Snow, EWeatherType::Snow, 2.f), 1.f);
 	});
 
 	It("has no cover when neither day has snow", [this]()
