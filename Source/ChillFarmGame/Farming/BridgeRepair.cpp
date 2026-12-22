@@ -20,11 +20,11 @@ namespace BridgeRepair
 
 	int32 Wood(int32 InDamage)
 	{
-		return CeilingDiv(ClampDamage(InDamage), 5);
+		return CeilingDiv(ClampDamage(InDamage), DamagePerWood);
 	}
 
 	int32 Stone(int32 InDamage)
 	{
-		return CeilingDiv(ClampDamage(InDamage), 20);
+		return CeilingDiv(ClampDamage(InDamage), DamagePerStone);
 	}
 }

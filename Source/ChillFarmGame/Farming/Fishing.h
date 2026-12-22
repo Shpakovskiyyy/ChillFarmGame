@@ -14,8 +14,9 @@ namespace Fishing
 	// Extra chance percent while it rains.
 	inline constexpr int32 RainBonusPercent = 20;
 
-	// Extra chance percent in the morning and evening bite hours, 6..9 and 18..21, start included
-	// and end excluded.
+	// Extra chance percent in the morning and evening bite hours, MorningBiteStartHour..MorningBiteEndHour
+	// and EveningBiteStartHour..EveningBiteEndHour, start included and end excluded (the hour
+	// constants live in Fishing.cpp).
 	inline constexpr int32 GoodHoursBonusPercent = 15;
 
 	// Chance percent taken away in winter: the fish are less active.
