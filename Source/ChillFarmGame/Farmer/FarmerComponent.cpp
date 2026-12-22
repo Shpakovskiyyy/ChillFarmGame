@@ -10,6 +10,8 @@
 #include "FarmerRules.h"
 #include "FarmerTags.h"
 #include "FarmSaveGame.h"
+#include "SeasonEnd.h"
+#include "ShippingSubsystem.h"
 #include "Sprint.h"
 #include "Stamina.h"
 #include "ToolUpgrade.h"
@@ -48,7 +50,7 @@ namespace FarmerComponentPrivate
 UFarmerComponent::UFarmerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	Money = StartingMoney;
+	Accounts.Wallet.Gold = StartingMoney;
 	RefillCan();
 }
 
@@ -101,21 +103,39 @@ bool UFarmerComponent::RemoveItem(EItemKind InKind, const UCropType* InCrop, int
 void UFarmerComponent::GiveStartingKit()
 {
 	Inventory.Add(EItemKind::Seed, GetStartingSeedCrop(), StartingSeedCount);
-	Money = StartingMoney;
+	Accounts.Wallet.Gold = StartingMoney;
 	UpdateLoad();
 }
 
 bool UFarmerComponent::TrySpend(int32 InAmount)
 {
-	if (InAmount < 0 || Money < InAmount) return false;
-	Money -= InAmount;
-	return true;
+	return InAmount == 0 || Accounts.Wallet.Spend(InAmount);
 }
 
-void UFarmerComponent::RunNight(UShippingSubsystem* InShipping, float InBedHour)
+void UFarmerComponent::RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping)
 {
-	LastNightPayout = InShipping ? InShipping->SellAll() : FShippingPayout();
-	AddMoney(LastNightPayout.Total);
+	LastNight = FNightReport();
+	if (InShipping)
+	{
+		LastNight.Payout = InShipping->SellAll();
+		// After the sale, so the prices shown in the day are the ones paid in its night.
+		InShipping->RecoverMarket();
+	}
+
+	const auto Night = Accounts.RunNight(InDay, LastNight.Payout.Total);
+	LastNight.Interest = Night.Interest;
+	LastNight.NewMilestones = Night.NewMilestones;
+	LastNight.TotalEarned = Accounts.Ledger.TotalBetween(1, InDay);
+
+	// After the payout, so the last day's sale counts too.
+	if (SeasonEnd::DaysLeft(InDay) > 0) return;
+	LastNight.TaxDue = Accounts.GetTaxSoFar(InDay);
+	LastNight.TaxPaid = Accounts.PayTax(InDay);
+}
+
+void UFarmerComponent::RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour)
+{
+	RunAccountsNight(InDay, InShipping);
 
 	// The clock jumps over the night and the effects' timers do not, so they are ended here.
 	RemoveEffects();
@@ -386,7 +406,13 @@ void UFarmerComponent::CaptureTo(FSavedFarmer& OutSaved) const
 			Effect.HoursLeft = FarmerRules::SecondsToHours(Active->GetTimeRemaining(Now), UDayCycleSubsystem::GetDayLengthSeconds());
 		}
 	}
-	OutSaved.Money = Money;
+	OutSaved.Money = GetMoney();
+	OutSaved.Savings = Accounts.Savings;
+	OutSaved.Debt = Accounts.Debt;
+	OutSaved.Earnings.Reset();
+	for (const auto& Pair : Accounts.Ledger.Totals) OutSaved.Earnings.Add({ Pair.Key, Pair.Value });
+	// The same ledger always gives the same save.
+	OutSaved.Earnings.Sort([](const FSavedEarning& A, const FSavedEarning& B) { return A.Day < B.Day; });
 	OutSaved.Xp = Xp;
 	OutSaved.HoeLevel = HoeLevel;
 	OutSaved.HoeDurability = HoeWear.Durability;
@@ -416,7 +442,12 @@ int32 UFarmerComponent::RestoreFrom(const FSavedFarmer& InSaved)
 	}
 	if (auto* AbilitySystem = GetAbilitySystem()) AbilitySystem->SetNumericAttributeBase(UFarmerAttributeSet::GetEnergyAttribute(), InSaved.Energy);
 	// Saves from before money existed keep the starting money.
-	if (InSaved.Money >= 0) Money = InSaved.Money;
+	if (InSaved.Money >= 0) Accounts.Wallet.Gold = FMath::Min(InSaved.Money, FWallet::GoldCap);
+	// Always replaced, also by nothing: an older save loaded mid-play must not keep today's.
+	Accounts.Savings = FMath::Clamp(InSaved.Savings, 0, FWallet::GoldCap);
+	Accounts.Debt = FMath::Max(0, InSaved.Debt);
+	Accounts.Ledger = FEarningsLedger();
+	for (const auto& Earning : InSaved.Earnings) Accounts.Ledger.Add(Earning.Day, Earning.Amount);
 
 	// Saves from before tools had a state get a whole hoe and a full can.
 	Xp = FMath::Max(0, InSaved.Xp);
@@ -438,5 +469,5 @@ void UFarmerComponent::HandleNight(int32 InDay)
 	// morning: a full night.
 	const auto* World = GetWorld();
 	const auto* DayCycle = World ? World->GetSubsystem<UDayCycleSubsystem>() : nullptr;
-	RunNight(World ? World->GetSubsystem<UShippingSubsystem>() : nullptr, FarmCalendar::ToClockHour(DayCycle ? DayCycle->GetTimeOfDay01() : 0.f));
+	RunNight(InDay, World ? World->GetSubsystem<UShippingSubsystem>() : nullptr, FarmCalendar::ToClockHour(DayCycle ? DayCycle->GetTimeOfDay01() : 0.f));
 }

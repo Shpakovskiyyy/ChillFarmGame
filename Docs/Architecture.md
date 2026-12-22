@@ -156,7 +156,9 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Crops.Seasons`, `ChillFarmGame.Crops.Ripeness`, `ChillFarmGame.Farming.Weeds` and `ChillFarmGame.World.Moisture` cover the season gate on growth, the overripe and rotten rules, which tiles have weeds (also after loading) and the water-distance moisture.
 
-`ChillFarmGame.Crops.Shade`, `Crops.Companions`, `Crops.Pests`, `Crops.Perennials`, `ChillFarmGame.World.RoadWidth`, `ChillFarmGame.Farming.ShopHours`, `Farming.ShopStock` and `Farming.Friendship` cover the rules of the same names (§2.5), which the game does not call yet. So do `ChillFarmGame.Farming.CompostBin`, `Farming.CropRotation`, `Farming.StormShelter`, `Crops.Sway`, `Sky.SnowWalking`, `Crops.HarvestQuality`, `Player.ShoulderCamera` and `World.VillageSites`. The same for `Sky.MoonPhaseName`, `Sky.Wildlife`, `Farming.MarketPrice`, `Farming.DeliveryRequest`, `Farming.FenceShape` and `Farming.PreserveJar`. The same for `Resources.TreeRegrowth`, `Sky.LampRules`, `Farming.AnimalCare`, `Farming.Fishing`, `Farming.Scarecrow`, `Farming.RainBarrel` and `Farming.Beehive`. The same for `Resources.Mushrooms`, `Farming.Birthdays`, `Farming.Gifts`, `UI.ClockText`, `Resources.ChopHits`, `Farming.PathWear`, `Sky.Rainbow`, `Sky.Stars`, `Farming.Milestones`, `Sky.Compass` and `Farming.FeedStore`.
+`ChillFarmGame.Crops.Shade`, `Crops.Companions`, `Crops.Pests`, `Crops.Perennials`, `ChillFarmGame.World.RoadWidth` and `ChillFarmGame.Farming.Friendship` cover the rules of the same names (§2.5), which the game does not call yet. So do `ChillFarmGame.Farming.CompostBin`, `Farming.CropRotation`, `Farming.StormShelter`, `Crops.Sway`, `Sky.SnowWalking`, `Crops.HarvestQuality`, `Player.ShoulderCamera` and `World.VillageSites`. The same for `Sky.MoonPhaseName`, `Sky.Wildlife`, `Farming.DeliveryRequest`, `Farming.FenceShape` and `Farming.PreserveJar`. The same for `Resources.TreeRegrowth`, `Sky.LampRules`, `Farming.AnimalCare`, `Farming.Fishing`, `Farming.Scarecrow`, `Farming.RainBarrel` and `Farming.Beehive`. The same for `Resources.Mushrooms`, `Farming.Birthdays`, `Farming.Gifts`, `Resources.ChopHits`, `Farming.PathWear`, `Sky.Rainbow`, `Sky.Stars`, `Sky.Compass` and `Farming.FeedStore`.
+
+`ChillFarmGame.Farming.Economy` covers the economy in the game (D47): earnings and milestones through the night and a save, the value shown being the gold paid, the market recovering also across a load, the stall's seasons, sale days, hints and hours, the bank, and the season's last night worked out in full. The rules under it have specs of their own (`Farmer.FarmAccounts`, `Farming.MarketPrice`, `Farming.ShopHours`, `Farming.ShopStock`, `Farming.Milestones` and so on).
 
 `ChillFarmGame.Farming.Save` covers saving (D20): which tiles a save holds (gameplay and simulation changes, not generation, not tiles back at their generated value), crops and the day, applying onto a fresh map and in the middle of play, refusing saves from another map or a newer version, and the round trip through the save game serializer.
 
@@ -405,11 +407,11 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **After:**
   - Money lives on `UFarmerComponent` (100 to start) and in its save (`FSavedFarmer::Money`, -1 in older saves, which keep the starting money). Crops have a `SellPrice` and a `SeedPrice`.
   - `UShippingSubsystem` holds what was put in the bin, as an `FFarmInventory`; only produce ships. The day cycle got an `OnNight` step after growth and drying and before the day number goes up: the farmer sells the bin there (`RunNight`) and refills energy, so the morning's autosave already has the money and an empty bin. The bin's contents are saved with the farm for a save made during the day.
-  - `AFarmStation` is one actor class with a kind (shipping bin, seed stall, bed, and since D46 the workbench) and engine-shape looks. Its rules are `FarmStations` functions on an `FStationContext` (farmer, shipping, day cycle), so they are tested without a world: the bin offers "Ship all" and one choice per produce, the stall one and five of each seed it sells (disabled when the money is short), the bed "Sleep", which runs the night at once. The controller sends a tap or a hold on a station to them, with the same reach check as tiles; the wheel shows the station's info (bin value, money, day and energy).
+  - `AFarmStation` is one actor class with a kind (shipping bin, seed stall, bed, since D46 the workbench and since D47 the bank) and engine-shape looks. Its rules are `FarmStations` functions on an `FStationContext` (farmer, shipping, day cycle), so they are tested without a world: the bin offers "Ship all" and one choice per produce, the stall one and five of each seed it sells (disabled when the money is short), the bed "Sleep", which runs the night at once. The controller sends a tap or a hold on a station to them, with the same reach check as tiles; the wheel shows the station's info (bin value, money, day and energy).
   - The game mode places the stations near the home tile on flat dry land, nearest to a fixed offset, and marks their tiles `Occupied` so nothing is tilled under them. The spots depend only on the map and the home tile, so a loaded farm gets them in the same places; stations placed in the level by hand are used instead.
   - The morning after any night (bed or clock) the HUD shows the day and what was sold.
 - **Why:** selling overnight instead of on the spot gives the day a rhythm (harvest, ship, sleep, see the result) and makes the night the one place money arrives, next to the save. Keeping the rules out of the actor keeps them testable and lets real art replace the shapes without touching them. One station class is enough while the three differ only in their choices.
-- **Cost:** stations are spawned at runtime, so they are not visible in the editor until a level places them by hand. There is no passing out when the clock runs out late, no prices that change, and the stall sells only what its `StallSeeds` list (empty: the placeholder crop).
+- **Cost:** stations are spawned at runtime, so they are not visible in the editor until a level places them by hand. There is no passing out when the clock runs out late, and the stall sells only what its `StallSeeds` list (empty: the placeholder crop). Prices change since D47.
 
 ### D24. The sky follows a calendar, and the look is chosen by colour curves
 
@@ -723,6 +725,21 @@ With regions off the field is empty, a neutral profile answers, and the map matc
   - `FSavedFarmer` has five new fields; older saves get a whole hoe, a full can and no experience.
 - **Cost:** the prices and weights are first guesses. `Stamina::Eat` waits for a food item, and nothing uses `StorageStacks::GetSlotsNeeded` before there is an inventory screen.
 - **Not checked in play yet:** only the builds and the specs.
+
+### D47. Prices react to sales, and the farm has a stall with seasons, a bank and a season tax
+
+- **Before:** every crop sold for its full price however many were shipped, the stall sold everything all year, and money was one number on the farmer. The rules for markets, shops, savings, loans, tax and milestones existed as pure functions.
+- **After** (the design is in `Docs/EconomyPlan.md`):
+  - **Money:** `FFarmAccounts` holds the wallet, savings, debt and the earnings of every day. `UFarmerComponent` owns it and stays the way in.
+  - **The night's money has one order**, in `UFarmerComponent::RunAccountsNight`: sell the bin, let the market recover, pay in, savings interest, then the tax on a season's last night. `FNightReport` keeps what happened, for the morning summary.
+  - **Market:** `UShippingSubsystem` remembers the units of each crop sold recently. Every ten take 5% off, down to half price, and ten are forgotten a night. Units are priced one by one, so the value shown is the gold paid.
+  - **Stall:** today's season decides what is sold, and every seventh day is 20% off. A seed says what it earns a day and warns when it cannot ripen before the season ends. A station can keep opening hours; the farm's own stall never closes.
+  - **Bank:** a fifth station, placed last. Savings earn 1% a night, 50g at most, and nothing while there is a debt (or a loan would pay for itself). One loan at a time, 10% on top, no date to pay it back by.
+  - **Season tax:** 10% of what was earned above 1,000g in the season, 20% above 5,000g. It leaves 100g in the wallet, then takes savings, and forgives the rest.
+  - The save has new fields only: savings, debt and earnings in `FSavedFarmer`, and `RecentlySold`. Older saves start with none of them.
+- **Why:** one struct and one night step, because every part reads what the one before it did. A subsystem of its own would have needed a second `OnNight` listener, and listeners have no order.
+- **Cost:** a very large sale is remembered for long: 500 carrots keep their price down for 50 days. A free seed is not in stock.
+- **Not checked in play yet.**
 
 ---
 

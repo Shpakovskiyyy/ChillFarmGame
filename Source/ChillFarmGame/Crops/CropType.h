@@ -81,7 +81,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "1"))
 	int32 HarvestYield = 1;
 
-	// Money one harvested item brings when shipped.
+	// Money one harvested item brings when shipped, before the market has had much of it (MarketPrice).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop|Economy", meta = (ClampMin = "0"))
 	int32 SellPrice = 25;
 

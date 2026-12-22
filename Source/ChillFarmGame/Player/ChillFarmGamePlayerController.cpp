@@ -45,7 +45,6 @@
 #include "FarmerHudWidget.h"
 #include "ResourceSubsystem.h"
 #include "RadialMenuWidget.h"
-#include "ShippingSubsystem.h"
 #include "TileFarming.h"
 #include "TileInfo.h"
 #include "TileWorldSubsystem.h"
@@ -124,23 +123,16 @@ void AChillFarmGamePlayerController::BeginPlay()
 
 void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 {
-	// The night has run by now: tell the player what the bin brought.
+	// The night has run by now: tell the player what it brought.
 	if (!Hud || !Farmer) return;
 
-	const auto& Payout = Farmer->GetLastNightPayout();
 	TArray<FText> Lines;
 	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
 	if (Weather && Weather->HasSeed())
 	{
 		Lines.Add(FText::Format(LOCTEXT("WeatherToday", "Weather: {0}"), WeatherRules::DescribeDay(Weather->GetToday())));
 	}
-	for (const auto& Stack : Payout.Sold)
-	{
-		if (!Stack.Crop) continue;
-		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Stack.Count), Stack.Crop->DisplayName,
-			FText::AsNumber(UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Stack.Count)));
-	}
-	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
+	Lines.Append(Farmer->GetLastNight().GetLines());
 	Lines.Add(FText::Format(LOCTEXT("MoneyNow", "Money: {0}g"), FText::AsNumber(Farmer->GetMoney())));
 	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
 	{
@@ -193,6 +185,14 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 		case EStationVerb::Upgrade:
 			ShowMessage(FText::Format(LOCTEXT("Upgraded", "{0}: level {1}"), FarmTools::GetToolName(FFarmToolSlot::MakeTool(InOption.Tool)),
 				FText::AsNumber(Farmer->GetToolLevel(InOption.Tool))));
+			break;
+		case EStationVerb::Deposit:
+		case EStationVerb::Withdraw:
+			ShowMessage(FText::Format(LOCTEXT("SavingsNow", "Savings: {0}g"), FText::AsNumber(Farmer->GetAccounts().Savings)));
+			break;
+		case EStationVerb::Borrow:
+		case EStationVerb::Repay:
+			ShowMessage(FText::Format(LOCTEXT("DebtNow", "Debt: {0}g"), FText::AsNumber(Farmer->GetAccounts().Debt)));
 			break;
 	}
 	return true;

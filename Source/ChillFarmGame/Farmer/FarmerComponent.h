@@ -3,11 +3,12 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 
+#include "FarmAccounts.h"
 #include "FarmActions.h"
 #include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "FarmTool.h"
-#include "ShippingSubsystem.h"
+#include "NightReport.h"
 #include "TileFarming.h"
 #include "ToolWear.h"
 
@@ -86,17 +87,25 @@ public:
 	bool AddXp(int32 InXp);
 
 	// Money.
-	int32 GetMoney() const { return Money; }
-	void AddMoney(int32 InAmount) { Money += FMath::Max(0, InAmount); }
-	// Takes the money, or nothing when there is not enough.
+	const FFarmAccounts& GetAccounts() const { return Accounts; }
+	int32 GetMoney() const { return Accounts.Wallet.Gold; }
+	void AddMoney(int32 InAmount) { Accounts.Wallet.Earn(InAmount); }
+	// Takes the money, or nothing when there is not enough. Something free is always affordable.
 	bool TrySpend(int32 InAmount);
+	// The bank. Each does all of it or nothing; Repay pays what it can and returns that (FFarmAccounts).
+	bool Deposit(int32 InAmount) { return Accounts.Deposit(InAmount); }
+	bool Withdraw(int32 InAmount) { return Accounts.Withdraw(InAmount); }
+	bool Borrow(int32 InAmount) { return Accounts.Borrow(InAmount); }
+	int32 Repay(int32 InAmount) { return Accounts.Repay(InAmount); }
 
-	// The night: the shipping bin's payout goes into the wallet, the day's effects end, the can is filled and
-	// the farmer wakes with the energy their bedtime gives (Stamina::GetMorningStamina). The bedtime is a clock
-	// hour; at DayEndHour the clock ran out on them and they wake up tired. Bound to the day cycle's OnNight
-	// at BeginPlay; tests call it directly.
-	void RunNight(UShippingSubsystem* InShipping, float InBedHour = 22.f);
-	const FShippingPayout& GetLastNightPayout() const { return LastNightPayout; }
+	// The night of InDay, the day that is ending. The money first: the shipping bin's payout goes into the wallet
+	// and the earnings ledger, savings earn interest and a season's last night takes its tax. Then the farmer: the
+	// day's effects end, the can is filled and they wake with the energy their bedtime gives
+	// (Stamina::GetMorningStamina). The bedtime is a clock hour; at DayEndHour the clock ran out on them and they
+	// wake up tired. Bound to the day cycle's OnNight at BeginPlay; tests call it directly.
+	void RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour = 22.f);
+	const FNightReport& GetLastNight() const { return LastNight; }
+	const FShippingPayout& GetLastNightPayout() const { return LastNight.Payout; }
 
 	// Energy.
 	float GetEnergy() const;
@@ -178,6 +187,8 @@ private:
 	void UpdateLoad();
 
 	void HandleNight(int32 InDay);
+	// The night's money, in its fixed order.
+	void RunAccountsNight(int32 InDay, UShippingSubsystem* InShipping);
 	// A seed slot whose seeds ran out falls back to the hand.
 	void ValidateSelection();
 
@@ -194,9 +205,6 @@ private:
 	FFarmToolSlot Selected;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
-	int32 Money = 0;
-
-	UPROPERTY(VisibleInstanceOnly, Category = "Farmer")
 	int32 Xp = 0;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Farmer|Tools")
@@ -211,8 +219,11 @@ private:
 
 	FToolWear HoeWear = FToolWear(100);
 
+	// Everything that is money.
+	FFarmAccounts Accounts;
+
 	FSpeedSource SprintSpeed;
 	FSpeedSource LoadSpeed;
 
-	FShippingPayout LastNightPayout;
+	FNightReport LastNight;
 };

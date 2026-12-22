@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // What friendship is worth at the shop. A pure rule: it takes numbers and returns a number, and never
-// touches the world. Nothing in the game uses it yet.
+// touches the world. ShopPrice uses it.
 namespace ShopDiscount
 {
 	// The discount one heart gives, in percent.

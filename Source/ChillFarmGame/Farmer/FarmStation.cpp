@@ -1,10 +1,19 @@
 #include "FarmStation.h"
 
+#include "ClockText.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "Experience.h"
+#include "FarmCalendar.h"
+#include "Loan.h"
+#include "ProfitPerDay.h"
+#include "Savings.h"
+#include "SeasonEnd.h"
 #include "ShippingSubsystem.h"
+#include "ShopPrice.h"
+#include "ShopSale.h"
+#include "ShopStock.h"
 #include "ToolUpgrade.h"
 #include "WeatherSubsystem.h"
 
@@ -27,6 +36,78 @@ namespace FarmStationPrivate
 		return FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(InAmount));
 	}
 
+	// A world without days is always on its first.
+	int32 GetDay(const FStationContext& InContext)
+	{
+		return InContext.DayCycle ? InContext.DayCycle->GetDay() : 1;
+	}
+
+	bool IsShopOpen(const FStationContext& InContext)
+	{
+		// A stopped clock always shows the early morning, before any shop opens.
+		if (!InContext.Hours || !InContext.DayCycle || UDayCycleSubsystem::GetDayLengthSeconds() <= 0.f) return true;
+		return ShopHours::IsOpen(GetDay(InContext), FarmCalendar::ToClockHour(InContext.DayCycle->GetTimeOfDay01()), *InContext.Hours);
+	}
+
+	// When a closed shop opens again.
+	FText DescribeOpening(const FStationContext& InContext)
+	{
+		const auto& Hours = *InContext.Hours;
+		const int32 Day = GetDay(InContext);
+		const auto Opens = FText::FromString(ClockText::Format(Hours.Open));
+		const auto bLaterToday = ShopHours::GetWeekday(Day) != Hours.ClosedWeekday
+			&& FarmCalendar::ToClockHour(InContext.DayCycle->GetTimeOfDay01()) < Hours.Open;
+		return bLaterToday
+			? FText::Format(LOCTEXT("OpensToday", "Closed: opens at {0}"), Opens)
+			: FText::Format(LOCTEXT("OpensLater", "Closed: opens on day {0} at {1}"), FText::AsNumber(ShopHours::NextOpenDay(Day, Hours)), Opens);
+	}
+
+	bool IsInStock(const UCropType& InCrop, int32 InDay)
+	{
+		FShopItem Item;
+		Item.Item = FName(*InCrop.GetPathName());
+		Item.Price = InCrop.SeedPrice;
+		if (!InCrop.Seasons.IsEmpty()) Item.SeasonMask = 0;
+		for (const auto Season : InCrop.Seasons) Item.SeasonMask |= ShopStock::SeasonBit(Season);
+		return !ShopStock::GetStock(MakeArrayView(&Item, 1), InDay).IsEmpty();
+	}
+
+	int32 GetSeedPrice(const UCropType& InCrop, int32 InDay)
+	{
+		// Nobody to be friends with before there are villagers.
+		constexpr int32 Hearts = 0;
+		return ShopPrice::Get(InCrop.SeedPrice, InDay, Hearts);
+	}
+
+	FText DescribeSeed(const UCropType& InCrop, int32 InDay)
+	{
+		const int32 Days = InCrop.GetDaysToRipe();
+		auto Text = FText::Format(LOCTEXT("BuyDesc", "Ripe in {0} watered days, sells for {1} each"), FText::AsNumber(Days), Money(InCrop.SellPrice));
+		// The rule counts one harvest, which says too little about a crop that grows again.
+		if (InCrop.RegrowStage == INDEX_NONE)
+		{
+			const auto OneDecimal = FNumberFormattingOptions().SetMaximumFractionalDigits(1);
+			const auto Profit = ProfitPerDay::Get(InCrop.SellPrice * InCrop.HarvestYield, GetSeedPrice(InCrop, InDay), Days);
+			Text = FText::Format(LOCTEXT("BuyProfit", "{0}, about {1}g a day"), Text, FText::AsNumber(Profit, &OneDecimal));
+		}
+
+		// Tonight counts as the first night, so a crop has one night more than the days left.
+		const auto NextSeason = FarmCalendar::GetSeason(InDay + SeasonEnd::DaysLeft(InDay) + 1);
+		if (SeasonEnd::CanFinish(Days - 1, InDay) || InCrop.GrowsIn(NextSeason)) return Text;
+		return FText::Format(LOCTEXT("BuyTooLate", "{0}. Not ripe before the season ends"), Text);
+	}
+
+	// A choice that only says why there is nothing to choose.
+	FStationOption NothingToBuy(const FText& InLabel, const FText& InReason)
+	{
+		FStationOption Option;
+		Option.Verb = EStationVerb::Buy;
+		Option.bEnabled = false;
+		Option.Label = InLabel;
+		Option.Description = InReason;
+		return Option;
+	}
+
 	TArray<FStationOption> ShippingBinOptions(const FStationContext& InContext)
 	{
 		TArray<FStationOption> Options;
@@ -45,7 +126,7 @@ namespace FarmStationPrivate
 			if (Options.ContainsByPredicate([&Stack](const FStationOption& InOption) { return InOption.Crop == Stack.Crop; })) continue;
 
 			const int32 Count = Farmer->GetInventory().Count(Stack.Kind, Stack.Crop);
-			const int32 Value = UShippingSubsystem::GetSellPrice(Stack.Kind, Stack.Crop) * Count;
+			const int32 Value = InContext.Shipping ? InContext.Shipping->GetShipValue(Stack.Crop, Count) : 0;
 			Options[0].Count += Count;
 			Options[0].Money += Value;
 
@@ -71,25 +152,26 @@ namespace FarmStationPrivate
 		TArray<FStationOption> Options;
 		const auto* Farmer = InContext.Farmer;
 		if (!Farmer) return Options;
+		if (!IsShopOpen(InContext)) return { NothingToBuy(LOCTEXT("Closed", "Closed"), DescribeOpening(InContext)) };
 
+		const int32 Day = GetDay(InContext);
 		for (const auto* Crop : InSeeds)
 		{
-			if (!Crop) continue;
+			if (!Crop || !IsInStock(*Crop, Day)) continue;
 			for (const int32 Count : { 1, 5 })
 			{
 				auto& Option = Options.AddDefaulted_GetRef();
 				Option.Verb = EStationVerb::Buy;
 				Option.Crop = Crop;
 				Option.Count = Count;
-				Option.Money = FMath::Max(0, Crop->SeedPrice) * Count;
+				Option.Money = GetSeedPrice(*Crop, Day) * Count;
 				Option.bEnabled = Farmer->GetMoney() >= Option.Money;
 				Option.Label = FText::Format(LOCTEXT("BuyLabel", "{0} x{1}"), Crop->DisplayName, FText::AsNumber(Count));
 				Option.Detail = Money(Option.Money);
-				Option.Description = Option.bEnabled
-					? FText::Format(LOCTEXT("BuyDesc", "Ripe in {0} watered days, sells for {1} each"), FText::AsNumber(Crop->GetDaysToRipe()), Money(Crop->SellPrice))
-					: LOCTEXT("TooPoor", "Not enough money");
+				Option.Description = Option.bEnabled ? DescribeSeed(*Crop, Day) : LOCTEXT("TooPoor", "Not enough money");
 			}
 		}
+		if (Options.IsEmpty()) Options.Add(NothingToBuy(LOCTEXT("NoStock", "Nothing today"), LOCTEXT("NoStockDesc", "No seeds for this season")));
 		return Options;
 	}
 
@@ -143,6 +225,58 @@ namespace FarmStationPrivate
 			: LOCTEXT("TooPoorToRepair", "Not enough money to repair the hoe");
 		return { Repair, UpgradeOption(*Farmer, EFarmTool::Hoe), UpgradeOption(*Farmer, EFarmTool::WateringCan) };
 	}
+
+	FStationOption BankOption(EStationVerb InVerb, int32 InAmount, const FText& InLabel, bool bInEnabled, const FText& InDescription)
+	{
+		FStationOption Option;
+		Option.Verb = InVerb;
+		Option.Money = InAmount;
+		Option.Label = InLabel;
+		Option.Detail = InAmount > 0 ? Money(InAmount) : FText::GetEmpty();
+		Option.Description = InDescription;
+		Option.bEnabled = bInEnabled;
+		return Option;
+	}
+
+	TArray<FStationOption> BankOptions(const FStationContext& InContext)
+	{
+		const auto* Farmer = InContext.Farmer;
+		if (!Farmer) return {};
+
+		constexpr int32 SmallAmount = 100;
+		const auto& Accounts = Farmer->GetAccounts();
+		const int32 Gold = Accounts.Wallet.Gold;
+		const auto bInDebt = Accounts.Debt > 0;
+		TArray<FStationOption> Options;
+
+		// Savings first: a tap never takes a loan.
+		const auto SaveMore = bInDebt ? LOCTEXT("NoInterest", "Savings earn nothing while you have a debt")
+			: FText::Format(LOCTEXT("InterestDesc", "Savings earn {0}% a night, {1} at most"), FText::AsNumber(Savings::DailyInterestPercent), Money(Savings::DailyInterestCap));
+		const auto NotInWallet = LOCTEXT("NotInWallet", "You do not have that much");
+		const auto Deposit = LOCTEXT("Deposit", "Deposit");
+		Options.Add(BankOption(EStationVerb::Deposit, SmallAmount, Deposit, Gold >= SmallAmount, Gold >= SmallAmount ? SaveMore : NotInWallet));
+		Options.Add(BankOption(EStationVerb::Deposit, Gold, LOCTEXT("DepositAll", "Deposit all"), Gold > 0, Gold > 0 ? SaveMore : NotInWallet));
+
+		const auto TakeOut = LOCTEXT("WithdrawDesc", "Take it back, whenever you like");
+		const auto NotSaved = LOCTEXT("NotSaved", "Your savings are smaller than that");
+		const int32 Saved = Accounts.Savings;
+		Options.Add(BankOption(EStationVerb::Withdraw, SmallAmount, LOCTEXT("Withdraw", "Withdraw"), Saved >= SmallAmount, Saved >= SmallAmount ? TakeOut : NotSaved));
+		Options.Add(BankOption(EStationVerb::Withdraw, Saved, LOCTEXT("WithdrawAll", "Withdraw all"), Saved > 0, Saved > 0 ? TakeOut : LOCTEXT("NoSavings", "You have no savings")));
+
+		for (const int32 Amount : { 1000, Loan::MaxAmount })
+		{
+			int32 Owed = 0;
+			int32 Lent = 0;
+			Loan::Borrow(Owed, Lent, Amount);
+			Options.Add(BankOption(EStationVerb::Borrow, Amount, LOCTEXT("Borrow", "Borrow"), !bInDebt,
+				bInDebt ? LOCTEXT("OneLoan", "Pay back your debt first") : FText::Format(LOCTEXT("BorrowDesc", "You pay back {0}, whenever you like"), Money(Owed))));
+		}
+
+		const int32 Payable = FMath::Min(Accounts.Debt, Gold);
+		Options.Add(BankOption(EStationVerb::Repay, Payable, LOCTEXT("Repay", "Repay"), Payable > 0,
+			!bInDebt ? LOCTEXT("NoDebt", "You have no debt") : Payable > 0 ? LOCTEXT("RepayDesc", "Pay back all you can") : LOCTEXT("NothingToRepay", "You have no money to pay back with")));
+		return Options;
+	}
 }
 
 
@@ -156,6 +290,7 @@ namespace FarmStations
 			case EFarmStationKind::SeedStall:   return LOCTEXT("SeedStall", "Seed stall");
 			case EFarmStationKind::Bed:         return LOCTEXT("Bed", "Bed");
 			case EFarmStationKind::Workbench:   return LOCTEXT("Workbench", "Workbench");
+			case EFarmStationKind::Bank:        return LOCTEXT("Bank", "Bank");
 		}
 		return FText::GetEmpty();
 	}
@@ -169,6 +304,7 @@ namespace FarmStations
 			case EFarmStationKind::SeedStall:   return SeedStallOptions(InStallSeeds, InContext);
 			case EFarmStationKind::Bed:         return BedOptions(InContext);
 			case EFarmStationKind::Workbench:   return WorkbenchOptions(InContext);
+			case EFarmStationKind::Bank:        return BankOptions(InContext);
 		}
 		return {};
 	}
@@ -191,6 +327,14 @@ namespace FarmStations
 				break;
 			}
 			case EFarmStationKind::SeedStall:
+				if (!IsShopOpen(InContext))
+				{
+					Description.Lines.Add(DescribeOpening(InContext));
+				}
+				else if (const int32 Percent = ShopSale::DiscountPercent(GetDay(InContext)))
+				{
+					Description.Lines.Add(FText::Format(LOCTEXT("SaleDay", "Sale today: {0}% off"), FText::AsNumber(Percent)));
+				}
 				break;
 			case EFarmStationKind::Workbench:
 				if (Farmer)
@@ -198,6 +342,13 @@ namespace FarmStations
 					Description.Lines.Add(FText::Format(LOCTEXT("HoeWear", "Hoe {0} / {1}"),
 						FText::AsNumber(Farmer->GetHoeWear().Durability), FText::AsNumber(Farmer->GetHoeWear().Max)));
 				}
+				break;
+			case EFarmStationKind::Bank:
+				if (!Farmer) break;
+				Description.Lines.Add(FText::Format(LOCTEXT("BankSavings", "Savings: {0}"), Money(Farmer->GetAccounts().Savings)));
+				Description.Lines.Add(FText::Format(LOCTEXT("BankDebt", "Debt: {0}"), Money(Farmer->GetAccounts().Debt)));
+				Description.Lines.Add(FText::Format(LOCTEXT("BankIncome", "Earned this season: {0}"), Money(Farmer->GetAccounts().GetSeasonIncome(GetDay(InContext)))));
+				Description.Lines.Add(FText::Format(LOCTEXT("BankTax", "Season tax so far: {0}"), Money(Farmer->GetAccounts().GetTaxSoFar(GetDay(InContext)))));
 				break;
 			case EFarmStationKind::Bed:
 				if (InContext.DayCycle) Description.Lines.Add(FText::Format(LOCTEXT("BedDay", "Day {0}"), FText::AsNumber(InContext.DayCycle->GetDay())));
@@ -213,6 +364,14 @@ namespace FarmStations
 					Description.Lines.Add(XpLeft > 0
 						? FText::Format(LOCTEXT("BedLevel", "Level {0}, {1} experience to the next"), Level, FText::AsNumber(XpLeft))
 						: FText::Format(LOCTEXT("BedMaxLevel", "Level {0}"), Level));
+				}
+				if (Farmer && SeasonEnd::DaysLeft(GetDay(InContext)) == 0)
+				{
+					// The night sells the bin before it takes the tax.
+					const int32 Tax = Farmer->GetAccounts().GetTaxSoFar(GetDay(InContext), InContext.Shipping ? InContext.Shipping->GetBinValue() : 0);
+					Description.Lines.Add(Tax > 0
+						? FText::Format(LOCTEXT("BedTax", "The season ends tonight: {0} of tax"), Money(Tax))
+						: LOCTEXT("BedNoTax", "The season ends tonight: no tax this time"));
 				}
 				// The forecast lives on the bed: it is what the farmer weighs before ending the day.
 				if (InContext.Weather && InContext.Weather->HasSeed())
@@ -264,6 +423,10 @@ namespace FarmStations
 			}
 			case EStationVerb::Repair:  return Farmer->RepairHoe();
 			case EStationVerb::Upgrade: return Farmer->UpgradeTool(InOption.Tool);
+			case EStationVerb::Deposit:  return Farmer->Deposit(InOption.Money);
+			case EStationVerb::Withdraw: return Farmer->Withdraw(InOption.Money);
+			case EStationVerb::Borrow:   return Farmer->Borrow(InOption.Money);
+			case EStationVerb::Repay:    return Farmer->Repay(InOption.Money) > 0;
 		}
 		return false;
 	}
@@ -273,6 +436,8 @@ namespace FarmStations
 AFarmStation::AFarmStation()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	// The third day of the week.
+	Hours.ClosedWeekday = 2;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
@@ -327,6 +492,7 @@ FStationContext AFarmStation::MakeContext(UFarmerComponent* InFarmer) const
 	Context.Shipping = GetWorld() ? GetWorld()->GetSubsystem<UShippingSubsystem>() : nullptr;
 	Context.DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	Context.Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	if (Kind == EFarmStationKind::SeedStall && bKeepsHours) Context.Hours = Hours;
 	return Context;
 }
 
@@ -367,6 +533,10 @@ void AFarmStation::BuildLook()
 		case EFarmStationKind::Workbench:
 			Shape(Body, Cube, FVector(0.0, 0.0, 27.5), FVector(0.8, 0.5, 0.55), FLinearColor(0.5f, 0.36f, 0.2f));
 			Shape(Top, Cube, FVector(0.0, 0.0, 60.0), FVector(0.95, 0.65, 0.1), FLinearColor(0.35f, 0.37f, 0.4f));
+			break;
+		case EFarmStationKind::Bank:
+			Shape(Body, Cube, FVector(0.0, 0.0, 45.0), FVector(0.7, 0.55, 0.9), FLinearColor(0.52f, 0.53f, 0.56f));
+			Shape(Top, Cube, FVector(0.0, 0.0, 95.0), FVector(0.8, 0.65, 0.1), FLinearColor(0.85f, 0.62f, 0.15f));
 			break;
 	}
 }
