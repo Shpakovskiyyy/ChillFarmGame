@@ -90,7 +90,7 @@ FPlankLook MenuPlankRules::GetTargetLook(EPlankState InState)
 {
 	switch (InState)
 	{
-	case EPlankState::Hover: return { HoverTint, 0.f, HoverGlow, 0.f, 0.f };
+	case EPlankState::Hover: return { HoverTint, 0.f, HoverGlow, 0.f };
 	case EPlankState::Pressed: return { PressedTint, 0.f, 0.f, PressedPitch };
 	case EPlankState::Disabled: return { DisabledTint, DisabledGrey, 0.f, 0.f };
 	default: return {};
