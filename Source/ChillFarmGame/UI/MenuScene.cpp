@@ -4,6 +4,8 @@
 #include "Animation/AnimationAsset.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -52,6 +54,34 @@ AMenuScene* AMenuScene::ShowRandom(const UObject* InWorldContext, APlayerControl
 
 	if (Shown && InController) InController->SetViewTarget(Shown);
 	return Shown;
+}
+
+void AMenuScene::HideAll(const UObject* InWorldContext)
+{
+	TArray<AActor*> Found;
+	UGameplayStatics::GetAllActorsOfClass(InWorldContext, AMenuScene::StaticClass(), Found);
+	for (auto* Actor : Found) CastChecked<AMenuScene>(Actor)->SetShown(false);
+}
+
+void AMenuScene::SetUp(USkeletalMesh* InMesh, UAnimationAsset* InAnimation, double InFarmerYaw, const FTransform& InCamera)
+{
+	Farmer->SetSkeletalMeshAsset(InMesh);
+	Farmer->SetRelativeRotation(FRotator(0.0, InFarmerYaw, 0.0));
+	FarmerAnimation = InAnimation;
+	Camera->SetRelativeTransform(InCamera);
+}
+
+UStaticMeshComponent* AMenuScene::GiveTool(UStaticMesh* InMesh, FName InBone, const FTransform& InHold)
+{
+	if (!InMesh) return nullptr;
+
+	auto* Tool = NewObject<UStaticMeshComponent>(this);
+	Tool->SetStaticMesh(InMesh);
+	Tool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Tool->SetupAttachment(Farmer, InBone);
+	Tool->SetRelativeTransform(InHold);
+	Tool->RegisterComponent();
+	return Tool;
 }
 
 void AMenuScene::SetShown(bool bInShown)

@@ -10,6 +10,7 @@
 #include "FarmlandRevert.h"
 #include "FarmTool.h"
 #include "FishLog.h"
+#include "SavedLand.h"
 #include "TileData.h"
 #include "VillageLife.h"
 #include "WildSubsystem.h"
@@ -382,4 +383,8 @@ public:
 	// Days in a row something was shipped.
 	UPROPERTY()
 	int32 ShippingStreak = 0;
+
+	// The land around the player, for the main menu only. Loading does not read it.
+	UPROPERTY()
+	FSavedLand Land;
 };

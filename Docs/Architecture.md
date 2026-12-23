@@ -152,6 +152,8 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 | `WaterBanks` | Bank corners (land touches, the map edge is water), distances along and across tiles, the cap, chunks agreeing on their shared corners, the land neighbour mask (both banks of a narrow river, the map edge), the water instances' custom data layout |
 | `TerrainStats` | The terrain numbers: flat and raised land, cliff edges, flat areas, farm sites and non-overlapping farm plots, largest flat square, distance to the edge of a terrace |
 
+`ChillFarmGame.UI.MenuFarm` covers the farm behind the menu (D75): the window around the player, the land's round trip and refusal of broken data, a shown farm never being saved, and where the farmer and the camera go.
+
 `ChillFarmGame.Farming.Crops` covers the farming loop: growth rules (stage days, dry nights, regrow), planting and harvesting through `UCropSubsystem` (farmland only, once per tile, crops dropped with their farmland or the map), and the day cycle (watered crops grow before the land dries, one visual update per night, the placeholder crop ripens in its days to ripe).
 
 `ChillFarmGame.Farming.Farmer` covers the farmer (D21): inventory counts, order and removal, each tool doing only its own action, the tool slots and the fallback to the hand when seeds run out, the farmer's save round trip and dropping items of missing crops, and the radial menu's direction-to-slice math, plus the tile wheel's parts (D22): the allowed actions in loop order, watered days until ripe, and the tile description (surface and slopes, crop stage or ripe, watered or dry, soil only where things grow); and money and stations (D23): only produce ships, the night pays the bin out, spending refuses when short, the bin's, stall's and bed's choices and what they do, money in the save (older saves keep the starting money). `ChillFarmGame.Farming.FarmerRules` covers energy costs and clock hours as seconds. `ChillFarmGame.Farming.FarmerAbility` covers what needs the ability system (D45), each test in its own small game world (`FFarmerTestWorld`): energy and its limits, farm actions and their cost, refusing when tired, effects running out, the night, effects in the save, and the rules of D46: bedtime energy, sprinting, the carried load, upgraded tools, the can's water and a broken hoe.
@@ -1003,6 +1005,21 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - `CFG.Farming.RotCrops` and then `CFG.Farming.NextDay` show it.
   - A seedling can come up in an empty bed beside the fallen crop. So the tile wheel has "Dig up" (`EFarmAction::DigUp`) for every crop that still grows: with the hoe, for the energy and wear of tilling. The seed is lost and the field stays.
   - Digging up is never a tap or the hoe's own action, like spreading compost: a stray click must not destroy a crop. Ripe and rotten crops are harvested instead.
+
+### D75. The menu shows the land around the last save
+
+- **The save carries the picture.** `FSavedLand` holds the tiles, resources, stations and villages of the player's chunk and four chunks around it, compressed. Loading the farm never reads it, the map still comes from the seed. The menu puts it into a grid of the full map size with the rest not generated, so every saved coordinate stays valid and no world is generated.
+- **The game's own map is streamed in behind the menu** for its sky, light, fog, toon look and tile grid (`AMenuFarm`). Its generator is only started by the game mode, so it stays idle. The menu map's sun and sky go when it appears.
+- **The menu can never save.** Its world holds a piece of the farm, so `AMenuGameMode::InitGame` makes `UFarmSaveSubsystem` read-only before anything is shown, and the clock stands still.
+- **A save from before sunrise is shown a little after it** on the same morning. The game saves itself at 6:00, in the dark, and nothing could be made out. Point lights do not show under the toon look, so a lantern was no way out.
+- **The farmer** stands within six tiles of the player: at a ripe crop, else a growing one (not in the rain), else by the water, else resting (`MenuFarmRules`). The camera looks from the clear side that shows most of the farm. By the water they fish: `A_Farmer_Fish` is the idle clip with the right arm solved to hold a rod (`.claude/scripts/ue_create_farmer_fish_clip.py`), and the line follows the rod's tip. The float goes to the nearest water the camera sees over the near bank, up to 12 tiles out, and the farmer turns a little to it, with the rod still in the picture, and by water too narrow for that they rest instead (`FindSeenCast`). Plants that would cover the float are left out like those before the signpost.
+- **Nothing growing hides the signpost.** Ground cover taller than the line of sight to the planks, the lens or the farmer's legs is left out (`MenuFarmRules::GetCoverLimit`, given to the fill as a ceiling), so grass stays and reeds go.
+- **Villagers keep clear of the farmer.** One who would stand beside them or before the camera is not shown (`AVillage::SetKeptFree`). Weeds count against a view too, and are saved land like the crops.
+- **The land goes on to the horizon.** The menu draws 80 m of detailed ground. `MenuHorizon` lays a coarse sheet beyond it that repeats whatever is at the saved land's border, so a farm at the map's edge has land or sea behind it. A view with real land in it is still preferred.
+- **Cooking:** the farmer's clips and the rod are loaded by path, so their folders are in `DirectoriesToAlwaysCook`. So are `World/Materials` and `Rendering` since the first packaged run of the menu (2026-12-23): the ground, the water, the wind lines and the snow trail were missing from every packaged game.
+- **Check:** `ChillFarmGame.UI.MenuFarm`; `CFG.Menu.Continue` opens the saved farm without a mouse.
+- **Without a picture** (no save, an older save, no clear view) the menu shows the placed scenes as before.
+- **New Game and Continue open `GenerationTest`.** They used to open `CFG_TestMap`, which has no generator.
 
 ### D76. Days that differ, and villagers who meet
 

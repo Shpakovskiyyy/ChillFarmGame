@@ -9,6 +9,7 @@
 #include "FarmSaveSubsystem.generated.h"
 
 class UCropSubsystem;
+class UCropType;
 class UDayCycleSubsystem;
 class UFarmSaveGame;
 class UFarmlandRevertSubsystem;
@@ -18,6 +19,7 @@ class UPlaceableSubsystem;
 class UResourceSubsystem;
 class UTileWorldSubsystem;
 class UVillageSubsystem;
+struct FSavedCrop;
 struct FTileChange;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmSave, Log, All);
@@ -112,15 +114,28 @@ public:
 	// for this map, which is then where the player should spawn.
 	bool LoadOnStart(FTransform& OutPlayerTransform);
 
+	// Null when the slot is empty or holds something else.
+	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
+
 	static uint32 HashTiles(TConstArrayView<FTileData> InTiles);
 
+public:
+	// Refuses every save from now on. The menu's world holds only a piece of the farm, and must never write it
+	// over the real one.
+	void SetReadOnly() { bReadOnly = true; }
+
+	// Puts the land the save carries into this world as a picture, with what stands and grows on it, and holds
+	// the clock at the saved moment. Only in a read-only world. False, with the world untouched, when the save
+	// carries none.
+	bool ShowLand(const UFarmSaveGame& InSave);
+
 private:
+	void CaptureLand(const FVector& InPlayer, UFarmSaveGame& OutSave) const;
+	void RestoreCrops(const UFarmSaveGame& InSave, TFunctionRef<void(const FSavedCrop&, const UCropType&)> InOnRefused);
 	void HandleTileChanged(const FTileChange& InChange);
 	void HandleWorldRebuilt();
 	void HandleWorldCleared();
 	void HandleDayStarted(int32 InDay);
-
-	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
 
 	// Logs a load, and after a migration keeps the save as it was in a slot of its own: the next autosave
 	// writes over the one it came from.
@@ -145,4 +160,5 @@ private:
 	TMap<FIntPoint, FTileData> GeneratedTiles;
 
 	uint32 GeneratedMapHash = 0;
+	bool bReadOnly = false;
 };

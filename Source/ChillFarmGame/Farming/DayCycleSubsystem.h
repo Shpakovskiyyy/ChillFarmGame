@@ -74,6 +74,9 @@ public:
 	// Runs the night and starts the next day.
 	void StartNextDay();
 
+	// Holds the clock where it is (the main menu shows one moment of the farm).
+	void SetStopped(bool bInStopped) { bStopped = bInStopped; }
+
 public:
 	FOnNight OnNight;
 	FOnDayStarted OnDayStarted;
@@ -82,6 +85,7 @@ private:
 	int32 Day = 1;
 	float SecondsIntoDay = 0.f;
 	float RestoredTimeOfDay01 = 0.f;
+	bool bStopped = false;
 
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 	TWeakObjectPtr<UCropSubsystem> Crops;
