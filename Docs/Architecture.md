@@ -778,7 +778,7 @@ With regions off the field is empty, a neutral profile answers, and the map matc
   - **Roads:** the Village Roads pass runs after Villages. The first village's road goes all the way to the farm; the others join the farm's road network. Farm sites that a new road crosses are dropped.
   - **Nothing is saved.** Villages follow from the seed, like weather. `UVillageSubsystem` lays the buildings out after the map is hashed and keeps resources off the tiles around each door and the well: an oak one tile further out still blocked a stall.
   - **Old saves** (`WorldVersion` 3): a saved field under a building is dropped and its crop comes back as a seed.
-  - **In the world:** `AVillage` spawns boxes sized to their footprints, the stall and three villagers. The stall is an `AFarmStation` with opening hours, so buying, prices and money are the farm's own (D47). `FShopCounter` is not used: it would have been a second wallet.
+  - **In the world:** `AVillage` spawns boxes sized to their footprints, the stall and the villagers (three then, six since D72). The stall is an `AFarmStation` with opening hours, so buying, prices and money are the farm's own (D47). `FShopCounter` is not used: it would have been a second wallet.
   - **Villagers** stand where `VillagerPosts` puts them for the day, hour and rain, and are hidden while indoors. `VillageSchedule::GetShopHours` is read by the stall and the villagers, so both have the third day of the week off.
 - **Testing:** `CFG.Village.Report`, `.GoToStall [N]`, `.GoToWell [N]`, `.Buy` and `.SetTime D H`.
 - **Cost:** existing seeds get other maps. Villagers have no collision. They jumped between places until D68. The stall stays open while its seller is at lunch. The boxes do not use the see-through cut. Grass may grow at doors.
@@ -902,7 +902,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 ### D68. Villagers walk
 
 - **The schedule is unchanged** (`VillageSchedule`, `VillagerPosts`). When a villager's post changes, `AVillage` sends them there instead of moving them. Nothing is saved.
-- **The way** is an A* search over the tiles around its two ends (`VillageWalk::FindRoute`): eight directions, no cut corners, roads first, farmland last. When something is put in the way, they look for another. With no way at all they are moved, as before.
+- **The way** is an A* search over the tiles around its two ends (`VillageWalk::FindRoute`): eight directions, no cut corners, roads first, farmland last. When something is put in the way, they look for another. The search goes 48 tiles around the two ends: some shops lie across a stream, 60 to 90 tiles on foot. With no way at all they are moved, as before. `CFG.Village.Routes` tells how far everyone walks and who has no way.
 - **On time:** villagers leave for work early, by an estimate of the walk and at most half an hour, so somebody stands at the shop when it opens. Everything else they leave for when the hour comes.
 - **When the clock is set** instead of running on (a save, a night, `SetTime`), they are at their places at once.
 - **Meeting the farmer:** a walker stops for a farmer within two tiles and turns to them, for up to 8 seconds. After that they walk on until the farmer has been away. This makes them possible to talk to on the way. Someone standing also turns to a farmer nearby.
@@ -912,13 +912,13 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 
 ### D69. Generated people and what they say
 
-- **People:** `VillagePeople::Make` gives each of the three villagers a name, an age, two traits, a past, a want, a secret and a tie to each of the others, from the seed alone. Jobs, birthdays and gift tastes are the same in every world. There are always two rivals and two old friends, for the stories to come.
+- **People:** `VillagePeople::Make` gives each villager a name, an age, two traits, a past, a want, a secret and a tie to each of the others, from the seed alone. Jobs, birthdays and gift tastes are the same in every world. There are always two rivals and two old friends, for the stories to come.
 - **Known by hearts:** the panel shows the name and job at once, traits from one heart and the past from two. Wants are told from two hearts and secrets from four.
 - **Lines** are a table in `VillagerLines.cpp`: a text and what has to be true for it (`FVillagerLine`). The line that is most about the moment is said first, events before weather before character. Chance decides between equals, the same after a reload. Edit the texts freely, but never an id: saves know lines by it.
 - **Not repeating:** `FVillageLife::Heard` remembers when each line was said. A line rests for 14 days, stories about themselves for 56. After three new lines in a day a villager repeats the last one. Older saves load with nothing heard.
 - **Moments** are gathered in `VillageStation`: weather, season, festivals, birthdays, gifts, their own order, long absence, tiredness and the best crop of last night. That last one is not saved, so it is not mentioned after a load.
 - **Messages** stay longer the longer they are. They wrap above the tool panel, and a villager's line has at most a hundred letters.
-- **Not done:** the noticeboard, letters and the journal still name villagers by their job. Looks do not follow the person.
+- **Not done:** the noticeboard, letters and the journal still name villagers by their job. Looks follow the job, not the person.
 - **Check:** `CFG.Village.People`, then `CFG.Village.Talk N` a few times on different days.
 
 ### D70. What villagers remember and pass on
@@ -939,9 +939,20 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **When:** a talk begins a story that fits when none is running and the last one ended five days ago or more. Which one follows from the seed and the number of stories told. Every world can play all of them, because it always has two rivals and two old friends.
 - **The three so far:** the ladder (two rivals; the farmer takes a side or makes peace), the surprise (a party for an old friend; keep the secret or not) and an old dream (what a villager wants, once for each of them).
 - **Endings** give friendship, and may change what the two are to each other for good: `VillageStories::GetPeople` applies them on top of `VillagePeople::Make`. Ask it for the people, not `Make`, wherever ties matter. News then also travels by the new tie.
-- **Finding the way:** the noticeboard shows the story and what to do next, and so does the panel of the villager it waits for. A step's line comes before everything else, also when the day's three lines are used up. The third villager comments, and all three speak of it afterwards.
+- **Finding the way:** the noticeboard shows the story and what to do next, and so does the panel of the villager it waits for. A step's line comes before everything else, also when the day's three lines are used up. The other villagers comment, and speak of it afterwards.
 - **Saved** in `FVillageLife::Stories`: who plays, the step, its day and the answer. Never change a story's id or the order of its steps. A running story that has left the book is dropped.
 - **Check:** `CFG.Village.Story` logs them, `CFG.Village.Story Next [answer]` begins one or does its step for free.
+
+### D72. Six villagers
+
+- **Who:** the storekeeper, the seed seller and the blacksmith are joined by a feed seller, a weaver and a gardener. Six is what friendships and their save already had room for. The numbers are in `VillageSchedule`.
+- **Where they work:** the feed seller at the feed store, which stood empty until now (it sells nothing yet). The weaver and the gardener have no shop: they work outside their own house and go in when it rains. No building was added, so existing worlds keep their villages.
+- **A door on a slope or by the water:** its shopkeeper stands on the nearest free tile around the shop. Before, they stayed home all day. In the home village of seed 5 the storekeeper walks 67 tiles from the square, more than an hour on the clock, so they hardly get a lunch break.
+- **Homes:** two or three houses hold all six, so up to three share one.
+- **People:** with six, no two have the same past, and ties are mostly neighbours. Two rivals and two old friends are still certain. Existing worlds keep names and ages; pasts, wants, secrets and ties are dealt anew.
+- **Stories:** which story comes next is chosen first, then who plays it. Otherwise the dream, which anyone can play, would crowd out the others. A world now has eight in all.
+- **Looks:** mannequins in two figures, tinted by job, until there are approved models.
+- **One more villager** needs: a number in `VillageSchedule`, a name and tastes in `VillageLife`, a colour in `Village.cpp`, lines in `VillagerLines.cpp`, and more room in `VillageFriends`.
 
 ## 5. What I deliberately did not change
 
@@ -993,7 +1004,7 @@ Ordered so each step is visible and testable on its own, and nothing already wor
      6. **Waterfalls (with bridges).** Where a river drops a level, a toon waterfall mesh with scrolling streaks and a foam ring at its foot, placed by the visual grid like slope pieces.
      - **Check:** the 1024 × 1024 test map in PIE at the game camera height: the banks read from above, no seams at tile or chunk borders, frame time within 0.5 ms of before.
 4. **Roads and farm sites.** First version done (D19): distance fields, scored and spaced farm sites, an A* Roads pass joining the best sites and the map edge, a Farm Sites pass and a check over 12 seeds at 1024 x 1024, and the inspector's Farm sites section, where the farm is picked and where play then starts. Next: a site selection screen in the game itself (the same data, shown to the player before the first day), bridges so roads can cross rivers, wider roads (they are one tile wide now; main roads two to three tiles, small paths one), roads that also join villages and points of interest once those exist, and smoother road curves.
-5. **Villages and points of interest (first version, D48).** Villagers walk since D68. They have names and things to say since D69, remember and pass on what the farmer does since D70, and have stories since D71. Still to come: real models, the other shops, more villagers and stories. The plan was: villages placed by generation like farm sites (scored places near roads and water, spaced apart), with buildings, shops and shopkeepers (NPCs with a home, a shop and opening hours). Roads join the villages and the farm. Buildings and NPCs are sparse objects keyed by tile, like crops, never inside `FTileData`.
+5. **Villages and points of interest (first version, D48).** Villagers walk since D68. They have names and things to say since D69, remember and pass on what the farmer does since D70, and have stories since D71. There are six of them since D72. Still to come: real models, the other shops, more stories. The plan was: villages placed by generation like farm sites (scored places near roads and water, spaced apart), with buildings, shops and shopkeepers (NPCs with a home, a shop and opening hours). Roads join the villages and the farm. Buildings and NPCs are sparse objects keyed by tile, like crops, never inside `FTileData`.
 6. **Gameplay edits.** Tilling, watering, planting, growth and harvest are in (`TileFarming`, `UCropSubsystem`, `UDayCycleSubsystem`, right mouse, D18). The farmer's inventory, tools, energy and the radial tool wheel are in (D21). The tile wheel with tile and crop info is in (D22). Money, the shipping bin, the seed stall and the bed are in (D23). Next: crop assets with real art and icons, more crops in the stall, then building. All through `UTileWorldSubsystem::MutateTile` with `ETileMutationSource::Gameplay`. Keep crops, buildings and items out of `FTileData`: they are sparse objects keyed by tile coordinate in their own systems, which listen to tile changes.
 7. **Saving.** First version done (D20): the generated map's hash plus the tiles that differ from it, crops, day and player, autosaved every morning and loaded when play starts. The farmer's inventory, energy and tool are saved too (D21). Next: the chosen farm site in the save once it exists at runtime, several slots in a menu, and a migration for saves when generation changes (re-apply tiles whose generated value did not change).
 8. **Scale.** The target is a big world with high mountains: larger maps, higher per-biome `MaxLevel` for mountains, tuned with the terrain report at the real map size once generation is complete.

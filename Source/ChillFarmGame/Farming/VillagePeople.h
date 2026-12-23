@@ -52,6 +52,7 @@ enum class EVillagerTie : uint8
 	OldFriends,
 	Rivals,
 	Cousins,
+	// Last: the usual one, when nothing more is to be said (VillagePeople::Make).
 	Neighbours,
 	Count,
 };
@@ -88,7 +89,7 @@ namespace VillagePeople
 	inline constexpr int32 YoungestAge = 24;
 	inline constexpr int32 OldestAge = 68;
 
-	// No two share a name. Among three or more there are always two rivals and two old friends.
+	// No two share a name or a past. Wants and secrets are shared only once all are given out. Among three or more there are always two rivals and two old friends.
 	CHILLFARMGAME_API FVillageCast Make(int32 InSeed);
 
 	// For the panel above the wheel.

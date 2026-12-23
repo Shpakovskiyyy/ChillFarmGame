@@ -15,6 +15,7 @@
 #include "ItemType.h"
 #include "TileWorldSubsystem.h"
 #include "VillageLifeSubsystem.h"
+#include "VillageSchedule.h"
 #include "VillageStation.h"
 #include "VillageStories.h"
 #include "VillagerTalk.h"
@@ -176,8 +177,8 @@ void FVillageStoriesSpec::Define()
 				}
 				TestTrue(TEXT("Over"), !Life.Stories.IsEmpty() && Life.Stories.Last().bDone);
 				TestEq(*this, TEXT("All of them"), Told.Num(), VillageStories::GetBook().Num());
-				// The dream once for each of the three.
-				TestEq(*this, TEXT("Told"), Life.Stories.Num(), VillageStories::GetBook().Num() + 2);
+				// The dream once for each of them.
+				TestEq(*this, TEXT("Told"), Life.Stories.Num(), VillageStories::GetBook().Num() - 1 + VillageSchedule::VillagerCount);
 			}
 		});
 

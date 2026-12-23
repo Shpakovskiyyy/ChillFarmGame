@@ -10,16 +10,20 @@ namespace VillagePostsPrivate
 		FIntPoint(1, 1), FIntPoint(-1, 1), FIntPoint(-1, -1), FIntPoint(1, -1),
 	};
 
-	// The workplace of each villager, in villager order.
+	// The workplace of each shopkeeper, in villager order.
 	constexpr EVillageBuildingKind WorkplaceKinds[] = {
 		EVillageBuildingKind::GeneralStore,
 		EVillageBuildingKind::SeedStall,
 		EVillageBuildingKind::Smithy,
+		EVillageBuildingKind::FeedStore,
 	};
-	static_assert(UE_ARRAY_COUNT(WorkplaceKinds) == VillagePosts::VillagerCount);
+	static_assert(UE_ARRAY_COUNT(WorkplaceKinds) == VillageSchedule::ShopkeeperCount);
 
+	// None for those without a shop.
 	const FVillageBuilding* FindWorkplace(int32 InVillager, const FVillagePlan& InPlan)
 	{
+		if (InVillager >= VillageSchedule::ShopkeeperCount) return nullptr;
+
 		const auto Kind = WorkplaceKinds[InVillager];
 		return InPlan.Buildings.FindByPredicate([Kind](const FVillageBuilding& Building) { return Building.Kind == Kind; });
 	}
@@ -32,26 +36,56 @@ namespace VillagePostsPrivate
 			&& Tile->Height == InCentreHeight && !Tile->HasFlag(ETileFlags::Occupied);
 	}
 
-	// Indoors, at the door of their house. The houses are shared out in building order. Without houses it
-	// is the workplace, and without that the middle of the village.
-	FVillagerPost GetHomePost(int32 InVillager, const FVillagePlan& InPlan)
+	// The houses are shared out in building order. Null in a village without any.
+	const FVillageBuilding* FindHouse(int32 InVillager, const FVillagePlan& InPlan)
 	{
 		TArray<const FVillageBuilding*> Houses;
 		for (const auto& Building : InPlan.Buildings) if (Building.Kind == EVillageBuildingKind::House) Houses.Add(&Building);
 
-		const auto* Home = Houses.IsEmpty() ? FindWorkplace(InVillager, InPlan) : Houses[InVillager % Houses.Num()];
+		return Houses.IsEmpty() ? nullptr : Houses[InVillager % Houses.Num()];
+	}
+
+	// Indoors, at the door of their house. Without houses it is the workplace, and without that the middle of the village.
+	FVillagerPost GetHomePost(int32 InVillager, const FVillagePlan& InPlan)
+	{
+		const auto* House = FindHouse(InVillager, InPlan);
+		const auto* Home = House ? House : FindWorkplace(InVillager, InPlan);
 		return { true, Home ? VillagePosts::GetDoorTile(*Home) : InPlan.Centre };
 	}
 
-	// In front of their workplace, or at home when nobody can stand there.
+	// The tile around a building that is nearest to its door and can be stood on: the door tile itself
+	// unless that is a slope, water or taken.
+	TOptional<FIntPoint> FindTileAtDoor(const FVillageBuilding& InBuilding, const FTileGrid& InGrid, uint8 InCentreHeight)
+	{
+		const auto Door = VillagePosts::GetDoorTile(InBuilding);
+		const auto End = InBuilding.NW + InBuilding.Size;
+		TOptional<FIntPoint> Best;
+		int32 BestDistance = MAX_int32;
+		for (int32 Y = InBuilding.NW.Y - 1; Y <= End.Y; ++Y)
+		{
+			for (int32 X = InBuilding.NW.X - 1; X <= End.X; ++X)
+			{
+				const FIntPoint Tile(X, Y);
+				const auto bInside = X >= InBuilding.NW.X && Y >= InBuilding.NW.Y && X < End.X && Y < End.Y;
+				const int32 Distance = (Tile - Door).SizeSquared();
+				if (bInside || Distance >= BestDistance || !IsStandable(InGrid, Tile, InCentreHeight)) continue;
+
+				Best = Tile;
+				BestDistance = Distance;
+			}
+		}
+		return Best;
+	}
+
+	// In front of their shop, or of their house without one. Or at home when nobody can stand there.
 	FVillagerPost GetWorkPost(int32 InVillager, const FVillagePlan& InPlan, const FTileGrid& InGrid, uint8 InCentreHeight)
 	{
-		const auto* Workplace = FindWorkplace(InVillager, InPlan);
+		const auto bShopkeeper = InVillager < VillageSchedule::ShopkeeperCount;
+		const auto* Workplace = bShopkeeper ? FindWorkplace(InVillager, InPlan) : FindHouse(InVillager, InPlan);
 		if (!Workplace) return GetHomePost(InVillager, InPlan);
 
-		const auto Door = VillagePosts::GetDoorTile(*Workplace);
-		if (!IsStandable(InGrid, Door, InCentreHeight)) return GetHomePost(InVillager, InPlan);
-		return { false, Door };
+		const auto Tile = FindTileAtDoor(*Workplace, InGrid, InCentreHeight);
+		return Tile ? FVillagerPost{ false, *Tile } : GetHomePost(InVillager, InPlan);
 	}
 
 	// Each villager has their own free tile around the well. With too few of them, they stay home.

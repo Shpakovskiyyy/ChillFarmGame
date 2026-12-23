@@ -27,7 +27,7 @@ struct FVillageOrder
 
 // What the farmer has done in the village they live near: friendships, orders filled, money given. Saved as it is.
 //
-// Only that village's three people can be befriended (0 Keeper, 1 SeedSeller, 2 Blacksmith, as in VillageSchedule).
+// Only that village's people can be befriended, numbered as in VillageSchedule.
 // Everything else about the village follows from the seed and the day (VillageLife).
 USTRUCT()
 struct CHILLFARMGAME_API FVillageLife

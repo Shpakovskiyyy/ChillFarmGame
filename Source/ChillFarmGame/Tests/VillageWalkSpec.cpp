@@ -87,6 +87,16 @@ void FVillageWalkSpec::Define()
 			TestFalse(TEXT("through a wall"), VillageWalk::FindRoute(Grid, FIntPoint(5, 5), FIntPoint(15, 5)).bFound);
 		});
 
+		It("goes a long way around a stream, as far as the search reaches", [this]()
+		{
+			// The stream ends 40 tiles below the two banks.
+			FTileGrid Grid(MakeLayout(WalkMapSize, WalkMapSize * 2));
+			SetWalkTiles(Grid, FIntPoint(0, 0), FIntPoint(WalkMapSize - 1, WalkMapSize * 2 - 1), FTileMutation().SetType(ETileType::Grass).SetBiome(EBiomeType::Plains));
+			SetWalkTiles(Grid, FIntPoint(10, 0), FIntPoint(10, 41), FTileMutation().SetType(ETileType::Water));
+			TestTrue(TEXT("around the stream"), VillageWalk::FindRoute(Grid, FIntPoint(9, 2), FIntPoint(11, 2)).bFound);
+			TestFalse(TEXT("with a short search"), VillageWalk::FindRoute(Grid, FIntPoint(9, 2), FIntPoint(11, 2), 16).bFound);
+		});
+
 		It("does not lead over water, up a cliff or off the map", [this]()
 		{
 			auto Water = MakeWalkMap();

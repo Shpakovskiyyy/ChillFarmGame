@@ -1,10 +1,11 @@
 // Dev console commands for checking the villages in a running game without a hand on the mouse:
 //   CFG.Village.Report         the clock, the money, and per village: its buildings, the road from the farm,
 //                              the villagers and the stall; then friends and orders
+//   CFG.Village.Routes         how far everyone walks from the square to work, and who has no way there
 //   CFG.Village.GoToStall [N]  puts the farmer at the counter of village N's stall (0 is the first)
 //   CFG.Village.GoToWell [N]   puts the farmer a few tiles from village N's well
 //   CFG.Village.Buy            taps the nearest stall, through the same checks as the player's own tap
-//   CFG.Village.Talk N         talks to villager N (0..2) of the home village, walking up to them
+//   CFG.Village.Talk N         talks to villager N (0..5) of the home village, walking up to them
 //   CFG.Village.People         who lives in the home village: names, traits, pasts, wants, secrets and ties
 //   CFG.Village.News           what each of them knows of the farmer's deeds today, and who told them
 //   CFG.Village.Story [Next N] the stories so far; Next begins one or does its step, with answer N
@@ -38,6 +39,8 @@
 #include "VillagePeople.h"
 #include "VillageStories.h"
 #include "VillageStation.h"
+#include "VillageWalk.h"
+#include "VillagerPosts.h"
 #include "WeatherSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
@@ -231,6 +234,42 @@ namespace VillageDebugPrivate
 			UE_LOG(LogCFGVillageDebug, Display, TEXT("Village %d at (%d, %d): road from the farm %d tiles, stall %s, villagers%s, buildings%s"),
 				Index, Plan.Centre.X, Plan.Centre.Y, MeasureRoad(*InWorld, Tiles->GetGrid(), Plan.Centre),
 				!Stall ? TEXT("missing") : Stall->IsOpen() ? TEXT("open") : TEXT("closed"), *Posts, *Buildings);
+		}
+	}
+
+	// How far each villager walks from the square to work, and with how wide a search the way is found.
+	void Routes(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		if (!Tiles || !Tiles->HasTiles()) return;
+
+		constexpr int32 OpenDay = 2;
+		constexpr float WorkHour = 10.f;
+		constexpr float LunchHour = 12.5f;
+		const auto& Grid = Tiles->GetGrid();
+		const auto Villages = FindVillages(InWorld);
+		for (int32 Index = 0; Index < Villages.Num(); ++Index)
+		{
+			const auto& Plan = Villages[Index]->GetPlan();
+			const auto Square = VillagePosts::GetPosts(Plan, Grid, OpenDay, LunchHour, false);
+			const auto Work = VillagePosts::GetPosts(Plan, Grid, OpenDay, WorkHour, false);
+			FString Ways;
+			for (int32 Villager = 0; Villager < Work.Num(); ++Villager)
+			{
+				Ways += FString::Printf(TEXT(" %d:"), Villager);
+				FVillageRoute Route;
+				for (const int32 Margin : { VillageWalk::SearchMargin, VillageWalk::SearchMargin * 3 })
+				{
+					Route = VillageWalk::FindRoute(Grid, Square[Villager].Tile, Work[Villager].Tile, Margin);
+					if (!Route.bFound) continue;
+
+					Ways += FString::Printf(TEXT("%d tiles"), Route.Tiles.Num());
+					if (Margin > VillageWalk::SearchMargin) Ways += FString::Printf(TEXT(" (only within %d)"), Margin);
+					break;
+				}
+				if (!Route.bFound) Ways += TEXT("no way");
+			}
+			UE_LOG(LogCFGVillageDebug, Display, TEXT("Village %d, square to work:%s"), Index, *Ways);
 		}
 	}
 
@@ -516,6 +555,9 @@ namespace VillageDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs ReportCommand(TEXT("CFG.Village.Report"),
 		TEXT("Logs the clock, the money and every village: buildings, road from the farm, villagers, stall."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Report));
+	FAutoConsoleCommandWithWorldAndArgs RoutesCommand(TEXT("CFG.Village.Routes"),
+		TEXT("Logs how far each villager of every village walks from the square to work, and who has no way there."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Routes));
 	FAutoConsoleCommandWithWorldAndArgs GoToStallCommand(TEXT("CFG.Village.GoToStall"),
 		TEXT("Puts the farmer at the counter of village N's seed stall."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToStall));
@@ -526,7 +568,7 @@ namespace VillageDebugPrivate
 		TEXT("Taps the nearest village stall like the player would."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Buy));
 	FAutoConsoleCommandWithWorldAndArgs TalkCommand(TEXT("CFG.Village.Talk"),
-		TEXT("Talks to villager N (0..2) of the home village, walking up to them."),
+		TEXT("Talks to villager N (0..5) of the home village, walking up to them."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Talk); }));
 	FAutoConsoleCommandWithWorld PeopleCommand(TEXT("CFG.Village.People"),
 		TEXT("Logs who lives in the home village: names, traits, pasts, wants, secrets and ties."),
@@ -538,7 +580,7 @@ namespace VillageDebugPrivate
 		TEXT("Logs the home village's stories. Next begins one or does its step, Next N with answer N."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TellStory));
 	FAutoConsoleCommandWithWorldAndArgs GiftCommand(TEXT("CFG.Village.Gift"),
-		TEXT("Gives villager N (0..2) of the home village the first thing carried that makes a gift."),
+		TEXT("Gives villager N (0..5) of the home village the first thing carried that makes a gift."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Give); }));
 	FAutoConsoleCommandWithWorldAndArgs CarryCommand(TEXT("CFG.Village.Carry"),
 		TEXT("Puts N of a goods item, a fish or a crop, by its id, into the farmer's hands."),

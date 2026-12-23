@@ -27,7 +27,7 @@ struct FFriendEvent
 };
 
 // The six villagers' friendships: talks and gifts once a day per villager, and a slow drift when a
-// villager is ignored. Plain state, no world. FVillageLife uses the first three.
+// villager is ignored. Plain state, no world. FVillageLife uses all six.
 class CHILLFARMGAME_API FVillageFriends
 {
 public:

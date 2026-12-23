@@ -16,8 +16,9 @@ namespace VillageWalk
 {
 	// The cheapest way between two tiles, in eight directions. Villagers prefer roads, keep off farmland where
 	// they can, walk around whatever is Occupied and never cut a corner. The two ends may be Occupied themselves.
-	// The search stays near the two tiles, so a way that needs a longer detour is not found.
-	CHILLFARMGAME_API FVillageRoute FindRoute(const FTileGrid& InGrid, const FIntPoint& InFrom, const FIntPoint& InTo);
+	// The search goes InMargin tiles around the two, so a way that needs a longer detour is not found.
+	inline constexpr int32 SearchMargin = 48;
+	CHILLFARMGAME_API FVillageRoute FindRoute(const FTileGrid& InGrid, const FIntPoint& InFrom, const FIntPoint& InTo, int32 InMargin = SearchMargin);
 
 	// Whether someone can walk over a tile: land with nothing on it.
 	CHILLFARMGAME_API bool IsFree(const FTileGrid& InGrid, const FIntPoint& InTile);

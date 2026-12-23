@@ -20,7 +20,7 @@ struct CHILLFARMGAME_API FVillagerPost
 // one FVillagePlan. It reads the grid and changes nothing; AVillage puts the villagers there.
 namespace VillagePosts
 {
-	// How many villagers there are: 0 Keeper, 1 SeedSeller, 2 Blacksmith, as in VillageSchedule.
+	// How many villagers there are, numbered as in VillageSchedule.
 	inline constexpr int32 VillagerCount = VillageSchedule::VillagerCount;
 
 	// The tile just outside the middle of the side of InBuilding that it faces.

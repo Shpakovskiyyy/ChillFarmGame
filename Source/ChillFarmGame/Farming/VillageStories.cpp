@@ -63,9 +63,11 @@ namespace VillageStories
 		if (GetStep(Records)) return false;
 		if (!bInAnyway && !Records.IsEmpty() && InDay - Records.Last().StepDay < RestDays) return false;
 
-		TArray<FVillageStoryRecord> Possible;
+		// By story: one that many can play is not told more often for it.
+		TArray<TArray<FVillageStoryRecord>> Stories;
 		for (const auto& Story : GetBook())
 		{
+			TArray<FVillageStoryRecord> Possible;
 			for (int32 First = 0; First < InCast.People.Num(); ++First)
 			{
 				if (WasTold(Records, Story, First)) continue;
@@ -81,11 +83,13 @@ namespace VillageStories
 					Record.StepDay = InDay;
 				}
 			}
+			if (!Possible.IsEmpty()) Stories.Add(MoveTemp(Possible));
 		}
-		if (Possible.IsEmpty()) return false;
+		if (Stories.IsEmpty()) return false;
 
 		constexpr int32 StorySalt = 0x5709;
 		const FRandomStream Stream(static_cast<int32>(HashCombine(HashCombine(GetTypeHash(InSeed), GetTypeHash(Records.Num())), GetTypeHash(StorySalt))));
+		const auto& Possible = Stories[Stream.RandHelper(Stories.Num())];
 		Records.Add(Possible[Stream.RandHelper(Possible.Num())]);
 		return true;
 	}

@@ -17,6 +17,7 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -53,6 +54,13 @@ namespace VillagePrivate
 		}
 		return ToWell;
 	}
+
+	// The colour of each villager, in villager order: that of their shop, wool and leaves.
+	const FLinearColor VillagerColors[] = {
+		FLinearColor(0.2f, 0.36f, 0.5f), FLinearColor(0.75f, 0.6f, 0.2f), FLinearColor(0.12f, 0.12f, 0.14f),
+		FLinearColor(0.55f, 0.3f, 0.1f), FLinearColor(0.5f, 0.15f, 0.3f), FLinearColor(0.15f, 0.4f, 0.15f),
+	};
+	static_assert(UE_ARRAY_COUNT(VillagerColors) == VillagePosts::VillagerCount);
 
 	// How fast the ground moves under the walk animation, as its blend space has it.
 	constexpr float WalkAnimationSpeed = 230.f;
@@ -105,8 +113,8 @@ AVillage::AVillage()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnWalk(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Walk_Fwd"));
 	for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
 	{
-		// The seed seller is told from the other two by the figure.
-		const auto bQuinn = Villager == 1;
+		// Two figures in turn. Their colours tell them apart further (SpawnPeople).
+		const auto bQuinn = Villager % 2 == 1;
 		auto* Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(*FString::Printf(TEXT("Villager%d"), Villager));
 		Mesh->SetupAttachment(RootComponent);
 		Mesh->SetUsingAbsoluteLocation(true);
@@ -253,6 +261,20 @@ void AVillage::SpawnPeople()
 		// Until they are sent somewhere.
 		Person->SetActorEnableCollision(false);
 		People.Add(Person);
+
+		// The mannequin's own texture is nearly black, and its tint multiplies it. On white the tint is the colour.
+		auto* White = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+		auto* Mesh = Villagers[Villager].Get();
+		for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+		{
+			auto* Material = Mesh->CreateDynamicMaterialInstance(Slot);
+			if (!Material) continue;
+
+			if (White) Material->SetTextureParameterValue(TEXT("Base Texture"), White);
+			Material->SetVectorParameterValue(TEXT("Tint"), VillagePrivate::VillagerColors[Villager]);
+			// Metal paint looks dark from above.
+			Material->SetScalarParameterValue(TEXT("MetalPaintMetallic"), 0.f);
+		}
 	}
 }
 

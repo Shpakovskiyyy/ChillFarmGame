@@ -36,12 +36,6 @@ namespace VillagePeoplePrivate
 		return FRandomStream(static_cast<int32>(HashCombine(HashCombine(Village, GetTypeHash(static_cast<int32>(InPart))), GetTypeHash(InVillager))));
 	}
 
-	template <typename EnumType>
-	EnumType PickPart(FRandomStream InStream)
-	{
-		return static_cast<EnumType>(InStream.RandHelper(static_cast<int32>(EnumType::Count)));
-	}
-
 	bool AreOpposites(EVillagerTrait InFirst, EVillagerTrait InSecond)
 	{
 		const auto Is = [InFirst, InSecond](EVillagerTrait InOne, EVillagerTrait InOther)
@@ -55,6 +49,16 @@ namespace VillagePeoplePrivate
 	void Shuffle(TArray<ValueType>& InOutValues, FRandomStream InStream)
 	{
 		for (int32 Index = InOutValues.Num() - 1; Index > 0; --Index) InOutValues.Swap(Index, InStream.RandHelper(Index + 1));
+	}
+
+	// The values of a part in the order they are given out, so that two villagers get the same one as late as possible.
+	template <typename EnumType>
+	TArray<EnumType> ShufflePart(int32 InSeed, EPart InPart)
+	{
+		TArray<EnumType> Values;
+		for (int32 Value = 0; Value < static_cast<int32>(EnumType::Count); ++Value) Values.Add(static_cast<EnumType>(Value));
+		Shuffle(Values, MakePartStream(InSeed, InPart));
+		return Values;
 	}
 
 	// The place of a pair in a list of all pairs: 0-1, 0-2, ... 1-2, ...
@@ -103,14 +107,17 @@ namespace VillagePeople
 
 		TArray<const TCHAR*> Pool(Names, UE_ARRAY_COUNT(Names));
 		Shuffle(Pool, MakePartStream(InSeed, EPart::Names));
+		const auto Pasts = ShufflePart<EVillagerPast>(InSeed, EPart::Past);
+		const auto Wants = ShufflePart<EVillagerWant>(InSeed, EPart::Want);
+		const auto Secrets = ShufflePart<EVillagerSecret>(InSeed, EPart::Secret);
 		for (int32 Villager = 0; Villager < Count; ++Villager)
 		{
 			auto& Person = Folk.People.AddDefaulted_GetRef();
 			Person.Name = FText::AsCultureInvariant(FString(Pool[Villager]));
 			Person.Age = MakePartStream(InSeed, EPart::Age, Villager).RandRange(YoungestAge, OldestAge);
-			Person.Past = PickPart<EVillagerPast>(MakePartStream(InSeed, EPart::Past, Villager));
-			Person.Want = PickPart<EVillagerWant>(MakePartStream(InSeed, EPart::Want, Villager));
-			Person.Secret = PickPart<EVillagerSecret>(MakePartStream(InSeed, EPart::Secret, Villager));
+			Person.Past = Pasts[Villager % Pasts.Num()];
+			Person.Want = Wants[Villager % Wants.Num()];
+			Person.Secret = Secrets[Villager % Secrets.Num()];
 
 			TArray<EVillagerTrait> Traits;
 			for (int32 Trait = 0; Trait < static_cast<int32>(EVillagerTrait::Count); ++Trait) Traits.Add(static_cast<EVillagerTrait>(Trait));
@@ -119,11 +126,13 @@ namespace VillagePeople
 			Person.Traits[1] = AreOpposites(Traits[0], Traits[1]) ? Traits[2] : Traits[1];
 		}
 
-		// Stories need people who like each other and people who do not. The rest is chance.
+		// Stories need people who like each other and people who do not. The rest is chance, and half of it
+		// neighbours: in a village where everybody is a rival or a cousin, neither means much.
 		constexpr int32 PairCount = Count * (Count - 1) / 2;
 		auto TieStream = MakePartStream(InSeed, EPart::Ties);
 		Folk.Ties = { EVillagerTie::Rivals, EVillagerTie::OldFriends };
-		while (Folk.Ties.Num() < PairCount) Folk.Ties.Add(static_cast<EVillagerTie>(TieStream.RandHelper(static_cast<int32>(EVillagerTie::Count))));
+		constexpr int32 LastTie = static_cast<int32>(EVillagerTie::Neighbours);
+		while (Folk.Ties.Num() < PairCount) Folk.Ties.Add(static_cast<EVillagerTie>(FMath::Min(TieStream.RandHelper(LastTie * 2), LastTie)));
 		Folk.Ties.SetNum(PairCount);
 		Shuffle(Folk.Ties, TieStream);
 		return Folk;

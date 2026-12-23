@@ -24,9 +24,6 @@ namespace VillageWalkPrivate
 	constexpr FStepCost GroundCost{ 13, 18 };
 	constexpr FStepCost FarmlandCost{ 40, 56 };
 
-	// How far around the two ends the search looks, in tiles.
-	constexpr int32 SearchMargin = 16;
-
 	const FStepCost& GetStepCost(ETileType InType)
 	{
 		switch (InType)
@@ -84,7 +81,7 @@ bool VillageWalk::IsFree(const FTileGrid& InGrid, const FIntPoint& InTile)
 	return Tile && TileReachability::IsWalkable(*Tile) && !Tile->HasFlag(ETileFlags::Occupied);
 }
 
-FVillageRoute VillageWalk::FindRoute(const FTileGrid& InGrid, const FIntPoint& InFrom, const FIntPoint& InTo)
+FVillageRoute VillageWalk::FindRoute(const FTileGrid& InGrid, const FIntPoint& InFrom, const FIntPoint& InTo, int32 InMargin)
 {
 	using namespace VillageWalkPrivate;
 	FVillageRoute Route;
@@ -93,7 +90,7 @@ FVillageRoute VillageWalk::FindRoute(const FTileGrid& InGrid, const FIntPoint& I
 	if (!From || !To || !TileReachability::IsWalkable(*From) || !TileReachability::IsWalkable(*To)) return Route;
 
 	// A* over the part of the map around the two tiles. Maps are too big for an array of all tiles.
-	const FIntPoint Margin(SearchMargin, SearchMargin);
+	const FIntPoint Margin(InMargin, InMargin);
 	const auto Min = (InFrom.ComponentMin(InTo) - Margin).ComponentMax(FIntPoint::ZeroValue);
 	const auto Size = (InFrom.ComponentMax(InTo) + Margin + FIntPoint(1, 1)).ComponentMin(InGrid.GetSize()) - Min;
 	const auto ToIndex = [&Min, &Size](const FIntPoint& InTile) { return (InTile.Y - Min.Y) * Size.X + InTile.X - Min.X; };

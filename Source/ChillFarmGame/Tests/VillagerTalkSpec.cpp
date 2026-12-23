@@ -69,8 +69,10 @@ void FVillagerTalkSpec::Define()
 				if (!TestEq(*this, TEXT("Everyone"), Folk.People.Num(), VillageSchedule::VillagerCount)) return;
 
 				TSet<FString> Names;
+				TSet<EVillagerPast> Pasts;
 				for (const auto& Person : Folk.People)
 				{
+					Pasts.Add(Person.Past);
 					Names.Add(Person.Name.ToString());
 					TestTrue(TEXT("Grown up"), Person.Age >= VillagePeople::YoungestAge && Person.Age <= VillagePeople::OldestAge);
 					TestTrue(TEXT("Two traits"), Person.Traits[0] != Person.Traits[1]);
@@ -78,6 +80,7 @@ void FVillagerTalkSpec::Define()
 					TestFalse(TEXT("Shy and a gossip"), Person.Has(EVillagerTrait::Shy) && Person.Has(EVillagerTrait::Gossip));
 				}
 				TestEq(*this, TEXT("Names of their own"), Names.Num(), Folk.People.Num());
+				TestEq(*this, TEXT("Pasts of their own"), Pasts.Num(), Folk.People.Num());
 				TestTrue(TEXT("Rivals"), Folk.Ties.Contains(EVillagerTie::Rivals));
 				TestTrue(TEXT("Friends"), Folk.Ties.Contains(EVillagerTie::OldFriends));
 				for (int32 One = 0; One < Folk.People.Num(); ++One)

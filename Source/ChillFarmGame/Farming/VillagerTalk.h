@@ -90,7 +90,7 @@ struct CHILLFARMGAME_API FVillagerLine
 	const TCHAR* Id = TEXT("");
 	FText Text;
 
-	// Only the one with this job (0 Keeper, 1 SeedSeller, 2 Blacksmith).
+	// Only the one with this job (numbered as in VillageSchedule).
 	int32 Villager = INDEX_NONE;
 	TOptional<EVillagerTrait> Trait;
 	TOptional<EVillagerPast> Past;

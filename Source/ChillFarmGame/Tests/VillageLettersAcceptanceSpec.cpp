@@ -55,13 +55,13 @@ void FVillageLettersAcceptanceSpec::Define()
 		TestEq(*this, TEXT("Flower Fair id past year 1"), Box[2].Id, FString(TEXT("Festival_Flower Fair_125")));
 	});
 
-	It("adds exactly 7 letters over the year: days 1 to 112 in order", [this]()
+	It("adds exactly 10 letters over the year: days 1 to 112 in order", [this]()
 	{
 		TArray<FMailLetter> Box;
 		int32 Added = 0;
 		for (int32 Day = 1; Day <= 112; ++Day) Added += VillageLetters::Post(Box, Day);
-		TestEq(*this, TEXT("Letters added"), Added, 7);
-		TestEq(*this, TEXT("Letters in the box"), Box.Num(), 7);
+		TestEq(*this, TEXT("Letters added"), Added, 10);
+		TestEq(*this, TEXT("Letters in the box"), Box.Num(), 10);
 	});
 
 	It("takes the festival letter first: after posting days 10 and 37, TakeNext on day 40", [this]()
