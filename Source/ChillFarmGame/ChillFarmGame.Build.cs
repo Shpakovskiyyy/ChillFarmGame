@@ -43,5 +43,7 @@ public class ChillFarmGame : ModuleRules
 	        "GameplayTags",
 	        "GameplayTasks",
         });
+		// Thread and GPU frame times for CFG.Wildlife.Perf.
+		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "RHI" });
     }
 }
