@@ -480,6 +480,16 @@ namespace VillageStation
 			default: return FText::GetEmpty();
 		}
 	}
+
+	FVillageCast GetPeople(const FStationContext& InContext)
+	{
+		return GetFolk(InContext);
+	}
+
+	FVillagerMoment GetMoment(const FStationContext& InContext)
+	{
+		return MakeMoment(InContext, GetFolk(InContext));
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

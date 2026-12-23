@@ -2,12 +2,14 @@
 
 #include "TileGrid.h"
 #include "TileReachability.h"
-#include "VillageSchedule.h"
 
 #include "Algo/Reverse.h"
 
 namespace VillageWalkPrivate
 {
+	// So many different speeds and delays, however many villagers there are.
+	constexpr int32 Paces = 6;
+
 	// Cardinal directions first, so that of two equal ways the straighter one wins.
 	const FIntPoint StepOffsets[] = {
 		FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0), FIntPoint(0, -1),
@@ -161,16 +163,18 @@ bool VillageWalk::IsClockJump(int32 InLastDay, float InLastHour, int32 InDay, fl
 
 float VillageWalk::GetSpeed(int32 InVillager)
 {
+	using namespace VillageWalkPrivate;
 	constexpr float SlowestSpeed = 170.f;
 	constexpr float SpeedStep = 10.f;
-	return SlowestSpeed + SpeedStep * InVillager;
+	return SlowestSpeed + SpeedStep * (InVillager % Paces);
 }
 
 float VillageWalk::GetDelaySeconds(int32 InVillager)
 {
+	using namespace VillageWalkPrivate;
 	// The fastest leaves first, so nobody walks through the one ahead of them.
 	constexpr float DelayStep = 1.2f;
-	return DelayStep * FMath::Max(0, VillageSchedule::VillagerCount - 1 - InVillager);
+	return DelayStep * (Paces - 1 - InVillager % Paces);
 }
 
 void FVillagerWalk::Place(const FVector2D& InLocation)

@@ -12,6 +12,8 @@ class UFarmerComponent;
 // energy bar; and the
 // morning summary of what the night brought.
 //
+// What villagers say aloud stands over their heads.
+//
 // Drawn in NativePaint from the owning player's UFarmerComponent every frame, so it needs no bindings
 // or widget blueprint. Clicks pass through it.
 UCLASS()

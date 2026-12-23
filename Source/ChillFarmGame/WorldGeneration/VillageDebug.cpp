@@ -2,6 +2,8 @@
 //   CFG.Village.Report         the clock, the money, and per village: its buildings, the road from the farm,
 //                              the villagers and the stall; then friends and orders
 //   CFG.Village.Routes         how far everyone walks from the square to work, and who has no way there
+//   CFG.Village.Week           what everyone in the home village plans for the seven days from today
+//   CFG.Village.Chats          how often villagers chatted and called out to the farmer, and what is being said
 //   CFG.Village.GoToStall [N]  puts the farmer at the counter of village N's stall (0 is the first)
 //   CFG.Village.GoToWell [N]   puts the farmer a few tiles from village N's well
 //   CFG.Village.Buy            taps the nearest stall, through the same checks as the player's own tap
@@ -271,6 +273,39 @@ namespace VillageDebugPrivate
 			}
 			UE_LOG(LogCFGVillageDebug, Display, TEXT("Village %d, square to work:%s"), Index, *Ways);
 		}
+	}
+
+	void LogWeek(UWorld* InWorld)
+	{
+		const auto* Village = FindVillage({}, InWorld);
+		if (!Village) return;
+
+		constexpr const TCHAR* Names[] = { TEXT("home"), TEXT("work"), TEXT("square"), TEXT("friend"), TEXT("water"), TEXT("stroll") };
+		const auto& Folk = Village->GetFolk();
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d spots by the water, %d to stroll to"), Village->GetSpots().Water.Num(), Village->GetSpots().Stroll.Num());
+		constexpr int32 Days = 7;
+		for (int32 Step = 0; Step < Days; ++Step)
+		{
+			const auto Day = VillageDays::Make(Folk, Village->GetPlanSeed(), Village->GetToday().Day + Step);
+			for (int32 Villager = 0; Villager < Day.Outings.Num(); ++Villager)
+			{
+				FString Text;
+				for (const auto& Outing : Day.Outings[Villager])
+				{
+					Text += FString::Printf(TEXT(" %.1f-%.1f %s"), Outing.From, Outing.To, Names[static_cast<int32>(Outing.Activity)]);
+					if (Folk.People.IsValidIndex(Outing.With)) Text += FString::Printf(TEXT(" %s"), *Folk.People[Outing.With].Name.ToString());
+				}
+				UE_LOG(LogCFGVillageDebug, Display, TEXT("Day %d, %s:%s"), Day.Day, *Folk.People[Villager].Name.ToString(), Text.IsEmpty() ? TEXT(" as usual") : *Text);
+			}
+		}
+	}
+
+	void LogChats(UWorld* InWorld)
+	{
+		const auto* Village = FindVillage({}, InWorld);
+		if (!Village) return;
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d chats, %d calls"), Village->GetChatCount(), Village->GetCallCount());
+		for (const auto& Speech : Village->GetSpeeches()) UE_LOG(LogCFGVillageDebug, Display, TEXT("  %d: %s"), Speech.Villager, *Speech.Text.ToString());
 	}
 
 	// Names what keeps the farmer from standing at this spot.
@@ -558,6 +593,12 @@ namespace VillageDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs RoutesCommand(TEXT("CFG.Village.Routes"),
 		TEXT("Logs how far each villager of every village walks from the square to work, and who has no way there."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Routes));
+	FAutoConsoleCommandWithWorld WeekCommand(TEXT("CFG.Village.Week"),
+		TEXT("Logs what everyone in the home village plans for the seven days from today."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&LogWeek));
+	FAutoConsoleCommandWithWorld ChatsCommand(TEXT("CFG.Village.Chats"),
+		TEXT("Logs how often villagers of the home village chatted and called out to the farmer, and what is being said."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&LogChats));
 	FAutoConsoleCommandWithWorldAndArgs GoToStallCommand(TEXT("CFG.Village.GoToStall"),
 		TEXT("Puts the farmer at the counter of village N's seed stall."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToStall));

@@ -3,9 +3,12 @@
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "PlaceableType.h"
+#include "Village.h"
 #include "WeatherSubsystem.h"
 
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -71,6 +74,75 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	{
 		FSlateDrawElement::MakeBox(OutDrawElements, InLayer, AllottedGeometry.ToPaintGeometry(InSize, FSlateLayoutTransform(InAt)), White, ESlateDrawEffect::None, InColor);
 	};
+
+	// The text in lines that are no wider than InWidth, broken between words.
+	auto Wrap = [&](const FText& InText, const FSlateFontInfo& InFont, float InWidth)
+	{
+		TArray<FString> Words;
+		InText.ToString().ParseIntoArrayWS(Words);
+		TArray<FString> Lines;
+		for (const auto& Word : Words)
+		{
+			const auto Longer = Lines.IsEmpty() ? Word : Lines.Last() + TEXT(" ") + Word;
+			if (Lines.IsEmpty() || Measure->Measure(Longer, InFont).X > InWidth)
+			{
+				Lines.Add(Word);
+			}
+			else
+			{
+				Lines.Last() = Longer;
+			}
+		}
+		return Lines;
+	};
+
+	// What villagers say, under everything else.
+	++Layer;
+	// The panels so far, as their corners.
+	TArray<FBox2f> SpeechPanels;
+	for (TActorIterator<AVillage> Village(GetWorld()); Village; ++Village)
+	{
+		constexpr float SpeechWidth = 230.f;
+		constexpr float SpeechPadding = 7.f;
+		constexpr float FadeSeconds = 0.25f;
+		for (const auto& Speech : Village->GetSpeeches())
+		{
+			FVector2D Head;
+			if (!UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(GetOwningPlayer(), Village->GetHeadLocation(Speech.Villager), Head, false)) continue;
+
+			const auto& People = Village->GetFolk().People;
+			const auto Name = People.IsValidIndex(Speech.Villager) ? People[Speech.Villager].Name : FText::GetEmpty();
+			const auto Lines = Wrap(Speech.Text, SmallFont, SpeechWidth);
+			FVector2f Size = Measure->Measure(Name, SmallFont);
+			for (const auto& Line : Lines)
+			{
+				const FVector2f LineSize = Measure->Measure(Line, SmallFont);
+				Size = FVector2f(FMath::Max(Size.X, LineSize.X), Size.Y + LineSize.Y);
+			}
+			Size += FVector2f(SpeechPadding * 2.f);
+
+			const auto Alpha = FMath::Clamp(Speech.SecondsLeft / FadeSeconds, 0.f, 1.f);
+			FVector2f At(static_cast<float>(Head.X) - Size.X * 0.5f, static_cast<float>(Head.Y) - Size.Y);
+			// Two who talk side by side: the later one goes on top. Each step clears one panel, and it only goes up.
+			constexpr float SpeechGap = 4.f;
+			for (int32 Step = 0; Step < SpeechPanels.Num(); ++Step)
+			{
+				const auto* Under = SpeechPanels.FindByPredicate([&At, &Size](const FBox2f& InPanel) { return InPanel.Intersect(FBox2f(At, At + Size)); });
+				if (!Under) break;
+				At.Y = Under->Min.Y - Size.Y - SpeechGap;
+			}
+			SpeechPanels.Add(FBox2f(At, At + Size));
+			Box(At, Size, PanelColor.CopyWithNewOpacity(PanelColor.A * Alpha), Layer);
+			constexpr float NameFade = 0.65f;
+			auto LineY = At.Y + SpeechPadding;
+			LineY += Text(Name, SmallFont, FVector2f(At.X + SpeechPadding, LineY), TextColor.CopyWithNewOpacity(Alpha * NameFade), Layer + 1).Y;
+			for (const auto& Line : Lines)
+			{
+				LineY += Text(FText::FromString(Line), SmallFont, FVector2f(At.X + SpeechPadding, LineY), TextColor.CopyWithNewOpacity(Alpha), Layer + 1).Y;
+			}
+		}
+	}
+	Layer += 2;
 
 	// What is in hand, with the count for seeds and things to place, the wear of the hoe and the water in the can.
 	const auto& HeldSlot = Farmer->GetSelectedSlot();
@@ -139,21 +211,7 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		// What villagers say can be longer than the screen is wide, so it wraps between words.
 		constexpr float MaxMessageWidth = 720.f;
 		const auto MessageWidth = FMath::Min(MaxMessageWidth, Screen.X - Origin.X * 2.f);
-		TArray<FString> Words;
-		Message.ToString().ParseIntoArrayWS(Words);
-		TArray<FString> MessageLines;
-		for (const auto& Word : Words)
-		{
-			const auto Longer = MessageLines.IsEmpty() ? Word : MessageLines.Last() + TEXT(" ") + Word;
-			if (MessageLines.IsEmpty() || Measure->Measure(Longer, ToolFont).X > MessageWidth)
-			{
-				MessageLines.Add(Word);
-			}
-			else
-			{
-				MessageLines.Last() = Longer;
-			}
-		}
+		const auto MessageLines = Wrap(Message, ToolFont, MessageWidth);
 
 		// The last line sits right above the panel.
 		auto MessageY = Origin.Y - 8.f;

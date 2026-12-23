@@ -954,6 +954,19 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Looks:** mannequins in two figures, tinted by job, until there are approved models.
 - **One more villager** needs: a number in `VillageSchedule`, a name and tastes in `VillageLife`, a colour in `Village.cpp`, lines in `VillagerLines.cpp`, and more room in `VillageFriends`.
 
+### D73. Days that differ, and villagers who meet
+
+- **Why:** villagers walked the same way every day and ignored each other. What makes a village look alive is seen from afar, before any talk.
+- **Plans** (`VillageDays::Make`): shops keep their hours, but lunch, the evening and the closed day are free. Then a villager goes to the square, a friend, the water, on a stroll or home. Traits, past, want and secret decide what is likely: someone shy avoids the square, and whoever cannot swim never goes to the water. The weaver and the gardener may also start late or stop early.
+- **The whole village is planned at once**, over the same free hours, so that two friends are free together and no two get the same tile. It follows from the seed and the day, so nothing is saved.
+- **Rain, birthdays and festivals** come before the plan. A place that is missing or built over is swapped for the square (`VillagePosts::GetPlannedPost`).
+- **Friends meet outside** the door, not indoors, where nobody would see them.
+- **Chats** (`VillageChat`, lines in `VillageChatLines.cpp`): two who stand together or cross paths stop, face each other and swap words. Friends and cousins have two exchanges, others one. Whoever is on the way to open a shop does not stop. Villagers of the home village call out to the farmer once a day.
+- **They are not talks:** they never go into `FVillageLife::Heard`, which would use up the day's lines. The last 40 are remembered until the game closes, and a third of the lines has its turn each day. Lines about an event or a deed do not wait for theirs.
+- **Only near the farmer** (18 m), at most two at once and never side by side, with the speaker's name over their head (`UFarmerHudWidget`).
+- **Not done:** work animations (hammering, watering). They need new art.
+- **Check:** `CFG.Village.Week` logs the plans of seven days, `CFG.Village.Chats` counts chats and calls. `Log LogCFGVillage Verbose` logs every word.
+
 ## 5. What I deliberately did not change
 
 - **Rendering technology.** HISM stays. Whether to move to one generated mesh per chunk depends on cliffs and map size, which are not decided yet. The visual grid is the only class that would change.

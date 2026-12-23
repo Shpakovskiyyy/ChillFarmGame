@@ -52,6 +52,7 @@
 #include "FishType.h"
 #include "HenhouseStation.h"
 #include "VillageLife.h"
+#include "Village.h"
 #include "VillageStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
@@ -208,6 +209,8 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 		ShowMessage(InOption.Description);
 		return false;
 	}
+	// Whoever is chatting turns to the farmer now.
+	if (auto* Village = Cast<AVillage>(InStation.GetOwner())) Village->StopTalk(InStation.MakeContext(Farmer).Villager);
 	if (!FarmStations::Do(InOption, InStation.MakeContext(Farmer))) return false;
 
 	switch (InOption.Verb)

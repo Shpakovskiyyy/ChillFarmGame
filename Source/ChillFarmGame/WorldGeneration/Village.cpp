@@ -3,11 +3,16 @@
 #include "DayCycleSubsystem.h"
 #include "FarmCalendar.h"
 #include "FarmStation.h"
+#include "FarmerComponent.h"
 #include "TerrainSettings.h"
 #include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
 #include "VillageBoxes.h"
+#include "VillageChat.h"
+#include "VillageLifeSubsystem.h"
 #include "VillageSchedule.h"
+#include "VillageStation.h"
+#include "VillageStories.h"
 #include "VillageWalk.h"
 #include "WeatherSubsystem.h"
 
@@ -25,8 +30,37 @@
 #include "UObject/ConstructorHelpers.h"
 
 
+// Verbose: every word villagers say to each other and to the farmer.
+DEFINE_LOG_CATEGORY_STATIC(LogCFGVillage, Log, All);
+
 namespace VillagePrivate
 {
+	// How near the farmer has to be for villagers to start talking.
+	constexpr double HearDistance = 1800.0;
+	// Two who stand around the well or on both sides of a door can chat, and so can two whose ways cross.
+	constexpr double ChatDistance = 300.0;
+	constexpr double CallDistance = 500.0;
+	// Two chats side by side cannot be told apart.
+	constexpr double TalkGap = 700.0;
+	// More at once than this cannot be read.
+	constexpr int32 MaxTalks = 2;
+	constexpr int32 MaxRecentLines = 40;
+	constexpr double PairRestSeconds = 60.0;
+	constexpr double RestSeconds = 10.0;
+	constexpr double CallRestSeconds = 5.0;
+	// After the farmer spoke to them.
+	constexpr double FarmerRestSeconds = 12.0;
+
+	FIntPoint MakePair(int32 InVillager, int32 InOther)
+	{
+		return FIntPoint(FMath::Min(InVillager, InOther), FMath::Max(InVillager, InOther));
+	}
+
+	double GetYaw(const FVector2D& InFrom, const FVector2D& InTo)
+	{
+		return FVector(InTo - InFrom, 0.0).Rotation().Yaw;
+	}
+
 	const FLinearColor DoorColor(0.16f, 0.09f, 0.05f);
 
 	FLinearColor GetColor(EVillageBuildingKind InKind)
@@ -149,6 +183,7 @@ void AVillage::Tick(float DeltaSeconds)
 		UpdateVillagers(SecondsSinceLook);
 		SecondsSinceLook = 0.f;
 	}
+	AdvanceTalks(DeltaSeconds);
 
 	// Smooth steps matter only where they are seen.
 	constexpr double WatchDistance = 8000.0;
@@ -161,6 +196,7 @@ void AVillage::Tick(float DeltaSeconds)
 	}
 	if (!bLook && !FarmerLocation.IsSet()) return;
 
+	if (bLook && FarmerLocation.IsSet()) StartTalks(FarmerLocation.GetValue());
 	MoveVillagers(SecondsSinceMove, FarmerLocation);
 	SecondsSinceMove = 0.f;
 }
@@ -208,6 +244,7 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
 	}
 	if (bHome) SpawnPeople();
+	Spots = VillagePosts::FindSpots(Plan, Grid);
 	UpdateVillagers(0.f);
 	MoveVillagers(0.f, {});
 }
@@ -291,7 +328,9 @@ void AVillage::UpdateVillagers(float InSeconds)
 	const int32 Day = DayCycle->GetDay();
 	const auto SecondsPerHour = VillagePrivate::GetSecondsPerHour();
 	const auto ElapsedHours = SecondsPerHour > 0.f ? InSeconds / SecondsPerHour : 0.f;
-	const auto bJump = VillageWalk::IsClockJump(LastDay, LastHour, Day, Hour, ElapsedHours);
+	const auto bNewPlans = PlanDay(Day);
+	const auto bJump = bNewPlans || VillageWalk::IsClockJump(LastDay, LastHour, Day, Hour, ElapsedHours);
+	if (bJump) Talks.Reset();
 	LastDay = Day;
 	LastHour = Hour;
 
@@ -300,7 +339,7 @@ void AVillage::UpdateVillagers(float InSeconds)
 	{
 		if (bJump)
 		{
-			SettleVillager(Villager, VillagePosts::GetPost(Villager, Plan, TileWorld->GetGrid(), Day, Hour, bRaining, VillageSchedule::GetShopHours()));
+			SettleVillager(Villager, GetPlannedPost(Villager, Hour, bRaining));
 			continue;
 		}
 		const auto Goal = ChooseGoal(Villager, Day, Hour, bRaining);
@@ -316,7 +355,7 @@ FVillagerPost AVillage::ChooseGoal(int32 InVillager, int32 InDay, float InHour, 
 	{
 		return VillageSchedule::GetPlace(InVillager, InDay, InAtHour, bInRaining, Hours) == VillageSchedule::EVillagerLocation::Work;
 	};
-	const auto GetPostAt = [&](float InAtHour) { return VillagePosts::GetPost(InVillager, Plan, Grid, InDay, InAtHour, bInRaining, Hours); };
+	const auto GetPostAt = [&](float InAtHour) { return GetPlannedPost(InVillager, InAtHour, bInRaining); };
 
 	// Customers wait at an open shop, so to work they leave early enough to be there on time.
 	const auto SoonHour = InHour + VillageWalk::MaxLeadHours;
@@ -402,13 +441,15 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 	{
 		auto& State = States[Villager];
 		const auto* Doorway = VillagePrivate::FindBuildingAt(Plan, Layout.WorldToTile(FVector(State.Walk.GetLocation(), 0.0)));
+		const auto* Talk = FindTalk(Villager);
+		const auto bChatting = Talk && !Talk->IsCall();
 		// Nobody stops for a chat in a doorway, half inside the wall.
-		State.Walk.Advance(InSeconds, VillageWalk::GetSpeed(Villager), Doorway ? TOptional<FVector2D>() : InFarmer);
+		if (!bChatting) State.Walk.Advance(InSeconds, VillageWalk::GetSpeed(Villager), Doorway ? TOptional<FVector2D>() : InFarmer);
 
 		const auto bWalking = State.Walk.IsWalking();
 		if (!bWalking) State.Post = State.Goal;
 		const auto bShown = !State.Post.bIndoors || (bWalking && !State.Walk.IsWaiting());
-		const auto bStepping = bWalking && !State.Walk.IsWaiting() && !State.Walk.IsMeeting();
+		const auto bStepping = bWalking && !bChatting && !State.Walk.IsWaiting() && !State.Walk.IsMeeting();
 		ShowVillager(Villager, bShown, bStepping);
 
 		auto Location = FVector(State.Walk.GetLocation(), 0.0);
@@ -416,15 +457,22 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 		Posts[Villager] = bWalking && bShown ? FVillagerPost{ false, Tile } : State.Post;
 		if (!bShown) continue;
 
-		// They look where they go, at a farmer who comes near, or out of their shop.
+		// They look where they go, at whom they talk to, at a farmer who comes near, at a friend, or out of their shop.
+		const auto FarmerDistance = InFarmer.IsSet() ? FVector2D::Distance(InFarmer.GetValue(), State.Walk.GetLocation()) : MAX_dbl;
+		const auto bToFarmer = FarmerDistance < (Talk ? VillagePrivate::CallDistance * 1.5 : VillageWalk::PartDistance);
+		const int32 Companion = GetCompanion(Villager);
 		auto Yaw = GetPostYaw(State.Post);
 		if (bStepping)
 		{
 			Yaw = FVector(State.Walk.GetHeading(), 0.0).Rotation().Yaw;
 		}
-		else if (InFarmer.IsSet() && FVector2D::Distance(InFarmer.GetValue(), State.Walk.GetLocation()) < VillageWalk::PartDistance)
+		else if (Companion != INDEX_NONE && (bChatting || !bToFarmer))
 		{
-			Yaw = FVector(InFarmer.GetValue() - State.Walk.GetLocation(), 0.0).Rotation().Yaw;
+			Yaw = VillagePrivate::GetYaw(State.Walk.GetLocation(), States[Companion].Walk.GetLocation());
+		}
+		else if (bToFarmer)
+		{
+			Yaw = VillagePrivate::GetYaw(State.Walk.GetLocation(), InFarmer.GetValue());
 		}
 		constexpr float TurnSpeed = 420.f;
 		State.Yaw = FMath::FixedTurn(static_cast<float>(State.Yaw), static_cast<float>(Yaw), TurnSpeed * InSeconds);
@@ -473,6 +521,232 @@ FVector2D AVillage::GetPostLocation(const FVillagerPost& InPost) const
 
 double AVillage::GetPostYaw(const FVillagerPost& InPost) const
 {
-	const auto Look = VillagePrivate::GetLookOffset(Plan, InPost.Tile);
+	const auto IsHere = [&InPost](const FVillageSpot& InSpot) { return InSpot.Tile == InPost.Tile; };
+	const auto* Spot = Spots.Water.FindByPredicate(IsHere);
+	if (!Spot) Spot = Spots.Stroll.FindByPredicate(IsHere);
+	const auto Look = Spot ? Spot->Look : VillagePrivate::GetLookOffset(Plan, InPost.Tile);
 	return FVector(Look.X, Look.Y, 0.0).Rotation().Yaw;
+}
+
+bool AVillage::PlanDay(int32 InDay)
+{
+	const auto* World = GetWorld();
+	const auto* Weather = World ? World->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	const int32 WorldSeed = Weather && Weather->HasSeed() ? Weather->GetSeed() : 0;
+	// Every village has people and plans of its own. The home village has those the farmer knows.
+	const int32 Seed = bHome ? WorldSeed : static_cast<int32>(HashCombine(GetTypeHash(WorldSeed), GetTypeHash(Plan.Centre)));
+	if (PlanSeed == Seed && Today.Day == InDay) return false;
+
+	PlanSeed = Seed;
+	const auto* Life = bHome ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	Folk = Life ? VillageStories::GetPeople(Seed, Life->GetLife().Stories) : VillagePeople::Make(Seed);
+	Today = VillageDays::Make(Folk, Seed, InDay);
+	return true;
+}
+
+FVillagerPost AVillage::GetPlannedPost(int32 InVillager, float InHour, bool bInRaining) const
+{
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	return VillagePosts::GetPlannedPost(InVillager, Plan, Grid, Today, Spots, InHour, bInRaining, VillageSchedule::GetShopHours());
+}
+
+const AVillage::FVillageTalk* AVillage::FindTalk(int32 InVillager) const
+{
+	return Talks.FindByPredicate([InVillager](const FVillageTalk& InTalk) { return InTalk.Has(InVillager); });
+}
+
+int32 AVillage::GetCompanion(int32 InVillager) const
+{
+	if (const auto* Talk = FindTalk(InVillager)) return Talk->First == InVillager ? Talk->Second : Talk->First;
+
+	const auto* Outing = Today.Find(InVillager, LastHour);
+	if (!Outing || Outing->Activity != EVillageActivity::Friend || !States.IsValidIndex(Outing->With)) return INDEX_NONE;
+	const auto& Friend = States[Outing->With];
+	const auto Distance = FVector2D::Distance(Friend.Walk.GetLocation(), States[InVillager].Walk.GetLocation());
+	return Friend.bShown && Distance < VillagePrivate::ChatDistance * 2.0 ? Outing->With : INDEX_NONE;
+}
+
+TArray<FVillageSpeech> AVillage::GetSpeeches() const
+{
+	TArray<FVillageSpeech> Speeches;
+	for (const auto& Talk : Talks) if (!Talk.Speeches.IsEmpty()) Speeches.Add(Talk.Speeches[0]);
+	return Speeches;
+}
+
+FVector AVillage::GetHeadLocation(int32 InVillager) const
+{
+	constexpr double OverHead = 195.0;
+	return Villagers.IsValidIndex(InVillager) ? Villagers[InVillager]->GetComponentLocation() + FVector(0.0, 0.0, OverHead) : GetActorLocation();
+}
+
+void AVillage::StopTalk(int32 InVillager)
+{
+	if (!States.IsValidIndex(InVillager)) return;
+	Talks.RemoveAll([InVillager](const FVillageTalk& InTalk) { return InTalk.Has(InVillager); });
+	States[InVillager].QuietUntil = GetWorld()->GetTimeSeconds() + VillagePrivate::FarmerRestSeconds;
+	// They have met today.
+	States[InVillager].CalledDay = LastDay;
+}
+
+void AVillage::AdvanceTalks(float InSeconds)
+{
+	const auto Now = GetWorld()->GetTimeSeconds();
+	for (int32 Index = Talks.Num() - 1; Index >= 0; --Index)
+	{
+		auto& Talk = Talks[Index];
+		Talk.Speeches[0].SecondsLeft -= InSeconds;
+		if (Talk.Speeches[0].SecondsLeft <= 0.f) Talk.Speeches.RemoveAt(0);
+
+		// Who went indoors is not heard any more.
+		const auto bGone = !States[Talk.First].bShown || (!Talk.IsCall() && !States[Talk.Second].bShown);
+		if (!Talk.Speeches.IsEmpty() && !bGone) continue;
+
+		for (const int32 Villager : { Talk.First, Talk.Second }) if (Villager != INDEX_NONE) States[Villager].QuietUntil = Now + VillagePrivate::RestSeconds;
+		if (!Talk.IsCall()) NextChat.Add(VillagePrivate::MakePair(Talk.First, Talk.Second), Now + VillagePrivate::PairRestSeconds);
+		Talks.RemoveAt(Index);
+	}
+}
+
+bool AVillage::CanChat(int32 InVillager) const
+{
+	const auto& State = States[InVillager];
+	if (!State.bShown || State.Walk.IsMeeting() || GetWorld()->GetTimeSeconds() < State.QuietUntil || FindTalk(InVillager)) return false;
+
+	// Not half inside a wall.
+	const auto& Layout = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid().GetLayout();
+	return !VillagePrivate::FindBuildingAt(Plan, Layout.WorldToTile(FVector(State.Walk.GetLocation(), 0.0)));
+}
+
+bool AVillage::CanMeet(int32 InVillager, int32 InOther) const
+{
+	const auto& One = States[InVillager].Walk;
+	const auto& Other = States[InOther].Walk;
+	if (FVector2D::Distance(One.GetLocation(), Other.GetLocation()) > VillagePrivate::ChatDistance) return false;
+
+	// Two on the same way would stop again and again, and customers wait for whoever is on the way to work.
+	const auto IsLate = [this](int32 InWho)
+	{
+		return States[InWho].Walk.IsWalking() && VillageSchedule::GetPlace(InWho, LastDay, LastHour + VillageWalk::MaxLeadHours, false,
+			VillageSchedule::GetShopHours()) == VillageSchedule::EVillagerLocation::Work;
+	};
+	if (IsLate(InVillager) || IsLate(InOther)) return false;
+	constexpr double SameWay = 0.3;
+	return !One.IsWalking() || !Other.IsWalking() || FVector2D::DotProduct(One.GetHeading(), Other.GetHeading()) < SameWay;
+}
+
+void AVillage::StartTalks(const FVector2D& InFarmer)
+{
+	const auto Now = GetWorld()->GetTimeSeconds();
+	const auto GetFarmerDistance = [this, &InFarmer](int32 InVillager) { return FVector2D::Distance(InFarmer, States[InVillager].Walk.GetLocation()); };
+
+	if (bHome && Now >= NextCall)
+	{
+		const auto* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>();
+		for (int32 Villager = 0; Villager < States.Num(); ++Villager)
+		{
+			if (States[Villager].CalledDay == LastDay || GetFarmerDistance(Villager) > VillagePrivate::CallDistance || !CanChat(Villager)) continue;
+			if (Life && Life->GetLife().HasTalked(Villager, LastDay)) continue;
+			StartCall(Villager);
+			break;
+		}
+	}
+
+	const auto IsBesideTalk = [this](int32 InVillager)
+	{
+		const auto Location = States[InVillager].Walk.GetLocation();
+		return Talks.ContainsByPredicate([this, &Location](const FVillageTalk& InTalk)
+		{
+			return FVector2D::Distance(States[InTalk.First].Walk.GetLocation(), Location) < VillagePrivate::TalkGap;
+		});
+	};
+
+	// Not always the same ones first.
+	const int32 Count = States.Num();
+	for (int32 Step = 0; Step < Count; ++Step)
+	{
+		const int32 Villager = (Step + ChatCount) % Count;
+		if (GetFarmerDistance(Villager) > VillagePrivate::HearDistance || !CanChat(Villager) || IsBesideTalk(Villager)) continue;
+		for (int32 OtherStep = 1; OtherStep < Count; ++OtherStep)
+		{
+			if (Talks.Num() >= VillagePrivate::MaxTalks) return;
+			const int32 Other = (Villager + OtherStep) % Count;
+			const auto* Next = NextChat.Find(VillagePrivate::MakePair(Villager, Other));
+			if ((Next && Now < *Next) || !CanChat(Other) || !CanMeet(Villager, Other)) continue;
+			StartChat(Villager, Other);
+			break;
+		}
+	}
+}
+
+FVillagerMoment AVillage::MakeMoment(int32 InVillager) const
+{
+	const auto* World = GetWorld();
+	if (const auto* Person = GetPerson(InVillager))
+	{
+		const auto* Controller = World->GetFirstPlayerController();
+		const auto Context = Person->MakeContext(Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr);
+		if (Context.Village) return VillageStation::GetMoment(Context);
+	}
+
+	// Strangers know nothing of the farmer.
+	FVillagerMoment Moment;
+	Moment.Villager = InVillager;
+	Moment.Day = LastDay;
+	Moment.Season = FarmCalendar::GetSeason(LastDay);
+	return Moment;
+}
+
+const FVillageChatLine* AVillage::PickLine(const FVillagerMoment& InMoment, int32 InOther)
+{
+	const auto Seed = HashCombine(HashCombine(GetTypeHash(PlanSeed.Get(0)), GetTypeHash(LastDay)), GetTypeHash(ChatCount * 64 + RecentLines.Num() + CallCount));
+	const auto* Line = VillageChat::Pick(VillageChat::GetLines(), Folk, InMoment, InOther, RecentLines, static_cast<int32>(Seed));
+	if (!Line) return nullptr;
+
+	RecentLines.Remove(FName(Line->Id));
+	RecentLines.Add(FName(Line->Id));
+	if (RecentLines.Num() > VillagePrivate::MaxRecentLines) RecentLines.RemoveAt(0);
+	return Line;
+}
+
+void AVillage::StartChat(int32 InVillager, int32 InOther)
+{
+	FVillageTalk Talk;
+	Talk.First = InVillager;
+	Talk.Second = InOther;
+	// They take turns to begin.
+	int32 Begins = InVillager;
+	int32 Replies = InOther;
+	for (int32 Exchange = 0; Exchange < VillageChat::GetExchanges(Folk.GetTie(InVillager, InOther)); ++Exchange)
+	{
+		const auto Moment = MakeMoment(Begins);
+		const auto* Line = PickLine(Moment, Replies);
+		if (!Line) break;
+
+		const auto Text = VillageChat::Format(Line->Text, *Line, Folk, Moment, Replies);
+		const auto Reply = VillageChat::Format(Line->Reply, *Line, Folk, Moment, Replies);
+		Talk.Speeches.Add({ Begins, Text, VillageChat::GetSeconds(Text) });
+		Talk.Speeches.Add({ Replies, Reply, VillageChat::GetSeconds(Reply) });
+		UE_LOG(LogCFGVillage, Verbose, TEXT("Chat %d, hour %.2f, %d and %d (%s): %s / %s"), ChatCount, LastHour, Begins, Replies, Line->Id, *Text.ToString(), *Reply.ToString());
+		Swap(Begins, Replies);
+	}
+	if (Talk.Speeches.IsEmpty()) return;
+
+	Talks.Add(MoveTemp(Talk));
+	++ChatCount;
+}
+
+void AVillage::StartCall(int32 InVillager)
+{
+	States[InVillager].CalledDay = LastDay;
+	NextCall = GetWorld()->GetTimeSeconds() + VillagePrivate::CallRestSeconds;
+	const auto Moment = MakeMoment(InVillager);
+	const auto* Line = PickLine(Moment, INDEX_NONE);
+	if (!Line) return;
+
+	const auto Text = VillageChat::Format(Line->Text, *Line, Folk, Moment, INDEX_NONE);
+	auto& Talk = Talks.AddDefaulted_GetRef();
+	Talk.First = InVillager;
+	Talk.Speeches.Add({ InVillager, Text, VillageChat::GetSeconds(Text) });
+	UE_LOG(LogCFGVillage, Verbose, TEXT("Call, hour %.2f, %d (%s): %s"), LastHour, InVillager, Line->Id, *Text.ToString());
+	++CallCount;
 }
