@@ -91,8 +91,8 @@ FPlankLook MenuPlankRules::GetTargetLook(EPlankState InState)
 	switch (InState)
 	{
 	case EPlankState::Hover: return { HoverTint, 0.f, HoverGlow, 0.f, 0.f };
-	case EPlankState::Pressed: return { PressedTint, 0.f, 0.f, PressedPitch, PressedSlack };
-	case EPlankState::Disabled: return { DisabledTint, DisabledGrey, 0.f, 0.f, DisabledSlack };
+	case EPlankState::Pressed: return { PressedTint, 0.f, 0.f, PressedPitch };
+	case EPlankState::Disabled: return { DisabledTint, DisabledGrey, 0.f, 0.f };
 	default: return {};
 	}
 }
@@ -107,18 +107,7 @@ FPlankLook MenuPlankRules::FadeLook(const FPlankLook& InLook, const FPlankLook& 
 		FMath::Lerp(InLook.Grey, InTarget.Grey, Share),
 		FMath::Lerp(InLook.Glow, InTarget.Glow, Share),
 		FMath::Lerp(InLook.Pitch, InTarget.Pitch, Share),
-		FMath::Lerp(InLook.Slack, InTarget.Slack, Share),
 	};
-}
-
-FRopeTangents MenuPlankRules::GetRopeTangents(const FVector& InFrom, const FVector& InTo, const FVector& InSide,
-	float InSlack)
-{
-	// The middle of a Hermite curve is off the chord by an eighth of the difference of its tangents.
-	const auto Chord = InTo - InFrom;
-	const auto Slack = FMath::Min<double>(InSlack, MaxSlackShare * Chord.Size());
-	const auto Bow = InSide.GetSafeNormal() * (4.0 * Slack);
-	return { Chord + Bow, Chord - Bow };
 }
 
 EPlankSound MenuPlankRules::GetSound(EPlankState InFrom, EPlankState InTo, bool bInPressedOnIt,

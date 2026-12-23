@@ -183,18 +183,16 @@ void FMenuPlankRulesSpec::Define()
 		{
 			const auto Hover = GetTargetLook(EPlankState::Hover);
 			TestTrue(TEXT("Lighter"), Hover.Tint.R > 1.f && Hover.Glow > 0.f);
-			TestEqual(TEXT("Taut"), Hover.Slack, 0.f);
 
 			const auto Pressed = GetTargetLook(EPlankState::Pressed);
 			TestTrue(TEXT("Darker"), Pressed.Tint.R < 1.f);
-			TestTrue(TEXT("Tipped"), Pressed.Pitch > 0.f && Pressed.Slack > 0.f);
+			TestTrue(TEXT("Tipped"), Pressed.Pitch > 0.f);
 		});
 
-		It("greys a disabled plank and slackens its ropes the most", [this]()
+		It("greys a disabled plank", [this]()
 		{
 			const auto Look = GetTargetLook(EPlankState::Disabled);
 			TestTrue(TEXT("Grey"), Look.Grey > 0.5f);
-			TestTrue(TEXT("Slack"), Look.Slack > GetTargetLook(EPlankState::Pressed).Slack);
 		});
 	});
 
@@ -214,33 +212,6 @@ void FMenuPlankRulesSpec::Define()
 		{
 			const auto Look = FadeLook(FPlankLook(), GetTargetLook(EPlankState::Hover), 0.f);
 			TestTrue(TEXT("Unchanged"), Look == FPlankLook());
-		});
-	});
-
-	Describe("GetRopeTangents", [this]()
-	{
-		const FVector From(0.0, 0.0, 20.0);
-		const FVector To(0.0, 0.0, 0.0);
-
-		It("is straight without slack", [this, From, To]()
-		{
-			const auto Tangents = GetRopeTangents(From, To, FVector::RightVector, 0.f);
-			TestEqual(TEXT("Start"), Tangents.Start, To - From);
-			TestEqual(TEXT("End"), Tangents.End, To - From);
-		});
-
-		It("puts the middle of the rope off the straight line by the slack", [this, From, To]()
-		{
-			const auto Tangents = GetRopeTangents(From, To, FVector(0.0, 2.0, 0.0), 3.f);
-			const auto Middle = FMath::CubicInterp(From, Tangents.Start, To, Tangents.End, 0.5);
-			TestEqual(TEXT("Middle"), Middle, FVector(0.0, 3.0, 10.0));
-		});
-
-		It("bows a short rope by no more than a share of its length", [this, From, To]()
-		{
-			const auto Tangents = GetRopeTangents(From, To, FVector::RightVector, 100.f);
-			const auto Middle = FMath::CubicInterp(From, Tangents.Start, To, Tangents.End, 0.5);
-			TestEqual(TEXT("Middle"), Middle, FVector(0.0, 5.0, 10.0));
 		});
 	});
 

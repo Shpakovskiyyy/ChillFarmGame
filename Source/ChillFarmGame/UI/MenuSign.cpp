@@ -51,8 +51,6 @@ namespace
 	constexpr float BottomHoleX = -3.f;
 	constexpr float BottomHoleZ = -18.5f;
 	constexpr float TopRopeSpread = 1.9f;
-	// A slack rope bows outwards and a little towards the camera.
-	constexpr float SlackTowardsCamera = 0.5f;
 
 	// The letters take no scene light and shine with this share of their paint, so a toon post-process leaves
 	// them alone and they read at night.
@@ -413,8 +411,7 @@ void AMenuSign::ApplyPoses(TConstArrayView<MenuPlankRules::FPlankPose> InPoses)
 	for (int32 Index = 0; Index < Ropes.Num(); ++Index)
 	{
 		const int32 Plank = RopePlanks[Index];
-		const float Side = RopeSides[Index];
-		const float Y = Side * RopeY;
+		const float Y = RopeSides[Index] * RopeY;
 
 		// The top plank hangs from the beam, every other one from the holes in the bottom of the plank above.
 		const FVector From = Plank == 0
@@ -422,9 +419,9 @@ void AMenuSign::ApplyPoses(TConstArrayView<MenuPlankRules::FPlankPose> InPoses)
 			: Pivots[Plank - 1]->GetRelativeTransform().TransformPosition(FVector(BottomHoleX, Y, BottomHoleZ));
 		const FVector To = Pivots[Plank]->GetRelativeTransform().TransformPosition(FVector(RopeX, Y, TopKnotZ));
 
-		const auto Tangents = MenuPlankRules::GetRopeTangents(From, To, FVector(-SlackTowardsCamera, Side, 0.f),
-			Looks[Plank].Slack);
-		Ropes[Index]->SetStartAndEnd(From, Tangents.Start, To, Tangents.End);
+		// Every rope carries a plank, so it hangs straight.
+		const auto Tangent = To - From;
+		Ropes[Index]->SetStartAndEnd(From, Tangent, To, Tangent);
 	}
 }
 

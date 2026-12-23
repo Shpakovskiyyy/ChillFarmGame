@@ -92,34 +92,19 @@ namespace MenuPlankRules
 		// Degrees the bottom edge is pushed back, around the top edge.
 		float Pitch = 0.f;
 
-		// How far the middle of a rope bows out, in centimetres.
-		float Slack = 0.f;
-
 		bool operator==(const FPlankLook& Other) const = default;
 	};
 
-	// Hover is lit and warm, pressed is dark, tipped back and loose, disabled is grey on slack ropes.
+	// Hover is lit and warm, pressed is dark and tipped back, disabled is grey.
 	constexpr FLinearColor HoverTint(1.75f, 1.55f, 1.12f);
 	constexpr FLinearColor PressedTint(0.56f, 0.5f, 0.47f);
 	constexpr FLinearColor DisabledTint(0.82f, 0.82f, 0.84f);
 	constexpr float HoverGlow = 0.22f;
 	constexpr float PressedPitch = 14.f;
-	constexpr float PressedSlack = 1.8f;
 	constexpr float DisabledGrey = 0.88f;
-	constexpr float DisabledSlack = 4.2f;
-
-	// A rope never bows out by more than this share of its length, so a short one does not kink.
-	constexpr float MaxSlackShare = 0.25f;
 
 	// How quickly the look follows the state: the share of the way left shrinks by e every 1/LookRate seconds.
 	constexpr float LookRate = 16.f;
-
-	// A rope as a Hermite curve: the tangents at its two ends.
-	struct FRopeTangents
-	{
-		FVector Start = FVector::ZeroVector;
-		FVector End = FVector::ZeroVector;
-	};
 
 	enum class EPlankSound : uint8
 	{
@@ -159,11 +144,6 @@ namespace MenuPlankRules
 
 	// The look moved towards InTarget for the given time, the same in one step or in many.
 	CHILLFARMGAME_API FPlankLook FadeLook(const FPlankLook& InLook, const FPlankLook& InTarget, float InDeltaSeconds);
-
-	// The tangents of a rope from InFrom to InTo whose middle is InSlack along InSide off the straight line.
-	// Without slack the rope is straight, and MaxSlackShare bounds the bow of a short one. The ends never move, so a rope stays tied in every pose.
-	CHILLFARMGAME_API FRopeTangents GetRopeTangents(const FVector& InFrom, const FVector& InTo, const FVector& InSide,
-		float InSlack);
 
 	// What one plank is heard doing this frame. A press knocks, or thuds on a disabled plank; a cursor arriving
 	// from rest creaks, unless a creak was heard less than CreakInterval ago.
