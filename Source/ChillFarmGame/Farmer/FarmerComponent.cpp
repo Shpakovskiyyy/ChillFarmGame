@@ -306,14 +306,15 @@ bool UFarmerComponent::GetToolMeter(EFarmTool InTool, int32& OutNow, int32& OutM
 
 EFarmActionBlock UFarmerComponent::GetActionBlock(TileFarming::EFarmAction InAction) const
 {
-	if (InAction == TileFarming::EFarmAction::Till && HoeWear.IsBroken()) return EFarmActionBlock::ToolBroken;
+	const auto bHoe = InAction == TileFarming::EFarmAction::Till || InAction == TileFarming::EFarmAction::DigUp;
+	if (bHoe && HoeWear.IsBroken()) return EFarmActionBlock::ToolBroken;
 	if (InAction == TileFarming::EFarmAction::Water && CanWater <= 0) return EFarmActionBlock::CanEmpty;
 	return CanAfford(InAction) ? EFarmActionBlock::None : EFarmActionBlock::TooTired;
 }
 
 void UFarmerComponent::UseTool(TileFarming::EFarmAction InAction, int32 InTiles)
 {
-	if (InAction == TileFarming::EFarmAction::Till) HoeWear.Use();
+	if (InAction == TileFarming::EFarmAction::Till || InAction == TileFarming::EFarmAction::DigUp) HoeWear.Use();
 	if (InAction == TileFarming::EFarmAction::Water) WateringCan::Pour(CanWater, InTiles);
 }
 
@@ -363,12 +364,14 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 	auto Base = 0.f;
 	switch (InAction)
 	{
-		case TileFarming::EFarmAction::Till:    Base = TillCost;    break;
+		case TileFarming::EFarmAction::Till:
+		case TileFarming::EFarmAction::DigUp:   Base = TillCost;    break;
 		case TileFarming::EFarmAction::Water:   Base = WaterCost;   break;
 		case TileFarming::EFarmAction::Plant:
 		case TileFarming::EFarmAction::Fertilize: Base = PlantCost; break;
 		case TileFarming::EFarmAction::Pick:
-		case TileFarming::EFarmAction::Harvest: Base = HarvestCost; break;
+		case TileFarming::EFarmAction::Harvest:
+		case TileFarming::EFarmAction::ClearWeeds: Base = HarvestCost; break;
 		case TileFarming::EFarmAction::Chop:
 		case TileFarming::EFarmAction::Mine:    Base = GatherCost;  break;
 		case TileFarming::EFarmAction::Fish:    Base = FishCost;    break;

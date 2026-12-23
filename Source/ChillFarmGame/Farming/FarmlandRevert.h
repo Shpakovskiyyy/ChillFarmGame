@@ -8,6 +8,7 @@
 
 #include "FarmlandRevert.generated.h"
 
+class AWeedVisuals;
 class FTileGrid;
 class UCropSubsystem;
 class UTileWorldSubsystem;
@@ -70,6 +71,7 @@ class CHILLFARMGAME_API UFarmlandRevertSubsystem : public UWorldSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
 	// Follows this tile world and the crops. Done by Initialize in a real world; tests call it on
 	// their own.
@@ -90,21 +92,41 @@ public:
 	// Replaces the tracked counts with the given ones (loading a save). Entries whose tile is no
 	// longer the stage they say are dropped by ProcessOvernight on the next night; nothing is
 	// validated here.
-	void SetTracked(const TMap<FIntPoint, FarmlandRevert::FNeglectedTile>& InTracked) { Tracked = InTracked; }
+	void SetTracked(const TMap<FIntPoint, FarmlandRevert::FNeglectedTile>& InTracked);
 
 	// Whether the tile now has weeds, answered from the tracked neglect counts: a farmland entry
 	// once it has GetNightsToWeeds() neglected nights, a dirt entry always. False for an untracked
 	// tile, for an entry whose tile no longer matches the entry's stage (tilled, built on), and for
-	// a tile a crop stands on.
+	// a tile a crop or something else stands on.
 	bool HasWeeds(const FIntPoint& InTile) const;
+
+	// Every tile with weeds now.
+	TArray<FIntPoint> GetWeedyTiles() const;
+
+	// How many of the eight tiles around this one have weeds: what a crop here competes with (WeedRules).
+	int32 CountWeedsBeside(const FIntPoint& InTile) const;
+
+	// Pulls the weeds off farmland; its neglect count starts again. Not on dirt, which is cleared by tilling it.
+	// Returns false when there was nothing to pull.
+	bool ClearWeeds(const FIntPoint& InTile);
+
+	const UTileWorldSubsystem* GetTileWorld() const { return TileWorld.Get(); }
+
+public:
+	// Weeds may have grown or gone somewhere.
+	FSimpleMulticastDelegate OnWeedsChanged;
 
 private:
 	void DropStaleEntries(const FTileGrid& InGrid);
 	void HandleWorldReset();
+	void HandleTilesChanged(TConstArrayView<FIntPoint> InTiles);
 	void UnbindFromTileWorld();
 
 private:
 	TMap<FIntPoint, FarmlandRevert::FNeglectedTile> Tracked;
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 	TWeakObjectPtr<UCropSubsystem> Crops;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AWeedVisuals> Visuals = nullptr;
 };

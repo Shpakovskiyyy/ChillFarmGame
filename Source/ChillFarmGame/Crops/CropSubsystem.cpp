@@ -7,6 +7,7 @@
 #include "CropVisuals.h"
 #include "FarmCalendar.h"
 #include "FertilizerBoost.h"
+#include "SelfSeeding.h"
 #include "SoilWater.h"
 #include "StormDamage.h"
 #include "StormShelter.h"
@@ -112,6 +113,16 @@ int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 	return Yield;
 }
 
+bool UCropSubsystem::DigUp(const FIntPoint& InTile)
+{
+	if (!HasCrop(InTile) || CanHarvest(InTile)) return false;
+
+	Crops.Remove(InTile);
+	const FIntPoint Changed[] = { InTile };
+	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return true;
+}
+
 float UCropSubsystem::GetGrowthSpeed(const FIntPoint& InTile) const
 {
 	const auto* Crop = Crops.Find(InTile);
@@ -171,7 +182,7 @@ TArray<FIntPoint> UCropSubsystem::GetGrowingTonight(int32 InDay) const
 	return Growing;
 }
 
-int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped)
+int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped, TMap<FIntPoint, const UCropType*>* OutFallen)
 {
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles) return 0;
@@ -213,10 +224,29 @@ int32 UCropSubsystem::GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkippe
 		++Grown;
 		Changed.Add(Pair.Key);
 	}
-	for (const auto& Tile : Fallen) Crops.Remove(Tile);
+	for (const auto& Tile : Fallen)
+	{
+		if (OutFallen) OutFallen->Add(Tile, Crops[Tile].Type.Get());
+		Crops.Remove(Tile);
+	}
 
 	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
 	return Grown;
+}
+
+int32 UCropSubsystem::SowFallen(int32 InSeed, int32 InDay, const TMap<FIntPoint, const UCropType*>& InFallen, const TSet<FIntPoint>& InWeedy)
+{
+	const auto* Tiles = TileWorld.Get();
+	if (!Tiles) return 0;
+
+	const auto CanTake = [this, Tiles, &InWeedy](const FIntPoint& InTile)
+	{
+		const auto* Tile = Tiles->GetGrid().FindTile(InTile);
+		return Tile && Tile->Type == ETileType::Farmland && !Tile->HasFlag(ETileFlags::Occupied) && !HasCrop(InTile) && !InWeedy.Contains(InTile);
+	};
+	int32 Sown = 0;
+	for (const auto& Pair : SelfSeeding::GetSown(InSeed, InDay, InFallen, CanTake)) if (Plant(Pair.Key, *Pair.Value)) ++Sown;
+	return Sown;
 }
 
 int32 UCropSubsystem::HitByStorm(int32 InSeed, int32 InDay, TConstArrayView<FIntPoint> InShelters)

@@ -14,6 +14,7 @@
 #include "TileWorldSubsystem.h"
 #include "VillageLifeSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WeedRules.h"
 #include "WildSubsystem.h"
 
 #include "Engine/World.h"
@@ -137,11 +138,30 @@ void UDayCycleSubsystem::StartNextDay()
 	TMap<FIntPoint, ECropDemand> Demands;
 	for (const auto& Tile : Growing) if (!Visited.Contains(Tile)) Demands.Add(Tile, Crops->FindCrop(Tile)->Type->Demand);
 
-	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day, Visited) : 0;
+	// The weeds that stood beside the crops today, before the night grows or ends any.
+	TMap<FIntPoint, WeedRules::FDrain> Drains;
+	if (Crops.IsValid() && Revert.IsValid())
+	{
+		for (const auto& Pair : Crops->GetCrops())
+		{
+			const int32 Weedy = Revert->CountWeedsBeside(Pair.Key);
+			if (Weedy > 0) Drains.Add(Pair.Key, WeedRules::GetDrain(Weedy));
+		}
+	}
+
+	TMap<FIntPoint, const UCropType*> Fallen;
+	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day, Visited, &Fallen) : 0;
 	StormHits = 0;
 	if (Crops.IsValid() && bHasWeather && Weather->GetToday().Type == EWeatherType::Storm)
 	{
 		StormHits = Crops->HitByStorm(Weather->GetSeed(), Day, Placeables.IsValid() ? Placeables->GetTilesOf(EPlaceableKind::Fence) : TArray<FIntPoint>());
+	}
+	// Before the neglected land: a field where a seedling came up is not empty tonight.
+	int32 Sown = 0;
+	if (!Fallen.IsEmpty() && bHasWeather)
+	{
+		const auto Weedy = Revert.IsValid() ? TSet<FIntPoint>(Revert->GetWeedyTiles()) : TSet<FIntPoint>();
+		Sown = Crops->SowFallen(Weather->GetSeed(), Day, Fallen, Weedy);
 	}
 	const int32 Reverted = Revert.IsValid() ? Revert->ProcessOvernight() : 0;
 	// After the neglected land: a field the frost empties was not neglected tonight.
@@ -161,11 +181,13 @@ void UDayCycleSubsystem::StartNextDay()
 
 			const auto Coordinates = Grid.GetLayout().ToTile(Index);
 			const auto* Demand = Demands.Find(Coordinates);
-			if (!Tile.IsWet() && !Demand) continue;
+			const auto Drain = Drains.FindRef(Coordinates);
+			if (!Tile.IsWet() && !Demand && Drain.Fertility == 0) continue;
 
 			const int32 Lost = FMath::RoundToInt32(SoilWater::GetEvaporation(Tile.Type, Tile.Moisture) * WaterNeed);
-			auto Mutation = FTileMutation().SetWater(static_cast<uint8>(SoilWater::Add(Tile.Water, -Lost)));
-			if (Demand) Mutation.SetFertility(static_cast<uint8>(SoilFertility::AfterGrowthNight(Tile.Fertility, *Demand, SoilFertility::RestoredFertility)));
+			auto Mutation = FTileMutation().SetWater(static_cast<uint8>(SoilWater::Add(Tile.Water, -Lost - Drain.Water)));
+			const int32 Fed = Demand ? SoilFertility::AfterGrowthNight(Tile.Fertility, *Demand, SoilFertility::RestoredFertility) : Tile.Fertility;
+			if (Demand || Drain.Fertility > 0) Mutation.SetFertility(static_cast<uint8>(FMath::Max(0, Fed - Drain.Fertility)));
 			Edits.Emplace(Coordinates, Mutation);
 		}
 
@@ -193,8 +215,8 @@ void UDayCycleSubsystem::StartNextDay()
 	++Day;
 	SecondsIntoDay = 0.f;
 	RestoredTimeOfDay01 = 0.f;
-	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d froze, %d hit by the storm, %d tiles reverted, %d fields dried or changed soil"),
-		Day, Grown, FrostKills, StormHits, Reverted, FieldsChanged);
+	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d fell and %d seeded themselves, %d froze, %d hit by the storm, %d tiles reverted, %d fields dried or changed soil"),
+		Day, Grown, Fallen.Num(), Sown, FrostKills, StormHits, Reverted, FieldsChanged);
 
 	// Before the morning's autosave.
 	if (auto* Wild = GetWorld() ? GetWorld()->GetSubsystem<UWildSubsystem>() : nullptr)

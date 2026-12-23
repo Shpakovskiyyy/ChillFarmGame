@@ -147,6 +147,16 @@ public:
 
 
 UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_ClearWeeds : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_ClearWeeds();
+};
+
+
+UCLASS()
 class CHILLFARMGAME_API UFarmActionAbility_Chop : public UFarmActionAbility
 {
 	GENERATED_BODY()
@@ -163,6 +173,15 @@ class CHILLFARMGAME_API UFarmActionAbility_Fertilize : public UFarmActionAbility
 
 public:
 	UFarmActionAbility_Fertilize();
+};
+
+UCLASS()
+class CHILLFARMGAME_API UFarmActionAbility_DigUp : public UFarmActionAbility
+{
+	GENERATED_BODY()
+
+public:
+	UFarmActionAbility_DigUp();
 };
 
 

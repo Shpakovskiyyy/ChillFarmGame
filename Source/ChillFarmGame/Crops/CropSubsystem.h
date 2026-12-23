@@ -60,6 +60,10 @@ public:
 	// Returns the number of items it gave, 0 when there was nothing to harvest.
 	int32 Harvest(const FIntPoint& InTile);
 
+	// Removes a crop that still grows and gives nothing; a ripe or rotten one is harvested instead. The farmland stays.
+	// Returns false when there was nothing to dig up.
+	bool DigUp(const FIntPoint& InTile);
+
 	// How much the crop on the tile grows in a night with enough water, 1 being a normal night: the soil's
 	// fertility, the light tall neighbours leave it, companions beside it, the crop before it and compost.
 	// 1 without a crop.
@@ -73,8 +77,13 @@ public:
 	// A ripe crop waits, turns overripe and rotten, and falls in the end.
 	// InDay is the day the night ends: a crop only grows in the seasons its type lists, and a crop
 	// out of season keeps its state, waiting. The crops on InSkipped lose the night. Returns how many crops
-	// changed stage.
-	int32 GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped = TSet<FIntPoint>());
+	// changed stage. OutFallen gets the crops that fell and are gone, for SowFallen; one that grows back is not listed.
+	int32 GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped = TSet<FIntPoint>(),
+		TMap<FIntPoint, const UCropType*>* OutFallen = nullptr);
+
+	// Crops that fell seed themselves (SelfSeeding) on empty farmland with nothing on it, not among the weeds on
+	// InWeedy. Returns how many seedlings came up.
+	int32 SowFallen(int32 InSeed, int32 InDay, const TMap<FIntPoint, const UCropType*>& InFallen, const TSet<FIntPoint>& InWeedy);
 
 	// The crops this night would bring on: with any useful water, in season and not ripe yet.
 	TArray<FIntPoint> GetGrowingTonight(int32 InDay) const;

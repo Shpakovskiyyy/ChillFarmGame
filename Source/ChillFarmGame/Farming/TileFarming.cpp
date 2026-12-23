@@ -66,11 +66,13 @@ namespace TileFarming
 			case EFarmAction::Plant:   return InTile.Type == ETileType::Farmland && !InInput.bHasCrop && InInput.bHasSeed;
 			case EFarmAction::Water:   return CanWater(InTile);
 			case EFarmAction::Refill:  return InTile.Type == ETileType::Water && InInput.bCanHasRoom;
+			case EFarmAction::ClearWeeds: return InTile.Type == ETileType::Farmland && InInput.bHasWeeds;
 			case EFarmAction::Chop:    return InInput.bHasTree;
 			case EFarmAction::Mine:    return InInput.bHasRock;
 			case EFarmAction::Fish:    return InTile.Type == ETileType::Water;
 			case EFarmAction::Fertilize:
 				return InTile.Type == ETileType::Farmland && InInput.bHasCompost && (InInput.bCropTakesCompost || InTile.Fertility < SoilFertility::MaxFertility);
+			case EFarmAction::DigUp:   return InInput.bHasCrop && !InInput.bCropRipe;
 			default:                   return false;
 		}
 	}
@@ -79,8 +81,9 @@ namespace TileFarming
 	{
 		// Plant before watering, so a fresh bed takes the seed first and the next click waters it.
 		TArray<EFarmAction> Actions;
-		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Pick, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water, EFarmAction::Refill,
-			EFarmAction::Chop, EFarmAction::Mine, EFarmAction::Fertilize })
+		for (const auto Action : { EFarmAction::Harvest, EFarmAction::Pick, EFarmAction::ClearWeeds, EFarmAction::Till, EFarmAction::Plant, EFarmAction::Water,
+			EFarmAction::Refill,
+			EFarmAction::Chop, EFarmAction::Mine, EFarmAction::Fertilize, EFarmAction::DigUp })
 		{
 			if (IsActionAllowed(Action, InTile, InInput)) Actions.Add(Action);
 		}
@@ -90,7 +93,9 @@ namespace TileFarming
 	EFarmAction ChooseAction(const FTileData& InTile, const FFarmActionInput& InInput)
 	{
 		const auto Actions = GetAllowedActions(InTile, InInput);
-		return Actions.IsEmpty() || Actions[0] == EFarmAction::Fertilize ? EFarmAction::None : Actions[0];
+		// The two that only the wheel offers come last.
+		if (Actions.IsEmpty() || Actions[0] == EFarmAction::Fertilize || Actions[0] == EFarmAction::DigUp) return EFarmAction::None;
+		return Actions[0];
 	}
 
 	bool MakeActionMutation(EFarmAction InAction, const FTileData& InTile, FTileMutation& OutMutation,
