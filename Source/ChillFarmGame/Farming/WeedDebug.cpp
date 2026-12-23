@@ -1,6 +1,7 @@
 // Console commands to look at abandoned fields in a running game without waiting for the nights:
 //
-//   CFG.Farming.GrowWeeds      tills the free ground around the farmer: weeds on both sides, crops in the middle row
+//   CFG.Farming.GrowWeeds [Radius]  tills the free ground around the farmer: weeds on both sides, crops in the
+//                              middle row. 2 tiles to each side unless told otherwise.
 //   CFG.Farming.RotCrops       tills the free ground around the farmer: crops that fall tonight, some of them seed
 //                              themselves. Follow it with CFG.Farming.NextDay.
 
@@ -24,9 +25,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogCFGWeedDebug, Log, All);
 namespace WeedDebugPrivate
 {
 	constexpr int32 PatchRadius = 2;
+	constexpr int32 LargestRadius = 40;
 
-	void GrowWeeds(UWorld* InWorld)
+	void GrowWeeds(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
+		const int32 Radius = InArgs.IsEmpty() ? PatchRadius : FMath::Clamp(FCString::Atoi(*InArgs[0]), 1, LargestRadius);
 		auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 		auto* Crops = InWorld ? InWorld->GetSubsystem<UCropSubsystem>() : nullptr;
 		auto* Fields = InWorld ? InWorld->GetSubsystem<UFarmlandRevertSubsystem>() : nullptr;
@@ -45,9 +48,9 @@ namespace WeedDebugPrivate
 
 		// Farmland on one side of the crops, a field that has turned to dirt on the other.
 		auto Tracked = Fields->GetTracked();
-		for (int32 Y = -PatchRadius; Y <= PatchRadius; ++Y)
+		for (int32 Y = -Radius; Y <= Radius; ++Y)
 		{
-			for (int32 X = -PatchRadius; X <= PatchRadius; ++X)
+			for (int32 X = -Radius; X <= Radius; ++X)
 			{
 				const auto Point = Standing + FIntPoint(X, Y);
 				const auto* Tile = Tiles->GetGrid().FindTile(Point);
@@ -106,10 +109,10 @@ namespace WeedDebugPrivate
 		UE_LOG(LogCFGWeedDebug, Display, TEXT("%d rotten crops around (%d, %d) fall tonight"), Planted, Standing.X, Standing.Y);
 	}
 
-	FAutoConsoleCommandWithWorld GrowWeedsCommand(
+	FAutoConsoleCommandWithWorldAndArgs GrowWeedsCommand(
 		TEXT("CFG.Farming.GrowWeeds"),
-		TEXT("Turns the free ground around the farmer into a field with crops and weeds."),
-		FConsoleCommandWithWorldDelegate::CreateStatic(&GrowWeeds));
+		TEXT("Turns the free ground around the farmer into a field with crops and weeds. Takes how many tiles to each side."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GrowWeeds));
 
 	FAutoConsoleCommandWithWorld RotCropsCommand(
 		TEXT("CFG.Farming.RotCrops"),

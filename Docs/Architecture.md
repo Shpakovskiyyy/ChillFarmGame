@@ -903,7 +903,8 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - The compost depends on the world seed, the day and the tile only, so loading a save does not roll again. It is as much as the compost bin makes of three crops.
   - Farmland turns to dirt after 5 neglected nights. It was 3, which left one day to pull the weeds.
   - No weeds show under a crop or anything placed. Planting over weeds is allowed and clears them.
-  - `AWeedVisuals` draws them with tinted engine shapes until there is art (`Docs/AssetList.md`, Field weeds). `CFG.Farming.GrowWeeds` makes a weedy field around the farmer to look at.
+  - `AWeedVisuals` draws them in uneven clumps, the same on a tile every time: dandelion and plantain on farmland, dry grass, thistle and dock on dirt. Each has a model in flower and a leafy one, so that a field does not look planted. The models are made by `AssetTools/tools/blender_weeds.py` and imported by `ue_import_weeds.py` into `/Game/ChillFarmGame/Weeds`.
+  - `CFG.Farming.GrowWeeds` makes a weedy field around the farmer to look at, larger with a number after it.
 - **Cost:** with the default counts farmland is weedy for three days before it turns to dirt, and then for five more until it is grass. Water, rain included, ends weeds on farmland, because a watered field is not neglected.
 
 ### D74. Fallen crops seed themselves
