@@ -110,6 +110,8 @@ namespace TownLayout
 		const FIntPoint LargeGreen(9, 7);
 		const FIntPoint SmallGreen(6, 5);
 		constexpr int32 GreenNotNearer = 16;
+		// How far out of the middle the green is wanted, as a share of the town's reach: houses go round it.
+		constexpr float GreenPlace = 0.4f;
 		constexpr int32 GreenWaterReach = 8;
 		constexpr float GreenWaterBonus = 14.f;
 
@@ -136,6 +138,14 @@ namespace TownLayout
 			return static_cast<float>((Value ^ (Value >> 15)) & 0xFFFFFF) / 16777216.f;
 		}
 
+		// The street tile a building was laid out from and the way from it to the building. Nothing of the
+		// kind for what stands on the square.
+		struct FFront
+		{
+			FIntPoint Tile = FIntPoint::NoneValue;
+			FIntPoint Out = FIntPoint::ZeroValue;
+		};
+
 		// A street while the town is being laid out.
 		struct FStreetDraft
 		{
@@ -146,7 +156,10 @@ namespace TownLayout
 			// The street this one branches from and the index on it.
 			int32 Parent = INDEX_NONE;
 			int32 ParentIndex = 0;
+			// A way round also ends on a street: which one and where.
 			bool bLoop = false;
+			int32 Target = INDEX_NONE;
+			int32 TargetIndex = 0;
 		};
 
 		struct FCandidate
@@ -243,7 +256,8 @@ namespace TownLayout
 			// when nothing worth a street is left.
 			bool GrowStreet(const FIntPoint& InFrom, float InHeading, float InLength, int32 InApart, TArray<FIntPoint>& OutPath) const;
 			void Pave(const FStreetDraft& InDraft, int32 InFrom);
-			bool IsPavedWithin(const FIntPoint& InTile, int32 InReach) const;
+			// A street or a road that near. The square does not count: streets start from it.
+			bool IsStreetWithin(const FIntPoint& InTile, int32 InReach) const;
 			float HeadingAt(const TArray<FIntPoint>& InPath, int32 InAt) const;
 			void Claim(const FTownBuilding& InBuilding);
 			bool KeepsClear(const FIntPoint& InTile) const { return !Spaced[Index(InTile)]; }
@@ -271,8 +285,8 @@ namespace TownLayout
 			TArray<bool> Spaced;
 			TArray<FStreetDraft> Streets;
 			TArray<FTownBuilding> Buildings;
-			// Per building the direction from its street to it, for the garden behind.
-			TArray<FIntPoint> Outs;
+			// Per building the street it faces, for the garden behind and for what the street is kept for.
+			TArray<FFront> Fronts;
 		};
 
 		bool FTownBuilder::FindSquare()
@@ -409,7 +423,7 @@ namespace TownLayout
 			return Path;
 		}
 
-		bool FTownBuilder::IsPavedWithin(const FIntPoint& InTile, int32 InReach) const
+		bool FTownBuilder::IsStreetWithin(const FIntPoint& InTile, int32 InReach) const
 		{
 			for (int32 Y = -InReach; Y <= InReach; ++Y)
 			{
@@ -417,7 +431,7 @@ namespace TownLayout
 				{
 					if (X * X + Y * Y > InReach * InReach) continue;
 					const auto Tile = InTile + FIntPoint(X, Y);
-					if (InWindow(Tile) && IsPavedUse(UseAt(Tile))) return true;
+					if (InWindow(Tile) && (UseAt(Tile) == ETownUse::Street || UseAt(Tile) == ETownUse::Road)) return true;
 				}
 			}
 			return false;
@@ -435,12 +449,19 @@ namespace TownLayout
 				if (Path.IsEmpty() || Path.Num() > DetourLimit * Length + Shortening) continue;
 
 				// Where it would run beside another street there is no room for plots between them: it stops there.
+				// One that is beside another from the moment it has left its own is not laid at all.
 				int32 Keep = Path.Num();
+				auto bLeft = false;
 				for (int32 At = 1; At < Path.Num(); ++At)
 				{
-					if (Dist(Path[At], InFrom) <= InApart + LeaveSlack || !IsPavedWithin(Path[At], InApart)) continue;
-					Keep = At;
-					break;
+					if (Dist(Path[At], InFrom) <= InApart + LeaveSlack) continue;
+					if (IsStreetWithin(Path[At], InApart))
+					{
+						if (!bLeft) return false;
+						Keep = At;
+						break;
+					}
+					bLeft = true;
 				}
 				Path.SetNum(Keep);
 				if (Path.Num() < LeastStreet) continue;
@@ -473,12 +494,14 @@ namespace TownLayout
 
 		void FTownBuilder::LayMainStreet()
 		{
-			// Each arm heads out from the square; a blocked heading is turned a little either way.
-			const auto Arm = [this](float InHeading, float InLength)
+			// Each arm heads out from the square; a blocked heading is turned a little either way. Both bend the
+			// same way round, so the street sweeps through the square in one long S.
+			const float Sway = Stream.FRand() < 0.5f ? -1.f : 1.f;
+			const auto Arm = [this, Sway](float InHeading, float InLength)
 			{
 				constexpr float TurnStep = 0.26f;
 				constexpr int32 Turns[] = { 0, 1, -1, 2, -2, 3, -3 };
-				const float Bend = Stream.FRandRange(-0.22f, 0.22f);
+				const float Bend = Sway * Stream.FRandRange(0.18f, 0.4f);
 				for (float Length = InLength; Length >= LeastStreet; Length -= 4.f)
 				{
 					for (const int32 Turn : Turns)
@@ -502,7 +525,9 @@ namespace TownLayout
 			Algo::Reverse(Draft.Street.Path);
 			if (Draft.Street.Path.IsEmpty()) Draft.Street.Path.Add(Centre);
 			for (int32 At = 1; At < Away.Num(); ++At) Draft.Street.Path.Add(Away[At]);
-			Draft.Needed = Draft.Street.Path.Num() - 1;
+			// It is kept across the square; the far end only as far as something stands along it.
+			const int32 AtCentre = FMath::Max(ToFarm.Num() - 1, 0);
+			Draft.Needed = FMath::Min(AtCentre + FMath::Max(SquareHalf.X, SquareHalf.Y), Draft.Street.Path.Num() - 1);
 			Pave(Draft, 0);
 			Streets.Add(MoveTemp(Draft));
 		}
@@ -525,11 +550,12 @@ namespace TownLayout
 			const auto& Main = Streets[0].Street.Path;
 			const int32 Middle = Main.IndexOfByKey(Centre);
 			TArray<FBranch> Branches;
-			const float FirstTurn = static_cast<float>(FMath::Max(SquareHalf.X, SquareHalf.Y));
+			// Past the streets off the square, or the first turnings would only run beside them.
+			const float FirstTurn = static_cast<float>(ApartSide + MainWidth);
 			for (const int32 Direction : { -1, 1 })
 			{
 				int32 Turn = Stream.RandRange(0, 1) * 2 - 1;
-				for (float Step = FirstTurn + Stream.FRandRange(-1.f, 3.f); ; Step += Stream.FRandRange(10.f, 15.f))
+				for (float Step = FirstTurn + Stream.FRandRange(0.f, 3.f); ; Step += Stream.FRandRange(10.f, 15.f))
 				{
 					const int32 At = Middle + Direction * FMath::RoundToInt32(Step);
 					if (At < 2 || At > Main.Num() - 3) break;
@@ -626,11 +652,10 @@ namespace TownLayout
 				Draft.bLoop = true;
 				Draft.Street.Path = Route(End, Target, (Hash01(End, Salt) - 0.5f) * Best * 0.6f);
 				if (Draft.Street.Path.IsEmpty() || Draft.Street.Path.Num() > DetourLimit * Best) continue;
-				Draft.Needed = Draft.Street.Path.Num() - 1;
+				Draft.Target = TargetStreet;
+				Draft.TargetIndex = TargetAt;
 				Pave(Draft, 0);
 				Streets.Add(MoveTemp(Draft));
-				// What it joins has to stay.
-				Streets[TargetStreet].Needed = FMath::Max(Streets[TargetStreet].Needed, TargetAt);
 				++Loops;
 			}
 		}
@@ -684,14 +709,15 @@ namespace TownLayout
 						for (const auto& Out : FTileGrid::GetCardinalOffsets())
 						{
 							const auto Turned = Out.X != 0 ? FIntPoint(Size.Y, Size.X) : Size;
-							// The rectangle whose nearer edge lies two tiles off the street's middle, so it clears its width.
-							const auto Near = Path[At] + Out * 2;
+							// The rectangle whose nearer edge lies against the street, on whichever side of its middle it is.
+							const int32 Width = Streets[Street].Width;
+							const auto Near = Path[At] + Out * (Out.X + Out.Y > 0 ? (Width > 1 ? 2 : 1) : (Width > 2 ? 2 : 1));
 							const auto Min = Near - FIntPoint(Out.X > 0 ? 0 : Out.X < 0 ? Turned.X - 1 : Turned.X / 2,
 								Out.Y > 0 ? 0 : Out.Y < 0 ? Turned.Y - 1 : Turned.Y / 2);
 							const auto Middle = Min + Turned / 2;
 							const float FromCentre = Dist(Middle, Centre);
 							if (FromCentre < GreenNotNearer) continue;
-							float Score = FMath::Abs(FromCentre - 0.55f * Radius) + ScoreJitter * Hash01(Min, Salt);
+							float Score = FMath::Abs(FromCentre - GreenPlace * Radius) + ScoreJitter * Hash01(Min, Salt);
 							if (Score - GreenWaterBonus >= Best.Score || !Fits(Min, Turned)) continue;
 							if (IsNearWater(Middle)) Score -= GreenWaterBonus;
 							if (Score >= Best.Score) continue;
@@ -756,7 +782,7 @@ namespace TownLayout
 				if (Best == MAX_flt) return;
 
 				Claim(Building);
-				Outs.Add(FIntPoint::ZeroValue);
+				Fronts.Add(FFront());
 			};
 
 			const auto Along = FVector2D(FMath::Cos(FarmHeading), FMath::Sin(FarmHeading));
@@ -823,7 +849,7 @@ namespace TownLayout
 			if (BestScore == MAX_flt) return false;
 
 			Claim(Best);
-			Outs.Add(FIntPoint::ZeroValue);
+			Fronts.Add(FFront());
 			return true;
 		}
 
@@ -903,7 +929,7 @@ namespace TownLayout
 
 			Best.Building.Variant = static_cast<uint8>(InVariant);
 			Claim(Best.Building);
-			Outs.Add(Best.Out);
+			Fronts.Add({ Best.Frontage, Best.Out });
 			for (int32 Step = 1; Step <= Best.Yard; ++Step) SetUse(Best.Frontage + Best.Out * Step, ETownUse::Path);
 			return true;
 		}
@@ -937,36 +963,74 @@ namespace TownLayout
 			InOutWanted = MoveTemp(Left);
 		}
 
-		// Cuts each street back to the last thing along it, and drops those with nothing.
+		// Cuts each street back to the last thing that faces it, and drops those with nothing.
 		void FTownBuilder::TrimStreets()
 		{
-			constexpr int32 DoorReach = MaxFrontYard + 2;
 			constexpr int32 Tail = 2;
-			for (int32 Street = Streets.Num() - 1; Street > 0; --Street)
+			// A branch's first tiles lie on the paving it leaves, where what stands belongs to that street.
+			constexpr int32 Junction = 3;
+			// A frontage lies on a street's paving, which is at most a tile off its middle.
+			const auto IsFaced = [this](const FIntPoint& InTile)
+			{
+				return Fronts.ContainsByPredicate([&InTile](const FFront& InFront)
+				{
+					if (InFront.Tile == FIntPoint::NoneValue) return false;
+					const auto Offset = InFront.Tile - InTile;
+					return FMath::Max(FMath::Abs(Offset.X), FMath::Abs(Offset.Y)) <= 1;
+				});
+			};
+			const auto Reach = [this](int32 InStreet, int32 InAt)
+			{
+				Streets[InStreet].Needed = FMath::Max(Streets[InStreet].Needed, InAt);
+			};
+
+			// A way round that something faces, or with the green on it, is a street like any other and needs both
+			// the streets it joins.
+			for (auto& Draft : Streets)
+			{
+				if (!Draft.bLoop) continue;
+				const auto& Path = Draft.Street.Path;
+				auto bUsed = Draft.Needed > 0;
+				for (int32 At = Junction; At < Path.Num() - Junction && !bUsed; ++At) bUsed = IsFaced(Path[At]);
+				if (!bUsed) continue;
+				Draft.Needed = Path.Num() - 1;
+				Reach(Draft.Parent, Draft.ParentIndex);
+				Reach(Draft.Target, Draft.TargetIndex);
+			}
+
+			// From the last laid to the first, so a branch has its say before the street it leaves.
+			for (int32 Street = Streets.Num() - 1; Street >= 0; --Street)
 			{
 				auto& Draft = Streets[Street];
+				if (Draft.bLoop) continue;
 				const auto& Path = Draft.Street.Path;
-				for (int32 At = Path.Num() - 1; At > Draft.Needed; --At)
+				const int32 First = Draft.Parent == INDEX_NONE ? 0 : Junction;
+				for (int32 At = Path.Num() - 1; At > Draft.Needed && At >= First; --At)
 				{
-					const auto bServes = Buildings.ContainsByPredicate([&Path, At](const FTownBuilding& InBuilding)
-					{
-						const auto Offset = InBuilding.Door - Path[At];
-						return FMath::Max(FMath::Abs(Offset.X), FMath::Abs(Offset.Y)) <= DoorReach;
-					});
-					if (!bServes) continue;
+					if (!IsFaced(Path[At])) continue;
 					Draft.Needed = FMath::Min(At + Tail, Path.Num() - 1);
 					break;
 				}
-				if (Draft.Needed == 0 || Draft.Parent == INDEX_NONE) continue;
 				// The street it branches from has to reach it.
-				auto& Parent = Streets[Draft.Parent];
-				Parent.Needed = FMath::Max(Parent.Needed, Draft.ParentIndex);
+				if (Draft.Needed > 0 && Draft.Parent != INDEX_NONE) Reach(Draft.Parent, Draft.ParentIndex);
 			}
 
-			for (int32 Street = 1; Street < Streets.Num(); ++Street)
+			// The other ways round only join what is there anyway: they keep no street alive by themselves.
+			const auto Reaches = [this](int32 InStreet, int32 InAt)
 			{
+				return (InStreet == 0 || Streets[InStreet].Needed > 0) && Streets[InStreet].Needed >= InAt;
+			};
+			for (auto& Draft : Streets)
+			{
+				if (!Draft.bLoop || !Reaches(Draft.Parent, Draft.ParentIndex) || !Reaches(Draft.Target, Draft.TargetIndex)) continue;
+				Draft.Needed = Draft.Street.Path.Num() - 1;
+			}
+
+			for (int32 Street = 0; Street < Streets.Num(); ++Street)
+			{
+				// The main street is always there.
 				auto& Draft = Streets[Street];
-				Draft.Street.Path.SetNum(Draft.Needed == 0 ? 0 : Draft.Needed + 1);
+				Draft.Street.Path.SetNum(Street > 0 && Draft.Needed == 0 ? 0 : Draft.Needed + 1);
 			}
 			for (auto& State : Use)
 			{
@@ -986,7 +1050,7 @@ namespace TownLayout
 			for (int32 Which = 0; Which < Buildings.Num(); ++Which)
 			{
 				const auto& Building = Buildings[Which];
-				const auto Out = Outs[Which];
+				const auto Out = Fronts[Which].Out;
 				const auto Zone = KindShapes[static_cast<int32>(Building.Kind)].Zone;
 				if (Out == FIntPoint::ZeroValue || Zone == ETownZone::Stall) continue;
 
