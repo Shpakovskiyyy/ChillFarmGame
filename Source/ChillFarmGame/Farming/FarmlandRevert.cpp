@@ -13,7 +13,7 @@ namespace FarmlandRevertPrivate
 {
 	TAutoConsoleVariable<int32> CVarNightsToDirt(
 		TEXT("CFG.Farming.NeglectedNightsToDirt"),
-		3,
+		5,
 		TEXT("Neglected nights in a row (no crop, dry soil) before farmland reverts to dirt."));
 
 	TAutoConsoleVariable<int32> CVarNightsToGrass(

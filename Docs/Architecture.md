@@ -894,15 +894,17 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 ### D73. Weeds take from the crops beside them
 
 - **Before:** `HasWeeds` said which neglected fields had weeds, but nothing showed or used it.
-- **Decision:** a crop loses 3 water and 1 fertility a night for each of the eight tiles around it that has weeds, at most 12 and 2 (`WeedRules`). The farmer pulls weeds off farmland by hand or with the hoe, for the energy of a harvest.
+- **Decision:** a crop loses 3 water and 1 fertility a night for each of the eight tiles around it that has weeds, at most 12 and 2 (`WeedRules`). The farmer pulls weeds off farmland by hand or with the hoe, for the energy of a harvest, and one weedy tile in three gives a compost (`WeedRules::GivesCompost`).
 - **Why:** an abandoned corner should matter to the field next to it, but gently (D52): weeds never cost a crop health themselves, and a tended field never has any.
 - **How:**
   - Weeds are still worked out from the neglect counts, so nothing new is saved. Pulling them removes the count, and it starts again.
   - The weeds that stood there during the day are the ones that count: the night looks at them before it grows or ends any. Their share goes into the same edit as drying and feeding.
   - On a field that has already turned to dirt they cannot be pulled, only tilled under. Without its count the dirt would stay bare for good.
+  - The compost depends on the world seed, the day and the tile only, so loading a save does not roll again. It is as much as the compost bin makes of three crops.
+  - Farmland turns to dirt after 5 neglected nights. It was 3, which left one day to pull the weeds.
   - No weeds show under a crop or anything placed. Planting over weeds is allowed and clears them.
   - `AWeedVisuals` draws them with tinted engine shapes until there is art (`Docs/AssetList.md`, Field weeds). `CFG.Farming.GrowWeeds` makes a weedy field around the farmer to look at.
-- **Cost:** with the default counts farmland is weedy for one day before it turns to dirt, and then for five more until it is grass. Water, rain included, ends weeds on farmland, because a watered field is not neglected.
+- **Cost:** with the default counts farmland is weedy for three days before it turns to dirt, and then for five more until it is grass. Water, rain included, ends weeds on farmland, because a watered field is not neglected.
 
 ### D74. Fallen crops seed themselves
 

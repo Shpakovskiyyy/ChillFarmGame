@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 
-// What weeds take from a crop beside them. Pure rules: they take a number and return a number.
+// What weeds take from a crop beside them, and what pulling them gives. Pure rules: numbers in, an answer out.
 // Weeds never hurt a crop themselves (D52): it only finds less water and food in its soil.
 namespace WeedRules
 {
@@ -23,4 +23,11 @@ namespace WeedRules
 
 	// InWeedyNeighbours: how many of the eight tiles around the crop have weeds.
 	CHILLFARMGAME_API FDrain GetDrain(int32 InWeedyNeighbours);
+
+	// One pulled tile in this many gives a compost: weeds are worth as much as crops in the compost bin.
+	inline constexpr int32 TilesPerCompost = 3;
+
+	// Whether the weeds on this tile give a compost when pulled today. Decided by the world seed, the day and the
+	// tile only, so loading a save does not roll again.
+	CHILLFARMGAME_API bool GivesCompost(int32 InSeed, int32 InDay, const FIntPoint& InTile);
 }

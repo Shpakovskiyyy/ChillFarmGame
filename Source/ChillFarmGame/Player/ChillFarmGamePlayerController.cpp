@@ -1143,7 +1143,7 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		Entry.Description = !bInReach ? LOCTEXT("OutOfReach", "Out of reach: walk closer")
 			: Block != EFarmActionBlock::None ? DescribeBlock(Block)
 			: Choice.Action == TileFarming::EFarmAction::Fertilize ? LOCTEXT("FertilizeDesc", "Better soil, and the crop on it grows faster")
-			: Choice.Action == TileFarming::EFarmAction::ClearWeeds ? LOCTEXT("ClearWeedsDesc", "Weeds take water and food from the crops beside them")
+			: Choice.Action == TileFarming::EFarmAction::ClearWeeds ? LOCTEXT("ClearWeedsDesc", "They take water and food from the crops beside them. Some give compost")
 			: Choice.Action == TileFarming::EFarmAction::DigUp ? LOCTEXT("DigUpDesc", "Clears the field for something else. The seed is lost")
 			: FarmTools::GetToolDescription(Choice.Slot.Tool);
 

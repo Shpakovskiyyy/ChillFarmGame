@@ -6,6 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "CraftBook.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
@@ -15,6 +16,7 @@
 #include "FarmlandRevert.h"
 #include "TileFarming.h"
 #include "TileWorldSubsystem.h"
+#include "WeatherSubsystem.h"
 #include "WeedRules.h"
 
 using namespace TileTestUtils;
@@ -82,6 +84,20 @@ void FWeedsSpec::Define()
 			TestTrue(TEXT("After 2 nights"), Farm.HasWeeds());
 		});
 
+		It("can be pulled for 3 days before the field turns to dirt", [this]()
+		{
+			const auto Farm = FWeedFarm(TEXT("F"));
+			Farm.Nights(1);
+			for (int32 Day = 0; Day < 3; ++Day)
+			{
+				Farm.Nights(1);
+				TestTrue(TEXT("Weeds"), Farm.HasWeeds());
+				TestEq(*this, TEXT("Still a field"), Farm.Type(), ETileType::Farmland);
+			}
+			Farm.Nights(1);
+			TestEq(*this, TEXT("Then dirt"), Farm.Type(), ETileType::Dirt);
+		});
+
 		It("go after a watered night and the count starts again", [this]()
 		{
 			const auto Farm = FWeedFarm(TEXT("F"));
@@ -101,20 +117,20 @@ void FWeedsSpec::Define()
 		It("stay on the dirt and are gone on the grass", [this]()
 		{
 			const auto Farm = FWeedFarm(TEXT("F"));
-			Farm.Nights(3);
-			TestEq(*this, TEXT("Dirt on night 3"), Farm.Type(), ETileType::Dirt);
+			Farm.Nights(5);
+			TestEq(*this, TEXT("Dirt on night 5"), Farm.Type(), ETileType::Dirt);
 			TestTrue(TEXT("Weeds on the dirt"), Farm.HasWeeds());
 			Farm.Nights(4);
-			TestTrue(TEXT("Still weeds on night 7"), Farm.HasWeeds());
+			TestTrue(TEXT("Still weeds on night 9"), Farm.HasWeeds());
 			Farm.Nights(1);
-			TestEq(*this, TEXT("Grass on night 8"), Farm.Type(), ETileType::Grass);
+			TestEq(*this, TEXT("Grass on night 10"), Farm.Type(), ETileType::Grass);
 			TestFalse(TEXT("No weeds on grass"), Farm.HasWeeds());
 		});
 
 		It("are gone as soon as the dirt is tilled again", [this]()
 		{
 			const auto Farm = FWeedFarm(TEXT("F"));
-			Farm.Nights(3);
+			Farm.Nights(5);
 			Farm.Tiles->MutateTile(WeedTile, TileFarming::MakeTill(), FTileChangeContext());
 			TestFalse(TEXT("Freshly tilled"), Farm.HasWeeds());
 		});
@@ -184,7 +200,7 @@ void FWeedsSpec::Define()
 		It("are not pulled off dirt, which still turns to grass", [this]()
 		{
 			const auto Farm = FWeedFarm(TEXT("F"));
-			Farm.Nights(3);
+			Farm.Nights(5);
 			TestFalse(TEXT("Refused"), Farm.Revert->ClearWeeds(WeedTile));
 			TestTrue(TEXT("Still weeds"), Farm.HasWeeds());
 			Farm.Nights(5);
@@ -303,6 +319,51 @@ void FWeedsSpec::Define()
 			TestEq(*this, TEXT("Still a field"), Tiles->GetGrid().GetTile(WeedTile).Type, ETileType::Farmland);
 			TestEqual(TEXT("Energy"), Test.Farmer->GetEnergy(), Before - Test.Farmer->GetEnergyCost(EFarmAction::Harvest));
 			TestFalse(TEXT("Not twice"), Test.Farmer->DoFarmAction(EFarmAction::ClearWeeds, WeedTile, Hoe).bDone);
+		});
+
+		It("gives a compost for about one tile in three", [this]()
+		{
+			int32 Given = 0;
+			int32 OtherDay = 0;
+			for (int32 Y = 0; Y < 60; ++Y)
+			{
+				for (int32 X = 0; X < 50; ++X)
+				{
+					const auto bGives = WeedRules::GivesCompost(7, 12, FIntPoint(X, Y));
+					Given += bGives ? 1 : 0;
+					OtherDay += bGives != WeedRules::GivesCompost(7, 13, FIntPoint(X, Y)) ? 1 : 0;
+				}
+			}
+			TestTrue(TEXT("About 1000 of 3000"), Given > 850 && Given < 1150);
+			TestTrue(TEXT("Another day, other tiles"), OtherDay > 500);
+		});
+
+		It("puts the compost in the backpack", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			auto* Fields = Test.World->GetSubsystem<UFarmlandRevertSubsystem>();
+			Tiles->SetGrid(MakeGrid({ TEXT("FFFFFFFFFFFF") }));
+			TMap<FIntPoint, FarmlandRevert::FNeglectedTile> Tracked;
+			for (int32 X = 0; X < 12; ++X) Tracked.Add(FIntPoint(X, 0), { EFarmlandRevertStage::Farmland, FarmlandRevert::GetNightsToWeeds() });
+			Fields->SetTracked(Tracked);
+
+			const auto* Weather = Test.World->GetSubsystem<UWeatherSubsystem>();
+			const int32 Seed = Weather && Weather->HasSeed() ? Weather->GetSeed() : 0;
+			const int32 Day = Test.World->GetSubsystem<UDayCycleSubsystem>()->GetDay();
+			const auto Compost = FItemKey::OfGoods(UCraftBook::Get().FindItem(UCraftBook::CompostId));
+			int32 Expected = 0;
+			for (int32 X = 0; X < 12; ++X)
+			{
+				const FIntPoint Tile(X, 0);
+				const int32 Yield = WeedRules::GivesCompost(Seed, Day, Tile) ? 1 : 0;
+				Expected += Yield;
+				const auto Result = Test.Farmer->DoFarmAction(EFarmAction::ClearWeeds, Tile, FFarmToolSlot::MakeTool(EFarmTool::Hand));
+				TestTrue(TEXT("Pulled"), Result.bDone);
+				TestEqual(TEXT("Told"), Result.Yield, Yield);
+			}
+			TestTrue(TEXT("Some give it, some do not"), Expected > 0 && Expected < 12);
+			TestEqual(TEXT("Carried"), Test.Farmer->GetInventory().Count(Compost), Expected);
 		});
 	});
 }

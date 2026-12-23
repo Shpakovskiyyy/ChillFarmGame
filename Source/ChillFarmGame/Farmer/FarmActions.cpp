@@ -5,6 +5,7 @@
 #include "CropGrowth.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
+#include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "FarmlandRevert.h"
 #include "GemRocks.h"
@@ -13,6 +14,8 @@
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "ToolArea.h"
+#include "WeatherSubsystem.h"
+#include "WeedRules.h"
 #include "WildSubsystem.h"
 
 #include "Engine/World.h"
@@ -62,6 +65,21 @@ namespace FarmActionsPrivate
 		OutResult.Item = Given;
 		OutResult.Yield = Count;
 		return true;
+	}
+
+	// What the pulled weeds are good for: now and then a compost.
+	void GiveWeeds(UFarmerComponent& InFarmer, const UWorld& InWorld, const FIntPoint& InTile, FFarmActionResult& OutResult)
+	{
+		const auto* Weather = InWorld.GetSubsystem<UWeatherSubsystem>();
+		const auto* DayCycle = InWorld.GetSubsystem<UDayCycleSubsystem>();
+		const int32 Seed = Weather && Weather->HasSeed() ? Weather->GetSeed() : 0;
+		if (!WeedRules::GivesCompost(Seed, DayCycle ? DayCycle->GetDay() : 1, InTile)) return;
+
+		const auto* Compost = UCraftBook::Get().FindItem(UCraftBook::CompostId);
+		if (!Compost) return;
+		InFarmer.AddItem(FItemKey::OfGoods(Compost), 1);
+		OutResult.Item = Compost;
+		OutResult.Yield = 1;
 	}
 }
 
@@ -183,6 +201,7 @@ namespace FarmActions
 			{
 				auto* Fields = World->GetSubsystem<UFarmlandRevertSubsystem>();
 				if (!Fields || !Fields->ClearWeeds(InTile)) return Result;
+				FarmActionsPrivate::GiveWeeds(InFarmer, *World, InTile, Result);
 				break;
 			}
 			case TileFarming::EFarmAction::DigUp:

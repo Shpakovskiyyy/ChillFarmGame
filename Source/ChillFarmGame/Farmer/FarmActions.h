@@ -21,7 +21,7 @@ struct FFarmActionResult
 	int32 Yield = 0;
 	EHarvestQuality Quality = EHarvestQuality::Normal;
 
-	// For a felled tree, a broken rock or a rotten crop: what it gave, Yield of them.
+	// For a felled tree, a broken rock, a rotten crop or pulled weeds: what it gave, Yield of them.
 	const UItemType* Item = nullptr;
 	// For one that still stands: the hits it takes yet.
 	int32 HitsLeft = 0;
