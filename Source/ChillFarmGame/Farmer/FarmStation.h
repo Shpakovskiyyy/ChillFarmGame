@@ -73,6 +73,8 @@ enum class EStationVerb : uint8
 	// The village's.
 	Talk,
 	Give,
+	// Brings or answers what a story asks for. Slot is which answer.
+	Story,
 	FillOrder,
 	Donate,
 	BuyTicket,

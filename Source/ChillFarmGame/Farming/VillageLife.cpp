@@ -107,6 +107,20 @@ FFriendEvent FVillageLife::Gift(int32 InVillager, EGiftTaste InTaste, int32 InDa
 	return Event;
 }
 
+void FVillageLife::AddFriendPoints(int32 InVillager, int32 InPoints)
+{
+	FVillageFriends All;
+	Friends.Load(All);
+	TArray<FFriendState> States;
+	for (int32 Villager = 0; Villager < VillageFriends::VillagerCount; ++Villager)
+	{
+		auto& State = States.Add_GetRef(All.GetState(Villager));
+		if (Villager == InVillager) State.Points = FMath::Clamp(State.Points + InPoints, 0, VillageFriends::MaxPoints);
+	}
+	All.SetStates(States);
+	Friends.Save(All);
+}
+
 int32 FVillageLife::GetReputation() const
 {
 	return OrderReputation + CharityTier::Tier(Donated) * VillageLife::TierReputation;
@@ -140,6 +154,7 @@ void FVillageLife::RunNight(int32 InDay)
 	Friends.Load(All);
 	All.Night(InDay);
 	Friends.Save(All);
+	VillageStories::Update(*this, InDay + 1);
 }
 
 
@@ -153,7 +168,10 @@ namespace VillageLife
 		{
 			case 0:  return LOCTEXT("Keeper", "Storekeeper");
 			case 1:  return LOCTEXT("SeedSeller", "Seed seller");
-			default: return LOCTEXT("Blacksmith", "Blacksmith");
+			case 2:  return LOCTEXT("Blacksmith", "Blacksmith");
+			case 3:  return LOCTEXT("FeedSeller", "Feed seller");
+			case 4:  return LOCTEXT("Weaver", "Weaver");
+			default: return LOCTEXT("Gardener", "Gardener");
 		}
 	}
 
@@ -169,7 +187,12 @@ namespace VillageLife
 			{ { UCraftBook::HoneyId, TEXT("Apple") }, { TEXT("Pear"), TEXT("Carrot"), TEXT("Pumpkin"), UCraftBook::BerriesId }, { UCraftBook::StoneId, UCraftBook::CrabId } },
 			{ { UCraftBook::HerbsId, TEXT("Pear") }, { UCraftBook::MushroomId, TEXT("Tomato"), TEXT("Pea"), UCraftBook::HoneyId }, { UCraftBook::WoodId, UCraftBook::StoneId } },
 			{ { UCraftBook::MushroomId, UCraftBook::CrabId }, { TEXT("Potato"), TEXT("Leek"), TEXT("Corn"), UCraftBook::StoneId }, { UCraftBook::HerbsId } },
+			{ { UCraftBook::BreadId, TEXT("Corn") }, { TEXT("Wheat"), TEXT("Kale"), UCraftBook::FlourId, UCraftBook::AppleId }, { UCraftBook::MushroomId, UCraftBook::CrabId } },
+			// Berries and cabbage make good dyes.
+			{ { UCraftBook::BerriesId, TEXT("Cabbage") }, { TEXT("Tomato"), TEXT("Bean"), UCraftBook::HerbsId, UCraftBook::HoneyId }, { UCraftBook::ClayId, UCraftBook::StoneId } },
+			{ { UCraftBook::CompostId, TEXT("Pumpkin") }, { TEXT("Carrot"), TEXT("Pea"), UCraftBook::ClayId, UCraftBook::HerbsId }, { UCraftBook::SapId, UCraftBook::CrabId } },
 		};
+		static_assert(UE_ARRAY_COUNT(Tastes) == VillageSchedule::VillagerCount);
 		if (InVillager < 0 || InVillager >= UE_ARRAY_COUNT(Tastes)) return EGiftTaste::Neutral;
 
 		const auto Id = InItem.Item ? InItem.Item->GetItemId() : InItem.Crop ? InItem.Crop->GetCropId() : NAME_None;

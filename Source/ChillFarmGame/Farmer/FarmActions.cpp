@@ -5,13 +5,17 @@
 #include "CropGrowth.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
+#include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
+#include "FarmlandRevert.h"
 #include "GemRocks.h"
 #include "ItemType.h"
 #include "ResourceSubsystem.h"
 #include "TileMutation.h"
 #include "TileWorldSubsystem.h"
 #include "ToolArea.h"
+#include "WeatherSubsystem.h"
+#include "WeedRules.h"
 #include "WildSubsystem.h"
 
 #include "Engine/World.h"
@@ -62,6 +66,21 @@ namespace FarmActionsPrivate
 		OutResult.Yield = Count;
 		return true;
 	}
+
+	// What the pulled weeds are good for: now and then a compost.
+	void GiveWeeds(UFarmerComponent& InFarmer, const UWorld& InWorld, const FIntPoint& InTile, FFarmActionResult& OutResult)
+	{
+		const auto* Weather = InWorld.GetSubsystem<UWeatherSubsystem>();
+		const auto* DayCycle = InWorld.GetSubsystem<UDayCycleSubsystem>();
+		const int32 Seed = Weather && Weather->HasSeed() ? Weather->GetSeed() : 0;
+		if (!WeedRules::GivesCompost(Seed, DayCycle ? DayCycle->GetDay() : 1, InTile)) return;
+
+		const auto* Compost = UCraftBook::Get().FindItem(UCraftBook::CompostId);
+		if (!Compost) return;
+		InFarmer.AddItem(FItemKey::OfGoods(Compost), 1);
+		OutResult.Item = Compost;
+		OutResult.Yield = 1;
+	}
 }
 
 
@@ -77,6 +96,8 @@ namespace FarmActions
 		Input.bCropRipe = Crops && Crops->CanHarvest(InTile);
 		Input.bHasSeed = Crops && InSlot.Tool == EFarmTool::Seeds && CropGrowth::IsPlantable(InSlot.Seed)
 			&& InFarmer.GetInventory().Has(EItemKind::Seed, InSlot.Seed);
+		const auto* Fields = World ? World->GetSubsystem<UFarmlandRevertSubsystem>() : nullptr;
+		Input.bHasWeeds = Fields && Fields->HasWeeds(InTile);
 		Input.bCanHasRoom = InFarmer.GetCanWater() < InFarmer.GetCanCapacity();
 		const auto* Rule = FarmActionsPrivate::FindGatherRule(World, InTile);
 		Input.bHasTree = Rule && Rule->Tool == EFarmTool::Axe;
@@ -174,6 +195,18 @@ namespace FarmActions
 				FTileMutation Mutation;
 				if (TileFarming::MakeActionMutation(InAction, *Tile, Mutation, Context.Step)) TileWorld->MutateTile(InTile, Mutation, Context);
 				Crops->Fertilize(InTile);
+				break;
+			}
+			case TileFarming::EFarmAction::ClearWeeds:
+			{
+				auto* Fields = World->GetSubsystem<UFarmlandRevertSubsystem>();
+				if (!Fields || !Fields->ClearWeeds(InTile)) return Result;
+				FarmActionsPrivate::GiveWeeds(InFarmer, *World, InTile, Result);
+				break;
+			}
+			case TileFarming::EFarmAction::DigUp:
+			{
+				if (!Crops->DigUp(InTile)) return Result;
 				break;
 			}
 			case TileFarming::EFarmAction::Refill:

@@ -48,10 +48,12 @@
 #include "FarmerEffects.h"
 #include "FarmerHudWidget.h"
 #include "FarmItems.h"
+#include "FarmlandRevert.h"
 #include "FishingAbility.h"
 #include "FishType.h"
 #include "HenhouseStation.h"
 #include "VillageLife.h"
+#include "Village.h"
 #include "VillageStation.h"
 #include "ItemRules.h"
 #include "ItemType.h"
@@ -208,6 +210,8 @@ bool AChillFarmGamePlayerController::UseStation(AFarmStation& InStation, const F
 		ShowMessage(InOption.Description);
 		return false;
 	}
+	// Whoever is chatting turns to the farmer now.
+	if (auto* Village = Cast<AVillage>(InStation.GetOwner())) Village->StopTalk(InStation.MakeContext(Farmer).Villager);
 	if (!FarmStations::Do(InOption, InStation.MakeContext(Farmer))) return false;
 
 	switch (InOption.Verb)
@@ -1115,8 +1119,10 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		switch (Action)
 		{
 			case TileFarming::EFarmAction::Harvest:
+			case TileFarming::EFarmAction::ClearWeeds:
 			case TileFarming::EFarmAction::Pick:
 			case TileFarming::EFarmAction::Fertilize: TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hand) }); break;
+			case TileFarming::EFarmAction::DigUp:
 			case TileFarming::EFarmAction::Till:    TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::Hoe) }); break;
 			case TileFarming::EFarmAction::Water:   TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
 			case TileFarming::EFarmAction::Refill:  TileWheelChoices.Add({ Action, FFarmToolSlot::MakeTool(EFarmTool::WateringCan) }); break;
@@ -1140,6 +1146,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 		Entry.Description = !bInReach ? LOCTEXT("OutOfReach", "Out of reach: walk closer")
 			: Block != EFarmActionBlock::None ? DescribeBlock(Block)
 			: Choice.Action == TileFarming::EFarmAction::Fertilize ? LOCTEXT("FertilizeDesc", "Better soil, and the crop on it grows faster")
+			: Choice.Action == TileFarming::EFarmAction::ClearWeeds ? LOCTEXT("ClearWeedsDesc", "They take water and food from the crops beside them. Some give compost")
+			: Choice.Action == TileFarming::EFarmAction::DigUp ? LOCTEXT("DigUpDesc", "Clears the field for something else. The seed is lost")
 			: FarmTools::GetToolDescription(Choice.Slot.Tool);
 
 		const auto Cost = FText::Format(LOCTEXT("EnergyCost", "{0} energy"), FText::AsNumber(FMath::RoundToInt32(Farmer->GetEnergyCost(Choice.Action))));
@@ -1150,6 +1158,8 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 			case TileFarming::EFarmAction::Till:    Entry.Label = LOCTEXT("Till", "Till");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Water:   Entry.Label = LOCTEXT("Water", "Water");     Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Fertilize: Entry.Label = LOCTEXT("Fertilize", "Spread compost"); Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::ClearWeeds: Entry.Label = LOCTEXT("ClearWeeds", "Pull weeds"); Entry.Detail = Cost; break;
+			case TileFarming::EFarmAction::DigUp:   Entry.Label = LOCTEXT("DigUp", "Dig up");    Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Refill:  Entry.Label = LOCTEXT("Refill", "Fill the can"); break;
 			case TileFarming::EFarmAction::Chop:    Entry.Label = LOCTEXT("Chop", "Chop");       Entry.Detail = Cost; break;
 			case TileFarming::EFarmAction::Mine:    Entry.Label = LOCTEXT("Mine", "Mine");       Entry.Detail = Cost; break;
@@ -1169,6 +1179,16 @@ void AChillFarmGamePlayerController::OpenTileWheel()
 	if (const auto Pick = Wild ? Wild->FindPick(Target, Farmer->GetToolLevel(EFarmTool::Hoe)) : FWildPick(); Pick.IsValid())
 	{
 		Info.Lines.Add(FText::Format(LOCTEXT("ToPick", "{0} x{1} to pick"), Pick.Item->DisplayName, FText::AsNumber(Pick.Count)));
+	}
+	if (const auto* Fields = GetWorld()->GetSubsystem<UFarmlandRevertSubsystem>())
+	{
+		if (Input.bHasWeeds)
+		{
+			Info.Lines.Add(Tile->Type == ETileType::Dirt
+				? LOCTEXT("WeedsOnDirt", "Overgrown with weeds: till it to clear them")
+				: LOCTEXT("WeedsOnField", "Weeds: pull them by hand or with the hoe"));
+		}
+		if (Crops->HasCrop(Target) && Fields->CountWeedsBeside(Target) > 0) Info.Lines.Add(LOCTEXT("WeedsBeside", "Weeds beside it take its water and food"));
 	}
 	TileWheel->SetEntries(Entries);
 	TileWheel->SetInfo(Info.Title, Info.Lines);
@@ -1251,7 +1271,10 @@ void AChillFarmGamePlayerController::SetWheelSlowMotion(bool bInSlow)
 
 void AChillFarmGamePlayerController::ShowMessage(const FText& InMessage) const
 {
-	if (Hud) Hud->ShowMessage(InMessage);
+	// Long enough to read: what villagers say is longer than the usual few words.
+	constexpr float LeastSeconds = 2.5f;
+	constexpr float SecondsPerLetter = 0.07f;
+	if (Hud) Hud->ShowMessage(InMessage, FMath::Max(LeastSeconds, InMessage.ToString().Len() * SecondsPerLetter));
 }
 
 #undef LOCTEXT_NAMESPACE

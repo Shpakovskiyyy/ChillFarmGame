@@ -309,6 +309,39 @@ void FFieldSpec::Define()
 			TestTrue(TEXT("Not by a tap"), TileFarming::ChooseAction(Full, Input) != EFarmAction::Fertilize);
 		});
 
+		It("digs up a growing crop from the wheel only, and the field can be planted again", [this]()
+		{
+			using TileFarming::EFarmAction;
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			auto* Crops = Test.World->GetSubsystem<UCropSubsystem>();
+			Tiles->SetGrid(MakeGrid({ TEXT("F") }));
+			const FIntPoint Tile(0, 0);
+			const auto Hoe = FFarmToolSlot::MakeTool(EFarmTool::Hoe);
+			auto* Type = MakeFieldCrop(5);
+
+			TestFalse(TEXT("Nothing to dig up"), Test.Farmer->DoFarmAction(EFarmAction::DigUp, Tile, Hoe).bDone);
+			Crops->Plant(Tile, *Type);
+			const float Before = Test.Farmer->GetEnergy();
+			TestTrue(TEXT("Done"), Test.Farmer->DoFarmAction(EFarmAction::DigUp, Tile, Hoe).bDone);
+			TestFalse(TEXT("Gone"), Crops->HasCrop(Tile));
+			TestEqual(TEXT("Costs as much as tilling"), Test.Farmer->GetEnergy(), Before - Test.Farmer->GetEnergyCost(EFarmAction::Till));
+			TestEq(*this, TEXT("The seed is lost"), Test.Farmer->GetInventory().Count(EItemKind::Seed, Type), 0);
+			TestEq(*this, TEXT("Still a field"), Tiles->GetGrid().GetTile(Tile).Type, ETileType::Farmland);
+			TestTrue(TEXT("Planted again"), Crops->Plant(Tile, *Type));
+
+			FTileData Full;
+			Full.Type = ETileType::Farmland;
+			Full.Water = 100;
+			TileFarming::FFarmActionInput Input;
+			Input.bHasCrop = true;
+			TestTrue(TEXT("On the wheel"), TileFarming::GetAllowedActions(Full, Input).Contains(EFarmAction::DigUp));
+			TestEq(*this, TEXT("Not by a tap"), TileFarming::ChooseAction(Full, Input), EFarmAction::None);
+			TestEq(*this, TEXT("Not by the hoe"), FarmTools::ActionFor(EFarmTool::Hoe, Full, Input), EFarmAction::None);
+			Input.bCropRipe = true;
+			TestFalse(TEXT("A ripe one is harvested"), TileFarming::GetAllowedActions(Full, Input).Contains(EFarmAction::DigUp));
+		});
+
 		It("turns crops into compost, and gives everything back when picked up", [this]()
 		{
 			const FFieldFarm Farm;

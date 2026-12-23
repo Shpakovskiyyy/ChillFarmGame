@@ -1,4 +1,4 @@
-// Acceptance tests for the villager post rule: which tile each of the three villagers stands on,
+// Acceptance tests for the villager post rule: which tile each villager stands on,
 // or indoors, for any day and hour the game knows.
 
 #include "Misc/AutomationTest.h"
@@ -189,7 +189,8 @@ void FVillagerPostsAcceptanceSpec::Define()
 
 		const auto Raining = VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsLunchHour, true);
 		const auto Dry = VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false);
-		for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+		// The feed seller has no store in this village.
+		for (int32 Villager = 0; Villager <= Blacksmith; ++Villager)
 		{
 			TestEq(*this, TEXT("raining post tile"), Raining[Villager].Tile, Dry[Villager].Tile);
 			TestTrue(TEXT("raining post is outdoors"), !Raining[Villager].bIndoors);
@@ -238,16 +239,49 @@ void FVillagerPostsAcceptanceSpec::Define()
 		CheckPosts(*this, TEXT("Blacksmith"), Posts[Blacksmith], false, FIntPoint(16, 15));
 	});
 
-	It("an Occupied door tile sends the villager home", [this]()
+	It("an Occupied door tile moves the villager beside it, and home when nothing around is free", [this]()
 	{
 		FTileGrid Grid;
 		const auto Plan = MakePostsVillage(Grid);
-		Grid.ApplyMutation(FIntPoint(19, 11), FTileMutation().SetFlag(ETileFlags::Occupied, true));
 
-		const auto Posts = VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false);
-		CheckPosts(*this, TEXT("Keeper"), Posts[Keeper], true, FIntPoint(7, 15));
-		CheckPosts(*this, TEXT("SeedSeller"), Posts[SeedSeller], false, FIntPoint(11, 19));
-		CheckPosts(*this, TEXT("Blacksmith"), Posts[Blacksmith], false, FIntPoint(11, 11));
+		// The store's door is (19, 11). (19, 10) and (19, 12) are as near: the first in reading order.
+		Grid.ApplyMutation(FIntPoint(19, 11), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+		CheckPosts(*this, TEXT("Keeper beside the door"), VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false)[Keeper], false, FIntPoint(19, 10));
+
+		for (int32 Y = 9; Y <= 13; ++Y)
+		{
+			for (int32 X = 19; X <= 23; ++X) Grid.ApplyMutation(FIntPoint(X, Y), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+		}
+		CheckPosts(*this, TEXT("Keeper"), VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false)[Keeper], true, FIntPoint(7, 15));
+	});
+
+	It("the others work outside their own house, and the feed seller at the feed store", [this]()
+	{
+		FTileGrid Grid;
+		auto Plan = MakePostsVillage(Grid);
+		constexpr int32 FeedSeller = 3;
+		constexpr int32 Weaver = 4;
+		constexpr int32 Gardener = 5;
+
+		const auto Working = VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false);
+		CheckPosts(*this, TEXT("FeedSeller without a store"), Working[FeedSeller], true, FIntPoint(21, 21));
+		CheckPosts(*this, TEXT("Weaver"), Working[Weaver], false, FIntPoint(7, 15));
+		CheckPosts(*this, TEXT("Gardener"), Working[Gardener], false, FIntPoint(21, 21));
+
+		const auto Raining = VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, true);
+		CheckPosts(*this, TEXT("Weaver in the rain"), Raining[Weaver], true, FIntPoint(7, 15));
+
+		// Everybody finds a tile of their own around the well.
+		TSet<FIntPoint> Tiles;
+		for (const auto& Post : VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsLunchHour, false)) if (!Post.bIndoors) Tiles.Add(Post.Tile);
+		TestEq(*this, TEXT("On the square"), Tiles.Num(), static_cast<int32>(VillagePosts::VillagerCount));
+
+		auto& Store = Plan.Buildings.AddDefaulted_GetRef();
+		Store.Kind = EVillageBuildingKind::FeedStore;
+		Store.NW = FIntPoint(24, 14);
+		Store.Size = FIntPoint(3, 3);
+		Store.Facing = ETileDirection::West;
+		CheckPosts(*this, TEXT("FeedSeller"), VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false)[FeedSeller], false, FIntPoint(23, 15));
 	});
 
 	It("without the Smithy the Blacksmith is indoors, as at home", [this]()

@@ -22,9 +22,11 @@ namespace FarmerAbilityPrivate
 			case TileFarming::EFarmAction::Plant:   return UFarmActionAbility_Plant::StaticClass();
 			case TileFarming::EFarmAction::Harvest: return UFarmActionAbility_Harvest::StaticClass();
 			case TileFarming::EFarmAction::Refill:  return UFarmActionAbility_Refill::StaticClass();
+			case TileFarming::EFarmAction::ClearWeeds: return UFarmActionAbility_ClearWeeds::StaticClass();
 			case TileFarming::EFarmAction::Chop:    return UFarmActionAbility_Chop::StaticClass();
 			case TileFarming::EFarmAction::Mine:    return UFarmActionAbility_Mine::StaticClass();
 			case TileFarming::EFarmAction::Fertilize: return UFarmActionAbility_Fertilize::StaticClass();
+			case TileFarming::EFarmAction::DigUp:   return UFarmActionAbility_DigUp::StaticClass();
 			case TileFarming::EFarmAction::Pick:    return UFarmActionAbility_Pick::StaticClass();
 			default:                                return nullptr;
 		}
@@ -60,8 +62,8 @@ UFarmerComponent* UFarmerAbility::FindFarmer(const FGameplayAbilityActorInfo* In
 void UFarmActionAbility::GiveAll(UAbilitySystemComponent& InAbilitySystem)
 {
 	using TileFarming::EFarmAction;
-	for (const auto Each : { EFarmAction::Till, EFarmAction::Water, EFarmAction::Plant, EFarmAction::Harvest, EFarmAction::Refill,
-		EFarmAction::Chop, EFarmAction::Mine, EFarmAction::Fertilize, EFarmAction::Pick })
+	for (const auto Each : { EFarmAction::Till, EFarmAction::Water, EFarmAction::Plant, EFarmAction::Harvest, EFarmAction::Refill, EFarmAction::ClearWeeds,
+		EFarmAction::Chop, EFarmAction::Mine, EFarmAction::Fertilize, EFarmAction::DigUp, EFarmAction::Pick })
 	{
 		const auto Class = FarmerAbilityPrivate::GetAbilityClass(Each);
 		if (!InAbilitySystem.FindAbilitySpecFromClass(Class)) InAbilitySystem.GiveAbility(FGameplayAbilitySpec(Class));
@@ -150,7 +152,8 @@ int32 UFarmActionAbility::GetXp(const FFarmActionResult& InResult) const
 	switch (Action)
 	{
 		case TileFarming::EFarmAction::Harvest: return Experience::XpPerHarvest;
-		case TileFarming::EFarmAction::Refill:  return 0;
+		case TileFarming::EFarmAction::Refill:
+		case TileFarming::EFarmAction::DigUp:   return 0;
 		default:                                return Experience::XpPerTile * InResult.Tiles;
 	}
 }
@@ -192,6 +195,11 @@ UFarmActionAbility_Refill::UFarmActionAbility_Refill()
 	SetAction(TileFarming::EFarmAction::Refill, FarmerTags::Ability_Farm_Refill);
 }
 
+UFarmActionAbility_ClearWeeds::UFarmActionAbility_ClearWeeds()
+{
+	SetAction(TileFarming::EFarmAction::ClearWeeds, FarmerTags::Ability_Farm_ClearWeeds);
+}
+
 UFarmActionAbility_Chop::UFarmActionAbility_Chop()
 {
 	SetAction(TileFarming::EFarmAction::Chop, FarmerTags::Ability_Farm_Chop);
@@ -200,6 +208,11 @@ UFarmActionAbility_Chop::UFarmActionAbility_Chop()
 UFarmActionAbility_Fertilize::UFarmActionAbility_Fertilize()
 {
 	SetAction(TileFarming::EFarmAction::Fertilize, FarmerTags::Ability_Farm_Fertilize);
+}
+
+UFarmActionAbility_DigUp::UFarmActionAbility_DigUp()
+{
+	SetAction(TileFarming::EFarmAction::DigUp, FarmerTags::Ability_Farm_DigUp);
 }
 
 UFarmActionAbility_Pick::UFarmActionAbility_Pick()

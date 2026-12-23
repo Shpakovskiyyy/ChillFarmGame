@@ -5,6 +5,9 @@
 #include "FarmInventory.h"
 #include "Gifts.h"
 #include "VillageFriends.h"
+#include "VillageMemory.h"
+#include "VillageStories.h"
+#include "VillagerTalk.h"
 
 #include "VillageLife.generated.h"
 
@@ -24,7 +27,7 @@ struct FVillageOrder
 
 // What the farmer has done in the village they live near: friendships, orders filled, money given. Saved as it is.
 //
-// Only that village's three people can be befriended (0 Keeper, 1 SeedSeller, 2 Blacksmith, as in VillageSchedule).
+// Only that village's people can be befriended, numbered as in VillageSchedule.
 // Everything else about the village follows from the seed and the day (VillageLife).
 USTRUCT()
 struct CHILLFARMGAME_API FVillageLife
@@ -33,6 +36,18 @@ struct CHILLFARMGAME_API FVillageLife
 
 	UPROPERTY()
 	FVillageFriendsSave Friends;
+
+	// What the villagers have said (VillagerTalk).
+	UPROPERTY()
+	TArray<FVillagerHeard> Heard;
+
+	// What the farmer did and the villagers remember (VillageMemory).
+	UPROPERTY()
+	TArray<FVillageDeed> Deeds;
+
+	// The stories so far, the one that is running last (VillageStories).
+	UPROPERTY()
+	TArray<FVillageStoryRecord> Stories;
 
 	// For filled orders. Donations count on top (GetReputation).
 	UPROPERTY()
@@ -59,6 +74,8 @@ struct CHILLFARMGAME_API FVillageLife
 	// Each once a day per villager.
 	FFriendEvent Talk(int32 InVillager, int32 InDay);
 	FFriendEvent Gift(int32 InVillager, EGiftTaste InTaste, int32 InDay);
+	// For what is neither a talk nor a gift. It uses up neither.
+	void AddFriendPoints(int32 InVillager, int32 InPoints);
 
 	int32 GetReputation() const;
 	int32 GetRank() const;

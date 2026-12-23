@@ -81,10 +81,10 @@ void FFarmlandSaveSpec::Define()
 
 	Describe("Neglect counts across save and load", [this]()
 	{
-		It("makes farmland saved with 2 neglected nights dirt after 1 more night in a new farm", [this]()
+		It("makes farmland saved with 4 neglected nights dirt after 1 more night in a new farm", [this]()
 		{
 			const auto Played = FSaveNeglectFarm({ TEXT("F") });
-			Played.Nights(2);
+			Played.Nights(4);
 			const auto* Save = Played.Capture();
 
 			const auto Fresh = FSaveNeglectFarm({ TEXT("F") });
@@ -99,8 +99,8 @@ void FFarmlandSaveSpec::Define()
 		It("keeps dirt saved mid-count: still dirt after 1 more night, grass after the 2nd", [this]()
 		{
 			const auto Played = FSaveNeglectFarm({ TEXT("F") });
-			Played.Nights(3);
-			TestEq(*this, TEXT("Reverted on night 3"), Played.TypeAt(FarmTile), ETileType::Dirt);
+			Played.Nights(5);
+			TestEq(*this, TEXT("Reverted on night 5"), Played.TypeAt(FarmTile), ETileType::Dirt);
 			Played.Nights(3);
 			const auto* Save = Played.Capture();
 
@@ -115,9 +115,9 @@ void FFarmlandSaveSpec::Define()
 		It("replaces today's count when the save is loaded into the same farm", [this]()
 		{
 			const auto Farm = FSaveNeglectFarm({ TEXT("F") });
-			Farm.Nights(1);
+			Farm.Nights(3);
 			const auto* Save = Farm.Capture();
-			Farm.Nights(1);  // the farm is now 2 nights in; the save holds 1
+			Farm.Nights(1);  // the farm is now 4 nights in; the save holds 3
 
 			Farm.Save->Apply(*Save);
 			Farm.Nights(1);
@@ -130,8 +130,8 @@ void FFarmlandSaveSpec::Define()
 		{
 			const auto Played = FSaveNeglectFarm({ TEXT("D") });
 			Played.Till(FarmTile);
-			Played.Nights(3);
-			TestEq(*this, TEXT("Dirt again on night 3"), Played.TypeAt(FarmTile), ETileType::Dirt);
+			Played.Nights(5);
+			TestEq(*this, TEXT("Dirt again on night 5"), Played.TypeAt(FarmTile), ETileType::Dirt);
 			const auto* Save = Played.Capture();
 
 			const auto Fresh = FSaveNeglectFarm({ TEXT("D") });
@@ -153,10 +153,10 @@ void FFarmlandSaveSpec::Define()
 
 			const auto Fresh = FSaveNeglectFarm({ TEXT("F") });
 			Fresh.Save->Apply(*Save);
-			Fresh.Nights(2);
-			TestEq(*this, TEXT("Still farmland after 2 more nights"), Fresh.TypeAt(FarmTile), ETileType::Farmland);
+			Fresh.Nights(4);
+			TestEq(*this, TEXT("Still farmland after 4 more nights"), Fresh.TypeAt(FarmTile), ETileType::Farmland);
 			Fresh.Nights(1);
-			TestEq(*this, TEXT("Dirt on the 3rd"), Fresh.TypeAt(FarmTile), ETileType::Dirt);
+			TestEq(*this, TEXT("Dirt on the 5th"), Fresh.TypeAt(FarmTile), ETileType::Dirt);
 		});
 	});
 }

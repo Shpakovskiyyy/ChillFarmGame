@@ -118,7 +118,7 @@ Draws the subsystem's grid by chunk: the ground and water as one smooth procedur
 - `UCropSubsystem` (world subsystem) holds the planted crops as `TMap<FIntPoint, FPlantedCrop>`, next to the tile map, not inside it. It listens to `UTileWorldSubsystem`: a tile that stops being farmland loses its crop, a cleared or rebuilt map loses them all. `CropGrowth` holds the growth rules (D52): a night is worth more or less depending on water, soil, light, neighbours, rotation and compost; health decides the harvest's size and quality; a ripe crop turns overripe, then rotten, then falls. Out of its seasons a crop waits too: `UCropSubsystem` judges the season by the day that is ending.
 - **Rules not wired up yet** (pure functions with specs; the game does not call them): `PestSpread` (pests move to neighbours of the same crop overnight; the infested set must be saved). Also unwired: `CropSway` (sway from wind) and `ShoulderCamera` (blend to an over the shoulder view). Likewise `MoonPhaseName`, and `WildlifeRules` (which creatures are out). Also `LampRules` (lamp brightness by hour), `Rainbow`, `StarRules` and `CompassName`.
 - `ACropVisuals` is spawned by the crop subsystem when play begins and draws the crops with one HISM per stage look, rebuilt on `OnCropsChanged`.
-- `UDayCycleSubsystem` (game and PIE worlds only) counts days. A day lasts `CFG.Farming.DayLengthSeconds` (600 by default, 0 stops the clock); `CFG.Farming.NextDay` skips the night. The night is one ordered step: birds pick the crops they visit (D49), the other crops grow from today's water and ripe ones age, then a storm batters the unsheltered ones (D52), then neglected farmland reverts (`UFarmlandRevertSubsystem`: empty, dry farmland turns to dirt after `CFG.Farming.NeglectedNightsToDirt` nights and that dirt to grass after `CFG.Farming.NeglectedNightsToGrass` more; the farm save keeps the counts; `HasWeeds` reads the same counts, from `CFG.Farming.NeglectedNightsToWeeds` neglected nights until the tile is grass, with no visuals yet), then every field dries and takes the fertility change of the crop that grew on it, in one `MutateTiles` call (`Simulation` / `Overnight`), then the placed things work, worn paths heal and the sprinklers water for the new day (D49), then the animals eat, lay and hatch (D50), then `OnNight` (the shipping payout, energy), then the day number goes up, the wild grows (`UWildSubsystem`, D53) and `OnDayStarted` runs (the autosave, the morning summary).
+- `UDayCycleSubsystem` (game and PIE worlds only) counts days. A day lasts `CFG.Farming.DayLengthSeconds` (600 by default, 0 stops the clock); `CFG.Farming.NextDay` skips the night. The night is one ordered step: birds pick the crops they visit (D49), the other crops grow from today's water and ripe ones age, then a storm batters the unsheltered ones (D52), then neglected farmland reverts (`UFarmlandRevertSubsystem`: empty, dry farmland turns to dirt after `CFG.Farming.NeglectedNightsToDirt` nights and that dirt to grass after `CFG.Farming.NeglectedNightsToGrass` more; the farm save keeps the counts; `HasWeeds` reads the same counts, from `CFG.Farming.NeglectedNightsToWeeds` neglected nights until the tile is grass; `AWeedVisuals` draws them, D73), then every field dries and takes the fertility change of the crop that grew on it and what weeds beside it take (D73), in one `MutateTiles` call (`Simulation` / `Overnight`), then the placed things work, worn paths heal and the sprinklers water for the new day (D49), then the animals eat, lay and hatch (D50), then `OnNight` (the shipping payout, energy), then the day number goes up, the wild grows (`UWildSubsystem`, D53) and `OnDayStarted` runs (the autosave, the morning summary).
 - `UFarmerComponent` (on the player controller, which outlives pawns) is the farmer (D21): an `FFarmInventory` of seeds and produce per crop, the tool in hand (`FFarmToolSlot`: hand, hoe, watering can, or one crop's seeds), money, and the way to the farmer's ability system, which holds energy, effects and farm actions (D45). `FarmTools::ActionFor` gives each tool its one action (hand harvests, hoe tills, can waters, seeds plant). The controller's use action (right mouse) does the held tool's action through `PerformFarmAction`, which checks reach, the rule and the energy, then starts the action's ability: it harvests into the inventory, plants a carried seed, tills, waters or fills the can. It also holds the state of the tools and the experience, and sets the walking speed from sprinting and the carried load (D46). A new farm starts with 15 carrot seeds and 100g; every night the shipping bin pays out and energy comes back, less of it after a late bedtime.
 - `URadialMenuWidget` is a wheel of choices drawn in `NativePaint` (no widget blueprint), aimed by the mouse direction from the screen centre or by the right stick. Holding Tab (or the left shoulder) opens it as the tool wheel at 0.2x game speed; releasing takes the highlighted slot. `UFarmerHudWidget` draws the held tool, energy and day in the bottom-left corner. Its input is `IA_ToolWheel` and `IA_WheelAim` in `IMC_Default`; actions left unassigned on the controller are made at runtime with the same keys.
 - The **tile wheel** (D22) is the same widget opened over a tile: holding the use button (right mouse) for `TileWheelHoldSeconds` (0.25 s) opens it centred on the cursor, with one slice per allowed action (harvest, till, water, and plant once per carried seed), greyed out with the reason when the tile is out of reach or the farmer too tired. An info panel above it describes the tile (`TileInfo::Describe`: surface, crop stage and watered days left, watered or dry, fertility and moisture). Releasing on a slice does it through `PerformFarmAction`; releasing in the middle cancels. A tap still uses the held tool.
@@ -156,13 +156,21 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.Farmer` covers the farmer (D21): inventory counts, order and removal, each tool doing only its own action, the tool slots and the fallback to the hand when seeds run out, the farmer's save round trip and dropping items of missing crops, and the radial menu's direction-to-slice math, plus the tile wheel's parts (D22): the allowed actions in loop order, watered days until ripe, and the tile description (surface and slopes, crop stage or ripe, watered or dry, soil only where things grow); and money and stations (D23): only produce ships, the night pays the bin out, spending refuses when short, the bin's, stall's and bed's choices and what they do, money in the save (older saves keep the starting money). `ChillFarmGame.Farming.FarmerRules` covers energy costs and clock hours as seconds. `ChillFarmGame.Farming.FarmerAbility` covers what needs the ability system (D45), each test in its own small game world (`FFarmerTestWorld`): energy and its limits, farm actions and their cost, refusing when tired, effects running out, the night, effects in the save, and the rules of D46: bedtime energy, sprinting, the carried load, upgraded tools, the can's water and a broken hoe.
 
-`ChillFarmGame.Crops.Seasons`, `ChillFarmGame.Crops.Ripeness`, `ChillFarmGame.Farming.Weeds` and `ChillFarmGame.World.Moisture` cover the season gate on growth, the overripe and rotten rules, which tiles have weeds (also after loading) and the water-distance moisture.
+`ChillFarmGame.Crops.Seasons`, `ChillFarmGame.Crops.Ripeness`, `ChillFarmGame.Crops.SelfSeeding`, `ChillFarmGame.Farming.Weeds` and `ChillFarmGame.World.Moisture` cover the season gate on growth, the overripe and rotten rules, which tiles have weeds (also after loading), what they take and how they are cleared, and the water-distance moisture. The self-seeding spec covers where fallen crops come up again.
 
 `ChillFarmGame.Farming.Field` covers the field in the game (D52): the crop book, growth and soil, neglect and storms, waiting harvests, quality on the market, compost and seeds, and the save. The rules under it have specs of their own (`Crops.Shade`, `Crops.Companions`, `Farming.CompostBin`, `Farming.CropRotation`, `Farming.StormShelter`, `Crops.HarvestQuality` and so on).
 
 `ChillFarmGame.Crops.Pests`, `Crops.Perennials`, `ChillFarmGame.World.RoadWidth` and `ChillFarmGame.Farming.Friendship` cover the rules of the same names (§2.5), which the game does not call yet. So do `ChillFarmGame.Crops.Sway`, `Player.ShoulderCamera` and `World.VillageSites`. The same for `Sky.MoonPhaseName`, `Sky.Wildlife`, `Farming.DeliveryRequest`, `Farming.FenceShape` and `Farming.PreserveJar`. The same for `Sky.LampRules`, `Farming.Birthdays`, `Farming.Gifts`, `Resources.ChopHits`, `Farming.PathWear`, `Sky.Rainbow`, `Sky.Stars` and `Sky.Compass`.
 
 `ChillFarmGame.Farmer.Upgrades` covers upgrades, gems and clay (D57).
+
+`ChillFarmGame.WorldGeneration.VillageWalk` covers how villagers walk (D68): the way, the steps and when they set out.
+
+`ChillFarmGame.Farming.VillagerTalk` covers the generated people and the choice of lines (D69).
+
+`ChillFarmGame.Farming.VillageMemory` covers what villagers remember, how news goes round, the lines about it and the save (D70).
+
+`ChillFarmGame.Farming.VillageStories` covers the stories (D71): that the book is complete, who plays them, waiting, endings, and the ladder played through the wheel across a save.
 
 `ChillFarmGame.Resources.Wild` covers the wild (D53): trees growing back and what stops them, their save, berries, forage, sap taps, crab pots and fruit trees.
 
@@ -776,10 +784,10 @@ With regions off the field is empty, a neutral profile answers, and the map matc
   - **Roads:** the Village Roads pass runs after Villages. The first village's road goes all the way to the farm; the others join the farm's road network. Farm sites that a new road crosses are dropped.
   - **Nothing is saved.** Villages follow from the seed, like weather. `UVillageSubsystem` lays the buildings out after the map is hashed and keeps resources off the tiles around each door and the well: an oak one tile further out still blocked a stall.
   - **Old saves** (`WorldVersion` 3): a saved field under a building is dropped and its crop comes back as a seed.
-  - **In the world:** `AVillage` spawns boxes sized to their footprints, the stall and three villagers. The stall is an `AFarmStation` with opening hours, so buying, prices and money are the farm's own (D47). `FShopCounter` is not used: it would have been a second wallet.
+  - **In the world:** `AVillage` spawns boxes sized to their footprints, the stall and the villagers (three then, six since D72). The stall is an `AFarmStation` with opening hours, so buying, prices and money are the farm's own (D47). `FShopCounter` is not used: it would have been a second wallet.
   - **Villagers** stand where `VillagerPosts` puts them for the day, hour and rain, and are hidden while indoors. `VillageSchedule::GetShopHours` is read by the stall and the villagers, so both have the third day of the week off.
 - **Testing:** `CFG.Village.Report`, `.GoToStall [N]`, `.GoToWell [N]`, `.Buy` and `.SetTime D H`.
-- **Cost:** existing seeds get other maps. Villagers jump between places instead of walking and have no collision. The stall stays open while its seller is at lunch. The boxes do not use the see-through cut. Grass may grow at doors.
+- **Cost:** existing seeds get other maps. Villagers have no collision. They jumped between places until D68. The stall stays open while its seller is at lunch. The boxes do not use the see-through cut. Grass may grow at doors.
 
 ---
 
@@ -911,6 +919,104 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Cost:** prints are dented by light, not geometry (a vertex every 25 cm is too coarse). Sky clouds and ground shadows still match in kind, not cloud for cloud.
 - **Check:** `ChillFarmGame.Weather` (sunny share, cover and names), `ChillFarmGame.Weather.Snow`; in play `CFG.Weather.Force 1..6`, `CFG.Snow.Force 1`, `CFG.Player.LookAt Sun|Moon` and `CFG.Player.GoToWater`. Looked at in GenerationTest on 2026-12-23: noon, sunset, two moon phases, rain, snow. GPU time at 1280 x 720 (no timing from before to compare with): with the camera on the sky, the sky pass 0.12 ms on a sunny day and 0.35 in rain; from the farm camera at noon, the sky pass 0.08 and the toon pass 0.08; looking down in snowfall, the toon pass 0.31. Keeping the ground's cached shadows from redrawing for the snow's vertex offset changed nothing measurable, so it is not set.
 
+### D68. Villagers walk
+
+- **The schedule is unchanged** (`VillageSchedule`, `VillagerPosts`). When a villager's post changes, `AVillage` sends them there instead of moving them. Nothing is saved.
+- **The way** is an A* search over the tiles around its two ends (`VillageWalk::FindRoute`): eight directions, no cut corners, roads first, farmland last. When something is put in the way, they look for another. The search goes 48 tiles around the two ends: some shops lie across a stream, 60 to 90 tiles on foot. With no way at all they are moved, as before. `CFG.Village.Routes` tells how far everyone walks and who has no way.
+- **On time:** villagers leave for work early, by an estimate of the walk and at most half an hour, so somebody stands at the shop when it opens. Everything else they leave for when the hour comes.
+- **When the clock is set** instead of running on (a save, a night, `SetTime`), they are at their places at once.
+- **Meeting the farmer:** a walker stops for a farmer within two tiles and turns to them, for up to 8 seconds. After that they walk on until the farmer has been away. This makes them possible to talk to on the way. Someone standing also turns to a farmer nearby.
+- **Doors:** they walk into the building box and are hidden there. Two who share a house leave a moment apart and at different speeds.
+- **Cost:** idle and walk switch without a blend. Villagers have no collision, so they pass through each other and the farmer. The stall is open while its seller walks to lunch and back.
+- **Check:** `CFG.Village.SetTime 2 8.4` near the home village, then watch them go to work. `CFG.Village.Report` shows `where->goal` for who is walking.
+
+### D69. Generated people and what they say
+
+- **People:** `VillagePeople::Make` gives each villager a name, an age, two traits, a past, a want, a secret and a tie to each of the others, from the seed alone. Jobs, birthdays and gift tastes are the same in every world. There are always two rivals and two old friends, for the stories to come.
+- **Known by hearts:** the panel shows the name and job at once, traits from one heart and the past from two. Wants are told from two hearts and secrets from four.
+- **Lines** are a table in `VillagerLines.cpp`: a text and what has to be true for it (`FVillagerLine`). The line that is most about the moment is said first, events before weather before character. Chance decides between equals, the same after a reload. Edit the texts freely, but never an id: saves know lines by it.
+- **Not repeating:** `FVillageLife::Heard` remembers when each line was said. A line rests for 14 days, stories about themselves for 56. After three new lines in a day a villager repeats the last one. Older saves load with nothing heard.
+- **Moments** are gathered in `VillageStation`: weather, season, festivals, birthdays, gifts, their own order, long absence, tiredness and the best crop of last night. That last one is not saved, so it is not mentioned after a load.
+- **Messages** stay longer the longer they are. They wrap above the tool panel, and a villager's line has at most a hundred letters.
+- **Not done:** the noticeboard, letters and the journal still name villagers by their job. Looks follow the job, not the person.
+- **Check:** `CFG.Village.People`, then `CFG.Village.Talk N` a few times on different days.
+
+### D70. What villagers remember and pass on
+
+- **Deeds:** gifts they like or dislike, birthday gifts, filled orders, donations and winning tickets are kept in `FVillageLife::Deeds`, each with its day and the thing. Gifts they do not care about are not. One of a kind per villager a day.
+- **Forgetting:** a deed is forgotten after a season (28 days). The first of each kind for each villager stays, and after that season they speak of it as something from long ago. So the list stays short.
+- **News goes round by rule** (`VillageMemory::GetDelay`): a day between old friends and cousins, two between neighbours, four between rivals; a day less from a gossip, a day more from someone shy, never the same day. It takes the quickest way, also through a third villager, who is then named. Only the deeds are saved: who knows what follows from the people and the days. Donations and prizes are known to all by the next day. What was done for others is news for 14 days.
+- **Lines** ask for a deed and for how it is known: their own, long ago, told or relayed (`FVillagerLine::Deed`, `News`). They come after the day's events and before the weather, one a day per villager. Item names can be one or many ("Pear", "Berries"), so lines write "the {Thing}" or "your {Thing}" and never "it" for them.
+- **Gossip about each other:** those with that trait tell what the others did before and what they want, from one heart. Nobody passes on a secret.
+- **Only talk:** news changes no friendship. A gift to one costs nothing with their rival.
+- **Older saves** load with no deeds.
+- **Check:** `CFG.Village.News` logs who knows what and from whom; `CFG.Village.SetTime` moves the day on.
+
+### D71. Stories in the village
+
+- **A story is a template** in `VillageStoryBook.cpp`: which two villagers can play it (their tie and hearts), its steps, and an ending for each answer of its last choice. What they say is in `VillagerLines.cpp`, by the story's id and the step's number. So a new story is data only.
+- **Steps:** hear someone out, bring something, give a gift they like, answer a question, or wait some days. Bringing and answering are options on the villager's wheel (`EStationVerb::Story`), before the gifts.
+- **When:** a talk begins a story that fits when none is running and the last one ended five days ago or more. Which one follows from the seed and the number of stories told. Every world can play all of them, because it always has two rivals and two old friends.
+- **The three so far:** the ladder (two rivals; the farmer takes a side or makes peace), the surprise (a party for an old friend; keep the secret or not) and an old dream (what a villager wants, once for each of them).
+- **Endings** give friendship, and may change what the two are to each other for good: `VillageStories::GetPeople` applies them on top of `VillagePeople::Make`. Ask it for the people, not `Make`, wherever ties matter. News then also travels by the new tie.
+- **Finding the way:** the noticeboard shows the story and what to do next, and so does the panel of the villager it waits for. A step's line comes before everything else, also when the day's three lines are used up. The other villagers comment, and speak of it afterwards.
+- **Saved** in `FVillageLife::Stories`: who plays, the step, its day and the answer. Never change a story's id or the order of its steps. A running story that has left the book is dropped.
+- **Check:** `CFG.Village.Story` logs them, `CFG.Village.Story Next [answer]` begins one or does its step for free.
+
+### D72. Six villagers
+
+- **Who:** the storekeeper, the seed seller and the blacksmith are joined by a feed seller, a weaver and a gardener. Six is what friendships and their save already had room for. The numbers are in `VillageSchedule`.
+- **Where they work:** the feed seller at the feed store, which stood empty until now (it sells nothing yet). The weaver and the gardener have no shop: they work outside their own house and go in when it rains. No building was added, so existing worlds keep their villages.
+- **A door on a slope or by the water:** its shopkeeper stands on the nearest free tile around the shop. Before, they stayed home all day. In the home village of seed 5 the storekeeper walks 67 tiles from the square, more than an hour on the clock, so they hardly get a lunch break.
+- **Homes:** two or three houses hold all six, so up to three share one.
+- **People:** with six, no two have the same past, and ties are mostly neighbours. Two rivals and two old friends are still certain. Existing worlds keep names and ages; pasts, wants, secrets and ties are dealt anew.
+- **Stories:** which story comes next is chosen first, then who plays it. Otherwise the dream, which anyone can play, would crowd out the others. A world now has eight in all.
+- **Looks:** mannequins in two figures, tinted by job, until there are approved models.
+- **One more villager** needs: a number in `VillageSchedule`, a name and tastes in `VillageLife`, a colour in `Village.cpp`, lines in `VillagerLines.cpp`, and more room in `VillageFriends`.
+
+### D73. Weeds take from the crops beside them
+
+- **Before:** `HasWeeds` said which neglected fields had weeds, but nothing showed or used it.
+- **Decision:** a crop loses 3 water and 1 fertility a night for each of the eight tiles around it that has weeds, at most 12 and 2 (`WeedRules`). The farmer pulls weeds off farmland by hand or with the hoe, for the energy of a harvest, and one weedy tile in three gives a compost (`WeedRules::GivesCompost`).
+- **Why:** an abandoned corner should matter to the field next to it, but gently (D52): weeds never cost a crop health themselves, and a tended field never has any.
+- **How:**
+  - Weeds are still worked out from the neglect counts, so nothing new is saved. Pulling them removes the count, and it starts again.
+  - The weeds that stood there during the day are the ones that count: the night looks at them before it grows or ends any. Their share goes into the same edit as drying and feeding.
+  - On a field that has already turned to dirt they cannot be pulled, only tilled under. Without its count the dirt would stay bare for good.
+  - The compost depends on the world seed, the day and the tile only, so loading a save does not roll again. It is as much as the compost bin makes of three crops.
+  - Farmland turns to dirt after 5 neglected nights. It was 3, which left one day to pull the weeds.
+  - No weeds show under a crop or anything placed. Planting over weeds is allowed and clears them.
+  - `AWeedVisuals` draws them in uneven clumps, the same on a tile every time: dandelion and plantain on farmland, dry grass, thistle and dock on dirt. Each has a model in flower and a leafy one, so that a field does not look planted. The models are made by `AssetTools/tools/blender_weeds.py` and imported by `ue_import_weeds.py` into `/Game/ChillFarmGame/Weeds`.
+  - `CFG.Farming.GrowWeeds` makes a weedy field around the farmer to look at, larger with a number after it.
+- **Cost:** with the default counts farmland is weedy for three days before it turns to dirt, and then for five more until it is grass. Water, rain included, ends weeds on farmland, because a watered field is not neglected.
+
+### D74. Fallen crops seed themselves
+
+- **Before:** a crop nobody harvested fell after 21 nights and left an empty field.
+- **Decision:** it comes up again on its own tile with a chance of 30 percent, and on each of the four tiles beside it with 10 percent (`SelfSeeding`).
+- **Why:** with the weeds (D73) an abandoned field goes wild in patches instead of all at once. A crop leaves less than one seedling on average, so the field still thins out, and leaving crops to rot never pays.
+- **How:**
+  - `GrowOvernight` lists what fell and `SowFallen` plants it, before the neglected land is counted, so a tile with a seedling is not neglected. Seedlings are ordinary crops: the save, the frost and the rotation treat them like planted ones.
+  - Seeds need empty farmland. Weeds and placed things keep them out.
+  - The rolls depend on the world seed and the day only, like storms and birds. A world without weather has no seed, and nothing comes up.
+  - Crops that grow back after a harvest do not seed: they already come back by themselves.
+  - `CFG.Farming.RotCrops` and then `CFG.Farming.NextDay` show it.
+  - A seedling can come up in an empty bed beside the fallen crop. So the tile wheel has "Dig up" (`EFarmAction::DigUp`) for every crop that still grows: with the hoe, for the energy and wear of tilling. The seed is lost and the field stays.
+  - Digging up is never a tap or the hoe's own action, like spreading compost: a stray click must not destroy a crop. Ripe and rotten crops are harvested instead.
+
+### D76. Days that differ, and villagers who meet
+
+- **Why:** villagers walked the same way every day and ignored each other. What makes a village look alive is seen from afar, before any talk.
+- **Plans** (`VillageDays::Make`): shops keep their hours, but lunch, the evening and the closed day are free. Then a villager goes to the square, a friend, the water, on a stroll or home. Traits, past, want and secret decide what is likely: someone shy avoids the square, and whoever cannot swim never goes to the water. The weaver and the gardener may also start late or stop early.
+- **The whole village is planned at once**, over the same free hours, so that two friends are free together and no two get the same tile. It follows from the seed and the day, so nothing is saved.
+- **Rain, birthdays and festivals** come before the plan. A place that is missing or built over is swapped for the square (`VillagePosts::GetPlannedPost`).
+- **Friends meet outside** the door, not indoors, where nobody would see them.
+- **Chats** (`VillageChat`, lines in `VillageChatLines.cpp`): two who stand together or cross paths stop, face each other and swap words. Friends and cousins have two exchanges, others one. Whoever is on the way to open a shop does not stop. Villagers of the home village call out to the farmer once a day.
+- **They are not talks:** they never go into `FVillageLife::Heard`, which would use up the day's lines. The last 40 are remembered until the game closes, and a third of the lines has its turn each day. Lines about an event or a deed do not wait for theirs.
+- **Only near the farmer** (18 m), at most two at once and never side by side, with the speaker's name over their head (`UFarmerHudWidget`).
+- **Not done:** work animations (hammering, watering). They need new art.
+- **Check:** `CFG.Village.Week` logs the plans of seven days, `CFG.Village.Chats` counts chats and calls. `Log LogCFGVillage Verbose` logs every word.
+
 ### D90. The menu signpost is built by script, with its own material, lettering and sounds
 
 - **Before:** the signpost was engine basic shapes with `UTextRender` names and no sound.
@@ -970,7 +1076,7 @@ Ordered so each step is visible and testable on its own, and nothing already wor
      6. **Waterfalls (with bridges).** Where a river drops a level, a toon waterfall mesh with scrolling streaks and a foam ring at its foot, placed by the visual grid like slope pieces.
      - **Check:** the 1024 × 1024 test map in PIE at the game camera height: the banks read from above, no seams at tile or chunk borders, frame time within 0.5 ms of before.
 4. **Roads and farm sites.** First version done (D19): distance fields, scored and spaced farm sites, an A* Roads pass joining the best sites and the map edge, a Farm Sites pass and a check over 12 seeds at 1024 x 1024, and the inspector's Farm sites section, where the farm is picked and where play then starts. Next: a site selection screen in the game itself (the same data, shown to the player before the first day), bridges so roads can cross rivers, wider roads (they are one tile wide now; main roads two to three tiles, small paths one), roads that also join villages and points of interest once those exist, and smoother road curves.
-5. **Villages and points of interest (first version, D48).** Still to come: real models, villagers who walk, the other shops, dialogue. The plan was: villages placed by generation like farm sites (scored places near roads and water, spaced apart), with buildings, shops and shopkeepers (NPCs with a home, a shop and opening hours). Roads join the villages and the farm. Buildings and NPCs are sparse objects keyed by tile, like crops, never inside `FTileData`.
+5. **Villages and points of interest (first version, D48).** Villagers walk since D68. They have names and things to say since D69, remember and pass on what the farmer does since D70, and have stories since D71. There are six of them since D72. Still to come: real models, the other shops, more stories. The plan was: villages placed by generation like farm sites (scored places near roads and water, spaced apart), with buildings, shops and shopkeepers (NPCs with a home, a shop and opening hours). Roads join the villages and the farm. Buildings and NPCs are sparse objects keyed by tile, like crops, never inside `FTileData`.
 6. **Gameplay edits.** Tilling, watering, planting, growth and harvest are in (`TileFarming`, `UCropSubsystem`, `UDayCycleSubsystem`, right mouse, D18). The farmer's inventory, tools, energy and the radial tool wheel are in (D21). The tile wheel with tile and crop info is in (D22). Money, the shipping bin, the seed stall and the bed are in (D23). Next: crop assets with real art and icons, more crops in the stall, then building. All through `UTileWorldSubsystem::MutateTile` with `ETileMutationSource::Gameplay`. Keep crops, buildings and items out of `FTileData`: they are sparse objects keyed by tile coordinate in their own systems, which listen to tile changes.
 7. **Saving.** First version done (D20): the generated map's hash plus the tiles that differ from it, crops, day and player, autosaved every morning and loaded when play starts. The farmer's inventory, energy and tool are saved too (D21). Next: the chosen farm site in the save once it exists at runtime, several slots in a menu, and a migration for saves when generation changes (re-apply tiles whose generated value did not change).
 8. **Scale.** The target is a big world with high mountains: larger maps, higher per-biome `MaxLevel` for mountains, tuned with the terrain report at the real map size once generation is complete.

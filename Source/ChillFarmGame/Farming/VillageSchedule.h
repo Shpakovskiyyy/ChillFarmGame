@@ -16,8 +16,10 @@ namespace VillageSchedule
 		Square,
 	};
 
-	// How many villagers there are: 0 Keeper, 1 SeedSeller, 2 Blacksmith.
-	inline constexpr int32 VillagerCount = 3;
+	// How many villagers there are: 0 Keeper, 1 SeedSeller, 2 Blacksmith, 3 FeedSeller, 4 Weaver, 5 Gardener.
+	inline constexpr int32 VillagerCount = 6;
+	// The first ones keep a shop. The others work outside their own house, and go in when it rains.
+	inline constexpr int32 ShopkeeperCount = 4;
 
 	// Clock hours, 6..26 as in FarmCalendar.
 	inline constexpr float HomeBeforeHour = 9.f;       // before this and from HomeFromHour: everyone is home
