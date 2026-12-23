@@ -1,9 +1,53 @@
 #include "Generation/TileGenerationPass.h"
 #include "Generation/TileGenerationContext.h"
 
+#include "ResourceType.h"
+
+#include "Misc/CommandLine.h"
+#include "Misc/Crc.h"
+#include "Misc/Parse.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTileGeneration, Log, All);
+
+
+namespace TilePassHashes
+{
+	template <typename ElementType>
+	uint32 HashBits(const TArray<ElementType>& InValues)
+	{
+		return FCrc::MemCrc32(InValues.GetData(), InValues.Num() * sizeof(ElementType));
+	}
+
+	uint32 HashResources(TConstArrayView<FTileResource> InResources)
+	{
+		uint32 Hash = 0;
+		for (const auto& Resource : InResources)
+		{
+			const auto Id = Resource.Type ? Resource.Type->GetResourceId().ToString() : FString();
+			Hash = FCrc::StrCrc32(*Id, FCrc::TypeCrc32(Resource.Seed, FCrc::TypeCrc32(Resource.Tile, Hash)));
+		}
+		return Hash;
+	}
+
+	uint32 HashRegions(TConstArrayView<RegionRules::FTileBlend> InTiles)
+	{
+		uint32 Hash = 0;
+		for (const auto& Tile : InTiles) Hash = FCrc::MemCrc32(Tile.Weights, sizeof(Tile.Weights), Hash);
+		return Hash;
+	}
+
+	// The fields are hashed bit by bit: a float can differ long before it changes a tile.
+	void Log(FName InStep, const FTileGenerationContext& InContext)
+	{
+		const auto Tiles = InContext.Grid.GetTiles();
+		const auto TilesHash = FCrc::MemCrc32(Tiles.GetData(), Tiles.Num() * sizeof(FTileData));
+		const auto Fields = FString::Printf(TEXT("height %08x, moisture %08x, detail %08x"),
+			HashBits(InContext.HeightField), HashBits(InContext.MoistureField), HashBits(InContext.DetailField));
+		UE_LOG(LogTileGeneration, Display, TEXT("Pass hash %s: tiles %08x, regions %08x, %s, resources %08x (%d)"), *InStep.ToString(),
+			TilesHash, HashRegions(InContext.Regions.Tiles), *Fields, HashResources(InContext.Resources), InContext.Resources.Num());
+	}
+}
 
 
 FTilePassRun::FTilePassRun(TConstArrayView<const UTileGenerationPass*> InPasses, FTileGenerationContext& InOutContext)
@@ -44,6 +88,9 @@ bool FTilePassRun::RunNext()
 	Context->CurrentStep = NAME_None;
 	++StepIndex;
 	StepTimes.Emplace(StepName, FPlatformTime::Seconds() - Start);
+
+	// -CFGPassHashes finds the first pass that differs between two builds (D106).
+	if (FParse::Param(FCommandLine::Get(), TEXT("CFGPassHashes"))) TilePassHashes::Log(StepName, *Context);
 	return true;
 }
 

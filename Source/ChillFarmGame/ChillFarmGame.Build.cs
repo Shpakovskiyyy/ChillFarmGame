@@ -6,6 +6,10 @@ public class ChillFarmGame : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// The same seed has to give the same land in the editor and the packaged game, and by default only the editor
+		// is built with exact float maths (Docs/Architecture.md, D106).
+		FPSemantics = FPSemanticsMode.Precise;
+
 		PublicIncludePaths.AddRange(new string[] {
 			"ChillFarmGame/Crops",
 			"ChillFarmGame/Farmer",

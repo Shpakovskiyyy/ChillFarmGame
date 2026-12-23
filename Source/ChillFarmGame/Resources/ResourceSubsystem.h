@@ -46,6 +46,7 @@ public:
 
 	// Whether the generated map had a resource here (it may have been removed since).
 	bool WasGenerated(const FIntPoint& InTile) const { return Generated.Contains(InTile); }
+	const FTileResource* FindGenerated(const FIntPoint& InTile) const { return Generated.Find(InTile); }
 
 	// Takes over what generation placed, replacing everything. Their tiles are already Occupied in the
 	// grid the generator handed over, so no tile changes. Call after UTileWorldSubsystem::SetGrid.

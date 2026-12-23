@@ -16,5 +16,6 @@ namespace TileGeneration
 	// 1: one pipeline with optional regions and mixed water sizes (D42).
 	// 2: big lakes with varied outlines and graded banks.
 	// 3: roads to the villages.
-	inline constexpr int32 WorldVersion = 3;
+	// 4: the packaged game makes the same map as the editor (D106). Maps made in the editor did not change.
+	inline constexpr int32 WorldVersion = 4;
 }

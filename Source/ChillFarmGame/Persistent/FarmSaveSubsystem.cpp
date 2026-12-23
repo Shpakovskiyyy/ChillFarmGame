@@ -12,6 +12,7 @@
 #include "ShippingSubsystem.h"
 #include "FarmSaveGame.h"
 #include "FarmSaveMigration.h"
+#include "TileReachability.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
 #include "VillageLifeSubsystem.h"
@@ -21,6 +22,7 @@
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -359,7 +361,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		{
 			if (!Grid.Contains(Saved.Coordinates) || Stations.Contains(Saved.Coordinates) || IsUnderBuilding(Saved.Coordinates))
 			{
-				++Report.TilesDropped;
+				if (FarmSaveMigration::HasWork(Saved)) ++Report.TilesDropped;
 				continue;
 			}
 
@@ -369,9 +371,10 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 			FTileData Carried;
 			switch (FarmSaveMigration::CarryTile(Saved, Generated, Carried))
 			{
-				case ETileCarry::Kept:   ++Report.TilesKept;    break;
-				case ETileCarry::Redone: ++Report.TilesRedone;  break;
-				default:                 ++Report.TilesDropped; break;
+				case ETileCarry::Kept:    ++Report.TilesKept;    break;
+				case ETileCarry::Redone:  ++Report.TilesRedone;  break;
+				case ETileCarry::Dropped: ++Report.TilesDropped; break;
+				default: break;
 			}
 			Targets.Add(Saved.Coordinates, Carried);
 		}
@@ -393,8 +396,8 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		Report.ThingsReturned = PlaceableWorld->Restore(InSave.Placeables, bSameMap, IsUnderBuilding, Context, Report.ReturnedSeeds);
 	}
 	if (auto* WearSystem = PathWear.Get()) WearSystem->Restore(InSave.PathWear);
-	// On a changed map other trees stand there.
-	if (auto* WildWorld = Wild.Get()) WildWorld->Restore(bSameMap ? InSave.Wild : FSavedWild(), InSave.Day);
+	// Also on a changed map: it leaves out what has no tree or no ground there now.
+	if (auto* WildWorld = Wild.Get()) WildWorld->Restore(InSave.Wild, InSave.Day);
 
 	// The save replaces the neglect counts; a save without them starts every count at zero. A
 	// refused save never gets here, so its counts are left as they are.
@@ -443,17 +446,10 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	if (auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{
 		auto Yard = InSave.Yard;
-		// The place belongs to the map it was chosen on. The henhouse that stands now (a load in the middle of
-		// play) stays where it is.
+		// The henhouse that stands now (a load in the middle of play) stays where it is. At the start of play the
+		// game mode builds it at the saved place, or finds another when the ground there does not allow it any more.
 		const auto Standing = Animals->GetYard().HouseTile;
-		if (Standing != FIntPoint::NoneValue)
-		{
-			Yard.HouseTile = Standing;
-		}
-		else if (!bSameMap)
-		{
-			Yard.HouseTile = FIntPoint::NoneValue;
-		}
+		if (Standing != FIntPoint::NoneValue) Yard.HouseTile = Standing;
 		Animals->Restore(Yard);
 	}
 
@@ -511,10 +507,11 @@ bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 
 	auto* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-	if (Pawn && Save->bHasPlayer && !Report.bMigrated)
+	const auto Place = FindPlayerPlace(*Save, Report.bMigrated);
+	if (Pawn && Place.IsSet())
 	{
 		Controller->StopMovement();
-		Pawn->SetActorTransform(Save->PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
+		Pawn->SetActorTransform(Place.GetValue(), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	ApplyFarmer(*Save, Report.ReturnedSeeds);
 	FinishLoad(*Save, InSlot, Report);
@@ -552,10 +549,35 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 	ApplyFarmer(*Save, Report.ReturnedSeeds);
 	FinishLoad(*Save, DefaultSlot, Report);
 
-	// The saved place may be under water or inside a hill on a changed map: start at home instead.
-	if (!Save->bHasPlayer || Report.bMigrated) return false;
-	OutPlayerTransform = Save->PlayerTransform;
+	const auto Place = FindPlayerPlace(*Save, Report.bMigrated);
+	if (!Place.IsSet()) return false;
+	OutPlayerTransform = Place.GetValue();
 	return true;
+}
+
+TOptional<FTransform> UFarmSaveSubsystem::FindPlayerPlace(const UFarmSaveGame& InSave, bool bInMigrated) const
+{
+	if (!InSave.bHasPlayer) return {};
+	if (!bInMigrated) return InSave.PlayerTransform;
+
+	const auto* Tiles = TileWorld.Get();
+	FIntPoint Coordinates;
+	const auto* Tile = Tiles ? Tiles->FindTileAt(InSave.PlayerTransform.GetLocation(), &Coordinates) : nullptr;
+	if (!Tile || !TileReachability::IsWalkable(*Tile) || Tile->HasFlag(ETileFlags::Occupied)) return {};
+	const auto* VillageWorld = Villages.Get();
+	if (VillageWorld && VillageWorld->FindBuilding(Coordinates)) return {};
+
+	// The middle of the tile, on its top, as the game mode does at home: the ground may be higher than it was, and a
+	// neighbour that rose would block the edge.
+	constexpr double StandClearance = 2.0;
+	const auto* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode() : nullptr;
+	const auto* PawnClass = GameMode ? GameMode->DefaultPawnClass.Get() : nullptr;
+	auto Location = Tiles->GetLayout().TileCenter(Coordinates, TileData::GetTopLevel(*Tile));
+	Location.Z += StandClearance + (PawnClass ? PawnClass->GetDefaultObject<APawn>()->GetDefaultHalfHeight() : 0.f);
+
+	auto Place = InSave.PlayerTransform;
+	Place.SetLocation(Location);
+	return Place;
 }
 
 void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const

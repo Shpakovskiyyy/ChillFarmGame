@@ -291,6 +291,73 @@ void FFarmSaveMigrationSpec::Define()
 			TestFalse(TEXT("Changed ground"), Fresh.Tile(FIntPoint(1, 0)).HasFlag(ETileFlags::Occupied));
 		});
 
+		It("does not count the tiles of stations as lost", [this]()
+		{
+			const auto Played = FMigrationFarm(MakeGrid({ TEXT("GGGG") }));
+			Played.Play(FIntPoint(0, 0), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+			Played.Play(FIntPoint(1, 0), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+			Played.Play(FIntPoint(2, 0), TileFarming::MakeTill());
+			const auto* Save = Played.Capture();
+
+			// Changed ground under the second station, and water under the field.
+			const auto Fresh = FMigrationFarm(MakeGrid({ TEXT("GDWG") }));
+			FFarmLoadReport Report;
+			TestTrue(TEXT("Applied"), Fresh.Save->Apply(*Save, nullptr, &Report));
+			TestEq(*this, TEXT("Kept"), Report.TilesKept, 0);
+			TestEq(*this, TEXT("Redone"), Report.TilesRedone, 0);
+			TestEq(*this, TEXT("Only the field is lost"), Report.TilesDropped, 1);
+		});
+
+		It("keeps everything away from the few tiles that differ, as between two builds", [this]()
+		{
+			// Two trees changed places at the far end. The farm does not touch them.
+			const auto Land = { TEXT("GGGGGG"), TEXT("GGGGGG") };
+			const FIntPoint Field(0, 0), Felled(1, 0), Kept(2, 0);
+			const auto Played = FMigrationFarm(MakeGrid(Land), { Felled, Kept, FIntPoint(4, 1) });
+			Played.Play(Field, TileFarming::MakeTill());
+			Played.Crops->Plant(Field, MigratedCrop());
+			Played.Clear(Felled);
+			const auto* Save = Played.Capture();
+
+			const auto Fresh = FMigrationFarm(MakeGrid(Land), { Felled, Kept, FIntPoint(5, 1) });
+			FFarmLoadReport Report;
+			TestTrue(TEXT("Applied"), Fresh.Save->Apply(*Save, nullptr, &Report));
+			TestTrue(TEXT("Another map"), Report.bMigrated);
+			TestEq(*this, TEXT("Kept"), Report.TilesKept, 2);
+			TestEq(*this, TEXT("Dropped"), Report.TilesDropped, 0);
+			TestEq(*this, TEXT("Crops back as seeds"), Report.CropsReturned, 0);
+			TestTrue(TEXT("The crop"), Fresh.Crops->HasCrop(Field));
+			TestFalse(TEXT("The felled tree"), Fresh.Resources->HasResource(Felled));
+			TestTrue(TEXT("The other tree"), Fresh.Resources->HasResource(Kept));
+		});
+
+		It("puts the player back where the ground still allows it, on its new height", [this]()
+		{
+			auto Changed = MakeGrid({ TEXT("GWGG") });
+			SetHeights(Changed, { TEXT("2000") });
+			const auto Fresh = FMigrationFarm(MoveTemp(Changed), { FIntPoint(2, 0) });
+			const auto PlaceAt = [&Fresh](const FIntPoint& InTile, bool bInMigrated)
+			{
+				auto* Save = NewObject<UFarmSaveGame>();
+				Save->bHasPlayer = true;
+				Save->PlayerTransform = FTransform(FRotator(0.0, 90.0, 0.0), Fresh.Tiles->GetLayout().TileCenter(InTile, 0));
+				return Fresh.Save->FindPlayerPlace(*Save, bInMigrated);
+			};
+
+			const auto Hill = PlaceAt(FIntPoint(0, 0), true);
+			if (TestTrue(TEXT("Dry land"), Hill.IsSet()))
+			{
+				const auto Ground = Fresh.Tiles->GetLayout().TileCenter(FIntPoint(0, 0), 2);
+				TestTrue(TEXT("On the hill"), Hill->GetLocation().Z >= Ground.Z && Hill->GetLocation().Z < Ground.Z + 10.0);
+				TestTrue(TEXT("Looks the same way"), FMath::IsNearlyEqual(Hill->Rotator().Yaw, 90.0, 0.01));
+			}
+			TestFalse(TEXT("Under water"), PlaceAt(FIntPoint(1, 0), true).IsSet());
+			TestFalse(TEXT("In a tree"), PlaceAt(FIntPoint(2, 0), true).IsSet());
+			TestFalse(TEXT("Off the map"), PlaceAt(FIntPoint(9, 0), true).IsSet());
+			TestTrue(TEXT("The same map asks nothing"), PlaceAt(FIntPoint(1, 0), false).IsSet());
+			TestFalse(TEXT("A save without a player"), Fresh.Save->FindPlayerPlace(*NewObject<UFarmSaveGame>(), true).IsSet());
+		});
+
 		It("keeps a station standing when loading in the middle of play, and undoes the rest", [this]()
 		{
 			const auto Played = FMigrationFarm(MakeGrid({ TEXT("GGG") }));
@@ -397,6 +464,24 @@ void FFarmSaveMigrationSpec::Define()
 
 	Describe("CarryTile", [this]()
 	{
+		It("keeps the bare earth a placed thing left of a field, but not that something stands there", [this]()
+		{
+			FSavedTile Saved;
+			Saved.Generated = MakeGrid({ TEXT("G") }).GetTile(FIntPoint(0, 0));
+			Saved.Tile = Saved.Generated;
+			Saved.Tile.Type = ETileType::Dirt;
+			Saved.Tile.Flags |= static_cast<uint8>(ETileFlags::Occupied);
+
+			FTileData Carried;
+			TestTrue(TEXT("Kept"), FarmSaveMigration::CarryTile(Saved, Saved.Generated, Carried) == ETileCarry::Kept);
+			TestEq(*this, TEXT("Earth"), Carried.Type, ETileType::Dirt);
+			TestFalse(TEXT("Free"), Carried.HasFlag(ETileFlags::Occupied));
+
+			const auto Water = MakeGrid({ TEXT("W") }).GetTile(FIntPoint(0, 0));
+			TestTrue(TEXT("Not in water"), FarmSaveMigration::CarryTile(Saved, Water, Carried) == ETileCarry::Dropped);
+			TestTrue(TEXT("Left as water"), Carried == Water);
+		});
+
 		It("leaves the new ground on a slope, where nothing can be farmed", [this]()
 		{
 			FSavedTile Saved;

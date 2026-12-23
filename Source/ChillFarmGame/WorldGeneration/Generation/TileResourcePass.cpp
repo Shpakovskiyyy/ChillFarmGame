@@ -8,6 +8,7 @@
 #include "ResourceRules.h"
 #include "ResourceType.h"
 #include "TileFarmSites.h"
+#include "TileNoise.h"
 #include "TileReachability.h"
 
 #include "Misc/Crc.h"
@@ -30,7 +31,7 @@ namespace TileResourcePassPrivate
 
 	float ClumpNoise(const FVector2D& InPoint)
 	{
-		return FMath::Clamp(FMath::PerlinNoise2D(InPoint) * 0.5f + 0.5f, 0.f, 1.f);
+		return FMath::Clamp(TileNoise::Perlin2D(InPoint) * 0.5f + 0.5f, 0.f, 1.f);
 	}
 
 	bool CanHoldResource(const FTileData& InTile)

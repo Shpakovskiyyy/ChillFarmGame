@@ -188,7 +188,9 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.Items` covers goods and crafting (D49): carrying and weight, what "Ship all" takes, the save, recipes that take all or nothing, the workbench, and paying for a building. `ChillFarmGame.Farming.Placeables` covers placed things: where they fit, the night of each, what the farmer does with them, felling a tree, worn paths, and every save trap of `Docs/CraftingPlan.md`. `Birds`, `PathWearMap` and `FenceShape` have their own.
 
-`ChillFarmGame.Farming.SaveMigration` covers loading after generation changed (D44): tiles kept on the same ground and redone on changed ground, crops returned as seeds, trees on fields and cleared trees, stations' tiles, saving the moved farm again, refusing a newer generator, and a save without a generator version.
+`ChillFarmGame.World.TileNoise` covers the noise generation uses being the engine's, bit for bit, in the editor (D106).
+
+`ChillFarmGame.Farming.SaveMigration` covers loading after generation changed (D44): tiles kept on the same ground and redone on changed ground, crops returned as seeds, trees on fields and cleared trees, stations' tiles, land where only a few tiles differ (D106), the player's place, saving the moved farm again, refusing a newer generator, and a save without a generator version.
 
 `ChillFarmGame.Weather` covers the weather (D27): the same seed and day give the same weather and another seed other weather, the weights' share over 8,000 days, picking by weight (never a weather with none), rain starting at dawn or between its earliest and latest start and cloudy until then, the transition blend, the sky's weather look blending, the forecast equal to the next day's weather, rain watering dry farmland and no other tile, farmland tilled during rain watered on the next update, a clear day leaving the farm dry, and the same weather after a load mid-rain; and the weather's looks (D28): wetness soaking up once the rain begins and drying the morning after, rain on screen only once it has begun, lightning only in storms, rainy light dimmer, flatter and greyer with denser fog; and showing it (D29): a day's weather as text with its rain time rounded to the minute, the word for the sky now, and tomorrow's forecast on the bed (none without weather).
 
@@ -718,8 +720,10 @@ With regions off the field is empty, a neutral profile answers, and the map matc
 - **Changed ground:** what the player did is done again on the new tile if the rules allow it: tilled, watered, gone back to dirt or grass, resource cleared. Height, biome, fertility and moisture come from the new map. Where it cannot be done (water, road, slope, rock or sand under a field) the tile stays as generated.
 - **Crops** go back with their field and their growth. A crop whose field is gone comes back as one seed in the inventory.
 - **Resources** come from the new map. A field wins over a tree that now grows on it, and a cleared tile stays clear.
-- **Stations:** their saved `Occupied` flags are dropped, because home can move; the game mode places the stations again. Stations already standing during a load keep their tiles.
-- **Player:** starts at home, or stays put when loading during play; the saved spot may be under water now. Day, money, items and the shipping bin load as usual.
+- **What grew back:** felled trees go on growing, and picked bushes, forage, taps and pots are kept, wherever the new map still has what they belong to (`UWildSubsystem::Restore`). A rock where a tree was stays a rock.
+- **Placed things** go back on their tile when its ground still allows them, also when the new map has a tree or rock there. The others come back as items.
+- **Stations:** their saved `Occupied` flags are not carried, because home can move; the game mode places the stations again. The log does not count those tiles as dropped (`ETileCarry::NoWork`): nothing of the player's is lost with them. Stations already standing during a load keep their tiles. The henhouse stays on its saved lot while the ground there allows it.
+- **Player:** back on the saved tile, in its middle and on its new height (`UFarmSaveSubsystem::FindPlayerPlace`). Starts at home, or stays put when loading during play, when that tile is under water or taken now. Day, money, items and the shipping bin load as usual.
 - **Old save kept:** after a migration the save is copied to `<Slot>_Gen<version>_<hash>` (for example `Farm_Gen0_1a2b3c4d`), because the next morning's autosave replaces the original.
 - **Saves from before this:** they lack the generated values, so every tile takes the changed-ground path. Play only changes a tile's surface and flags, so the result on the same ground is the same, except that a field gone back to dirt takes the new map's surface.
 
@@ -1025,6 +1029,18 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Lettering:** meshes made from M PLUS Rounded 1c ExtraBold (SIL OFL, licence beside the font; the font itself is not shipped). They are English only; a plank without a letter mesh shows its `FText` in a text component.
 - **References are hard**, unlike D41's rule for art: the menu needs the sign in its first frame, and a cook takes what the class refers to without a config entry.
 - **Check:** `ChillFarmGame.UI.MenuPlank`; outside shipping, `CFG.MenuSign.Hover 0..3` and `CFG.MenuSign.Hold 1` stand in for the mouse.
+
+### D106. The same seed gives the same land in the editor and the packaged game
+
+- **Before:** seed 5 at 2048 x 2048 had 255559 resources in the editor and 255561 in the packaged game. The map hashes differed, so a save from one was migrated (D44) in the other.
+- **Cause:** float rounding, from the first pass on. The Terrain pass already gave other height, moisture and detail fields; the Biomes pass was the first to turn that into other tiles. Unreal compiles a project's module with exact float maths (`/fp:precise`) for the editor and with fast maths (`/fp:fast`) for the game. `FMath::PerlinNoise2D` sits in the engine's prebuilt Core, and a hash of a million of its values differs between the two as well.
+- **After:**
+  - `ChillFarmGame.Build.cs` sets `FPSemantics` to `Precise` for every target.
+  - Generation uses `TileNoise::Perlin2D`, compiled in this module, and never the engine's noise. It gives the engine's editor values bit for bit (`ChillFarmGame.World.TileNoise`). It reads its gradients off the engine's noise once and rounds them to whole numbers, so the small differences between builds drop out.
+  - Maps made in the editor stayed as they were. Maps made by the packaged game changed slightly (`WorldVersion` 4), and their saves are carried over by D44.
+- **Rules for new passes:** use `TileNoise` and never `FMath::PerlinNoise2D`. Drawing (`TileTerrain`, `WorldFill`) may use the engine's, as it decides nothing a save depends on.
+- **Not covered:** `FMath::Sin` and the like come from the C runtime, which may round differently on another processor. The migration is there for that.
+- **Check:** run both builds with `-CFGPassHashes` and compare the `Pass hash` lines. They hold a hash of the tiles, fields and resources after every pass, so the first line that differs names the pass.
 
 ## 5. What I deliberately did not change
 

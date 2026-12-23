@@ -159,7 +159,8 @@ bool UWildSubsystem::GrowTree(const FIntPoint& InTile, int32 InFelledDay, bool b
 	auto* ResourceWorld = Resources.Get();
 	const auto* Tiles = TileWorld.Get();
 	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
-	if (!ResourceWorld || !Tile || !ResourceWorld->WasGenerated(InTile)) return false;
+	// A rock may be where the tree was when the save is from another map.
+	if (!ResourceWorld || !Tile || !UCraftBook::Get().IsTree(ResourceWorld->FindGenerated(InTile))) return false;
 
 	const auto Stage = TreeRegrowth::GetStage(TreeRegrowth::CountGrowingDays(InFelledDay, Today));
 	const auto Size = WildRules::GetSize(Stage);
