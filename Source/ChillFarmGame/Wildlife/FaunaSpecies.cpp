@@ -82,7 +82,7 @@ namespace FaunaSpeciesTable
 
 	FFaunaSpecies Rabbit()
 	{
-		const auto Coat = FLinearColor(0.24f, 0.19f, 0.14f);
+		const auto Coat = FLinearColor(0.42f, 0.31f, 0.2f);
 		const auto White = FLinearColor(0.9f, 0.88f, 0.82f);
 
 		FFaunaSpecies Species;
@@ -109,9 +109,10 @@ namespace FaunaSpeciesTable
 		Species.FleeSpeed = 660.f;
 		Species.Neck = FVector(13.0, 0.0, 20.0);
 		Species.RestDrop = 5.f;
+		Species.DrawScale = 1.7f;
 		Species.Parts = {
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 15.0), FVector(36.0, 24.0, 26.0), Coat },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-19.0, 0.0, 19.0), FVector(11.0, 12.0, 11.0), White },
+			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-19.0, 0.0, 19.0), FVector(14.0, 15.0, 14.0), White },
 			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(7.0, 0.0, 8.0), FVector(19.0, 16.0, 17.0), Coat },
 		};
 		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Ball, FVector(3.0, 5.0, 24.0), FVector(5.0, 7.0, 24.0), Coat, 15.f });
@@ -146,6 +147,7 @@ namespace FaunaSpeciesTable
 		Species.FleeSpeed = 720.f;
 		Species.Neck = FVector(28.0, 0.0, 40.0);
 		Species.RestDrop = 22.f;
+		Species.DrawScale = 1.3f;
 		Species.Parts = {
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 37.0), FVector(68.0, 24.0, 28.0), Coat },
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-49.0, 0.0, 38.0), FVector(46.0, 15.0, 16.0), Coat, 10.f },
@@ -187,6 +189,7 @@ namespace FaunaSpeciesTable
 		Species.WalkSpeed = 55.f;
 		Species.FleeSpeed = 230.f;
 		Species.Neck = FVector(14.0, 0.0, 14.0);
+		Species.DrawScale = 1.3f;
 		Species.Parts = {
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 8.0), FVector(44.0, 26.0, 20.0), Grey, 0.f, EFaunaWho::Even },
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 8.0), FVector(42.0, 25.0, 19.0), Brown, 0.f, EFaunaWho::Odd },
@@ -224,6 +227,7 @@ namespace FaunaSpeciesTable
 		Species.WalkSpeed = 70.f;
 		Species.FleeSpeed = 620.f;
 		Species.Neck = FVector(7.0, 0.0, 14.0);
+		Species.DrawScale = 1.4f;
 		Species.Parts = {
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 11.0), FVector(22.0, 14.0, 15.0), Yellow },
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-14.0, 0.0, 14.0), FVector(14.0, 6.0, 4.0), Dark, 20.f },
@@ -236,8 +240,8 @@ namespace FaunaSpeciesTable
 
 	FFaunaSpecies Frog()
 	{
-		const auto Green = FLinearColor(0.08f, 0.55f, 0.03f);
-		const auto Pale = FLinearColor(0.5f, 0.75f, 0.1f);
+		const auto Green = FLinearColor(0.35f, 0.8f, 0.02f);
+		const auto Pale = FLinearColor(0.9f, 0.9f, 0.3f);
 		const auto Black = FLinearColor(0.01f, 0.01f, 0.01f);
 
 		FFaunaSpecies Species;
@@ -262,6 +266,7 @@ namespace FaunaSpeciesTable
 		Species.FleeSpeed = 320.f;
 		Species.Neck = FVector(7.0, 0.0, 9.0);
 		Species.RestDrop = 2.f;
+		Species.DrawScale = 2.2f;
 		Species.Parts = {
 			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 7.0), FVector(22.0, 19.0, 12.0), Green, 15.f },
 			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(4.0, 0.0, 0.0), FVector(12.0, 15.0, 8.0), Pale },

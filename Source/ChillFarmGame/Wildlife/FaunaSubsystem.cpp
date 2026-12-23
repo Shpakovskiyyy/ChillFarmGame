@@ -50,10 +50,10 @@ namespace FaunaSubsystemPrivate
 	constexpr int32 PatchMargin = 8;
 
 	// Where a brought group goes: this far ahead of the farmer, in centimetres, inside the picture.
-	constexpr float BringDistance = 700.f;
+	constexpr float BringDistance = 600.f;
 	constexpr int32 BringRadiusTiles = 45;
 	// GoTo stops this many tiles from the group's home, looking for cells this far out.
-	constexpr int32 GoToAwayTiles = 9;
+	constexpr int32 GoToAwayTiles = 7;
 	constexpr int32 GoToCells = 64;
 
 	uint32 ColorKey(const FLinearColor& InColor)
@@ -562,9 +562,11 @@ bool UFaunaSubsystem::GoTo(int32 InSpecies)
 				const auto& Species = FaunaSpecies::GetAll()[InSpecies];
 				if (!Plan || FaunaPlaces::GetActivity(Species, Plan->Seed, Frame->Moment) == EFaunaActivity::Away) continue;
 
-				// Stand a little way off, down the screen from them.
+				// Stand a little way off, down the screen from where they are at this hour.
+				const int32 Leg = FaunaPlaces::GetLeg(Plan->Seed, Frame->Moment.Day, Frame->Moment.Hour);
+				const auto Spot = FaunaPlaces::GetSpot(Ground, *Plan, Frame->Moment.Day, Leg);
 				const auto Behind = -FVector2D(Frame->View.Rotation.Vector()).GetSafeNormal();
-				const auto Wanted = FVector2D(Layout.TileCenter(Plan->Home)) + Behind * GoToAwayTiles * Layout.TileSize;
+				const auto Wanted = FVector2D(Layout.TileCenter(Spot)) + Behind * GoToAwayTiles * Layout.TileSize;
 				const auto Middle = Layout.WorldToTile(FVector(Wanted, 0.0));
 				for (int32 Out = 0; Out <= GoToAwayTiles; ++Out)
 				{
@@ -583,8 +585,7 @@ bool UFaunaSubsystem::GoTo(int32 InSpecies)
 
 							// Put out at once: a timid one this near would never appear by itself.
 							Clear();
-							const int32 Leg = FaunaPlaces::GetLeg(Plan->Seed, Frame->Moment.Day, Frame->Moment.Hour);
-							return Add(*Frame, *Plan, FaunaPlaces::GetSpot(Ground, *Plan, Frame->Moment.Day, Leg), Leg, false);
+							return Add(*Frame, *Plan, Spot, Leg, false);
 						}
 					}
 				}

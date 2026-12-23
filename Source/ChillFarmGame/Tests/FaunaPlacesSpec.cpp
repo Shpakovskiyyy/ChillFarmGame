@@ -188,6 +188,8 @@ void FFaunaPlacesSpec::Define()
 			TestTrue(TEXT("Frog at the shore"), FaunaPlaces::Suits(Ground, Frog, FIntPoint(39, 43)));
 			TestFalse(TEXT("Frog away from water"), FaunaPlaces::Suits(Ground, Frog, FIntPoint(36, 43)));
 			TestFalse(TEXT("Frog in the pond"), FaunaPlaces::Suits(Ground, Frog, FIntPoint(43, 43)));
+			Grid.ApplyMutation(FIntPoint(39, 43), FTileMutation().SetHeight(2));
+			TestFalse(TEXT("No frog on a cliff over the pond"), FaunaPlaces::Suits(Ground, Frog, FIntPoint(39, 43)));
 		});
 	});
 

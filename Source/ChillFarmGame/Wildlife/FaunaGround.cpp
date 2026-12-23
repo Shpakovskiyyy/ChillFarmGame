@@ -59,10 +59,13 @@ namespace FaunaGround
 
 	bool HasWaterBeside(const FFaunaGround& InGround, const FIntPoint& InTile)
 	{
+		const auto* Bank = InGround.Grid.FindTile(InTile);
+		if (!Bank) return false;
 		for (const auto& Offset : FTileGrid::GetCardinalOffsets())
 		{
 			const auto* Tile = InGround.Grid.FindTile(InTile + Offset);
-			if (Tile && Tile->IsWater()) return true;
+			// The top of a cliff over water is no shore.
+			if (Tile && Tile->IsWater() && Bank->Height <= Tile->Height + 1) return true;
 		}
 		return false;
 	}

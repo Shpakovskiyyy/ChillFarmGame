@@ -187,7 +187,7 @@ namespace FaunaDebugPrivate
 			const int32 Species = ReadSpecies(InArgs);
 			if (!Fauna || Species == INDEX_NONE) return;
 			const bool bDone = Fauna->GoTo(Species);
-			UE_LOG(LogCFGWildlife, Display, TEXT("GoTo %s: %s"), *InArgs[0], bDone ? TEXT("done") : TEXT("none on this map today"));
+			UE_LOG(LogCFGWildlife, Display, TEXT("GoTo %s: %s"), *InArgs[0], bDone ? TEXT("done") : TEXT("none out at this hour"));
 		}));
 
 	FAutoConsoleCommandWithWorld ScareCommand(

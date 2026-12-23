@@ -174,9 +174,10 @@ void AFaunaGroupActor::Show(const FFaunaGroupSim& InSim, TFunctionRef<double(con
 
 		const double Under = InGroundZ(Member.Position);
 		Body.GroundZ = bFlying ? FMath::FInterpTo(Body.GroundZ, Under, static_cast<double>(InDeltaSeconds), static_cast<double>(FlightEaseSpeed)) : Under;
-		const double Z = Body.GroundZ + Member.Altitude + (Bob - Body.Sink) * Member.Size;
+		const float Scale = Member.Size * Kind.DrawScale;
+		const double Z = Body.GroundZ + Member.Altitude + (Bob - Body.Sink) * Scale;
 		Body.Root->SetWorldLocationAndRotation(FVector(Member.Position, Z), FRotator(0.0, Body.Yaw, 0.0));
-		Body.Root->SetWorldScale3D(FVector(Member.Size));
+		Body.Root->SetWorldScale3D(FVector(Scale));
 		Body.Neck->SetRelativeRotation(FRotator(Body.NeckPitch, 0.0, 0.0));
 
 		for (int32 Leg = 0; Leg < Body.Legs.Num(); ++Leg)

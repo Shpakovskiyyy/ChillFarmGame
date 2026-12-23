@@ -130,6 +130,8 @@ struct FFaunaSpecies
 	FVector Neck = FVector::ZeroVector;
 	float RestDrop = 0.f;
 	TArray<FFaunaPart> Parts;
+	// The small ones are drawn larger than life, to be seen from the game's camera. The parts are life size.
+	float DrawScale = 1.f;
 
 	bool LivesIn(EBiomeType InBiome) const { return (Biomes & (1 << static_cast<uint8>(InBiome))) != 0; }
 	bool IsAboutIn(EFarmSeason InSeason) const { return (Seasons & (1 << static_cast<uint8>(InSeason))) != 0; }
