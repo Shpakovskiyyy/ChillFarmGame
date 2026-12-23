@@ -13,6 +13,7 @@ namespace WeatherRulesPrivate
 	constexpr uint32 RainStartSalt = 0x5747u;
 	constexpr uint32 WindSalt = 0x3A1Du;
 	constexpr uint32 WindStrengthSalt = 0x91D5u;
+	constexpr uint32 CloudinessSalt = 0xC10Du;
 
 	// MurmurHash3's finaliser: every input bit affects every output bit, so day 5 and day 6 roll
 	// unrelated numbers.
@@ -79,6 +80,12 @@ FDayWeather WeatherRules::GetWeatherForDay(int32 InSeed, int32 InDay, const FWea
 	Weather.Type = Pick(InWeights, Roll01(InSeed, InDay, TypeSalt));
 	Weather.WindYaw = 360.f * Roll01(InSeed, InDay, WindSalt);
 	Weather.WindStrength = FMath::Lerp(MinDayWindStrength, MaxDayWindStrength, FMath::Square(Roll01(InSeed, InDay, WindStrengthSalt)));
+	if (Weather.Type == EWeatherType::Clear)
+	{
+		const auto Roll = Roll01(InSeed, InDay, CloudinessSalt);
+		Weather.Cloudiness = Roll < SunnyShare ? 0.f
+			: FMath::GetMappedRangeValueClamped(FVector2f(SunnyShare, 1.f), FVector2f(MinDayCloudiness, MaxDayCloudiness), Roll);
+	}
 	if (IsWet(Weather.Type))
 	{
 		const auto bAtDawn = Roll01(InSeed, InDay, RainAtDawnSalt) < RainAtDawnChance;
@@ -90,6 +97,7 @@ FDayWeather WeatherRules::GetWeatherForDay(int32 InSeed, int32 InDay, const FWea
 FWeatherNow WeatherRules::GetWeatherAt(const FDayWeather& InDay, float InTimeOfDay01)
 {
 	FWeatherNow Now;
+	Now.Cloudiness = InDay.Cloudiness;
 	if (!IsWet(InDay.Type))
 	{
 		Now.From = Now.To = InDay.Type;
@@ -138,6 +146,11 @@ bool WeatherRules::IsWet(EWeatherType InType)
 	return InType == EWeatherType::Rain || InType == EWeatherType::Storm;
 }
 
+bool WeatherRules::IsSunny(EWeatherType InType, float InCloudiness)
+{
+	return InType == EWeatherType::Clear && InCloudiness <= 0.f;
+}
+
 FText WeatherRules::GetName(EWeatherType InType)
 {
 	switch (InType)
@@ -153,6 +166,7 @@ FText WeatherRules::GetName(EWeatherType InType)
 
 FText WeatherRules::DescribeDay(const FDayWeather& InDay)
 {
+	if (IsSunny(InDay.Type, InDay.Cloudiness)) return LOCTEXT("Sunny", "Sunny");
 	if (!IsWet(InDay.Type)) return GetName(InDay.Type);
 	if (InDay.RainStart01 <= 0.f) return FText::Format(LOCTEXT("WetAllDay", "{0} all day"), GetName(InDay.Type));
 
@@ -164,7 +178,8 @@ FText WeatherRules::DescribeDay(const FDayWeather& InDay)
 
 FText WeatherRules::DescribeNow(const FWeatherNow& InNow)
 {
-	return GetName(InNow.Blend >= 0.5f ? InNow.To : InNow.From);
+	const auto Type = InNow.Blend >= 0.5f ? InNow.To : InNow.From;
+	return IsSunny(Type, InNow.Cloudiness) ? LOCTEXT("Sunny", "Sunny") : GetName(Type);
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -7,7 +7,6 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "MaterialEditingLibrary.h"
-#include "MaterialShared.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionCustom.h"
@@ -15,9 +14,9 @@
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/App.h"
-#include "RHIShaderPlatform.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCFGSnowSetup, Log, All);
 
@@ -32,6 +31,8 @@ namespace SnowSetupPrivate
 
 	// Marks the node so a second run can update its code in place.
 	const TCHAR* SnowNodeDescription = TEXT("CFG Snow Cover");
+	const TCHAR* SnowNormalDescription = TEXT("CFG Snow Normal");
+	const TCHAR* SnowLiftDescription = TEXT("CFG Snow Lift");
 	const TCHAR* TrailUpdateDescription = TEXT("CFG Snow Trail Update");
 
 	// Snow.x is the cover from SnowRules. World position before sway keeps the pattern on moving
@@ -58,7 +59,20 @@ float MinUp = lerp(0.65, 0.78, Noise);
 float Slope = saturate((1.0 - NormalWS.z) / (1.0 - MinUp));
 float Threshold = lerp(Noise, 1.0, Slope);
 if (NormalWS.z < MinUp || Amount < Threshold) return Base;
-float3 SnowColor = float3(0.82, 0.88, 0.94);
+// Broad washes of warm and cool white. Near its edge the snow turns blue: the shaded side of its thickness.
+float Wash = sin(P.x * 0.0061 + P.y * 0.0023) * sin(P.y * 0.0052 - P.x * 0.0017);
+float3 SnowColor = lerp(float3(0.80, 0.87, 0.95), float3(0.90, 0.92, 0.93), smoothstep(-0.15, 0.15, Wash + (Noise - 0.5) * 0.3));
+float Lip = 1.0 - smoothstep(0.05, 0.09, Amount - Threshold);
+if (Amount < 0.999 || Slope > 0.05) SnowColor = lerp(SnowColor, float3(0.55, 0.67, 0.86), Lip);
+)HLSL");
+
+	// Props only, before the snow: green leaves fade to a cold, dry olive as the cover builds, so summer green
+	// does not show through the snow. Wood, stone, roofs and brown grass are not green enough to change.
+	const TCHAR* const WinterLeafCode = TEXT(R"HLSL(
+float Greenness = (Base.g - max(Base.r, Base.b)) / max(Base.g, 0.001);
+float Winter = smoothstep(0.08, 0.30, Greenness) * smoothstep(0.0, 0.6, saturate(Snow.x));
+float LeafLight = dot(Base, float3(0.3, 0.59, 0.11));
+Base = lerp(Base, LeafLight * float3(0.66, 0.66, 0.50), Winter * 0.8);
 )HLSL");
 
 	const TCHAR* const TerrainTrailCode = TEXT(R"HLSL(
@@ -67,9 +81,52 @@ if (TrailWindow.w > 0.0 && all(TrailUV >= 0.0) && all(TrailUV < 1.0))
 {
     float2 Mask = Texture2DSampleLevel(TrailMask, TrailMaskSampler, TrailUV, 0).rg;
     float Rim = saturate(Mask.g - Mask.r);
-    SnowColor = lerp(SnowColor, float3(0.97, 0.99, 1.0), Rim);
-    SnowColor = lerp(SnowColor, float3(0.45, 0.58, 0.79), Mask.r);
+    // The normal shades the dent's walls (SnowNormalCode); the colour only deepens its floor.
+    SnowColor = lerp(SnowColor, float3(0.96, 0.98, 1.0), Rim);
+    SnowColor = lerp(SnowColor, float3(0.40, 0.53, 0.78), Mask.r);
 }
+)HLSL");
+
+	// The snow's own surface, in world space: long, low drifts, and the walls and rims of the footprints from
+	// the slope of the trail mask. The toon bands shade it like any other shape. The mesh has a vertex every
+	// 25 cm, too few to press a print into, so prints are dented by light only.
+	const TCHAR* const SnowNormalCode = TEXT(R"HLSL(
+float3 N = normalize(NormalWS);
+float Amount = saturate(Snow.x);
+float Weight = smoothstep(0.35, 0.9, Amount) * smoothstep(0.75, 0.92, N.z);
+if (Weight <= 0.0) return N;
+
+const float SoleDepth = 9.0;   // cm a print is pressed in
+const float RimHeight = 3.5;   // cm of snow pushed up around it
+float2 A = P.xy * 0.0085;
+float2 B = float2(P.x * 0.0047 + P.y * 0.0031, P.y * 0.0056 - P.x * 0.0022);
+float2 Slope = 0.05 * float2(cos(A.x + sin(A.y * 0.7)), cos(A.y * 0.8 + sin(A.x * 0.6))) + 0.05 * cos(B.yx);
+
+float2 TrailUV = (P.xy - TrailWindow.xy) * TrailWindow.z + 0.5;
+if (TrailWindow.w > 0.0 && all(TrailUV > 0.01) && all(TrailUV < 0.99))
+{
+    float Width, Height;
+    TrailMask.GetDimensions(Width, Height);
+    float2 Step = 1.25 / float2(Width, Height);
+    float4 H;
+    for (int I = 0; I < 4; ++I)
+    {
+        float2 Side = I < 2 ? float2(1 - 2 * I, 0.0) : float2(0.0, 5 - 2 * I);
+        float2 Mask = Texture2DSampleLevel(TrailMask, TrailMaskSampler, TrailUV + Side * Step, 0).rg;
+        H[I] = saturate(Mask.g) * RimHeight - saturate(Mask.r) * (SoleDepth + RimHeight);
+    }
+    // World distance between the two samples of a pair.
+    float Span = 2.0 * Step.x / TrailWindow.z;
+    Slope += float2(H.x - H.y, H.z - H.w) / Span;
+}
+return normalize(N + float3(-Slope, 0.0) * Weight);
+)HLSL");
+
+	// Snow lies on the ground, not in its paint: flat ground rises with the cover, so feet, fences and stones
+	// stand in it. Low enough to leave planted seeds showing.
+	const TCHAR* const SnowLiftCode = TEXT(R"HLSL(
+const float Depth = 4.0;   // cm at full cover; a planted seed is 6 cm tall
+return float3(0.0, 0.0, Depth * smoothstep(0.1, 1.0, saturate(Snow.x)) * smoothstep(0.7, 0.95, normalize(NormalWS).z));
 )HLSL");
 
 	// RG is the pressed print and the full brush, including the raised rim. A print is a sole and a heel. Integer loads preserve
@@ -190,11 +247,75 @@ return float3(Mask, 0.0);
 		return Material;
 	}
 
+	// The ground's snow bends the pixel normal (SnowNormalCode), so there the slope is read off the mesh.
+	UMaterialExpression* AddNormal(UMaterial& InMaterial, bool bInVertex, int32 InX, int32 InY)
+	{
+		if (bInVertex) return AddNode<UMaterialExpressionVertexNormalWS>(InMaterial, InX, InY);
+		return AddNode<UMaterialExpressionPixelNormalWS>(InMaterial, InX, InY);
+	}
+
+	// The ground only: the snow's normal and its thickness. True when it changed.
+	bool SetUpSnowShape(UMaterial& InMaterial, UMaterialParameterCollection& InWorld, UTextureRenderTarget2D& InTrailMask)
+	{
+		constexpr int32 NodeX = -100;
+		constexpr int32 InputX = -500;
+		constexpr int32 NormalY = 900;
+		constexpr int32 LiftY = 1500;
+		constexpr int32 InputSpacingY = 110;
+
+		auto* Cover = FindCustom(InMaterial, SnowNodeDescription);
+		auto* Shape = FindCustom(InMaterial, SnowNormalDescription);
+		auto* Lift = FindCustom(InMaterial, SnowLiftDescription);
+		if (Shape && Lift && Shape->Code == SnowNormalCode && Lift->Code == SnowLiftCode) return false;
+
+		InMaterial.PreEditChange(nullptr);
+		// An older snow cover still reads the pixel normal, which may not feed itself.
+		for (auto& Input : Cover->Inputs)
+		{
+			if (Input.InputName != TEXT("NormalWS") || !Cast<UMaterialExpressionPixelNormalWS>(Input.Input.Expression)) continue;
+			Input.Input.Connect(0, AddNormal(InMaterial, true, InputX, NormalY - InputSpacingY));
+		}
+		const auto MakeNode = [&InMaterial, &InWorld](const TCHAR* InDescription, int32 InY)
+		{
+			auto* Custom = AddNode<UMaterialExpressionCustom>(InMaterial, NodeX, InY);
+			Custom->Desc = InDescription;
+			Custom->OutputType = CMOT_Float3;
+			Custom->Inputs.Reset();
+			AddCustomInput(*Custom, TEXT("NormalWS"), *AddNormal(InMaterial, true, InputX, InY));
+			AddCustomInput(*Custom, WorldParameters::Snow,
+				*AddCollectionParameter(InMaterial, InWorld, WorldParameters::Snow, InputX, InY + InputSpacingY));
+			return Custom;
+		};
+		if (!Shape)
+		{
+			Shape = MakeNode(SnowNormalDescription, NormalY);
+			AddCustomInput(*Shape, TEXT("P"), *AddWorldPosition(InMaterial, InputX, NormalY + 2 * InputSpacingY));
+			AddCustomInput(*Shape, TEXT("TrailMask"), *AddTrailMask(InMaterial, InTrailMask, InputX, NormalY + 3 * InputSpacingY));
+			AddCustomInput(*Shape, TEXT("TrailWindow"), *AddCollectionParameter(InMaterial, InWorld,
+				WorldParameters::SnowTrailWindow, InputX, NormalY + 4 * InputSpacingY));
+			UMaterialEditingLibrary::ConnectMaterialProperty(Shape, TEXT(""), MP_Normal);
+		}
+		if (!Lift)
+		{
+			Lift = MakeNode(SnowLiftDescription, LiftY);
+			UMaterialEditingLibrary::ConnectMaterialProperty(Lift, TEXT(""), MP_WorldPositionOffset);
+		}
+		InMaterial.bTangentSpaceNormal = false;
+		Shape->Code = SnowNormalCode;
+		Lift->Code = SnowLiftCode;
+		Shape->PostEditChange();
+		Lift->PostEditChange();
+		InMaterial.PostEditChange();
+		UE_LOG(LogCFGSnowSetup, Display, TEXT("%s: snow normal and thickness added"), *InMaterial.GetName());
+		return true;
+	}
+
 	// Wrap the existing base colour so puddles remain under the snow. Sway and see-through use
 	// separate material inputs.
 	bool SetUpSnow(UMaterial& InMaterial, UMaterialParameterCollection& InWorld, UTextureRenderTarget2D* InTrailMask)
 	{
-		FString Code(SnowCode);
+		FString Code(InTrailMask ? TEXT("") : WinterLeafCode);
+		Code += SnowCode;
 		if (InTrailMask) Code += TerrainTrailCode;
 		Code += TEXT("\nreturn SnowColor;\n");
 
@@ -221,7 +342,7 @@ return float3(Mask, 0.0);
 			Base.InputName = TEXT("Base");
 			Base.Input = BaseColor;
 			AddCustomInput(*Custom, TEXT("P"), *AddWorldPosition(InMaterial, X, Y - SnowPositionOffsetY));
-			auto* Normal = AddNode<UMaterialExpressionPixelNormalWS>(InMaterial, X, Y - SnowNormalOffsetY);
+			auto* Normal = AddNormal(InMaterial, InTrailMask != nullptr, X, Y - SnowNormalOffsetY);
 			AddCustomInput(*Custom, TEXT("NormalWS"), *Normal);
 			AddCustomInput(*Custom, WorldParameters::Snow,
 				*AddCollectionParameter(InMaterial, InWorld, WorldParameters::Snow, X, Y - SnowCoverOffsetY));
@@ -246,17 +367,6 @@ return float3(Mask, 0.0);
 		InMaterial.PostEditChange();
 		UE_LOG(LogCFGSnowSetup, Display, TEXT("%s: snow cover added"), *InMaterial.GetName());
 		return true;
-	}
-
-	bool CheckSnowCompiles(UMaterial& InMaterial)
-	{
-		if (!CheckCompiles(InMaterial)) return false;
-
-		const auto* Resource = InMaterial.GetMaterialResource(GMaxRHIShaderPlatform);
-		if (Resource && Resource->GetGameThreadShaderMap()) return true;
-
-		UE_LOG(LogCFGSnowSetup, Error, TEXT("%s: no compiled shader map"), *InMaterial.GetName());
-		return false;
 	}
 }
 
@@ -300,11 +410,13 @@ int32 USnowSetupCommandlet::Main(const FString& Params)
 
 	auto* TrailMask = SetUpTrailMask(Packages);
 	auto* TrailUpdate = SetUpTrailUpdate(*TrailMask, Packages);
-	if (SetUpSnow(*Terrain, *World, TrailMask) || bWorldChanged) Packages.AddUnique(Terrain->GetPackage());
+	auto bTerrainChanged = SetUpSnow(*Terrain, *World, TrailMask);
+	bTerrainChanged |= SetUpSnowShape(*Terrain, *World, *TrailMask);
+	if (bTerrainChanged || bWorldChanged) Packages.AddUnique(Terrain->GetPackage());
 	if (SetUpSnow(*ToonProp, *World, nullptr) || bWorldChanged) Packages.AddUnique(ToonProp->GetPackage());
 
-	auto bOk = CheckSnowCompiles(*TrailUpdate);
-	for (auto* Material : Materials) bOk &= CheckSnowCompiles(*Material);
+	auto bOk = CheckHasShaders(*TrailUpdate);
+	for (auto* Material : Materials) bOk &= CheckHasShaders(*Material);
 	if (!bOk || !SavePackages(Packages)) return 1;
 
 	UE_LOG(LogCFGSnowSetup, Display, TEXT("Snow setup done, %d package(s) saved"), Packages.Num());

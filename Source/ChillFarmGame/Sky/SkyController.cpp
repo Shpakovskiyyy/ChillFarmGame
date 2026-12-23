@@ -346,6 +346,7 @@ ASkyController::FSkyWeather ASkyController::GetSkyWeather(float InClockHour) con
 {
 	FSkyWeather Weather;
 	Weather.Now.From = Weather.Now.To = PreviewWeather;
+	Weather.Now.Cloudiness = PreviewCloudiness;
 	Weather.Wetness = PreviewWetness;
 	Weather.Puddles = PreviewPuddles;
 
@@ -499,7 +500,7 @@ void ASkyController::ApplyParameters(const FSkyTime& InTime, const FSkyLookSampl
 
 	Instance->SetScalarParameterValue(SkyParameters::CloudCover, InWeatherLook.CloudCover);
 	Instance->SetScalarParameterValue(SkyParameters::Wetness, InWeather.Wetness);
-	Instance->SetVectorParameterValue(SkyParameters::Rain, FLinearColor(InWeatherLook.RainAmount, GetRainSlant(GetWind()), 0.f, Flash));
+	Instance->SetVectorParameterValue(SkyParameters::Rain, FLinearColor(InWeatherLook.RainAmount, GetRainSlant(GetWind()), InWeatherLook.SnowAmount, Flash));
 	ApplyWindParameters();
 }
 

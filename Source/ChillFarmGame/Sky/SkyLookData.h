@@ -44,6 +44,10 @@ struct FWeatherLook
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0", ClampMax = "1"))
 	float RainAmount = 0.f;
 
+	// How thick the flakes fall on screen, 0..1.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0", ClampMax = "1"))
+	float SnowAmount = 0.f;
+
 	// Lightning strikes per real minute while it rains; 0 for none.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather", meta = (ClampMin = "0"))
 	float LightningPerMinute = 0.f;
@@ -98,7 +102,8 @@ public:
 	// dimmed when there is little moon.
 	FSkyLookSample Sample(const FSkyTime& InTime) const;
 
-	// The weather's look at a moment, blended from its From look to its To look.
+	// The weather's look at a moment, blended from its From look to its To look. Clear weather's cloud cover
+	// is scaled by the day's cloudiness.
 	FWeatherLook GetWeatherLook(const FWeatherNow& InWeather) const;
 	FWeatherLook GetWeatherLook(EWeatherType InType) const;
 

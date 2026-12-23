@@ -81,6 +81,21 @@ float Rim = (1.0 - smoothstep(Level - Edge, Level + Edge, Noise - RimWidth)) * (
 // Dark water that takes the sky's hue, whatever the hour: the toon bands bring the light.
 float3 SkyHue = Sky.rgb / max(max(Sky.r, max(Sky.g, Sky.b)), 0.001);
 float3 WaterColor = lerp(Base * 0.42, SkyHue * 0.3, 0.45);
+#ifdef CFG_TERRAIN_PUDDLES
+// The terrain's puddles mirror a painted sky: pale patches on a deeper tone, found where the mirrored view
+// ray goes, so they slide over the water as the camera moves. Ripple is the tilt of the rain's waves
+// (RainRippleShader.h); it bends the picture and shades the waves.
+float3 View = normalize(Parameters.WorldPosition_CamRelative);
+float2 Mirrored = P.xy * 0.3 + View.xy / max(-View.z, 0.25) * 900.0 + Ripple * 45.0;
+float2 M = Mirrored / 62.0;
+float Patch = sin(M.x + 1.3 * sin(M.y * 0.7)) + sin(M.y * 1.2 - 0.9 * sin(M.x * 0.6 + 2.0));
+Patch = smoothstep(0.0, 0.25, Patch);
+float3 Mirror = lerp(SkyHue * float3(0.24, 0.29, 0.36), SkyHue * 0.60, Patch);
+// The flatter the view, the more sky and the less mud.
+WaterColor = lerp(Base * 0.35, Mirror, 0.55 + 0.4 * pow(saturate(1.0 + View.z), 1.5));
+WaterColor = lerp(WaterColor, WaterColor * 1.5 + 0.12, smoothstep(0.04, 0.26, Ripple));
+WaterColor *= 1.0 - 0.45 * smoothstep(0.04, 0.26, -Ripple);
+#endif
 float3 Result = lerp(Base, Base * 0.72, Rim);
 return lerp(Result, WaterColor, Water);
 )HLSL");

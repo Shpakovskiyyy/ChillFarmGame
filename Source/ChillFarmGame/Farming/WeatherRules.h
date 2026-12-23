@@ -53,6 +53,10 @@ struct FDayWeather
 	// World yaw the wind blows towards that day, in degrees.
 	float WindYaw = 0.f;
 
+	// Clear days only: how cloudy the day is for its weather. The look's cloud cover is multiplied by it; 0 is a
+	// sunny day without a single cloud (SunnyShare of the clear days).
+	float Cloudiness = 1.f;
+
 	// How windy the day is for its weather: the weather's wind speed is multiplied by this, so a clear
 	// day can be still or breezy (MinDayWindStrength..MaxDayWindStrength, mostly towards the calm end).
 	float WindStrength = 1.f;
@@ -69,6 +73,9 @@ struct FWeatherNow
 	float Blend = 1.f;
 
 	bool bRaining = false;
+
+	// Scales the cloud cover of clear weather (FDayWeather::Cloudiness).
+	float Cloudiness = 1.f;
 };
 
 
@@ -83,6 +90,11 @@ namespace WeatherRules
 	// are the common ones and breezy days the exception: the median day blows at about 0.65.
 	inline constexpr float MinDayWindStrength = 0.5f;
 	inline constexpr float MaxDayWindStrength = 1.1f;
+
+	// Share of clear days with no cloud at all, and the range of cloudiness the rest are spread over.
+	inline constexpr float SunnyShare = 0.45f;
+	inline constexpr float MinDayCloudiness = 0.5f;
+	inline constexpr float MaxDayCloudiness = 1.4f;
 
 	// Share of rain and storm days whose rain is already falling at dawn.
 	inline constexpr float RainAtDawnChance = 0.35f;
@@ -128,9 +140,13 @@ namespace WeatherRules
 
 	CHILLFARMGAME_API bool IsWet(EWeatherType InType);
 
+	// A clear day without clouds. It is still Clear to every rule (frost, rainbows, crops); only the sky
+	// and the name differ.
+	CHILLFARMGAME_API bool IsSunny(EWeatherType InType, float InCloudiness);
+
 	CHILLFARMGAME_API FText GetName(EWeatherType InType);
 
-	// A day's weather for the player: "Clear", "Rain all day", "Storm from 14:30".
+	// A day's weather for the player: "Sunny", "Clear", "Rain all day", "Storm from 14:30".
 	CHILLFARMGAME_API FText DescribeDay(const FDayWeather& InDay);
 
 	// What the sky is doing now, in one word: the weather it has turned to, or the one before.

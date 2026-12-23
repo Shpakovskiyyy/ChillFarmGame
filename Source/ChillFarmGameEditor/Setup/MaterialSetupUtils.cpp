@@ -13,6 +13,7 @@
 #include "Materials/MaterialExpressionTruncateLWC.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "RHIShaderPlatform.h"
 
 DEFINE_LOG_CATEGORY(LogCFGMaterialSetup);
 
@@ -148,6 +149,17 @@ bool MaterialSetup::CheckCompiles(UMaterial& InMaterial)
 	}
 	if (Resource->GetCompileErrors().IsEmpty()) UE_LOG(LogCFGMaterialSetup, Display, TEXT("%s: compiles"), *InMaterial.GetName());
 	return Resource->GetCompileErrors().IsEmpty();
+}
+
+bool MaterialSetup::CheckHasShaders(UMaterial& InMaterial)
+{
+	if (!CheckCompiles(InMaterial)) return false;
+
+	const auto* Resource = InMaterial.GetMaterialResource(GMaxRHIShaderPlatform);
+	if (Resource && Resource->GetGameThreadShaderMap()) return true;
+
+	UE_LOG(LogCFGMaterialSetup, Error, TEXT("%s: no compiled shader map"), *InMaterial.GetName());
+	return false;
 }
 
 bool MaterialSetup::SavePackages(TArray<UPackage*>& InPackages)

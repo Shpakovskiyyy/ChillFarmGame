@@ -117,6 +117,7 @@ void FSnowWeatherSpec::Define()
 			TestEqual(TEXT("fog"), Look.FogScale, 1.8f);
 			TestEqual(TEXT("pale fog"), Look.FogPaleness, 0.6f);
 			TestEqual(TEXT("rain"), Look.RainAmount, 0.f);
+			TestEqual(TEXT("snowfall"), Look.SnowAmount, 1.f);
 			TestEqual(TEXT("lightning"), Look.LightningPerMinute, 0.f);
 		});
 	});

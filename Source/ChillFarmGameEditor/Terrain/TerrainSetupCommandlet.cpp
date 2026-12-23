@@ -3,6 +3,7 @@
 #include "GroundPaintShader.h"
 #include "MaterialSetupUtils.h"
 #include "PuddleShader.h"
+#include "RainRippleShader.h"
 #include "SeeThroughSetup.h"
 #include "SkyController.h"
 
@@ -11,6 +12,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTime.h"
@@ -33,7 +35,7 @@ namespace TerrainSetupPrivate
 	// water is over the smooth ground instead of from the tile squares, so it follows the shoreline.
 	const TCHAR* WaterCode = TEXT(R"HLSL(
 // Depth: water over the ground here, in levels (TileTerrain, UV1.x; below 0 under the shore). Bank:
-// distance to the nearest bank in tiles (UV1.y, FTileWaterBankField). WP: world position. T: time.
+// distance to the nearest bank in tiles (UV1.y, FTileWaterBankField). WP: world position. T: time. Ripple: tilt of the rain's waves.
 const float DeepStart = 1.5;      // tiles from the bank where the deep colour starts
 const float FoamDepth = 0.3;      // levels of water under which it is foam: the band the shore runs into
 const float FoamBreath = 0.05;    // how much the foam line grows and shrinks over time
@@ -55,8 +57,39 @@ float Ring = abs(Depth - (RingDepth + 0.06 * N + 0.04 * sin(T * 0.7)));
 if (Ring < RingWidth && N > 0.0) Color = lerp(Color, Foam, 0.55);
 float FoamEdge = FoamDepth + FoamBreath * sin(T * 0.9 + P.x * 0.4) + FoamWobble * N;
 if (Depth < FoamEdge) Color = Foam;
+
+// Rain ripples (RainRippleShader.h): the side of a wave that mirrors the sky turns paler, the other darker.
+Color = lerp(Color, lerp(Color, Foam, 0.45), smoothstep(0.06, 0.38, Ripple));
+Color *= 1.0 - 0.38 * smoothstep(0.06, 0.38, -Ripple);
 return Color;
 )HLSL");
+
+	// The rain's waves on standing water, as a node of their own for the water and the puddles to shade.
+	UMaterialExpressionCustom* AddRipples(UMaterial& InMaterial, UMaterialParameterCollection& InSky,
+		UMaterialExpression& InPosition, float InScale, int32 InX, int32 InY)
+	{
+		constexpr int32 InputOffsetX = 300;
+		constexpr int32 RainOffsetY = 80;
+		constexpr int32 ScaleOffsetY = 160;
+
+		auto* Ripples = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionCustom::StaticClass(), InX, InY));
+		Ripples->Desc = TEXT("CFG Rain Ripples");
+		Ripples->Code = RainRippleShader::RippleCode;
+		Ripples->OutputType = CMOT_Float1;
+		Ripples->Inputs.Reset();
+		AddCustomInput(*Ripples, TEXT("P"), InPosition);
+		AddCustomInput(*Ripples, TEXT("T"), *UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionTime::StaticClass(), InX - InputOffsetX, InY));
+		AddCustomInput(*Ripples, SkyParameters::Rain,
+			*AddCollectionParameter(InMaterial, InSky, SkyParameters::Rain, InX - InputOffsetX, InY + RainOffsetY));
+		auto* Scale = CastChecked<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(
+			&InMaterial, UMaterialExpressionConstant::StaticClass(), InX - InputOffsetX, InY + ScaleOffsetY));
+		Scale->R = InScale;
+		AddCustomInput(*Ripples, TEXT("Scale"), *Scale);
+		Ripples->PostEditChange();
+		return Ripples;
+	}
 
 	UMaterial* LoadOrCreateMaterial(const TCHAR* InPath, TArray<UPackage*>& OutPackages)
 	{
@@ -112,6 +145,8 @@ return Color;
 		constexpr int32 PuddleLevelOffsetY = 390;
 		constexpr int32 PuddleTileGridOffsetY = 470;
 		constexpr int32 PuddleSkyColorOffsetY = 550;
+		constexpr int32 PuddleRippleOffsetY = 650;
+		constexpr float PuddleRippleScale = 0.6f;
 
 		auto* Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionCustom::StaticClass(), X, Y));
 		Custom->Desc = TEXT("CFG Puddles");
@@ -157,6 +192,12 @@ return Color;
 		AddCustomInput(*Custom, TEXT("Sky"),
 			*AddCollectionParameter(InMaterial, InSky, SkyParameters::HorizonColor,
 				X - PuddleInputColumnOffsetX, Y + PuddleSkyColorOffsetY));
+		AddCustomInput(*Custom, TEXT("Ripple"), *AddRipples(InMaterial, InSky, *Position, PuddleRippleScale,
+			X - PuddleInputColumnOffsetX, Y + PuddleRippleOffsetY));
+		// The puddle code is shared with M_TileColor, whose puddles neither mirror the sky nor ripple.
+		auto& Define = Custom->AdditionalDefines.AddDefaulted_GetRef();
+		Define.DefineName = TEXT("CFG_TERRAIN_PUDDLES");
+		Define.DefineValue = TEXT("1");
 
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_BaseColor);
 
@@ -165,8 +206,8 @@ return Color;
 		UE_LOG(LogCFGTerrainSetup, Display, TEXT("%s: graph built"), *InMaterial.GetName());
 	}
 
-	// UV1 -> water colour and foam -> base colour.
-	void BuildWaterGraph(UMaterial& InMaterial)
+	// UV1 -> water colour, foam and rain ripples -> base colour.
+	void BuildWaterGraph(UMaterial& InMaterial, UMaterialParameterCollection& InSky)
 	{
 		InMaterial.PreEditChange(nullptr);
 		ClearGraph(InMaterial);
@@ -178,6 +219,7 @@ return Color;
 		constexpr int32 WaterBankOffsetY = 80;
 		constexpr int32 WaterPositionOffsetY = 160;
 		constexpr int32 WaterTimeOffsetY = 260;
+		constexpr int32 WaterRippleOffsetY = 340;
 
 		auto* Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(&InMaterial, UMaterialExpressionCustom::StaticClass(), X, Y));
 		Custom->Desc = TEXT("CFG Water surface");
@@ -193,10 +235,12 @@ return Color;
 			*AddMask(InMaterial, *Data, true, false, X - WaterInputColumnOffsetX, Y));
 		AddCustomInput(*Custom, TEXT("Bank"),
 			*AddMask(InMaterial, *Data, false, true, X - WaterInputColumnOffsetX, Y + WaterBankOffsetY));
-		AddCustomInput(*Custom, TEXT("WP"),
-			*AddWorldPosition(InMaterial, X - WaterInputColumnOffsetX, Y + WaterPositionOffsetY));
+		auto* Position = AddWorldPosition(InMaterial, X - WaterInputColumnOffsetX, Y + WaterPositionOffsetY);
+		AddCustomInput(*Custom, TEXT("WP"), *Position);
 		AddCustomInput(*Custom, TEXT("T"), *UMaterialEditingLibrary::CreateMaterialExpression(
 			&InMaterial, UMaterialExpressionTime::StaticClass(), X - WaterInputColumnOffsetX, Y + WaterTimeOffsetY));
+		AddCustomInput(*Custom, TEXT("Ripple"), *AddRipples(InMaterial, InSky, *Position, 1.f,
+			X - WaterInputColumnOffsetX, Y + WaterRippleOffsetY));
 
 		UMaterialEditingLibrary::ConnectMaterialProperty(Custom, TEXT(""), MP_BaseColor);
 
@@ -236,7 +280,7 @@ int32 UTerrainSetupCommandlet::Main(const FString& Params)
 	Packages.AddUnique(Terrain->GetPackage());
 
 	auto* Water = LoadOrCreateMaterial(WaterMaterialPath, Packages);
-	BuildWaterGraph(*Water);
+	BuildWaterGraph(*Water, *Sky);
 	Packages.AddUnique(Water->GetPackage());
 
 	auto bOk = CheckCompiles(*Terrain);

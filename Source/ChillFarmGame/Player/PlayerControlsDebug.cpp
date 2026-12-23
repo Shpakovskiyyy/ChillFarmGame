@@ -4,9 +4,11 @@
 //   CFG.Player.GoToRamp [R]      puts the farmer 3 tiles below the nearest ramp up within R tiles
 //   CFG.Player.ClickRampTop      clicks the flat ground 2 tiles above that ramp, so the farmer walks up it
 //   CFG.Player.GoBehindTrees [R] puts the farmer on a free tile with trees between it and the camera
+//   CFG.Player.GoToWater [R]     puts the farmer on the nearest shore with open water up the screen
 //   CFG.Player.ShowTree Name [Scale]  stands SM_<Name> between the farmer and the camera, on open ground
 //   CFG.Player.Zoom N            adds N wheel notches
 //   CFG.Player.Look Yaw Pitch    turns the shoulder view by degrees
+//   CFG.Player.LookAt Sun|Moon   turns the shoulder view to it, as far up as the view goes
 //   CFG.Player.GoToCliff         backs the shoulder camera into a bank
 // The movement keys and the wheel are forced with Enhanced Input's own Input.+key / Input.-key (cheats).
 
@@ -40,6 +42,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogCFGPlayerDebug, Log, All);
 
 namespace PlayerControlsDebugPrivate
 {
+	const TCHAR* const SkyCollectionPath = TEXT("/Game/ChillFarmGame/Rendering/MPC_Sky.MPC_Sky");
+
 	TOptional<FIntPoint> RampTop;
 
 	const TCHAR* ModeName(PlayerMoveRules::EMoveMode InMode)
@@ -142,6 +146,26 @@ namespace PlayerControlsDebugPrivate
 		FContext Context;
 		if (!GetContext(InWorld, Context) || InArgs.Num() < 2) return;
 		Context.Character->LookOverShoulder(FCString::Atof(*InArgs[0]), FCString::Atof(*InArgs[1]));
+	}
+
+	void LookAt(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		FContext Context;
+		if (!GetContext(InWorld, Context) || InArgs.IsEmpty()) return;
+		const auto* Collection = LoadObject<UMaterialParameterCollection>(nullptr, SkyCollectionPath);
+		const auto* Instance = Collection ? InWorld->GetParameterCollectionInstance(Collection) : nullptr;
+		if (!Instance) return;
+
+		FLinearColor Direction;
+		Instance->GetVectorParameterValue(InArgs[0] == TEXT("Moon") ? SkyParameters::MoonDirection : SkyParameters::SunDirection, Direction);
+		const auto Target = FVector(Direction.R, Direction.G, Direction.B).Rotation();
+		// Down to the pitch limit first, then up from it.
+		constexpr float PastPitchLimit = -180.f;
+		const auto Lowest = CameraRigRules::ClampLookPitch(PastPitchLimit);
+		Context.Character->LookOverShoulder(0.f, PastPitchLimit);
+		Context.Character->LookOverShoulder(
+			FRotator::NormalizeAxis(Target.Yaw - Context.Character->GetCameraYaw()), Target.Pitch - Lowest);
+		UE_LOG(LogCFGPlayerDebug, Display, TEXT("%s is at yaw %.0f, %.0f degrees up"), *InArgs[0], Target.Yaw, Target.Pitch);
 	}
 
 	void GoToCliff(const TArray<FString>& InArgs, UWorld* InWorld)
@@ -289,6 +313,52 @@ namespace PlayerControlsDebugPrivate
 		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Clicked the ramp's top (%d, %d) at pixel %s: %s"), RampTop->X, RampTop->Y, *Pixel.ToString(), bHit ? TEXT("walking") : TEXT("no ground there"));
 	}
 
+	void GoToWater(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		FContext Context;
+		if (!GetContext(InWorld, Context)) return;
+
+		constexpr int32 DefaultWaterSearchRadiusTiles = 128;
+		constexpr int32 OpenWaterTiles = 5;
+		const int32 Radius = InArgs.Num() > 0
+			? FMath::Max(1, FCString::Atoi(*InArgs[0])) : DefaultWaterSearchRadiusTiles;
+		const auto& Grid = Context.Tiles->GetGrid();
+		const auto& Layout = Grid.GetLayout();
+		const auto Centre = Layout.WorldToTile(Context.Character->GetActorLocation());
+		const auto Ahead = FRotator(0.f, Context.Character->GetCameraYaw(), 0.f).Vector();
+
+		TOptional<FIntPoint> Best;
+		int64 BestDistance = MAX_int64;
+		for (int32 Y = Centre.Y - Radius; Y <= Centre.Y + Radius; ++Y)
+		{
+			for (int32 X = Centre.X - Radius; X <= Centre.X + Radius; ++X)
+			{
+				const FIntPoint Tile(X, Y);
+				const int64 Distance = (Tile - Centre).SizeSquared();
+				if (Distance >= BestDistance) continue;
+				const auto* Data = Grid.FindTile(Tile);
+				if (!Data || Data->IsSlope() || !TileReachability::IsWalkable(*Data)) continue;
+				auto bOpenWater = true;
+				for (int32 Step = 1; Step <= OpenWaterTiles && bOpenWater; ++Step)
+				{
+					const auto* Water = Grid.FindTile(Layout.WorldToTile(Layout.TileCenter(Tile) + Ahead * (Step * Layout.TileSize)));
+					bOpenWater = Water && Water->IsWater();
+				}
+				if (!bOpenWater) continue;
+
+				BestDistance = Distance;
+				Best = Tile;
+			}
+		}
+		if (!Best)
+		{
+			UE_LOG(LogCFGPlayerDebug, Warning, TEXT("No shore with open water ahead within %d tiles"), Radius);
+			return;
+		}
+		Teleport(Context, *Best);
+		UE_LOG(LogCFGPlayerDebug, Display, TEXT("Farmer put on the shore (%d, %d)"), Best->X, Best->Y);
+	}
+
 	void GoBehindTrees(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		FContext Context;
@@ -432,6 +502,9 @@ namespace PlayerControlsDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs LookCommand(TEXT("CFG.Player.Look"),
 		TEXT("Turns the shoulder view by yaw and pitch deltas in degrees."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Look));
+	FAutoConsoleCommandWithWorldAndArgs LookAtCommand(TEXT("CFG.Player.LookAt"),
+		TEXT("CFG.Player.LookAt Sun|Moon: turns the shoulder view to it."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&LookAt));
 	FAutoConsoleCommandWithWorldAndArgs CliffCommand(TEXT("CFG.Player.GoToCliff"),
 		TEXT("Puts the farmer below a bank and backs the shoulder camera into it."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToCliff));
@@ -450,6 +523,9 @@ namespace PlayerControlsDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs GoBehindTreesCommand(TEXT("CFG.Player.GoBehindTrees"),
 		TEXT("Puts the farmer on the nearest free tile with trees between it and the camera, within N tiles (default 48)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoBehindTrees));
+	FAutoConsoleCommandWithWorldAndArgs GoToWaterCommand(TEXT("CFG.Player.GoToWater"),
+		TEXT("Puts the farmer on the nearest shore with open water ahead of the camera, within N tiles (default 128)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToWater));
 	FAutoConsoleCommandWithWorldAndArgs ShowTreeCommand(TEXT("CFG.Player.ShowTree"),
 		TEXT("CFG.Player.ShowTree Name [Scale]: stands World/Trees/SM_<Name> between the farmer and the camera, on the nearest open ground."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ShowTree));

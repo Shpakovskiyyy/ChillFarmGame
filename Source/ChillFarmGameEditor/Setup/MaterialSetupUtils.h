@@ -57,6 +57,9 @@ namespace MaterialSetup
 	// broken Custom node shows up here instead of as a grey or invisible mesh in play.
 	bool CheckCompiles(UMaterial& InMaterial);
 
+	// CheckCompiles, and also fails when no shader map came out: for commandlets run with rendering allowed.
+	bool CheckHasShaders(UMaterial& InMaterial);
+
 	// Marks and saves the packages. False when saving failed.
 	bool SavePackages(TArray<UPackage*>& InPackages);
 }
