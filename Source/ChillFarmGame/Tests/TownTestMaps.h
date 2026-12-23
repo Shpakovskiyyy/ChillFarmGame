@@ -26,8 +26,9 @@ namespace TownTestMaps
 	};
 
 	// Every pass a new world runs, up to and including Village Roads. Resources are left out: trees do
-	// not decide where a building may stand.
-	inline bool Generate(int32 InSeed, FTownMap& OutMap)
+	// not decide where a building may stand. Without InVillageRoads the map is as a pass before that one
+	// finds it, which is where a town would be laid out.
+	inline bool Generate(int32 InSeed, FTownMap& OutMap, bool bInVillageRoads = true)
 	{
 		const auto* Generator = GetDefault<ATileWorldGenerator>();
 		const auto* Biomes = LoadObject<UBiomeTypeDataSet>(nullptr,
@@ -45,7 +46,10 @@ namespace TownTestMaps
 		OutMap.Context->FarmSiteSettings = Generator->GetFarmSiteSettings();
 
 		auto Passes = Generator->MakePassList(true);
-		Passes.RemoveAll([](const UTileGenerationPass* Pass) { return Pass && Pass->IsA<UResourcePass>(); });
+		Passes.RemoveAll([bInVillageRoads](const UTileGenerationPass* Pass)
+		{
+			return Pass && (Pass->IsA<UResourcePass>() || (!bInVillageRoads && Pass->IsA<UVillageRoadPass>()));
+		});
 		return TileGeneration::RunPasses(Passes, *OutMap.Context);
 	}
 }

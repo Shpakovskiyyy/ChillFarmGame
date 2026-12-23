@@ -245,7 +245,8 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 	for (const int32 Seed : Seeds)
 	{
 		TownTestMaps::FTownMap Map;
-		if (!TestTrue(TEXT("Generated"), TownTestMaps::Generate(Seed, Map))) return false;
+		// Without the village roads: the town comes before them, and only the farm's is added below.
+		if (!TestTrue(TEXT("Generated"), TownTestMaps::Generate(Seed, Map, false))) return false;
 		auto& Grid = *Map.Grid;
 		auto& Context = *Map.Context;
 		const auto Home = Context.FindHomePlot();
@@ -287,18 +288,23 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 		// The farm road as wiring would lay it: to the main street's end instead of the village's middle.
 		Context.Villages = { Plan.Entry };
 		NewObject<UVillageRoadPass>()->Execute(Context);
-		int32 Built = 0;
+		const auto CountRoad = [&Grid](const TArray<FIntPoint>& InTiles)
+		{
+			int32 Count = 0;
+			for (const auto& Tile : InTiles) Count += Grid.GetTile(Tile).Type == ETileType::Road ? 1 : 0;
+			return Count;
+		};
+		TArray<FIntPoint> Walls;
 		for (const auto& Building : Plan.Buildings)
 		{
 			for (int32 Y = Building.NW.Y; Y <= Building.GetMax().Y; ++Y)
 			{
-				for (int32 X = Building.NW.X; X <= Building.GetMax().X; ++X)
-				{
-					Built += Grid.GetTile(FIntPoint(X, Y)).Type == ETileType::Road ? 1 : 0;
-				}
+				for (int32 X = Building.NW.X; X <= Building.GetMax().X; ++X) Walls.Add(FIntPoint(X, Y));
 			}
 		}
-		if (Built > 0) Line(FString::Printf(TEXT("seed %d: the farm road crosses %d building tiles"), Seed, Built));
+		Line(FString::Printf(TEXT("seed %d: farm road tiles on buildings %d, gardens %d, fences %d, green %d, square %d"),
+			Seed, CountRoad(Walls), CountRoad(Plan.GardenTiles), CountRoad(Plan.FenceTiles), CountRoad(Plan.GreenTiles),
+			CountRoad(Plan.SquareTiles)));
 		Draw(Directory / FString::Printf(TEXT("Town_Seed%d.png"), Seed), Grid, Plan, Input.Kept, Settings.Radius);
 	}
 
