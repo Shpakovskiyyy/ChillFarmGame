@@ -6,17 +6,21 @@
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "FarmlandRevert.h"
+#include "FarmStation.h"
 #include "PathWearSubsystem.h"
 #include "PlaceableSubsystem.h"
 #include "ResourceSubsystem.h"
 #include "ShippingSubsystem.h"
 #include "FarmSaveGame.h"
 #include "FarmSaveMigration.h"
+#include "SavedLand.h"
 #include "TileReachability.h"
 #include "TileWorldGenerator.h"
 #include "TileWorldSubsystem.h"
+#include "Village.h"
 #include "VillageLifeSubsystem.h"
 #include "VillageSubsystem.h"
+#include "WeatherSubsystem.h"
 #include "WildSubsystem.h"
 #include "WorldGenerationVersion.h"
 
@@ -408,26 +412,15 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 		RevertSystem->SetTracked(Tracked);
 	}
 
-	int32 MissingTypes = 0;
-	for (const auto& Saved : InSave.Crops)
+	RestoreCrops(InSave, [&](const FSavedCrop& InCrop, const UCropType& InType)
 	{
-		auto* Object = Saved.Type.ResolveObject();
-		if (!Object) Object = Saved.Type.TryLoad();
-		const auto* Type = Cast<UCropType>(Object);
-		if (!Type)
-		{
-			++MissingTypes;
-			continue;
-		}
-		if (CropWorld->RestoreCrop(Saved.Coordinates, *Type, Saved.State)) continue;
-		if (bSameMap && !IsUnderBuilding(Saved.Coordinates)) continue;
+		if (bSameMap && !IsUnderBuilding(InCrop.Coordinates)) return;
 
 		// Its field could not be carried over: the player gets the seed back.
-		Report.ReturnedSeeds.Add(EItemKind::Seed, Type, 1);
+		Report.ReturnedSeeds.Add(EItemKind::Seed, &InType, 1);
 		++Report.CropsReturned;
-	}
+	});
 	for (const auto& Saved : InSave.Rotation) CropWorld->RestoreRotation(Saved.Coordinates, { Saved.LastCrop, Saved.Repeats });
-	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
 
 	if (auto* DayCycle = Days.Get()) DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);
 
@@ -457,8 +450,129 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	return true;
 }
 
+void UFarmSaveSubsystem::RestoreCrops(const UFarmSaveGame& InSave, TFunctionRef<void(const FSavedCrop&, const UCropType&)> InOnRefused)
+{
+	int32 MissingTypes = 0;
+	for (const auto& Saved : InSave.Crops)
+	{
+		auto* Object = Saved.Type.ResolveObject();
+		if (!Object) Object = Saved.Type.TryLoad();
+		const auto* Type = Cast<UCropType>(Object);
+		if (!Type)
+		{
+			++MissingTypes;
+			continue;
+		}
+		if (!Crops->RestoreCrop(Saved.Coordinates, *Type, Saved.State)) InOnRefused(Saved, *Type);
+	}
+	if (MissingTypes > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved crops were dropped: their crop asset no longer exists"), MissingTypes);
+}
+
+void UFarmSaveSubsystem::CaptureLand(const FVector& InPlayer, UFarmSaveGame& OutSave) const
+{
+	auto* World = GetWorld();
+	const auto* ResourceWorld = Resources.Get();
+	if (!World || !ResourceWorld) return;
+
+	const auto Start = FPlatformTime::Seconds();
+	const auto& Grid = TileWorld->GetGrid();
+	const auto Window = SavedLand::GetWindow(Grid.GetSize(), Grid.GetLayout().WorldToTile(InPlayer));
+	auto& Land = OutSave.Land;
+	SavedLand::Pack(Grid, ResourceWorld->GetResources(), Window, Land);
+	if (Land.IsEmpty()) return;
+
+	for (TActorIterator<AFarmStation> It(World); It; ++It)
+	{
+		// The village puts up its own.
+		if (Cast<AVillage>(It->GetOwner()) || !Land.Contains(Grid.GetLayout().WorldToTile(It->GetActorLocation()))) continue;
+		Land.Stations.Add({ It->GetKind(), It->GetActorTransform() });
+	}
+
+	const auto* VillageWorld = Villages.Get();
+	if (VillageWorld)
+	{
+		const auto& Plans = VillageWorld->GetVillages();
+		for (int32 Index = 0; Index < Plans.Num(); ++Index)
+		{
+			const auto& Plan = Plans[Index];
+			const auto bInside = Land.Contains(Plan.Centre) && !Plan.Buildings.ContainsByPredicate([&Land](const FVillageBuilding& InBuilding)
+			{
+				return !Land.Contains(InBuilding.NW) || !Land.Contains(InBuilding.GetMax());
+			});
+			// One cut by the edge is too far away to see.
+			if (!bInside) continue;
+
+			auto& Saved = Land.Villages.AddDefaulted_GetRef();
+			Saved.Centre = Plan.Centre;
+			Saved.bHome = Index == 0;
+			for (const auto& Building : Plan.Buildings) Saved.Buildings.Add({ Building.Kind, Building.NW, Building.Size, Building.Facing });
+		}
+	}
+	UE_LOG(LogFarmSave, Log, TEXT("Saved the land around the player for the menu: %d x %d tiles, %.0f KB, %.1f ms"),
+		Window.Width(), Window.Height(), Land.Data.Num() / 1024.0, (FPlatformTime::Seconds() - Start) * 1000.0);
+}
+
+bool UFarmSaveSubsystem::ShowLand(const UFarmSaveGame& InSave)
+{
+	auto* Tiles = TileWorld.Get();
+	auto* ResourceWorld = Resources.Get();
+	if (!ensure(bReadOnly) || !Tiles || !ResourceWorld || !Crops.IsValid()) return false;
+
+	FTileGrid Grid;
+	TArray<FTileResource> Standing;
+	const auto& Land = InSave.Land;
+	if (!SavedLand::Unpack(Land, Grid, Standing)) return false;
+
+	// Before the map, so nothing sees it at another time or in other weather.
+	auto* World = GetWorld();
+	if (auto* DayCycle = Days.Get())
+	{
+		DayCycle->SetStopped(true);
+		DayCycle->RestoreTime(InSave.Day, InSave.SecondsIntoDay);
+	}
+	if (auto* Weather = World ? World->GetSubsystem<UWeatherSubsystem>() : nullptr) Weather->SetSeed(InSave.WorldSeed);
+
+	Tiles->SetGrid(MoveTemp(Grid));
+	ResourceWorld->SetGeneratedResources(Standing);
+
+	FTileChangeContext Context;
+	Context.Source = ETileMutationSource::SaveGame;
+	Context.Step = FarmSavePrivate::LoadStep;
+	Context.Instigator = this;
+	const auto IsInside = [&Land](const auto& InSaved) { return Land.Contains(InSaved.Coordinates); };
+	if (auto* PlaceableWorld = Placeables.Get())
+	{
+		FFarmInventory Ignored;
+		PlaceableWorld->Restore(InSave.Placeables.FilterByPredicate(IsInside), true, [](const FIntPoint&) { return false; }, Context, Ignored);
+	}
+	if (auto* WearSystem = PathWear.Get()) WearSystem->Restore(InSave.PathWear.FilterByPredicate(IsInside));
+	if (auto* WildWorld = Wild.Get())
+	{
+		// The trees are already in the land as big as they were.
+		FSavedWild SavedWild;
+		SavedWild.Picked = InSave.Wild.Picked.FilterByPredicate(IsInside);
+		SavedWild.Forage = InSave.Wild.Forage.FilterByPredicate(IsInside);
+		WildWorld->Restore(SavedWild, InSave.Day);
+	}
+	if (auto* RevertSystem = Revert.Get())
+	{
+		TMap<FIntPoint, FarmlandRevert::FNeglectedTile> Tracked;
+		for (const auto& Saved : InSave.Neglect) if (IsInside(Saved)) Tracked.Add(Saved.Coordinates, { Saved.Stage, Saved.Nights });
+		RevertSystem->SetTracked(Tracked);
+	}
+	RestoreCrops(InSave, [](const FSavedCrop&, const UCropType&) {});
+	if (auto* Animals = World ? World->GetSubsystem<UAnimalSubsystem>() : nullptr) Animals->Restore(InSave.Yard);
+	return true;
+}
+
 bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 {
+	if (bReadOnly)
+	{
+		UE_LOG(LogFarmSave, Warning, TEXT("Did not save '%s': this world only shows a farm"), *InSlot);
+		return false;
+	}
+
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !Tiles->HasTiles())
 	{
@@ -475,6 +589,7 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 	{
 		Save->bHasPlayer = true;
 		Save->PlayerTransform = Pawn->GetActorTransform();
+		CaptureLand(Pawn->GetActorLocation(), *Save);
 	}
 	if (const auto* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr)
 	{

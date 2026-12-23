@@ -448,7 +448,8 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 
 		const auto bWalking = State.Walk.IsWalking();
 		if (!bWalking) State.Post = State.Goal;
-		const auto bShown = !State.Post.bIndoors || (bWalking && !State.Walk.IsWaiting());
+		const auto bOutside = !State.Post.bIndoors || (bWalking && !State.Walk.IsWaiting());
+		const auto bShown = bOutside && !(IsKeptFree && IsKeptFree(State.Walk.GetLocation()));
 		const auto bStepping = bWalking && !bChatting && !State.Walk.IsWaiting() && !State.Walk.IsMeeting();
 		ShowVillager(Villager, bShown, bStepping);
 

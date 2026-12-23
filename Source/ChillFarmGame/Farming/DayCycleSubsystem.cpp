@@ -109,7 +109,7 @@ void UDayCycleSubsystem::Tick(float DeltaTime)
 
 	const auto* World = GetWorld();
 	const auto Length = GetDayLengthSeconds();
-	if (!World || !World->HasBegunPlay() || World->IsPaused() || Length <= 0.f) return;
+	if (!World || !World->HasBegunPlay() || World->IsPaused() || bStopped || Length <= 0.f) return;
 
 	SecondsIntoDay += DeltaTime;
 	if (SecondsIntoDay >= Length) StartNextDay();

@@ -411,9 +411,17 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 	}
 
 	// The set may have been edited between slices.
-	Instances.RemoveAll([Set](const auto& Instance)
+	const auto* Fill = Tiles->GetWorld()->GetSubsystem<UWorldFillSubsystem>();
+	const auto* Ceiling = Fill && Fill->GetCoverCeiling() ? &Fill->GetCoverCeiling() : nullptr;
+	Instances.RemoveAll([Set, Ceiling](const auto& Instance)
 	{
-		return !Set->Layers.IsValidIndex(Instance.Layer) || !Set->Layers[Instance.Layer].Meshes.IsValidIndex(Instance.Mesh);
+		if (!Set->Layers.IsValidIndex(Instance.Layer) || !Set->Layers[Instance.Layer].Meshes.IsValidIndex(Instance.Mesh)) return true;
+		if (!Ceiling) return false;
+
+		const auto Location = Instance.Transform.GetLocation();
+		const auto Highest = (*Ceiling)(FVector2D(Location));
+		const auto* Mesh = Highest ? Set->Layers[Instance.Layer].Meshes[Instance.Mesh].LoadSynchronous() : nullptr;
+		return Mesh && Location.Z + Mesh->GetBoundingBox().Max.Z * Instance.Transform.GetScale3D().Z > *Highest;
 	});
 	auto* Data = PCGWorldFill::NewPoints(*Context, Instances.Num());
 	auto* MeshAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Mesh);

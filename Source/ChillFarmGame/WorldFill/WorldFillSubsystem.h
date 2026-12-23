@@ -37,6 +37,12 @@ public:
 
 	AWorldFillActor* GetFillActor() const { return FillActor; }
 
+	// The height in the world nothing growing at a place may reach above, unset where anything may. A view that must
+	// stay free (the menu's signpost) sets it before the ground cover is generated; it goes with the map.
+	using FCoverCeiling = TFunction<TOptional<double>(const FVector2D& InPlace)>;
+	void SetCoverCeiling(FCoverCeiling InCeiling) { CoverCeiling = MoveTemp(InCeiling); }
+	const FCoverCeiling& GetCoverCeiling() const { return CoverCeiling; }
+
 	// The generated cells and instances per mesh, and the average frame time (CFG.WorldFill.Report).
 	FString MakeReport() const;
 	void LogReport() const;
@@ -63,6 +69,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AWorldFillActor> FillActor = nullptr;
+
+	FCoverCeiling CoverCeiling;
 
 	// Per type id: the tinted material of its placeholder shape.
 	UPROPERTY(Transient)

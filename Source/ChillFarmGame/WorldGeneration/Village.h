@@ -55,6 +55,10 @@ public:
 	// In the home village, the one the player lives near, people can be talked to and the noticeboard is in use.
 	void Build(const FVillagePlan& InPlan, bool bInHome = false);
 
+	// Villagers at a place this is true for are not shown. The main menu keeps them out of its farmer's way with it.
+	// To be set before Build.
+	void SetKeptFree(TFunction<bool(const FVector2D&)> InIsKeptFree) { IsKeptFree = MoveTemp(InIsKeptFree); }
+
 	const FVillagePlan& GetPlan() const { return Plan; }
 	AFarmStation* GetStall() const { return Stall; }
 	// Both none outside the home village.
@@ -150,6 +154,8 @@ private:
 	const FVillageChatLine* PickLine(const FVillagerMoment& InMoment, int32 InOther);
 
 private:
+	TFunction<bool(const FVector2D&)> IsKeptFree;
+
 	UPROPERTY(VisibleAnywhere, Category = "Village")
 	TArray<TObjectPtr<USkeletalMeshComponent>> Villagers;
 
