@@ -63,7 +63,8 @@ Something in the game already does their job. Wiring them too would give the far
 | 179 | approved, not built |
 | 184 (contract board) | built, not applied |
 | 206 | approved, held |
-| 207 to 213 | held, not planned |
+| 207, 212 | not needed: villagers walk without them (D68) |
+| 208 to 211, 213 | held, not planned |
 
 ## Decisions for the user
 

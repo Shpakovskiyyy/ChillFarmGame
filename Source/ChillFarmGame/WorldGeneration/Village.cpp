@@ -8,6 +8,7 @@
 #include "TileWorldSubsystem.h"
 #include "VillageBoxes.h"
 #include "VillageSchedule.h"
+#include "VillageWalk.h"
 #include "WeatherSubsystem.h"
 
 #include "Animation/AnimSequence.h"
@@ -17,6 +18,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -50,15 +53,46 @@ namespace VillagePrivate
 		}
 		return ToWell;
 	}
+
+	// How fast the ground moves under the walk animation, as its blend space has it.
+	constexpr float WalkAnimationSpeed = 230.f;
+
+	const FVillageBuilding* FindBuildingAt(const FVillagePlan& InPlan, const FIntPoint& InTile)
+	{
+		return InPlan.Buildings.FindByPredicate([&InTile](const FVillageBuilding& InBuilding) { return InBuilding.Contains(InTile); });
+	}
+
+	// The building with walls whose door is before a tile. A stall has nothing to go into.
+	const FVillageBuilding* FindBuildingWithDoor(const FVillagePlan& InPlan, const FIntPoint& InTile)
+	{
+		return InPlan.Buildings.FindByPredicate([&InTile](const FVillageBuilding& InBuilding)
+		{
+			const auto bHasWalls = InBuilding.Kind != EVillageBuildingKind::Well && InBuilding.Kind != EVillageBuildingKind::Noticeboard
+				&& InBuilding.Kind != EVillageBuildingKind::SeedStall;
+			return bHasWalls && VillagePosts::GetDoorTile(InBuilding) == InTile;
+		});
+	}
+
+	double GetGroundZ(const FTileGrid& InGrid, const FVector2D& InLocation)
+	{
+		if (UTerrainSettings::UseSmoothTerrain()) return TileTerrain::GetSurfaceZ(InGrid, GetDefault<UTerrainSettings>()->Shape, InLocation);
+
+		const auto& Layout = InGrid.GetLayout();
+		const auto* Tile = InGrid.FindTile(Layout.WorldToTile(FVector(InLocation, 0.0)));
+		return Layout.LevelToZ(Tile ? Tile->Height : 0);
+	}
+
+	// Real seconds one clock hour takes, 0 when the clock is stopped.
+	float GetSecondsPerHour()
+	{
+		return UDayCycleSubsystem::GetDayLengthSeconds() / (FarmCalendar::DayEndHour - FarmCalendar::DayStartHour);
+	}
 }
 
 
 AVillage::AVillage()
 {
-	// The posts change on the hour or with the rain, so a look now and then is enough.
-	constexpr float VillagerUpdateSeconds = 0.5f;
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.TickInterval = VillagerUpdateSeconds;
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
@@ -66,6 +100,9 @@ AVillage::AVillage()
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Quinn(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> MannyIdle(TEXT("/Game/Characters/Mannequins/Animations/Manny/MM_Idle"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnIdle(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Idle"));
+	// Both walk in place, so the actor decides how far they get.
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> MannyWalk(TEXT("/Game/Characters/Mannequins/Animations/Manny/MM_Walk_Fwd"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnWalk(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Walk_Fwd"));
 	for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
 	{
 		// The seed seller is told from the other two by the figure.
@@ -85,13 +122,39 @@ AVillage::AVillage()
 		Mesh->SetCanEverAffectNavigation(false);
 		Mesh->SetVisibility(false);
 		Villagers.Add(Mesh);
+		IdleAnimations.Add(bQuinn ? QuinnIdle.Object : MannyIdle.Object);
+		WalkAnimations.Add(bQuinn ? QuinnWalk.Object : MannyWalk.Object);
 	}
 }
 
 void AVillage::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	UpdateVillagers();
+
+	// The posts change on the hour or with the rain, so a look now and then is enough.
+	constexpr float LookSeconds = 0.5f;
+	SecondsSinceLook += DeltaSeconds;
+	SecondsSinceMove += DeltaSeconds;
+	const auto bLook = SecondsSinceLook >= LookSeconds;
+	if (bLook)
+	{
+		UpdateVillagers(SecondsSinceLook);
+		SecondsSinceLook = 0.f;
+	}
+
+	// Smooth steps matter only where they are seen.
+	constexpr double WatchDistance = 8000.0;
+	const auto* Controller = GetWorld()->GetFirstPlayerController();
+	const APawn* Farmer = Controller ? Controller->GetPawn() : nullptr;
+	TOptional<FVector2D> FarmerLocation;
+	if (Farmer && FVector::Dist2D(Farmer->GetActorLocation(), GetActorLocation()) < WatchDistance)
+	{
+		FarmerLocation = FVector2D(Farmer->GetActorLocation());
+	}
+	if (!bLook && !FarmerLocation.IsSet()) return;
+
+	MoveVillagers(SecondsSinceMove, FarmerLocation);
+	SecondsSinceMove = 0.f;
 }
 
 void AVillage::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -137,7 +200,8 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
 	}
 	if (bHome) SpawnPeople();
-	UpdateVillagers();
+	UpdateVillagers(0.f);
+	MoveVillagers(0.f, {});
 }
 
 void AVillage::AddBox(const FVillageBox& InBox, const FLinearColor& InColor)
@@ -192,7 +256,7 @@ void AVillage::SpawnPeople()
 	}
 }
 
-void AVillage::UpdateVillagers()
+void AVillage::UpdateVillagers(float InSeconds)
 {
 	const auto* World = GetWorld();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
@@ -202,34 +266,191 @@ void AVillage::UpdateVillagers()
 	const auto* Weather = World->GetSubsystem<UWeatherSubsystem>();
 	const auto bRaining = Weather && Weather->HasSeed() && Weather->GetNow().bRaining;
 	const auto Hour = FarmCalendar::ToClockHour(DayCycle->GetTimeOfDay01());
-	const auto NewPosts = VillagePosts::GetPosts(Plan, TileWorld->GetGrid(), DayCycle->GetDay(), Hour, bRaining, VillageSchedule::GetShopHours());
-	for (int32 Villager = 0; Villager < NewPosts.Num(); ++Villager)
+	const int32 Day = DayCycle->GetDay();
+	const auto SecondsPerHour = VillagePrivate::GetSecondsPerHour();
+	const auto ElapsedHours = SecondsPerHour > 0.f ? InSeconds / SecondsPerHour : 0.f;
+	const auto bJump = VillageWalk::IsClockJump(LastDay, LastHour, Day, Hour, ElapsedHours);
+	LastDay = Day;
+	LastHour = Hour;
+
+	States.SetNum(VillagePosts::VillagerCount);
+	for (int32 Villager = 0; Villager < States.Num(); ++Villager)
 	{
-		if (!Posts.IsValidIndex(Villager) || !(Posts[Villager] == NewPosts[Villager])) MoveVillager(Villager, NewPosts[Villager]);
+		if (bJump)
+		{
+			SettleVillager(Villager, VillagePosts::GetPost(Villager, Plan, TileWorld->GetGrid(), Day, Hour, bRaining, VillageSchedule::GetShopHours()));
+			continue;
+		}
+		const auto Goal = ChooseGoal(Villager, Day, Hour, bRaining);
+		if (!(States[Villager].Goal == Goal) || IsWayBlocked(Villager)) SendVillager(Villager, Goal);
 	}
-	Posts = NewPosts;
 }
 
-void AVillage::MoveVillager(int32 InVillager, const FVillagerPost& InPost)
+FVillagerPost AVillage::ChooseGoal(int32 InVillager, int32 InDay, float InHour, bool bInRaining) const
 {
-	auto* Mesh = Villagers[InVillager].Get();
-	Mesh->SetVisibility(!InPost.bIndoors);
-	// Nobody to click on indoors.
-	auto* Person = GetPerson(InVillager);
-	if (Person) Person->SetActorEnableCollision(!InPost.bIndoors);
-	if (InPost.bIndoors) return;
-
 	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
-	auto Location = Grid.GetLayout().TileCenter(InPost.Tile, Grid.GetTile(InPost.Tile).Height);
-	if (UTerrainSettings::UseSmoothTerrain())
+	const auto Hours = VillageSchedule::GetShopHours();
+	const auto IsAtWork = [&](float InAtHour)
 	{
-		Location.Z = TileTerrain::GetSurfaceZ(Grid, GetDefault<UTerrainSettings>()->Shape, FVector2D(Location));
+		return VillageSchedule::GetPlace(InVillager, InDay, InAtHour, bInRaining, Hours) == VillageSchedule::EVillagerLocation::Work;
+	};
+	const auto GetPostAt = [&](float InAtHour) { return VillagePosts::GetPost(InVillager, Plan, Grid, InDay, InAtHour, bInRaining, Hours); };
+
+	// Customers wait at an open shop, so to work they leave early enough to be there on time.
+	const auto SoonHour = InHour + VillageWalk::MaxLeadHours;
+	if (!IsAtWork(InHour) && IsAtWork(SoonHour))
+	{
+		const auto Work = GetPostAt(SoonHour);
+		// Once on the way they do not turn back, and who is early waits at the shop.
+		if (States[InVillager].Goal == Work) return Work;
+
+		const auto Lead = VillageWalk::GetLeadHours(States[InVillager].Post.Tile, Work.Tile, Grid.GetLayout().TileSize,
+			VillageWalk::GetSpeed(InVillager), VillageWalk::GetDelaySeconds(InVillager), VillagePrivate::GetSecondsPerHour());
+		if (IsAtWork(InHour + Lead)) return Work;
+	}
+	return GetPostAt(InHour);
+}
+
+void AVillage::SettleVillager(int32 InVillager, const FVillagerPost& InPost)
+{
+	auto& State = States[InVillager];
+	State.Walk.Place(GetPostLocation(InPost));
+	State.Post = InPost;
+	State.Goal = InPost;
+	State.Yaw = GetPostYaw(InPost);
+}
+
+void AVillage::SendVillager(int32 InVillager, const FVillagerPost& InGoal)
+{
+	auto& State = States[InVillager];
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	const auto& Layout = Grid.GetLayout();
+
+	// Whoever is walking already first takes the step they are in, so that they cut no corner.
+	const auto bUnderWay = State.Walk.IsWalking() && !State.Walk.IsWaiting();
+	auto Start = State.Post.Tile;
+	if (bUnderWay)
+	{
+		Start = Layout.WorldToTile(FVector(State.Walk.GetAhead()[0], 0.0));
+		// Halfway through a door they come out again.
+		if (const auto* Building = VillagePrivate::FindBuildingAt(Plan, Start)) Start = VillagePosts::GetDoorTile(*Building);
 	}
 
-	// The mannequin's own front is +Y.
-	constexpr double MeshYawOffset = -90.0;
+	const auto Route = VillageWalk::FindRoute(Grid, Start, InGoal.Tile);
+	if (!Route.bFound)
+	{
+		SettleVillager(InVillager, InGoal);
+		return;
+	}
+
+	TArray<FVector2D> Points;
+	Points.Reserve(Route.Tiles.Num() + 2);
+	Points.Add(FVector2D(Layout.TileCenter(Start)));
+	for (const auto& Tile : Route.Tiles) Points.Add(FVector2D(Layout.TileCenter(Tile)));
+	if (InGoal.bIndoors) Points.Add(GetPostLocation(InGoal));
+	State.Goal = InGoal;
+	State.Walk.Start(MoveTemp(Points), bUnderWay ? 0.f : VillageWalk::GetDelaySeconds(InVillager));
+}
+
+bool AVillage::IsWayBlocked(int32 InVillager) const
+{
+	const auto& State = States[InVillager];
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	const auto Ahead = State.Walk.GetAhead();
+	// The first point is the step they are in, which they finish anyway.
+	for (int32 Index = 1; Index < Ahead.Num(); ++Index)
+	{
+		const auto Tile = Grid.GetLayout().WorldToTile(FVector(Ahead[Index], 0.0));
+		// The last points are the goal and what lies behind its door.
+		if (Tile == State.Goal.Tile || VillagePrivate::FindBuildingAt(Plan, Tile)) return false;
+		if (!VillageWalk::IsFree(Grid, Tile)) return true;
+	}
+	return false;
+}
+
+void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarmer)
+{
+	const auto* TileWorld = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	if (!TileWorld || !TileWorld->HasTiles() || States.IsEmpty()) return;
+
+	const auto& Grid = TileWorld->GetGrid();
+	const auto& Layout = Grid.GetLayout();
+	Posts.SetNum(States.Num());
+	for (int32 Villager = 0; Villager < States.Num(); ++Villager)
+	{
+		auto& State = States[Villager];
+		const auto* Doorway = VillagePrivate::FindBuildingAt(Plan, Layout.WorldToTile(FVector(State.Walk.GetLocation(), 0.0)));
+		// Nobody stops for a chat in a doorway, half inside the wall.
+		State.Walk.Advance(InSeconds, VillageWalk::GetSpeed(Villager), Doorway ? TOptional<FVector2D>() : InFarmer);
+
+		const auto bWalking = State.Walk.IsWalking();
+		if (!bWalking) State.Post = State.Goal;
+		const auto bShown = !State.Post.bIndoors || (bWalking && !State.Walk.IsWaiting());
+		const auto bStepping = bWalking && !State.Walk.IsWaiting() && !State.Walk.IsMeeting();
+		ShowVillager(Villager, bShown, bStepping);
+
+		auto Location = FVector(State.Walk.GetLocation(), 0.0);
+		const auto Tile = Layout.WorldToTile(Location);
+		Posts[Villager] = bWalking && bShown ? FVillagerPost{ false, Tile } : State.Post;
+		if (!bShown) continue;
+
+		// They look where they go, at a farmer who comes near, or out of their shop.
+		auto Yaw = GetPostYaw(State.Post);
+		if (bStepping)
+		{
+			Yaw = FVector(State.Walk.GetHeading(), 0.0).Rotation().Yaw;
+		}
+		else if (InFarmer.IsSet() && FVector2D::Distance(InFarmer.GetValue(), State.Walk.GetLocation()) < VillageWalk::PartDistance)
+		{
+			Yaw = FVector(InFarmer.GetValue() - State.Walk.GetLocation(), 0.0).Rotation().Yaw;
+		}
+		constexpr float TurnSpeed = 420.f;
+		State.Yaw = FMath::FixedTurn(static_cast<float>(State.Yaw), static_cast<float>(Yaw), TurnSpeed * InSeconds);
+
+		// The smooth surface is costly to look up, so only for those who moved.
+		if (!State.GroundLocation.IsSet() || State.GroundLocation.GetValue() != State.Walk.GetLocation())
+		{
+			State.GroundLocation = State.Walk.GetLocation();
+			State.GroundZ = VillagePrivate::GetGroundZ(Grid, State.Walk.GetLocation());
+		}
+		Location.Z = State.GroundZ;
+
+		// The mannequin's own front is +Y.
+		constexpr double MeshYawOffset = -90.0;
+		Villagers[Villager]->SetWorldLocationAndRotation(Location, FRotator(0.0, State.Yaw + MeshYawOffset, 0.0));
+		if (auto* Person = GetPerson(Villager)) Person->SetActorLocation(Location);
+	}
+}
+
+void AVillage::ShowVillager(int32 InVillager, bool bInShown, bool bInWalking)
+{
+	auto& State = States[InVillager];
+	auto* Mesh = Villagers[InVillager].Get();
+	if (State.bShown != bInShown)
+	{
+		State.bShown = bInShown;
+		Mesh->SetVisibility(bInShown);
+		// Nobody to click on indoors.
+		if (auto* Person = GetPerson(InVillager)) Person->SetActorEnableCollision(bInShown);
+	}
+
+	// Playing an animation starts it over, so only on a change.
+	if (State.bWalkAnimation == bInWalking) return;
+
+	State.bWalkAnimation = bInWalking;
+	Mesh->PlayAnimation(bInWalking ? WalkAnimations[InVillager] : IdleAnimations[InVillager], true);
+	Mesh->SetPlayRate(bInWalking ? VillageWalk::GetSpeed(InVillager) / VillagePrivate::WalkAnimationSpeed : 1.f);
+}
+
+FVector2D AVillage::GetPostLocation(const FVillagerPost& InPost) const
+{
+	const auto& Layout = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid().GetLayout();
+	const auto* Building = InPost.bIndoors ? VillagePrivate::FindBuildingWithDoor(Plan, InPost.Tile) : nullptr;
+	return FVector2D(Layout.TileCenter(Building ? InPost.Tile - TileData::GetDirectionOffset(Building->Facing) : InPost.Tile));
+}
+
+double AVillage::GetPostYaw(const FVillagerPost& InPost) const
+{
 	const auto Look = VillagePrivate::GetLookOffset(Plan, InPost.Tile);
-	const auto Yaw = FVector(Look.X, Look.Y, 0.0).Rotation().Yaw + MeshYawOffset;
-	Mesh->SetWorldLocationAndRotation(Location, FRotator(0.0, Yaw, 0.0));
-	if (Person) Person->SetActorLocation(Location);
+	return FVector(Look.X, Look.Y, 0.0).Rotation().Yaw;
 }

@@ -1,12 +1,20 @@
 #include "VillageStation.h"
 
+#include "Birthdays.h"
+#include "CraftBook.h"
+#include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "DeliveryRequest.h"
+#include "FarmSaveGame.h"
 #include "FarmerComponent.h"
 #include "Festivals.h"
 #include "ItemRules.h"
 #include "Lottery.h"
 #include "VillageLifeSubsystem.h"
+#include "VillageMemory.h"
+#include "VillagePeople.h"
+#include "VillageStories.h"
+#include "VillagerTalk.h"
 #include "VillageRank.h"
 #include "WeatherSubsystem.h"
 
@@ -55,20 +63,174 @@ namespace VillageStationPrivate
 		return FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(InAmount));
 	}
 
-	// What a villager says. It changes by the day.
-	FText GetSaying(int32 InVillager, int32 InDay)
+	// The people of this world, after their stories.
+	FVillageCast GetFolk(const FStationContext& InContext)
 	{
-		static const FText Hints[] = {
-			LOCTEXT("KeeperHint", "Honey in my tea, that is all I ask"),
-			LOCTEXT("SellerHint", "I dry wild herbs over the stove"),
-			LOCTEXT("SmithHint", "Nothing beats mushrooms after a day at the forge"),
-		};
-		const int32 ToFestival = Festivals::GetDaysUntilNext(InDay);
-		if (ToFestival == 0) return LOCTEXT("FestivalSaying", "Have you bought your ticket yet?");
-		if ((InDay + InVillager) % 3 == 0 && InVillager >= 0 && InVillager < UE_ARRAY_COUNT(Hints)) return Hints[InVillager];
-		return (InDay + InVillager) % 3 == 1
-			? FText::Format(LOCTEXT("FestivalAhead", "{0} days until the {1}"), FText::AsNumber(ToFestival), FText::FromString(Festivals::GetName(InDay + ToFestival)))
-			: LOCTEXT("BoardSaying", "Take a look at the noticeboard: someone always needs something");
+		return VillageStories::GetPeople(GetSeed(InContext), InContext.Village->GetLife().Stories);
+	}
+
+	// What the running story lets the farmer do with this villager.
+	void AddStoryOptions(const FStationContext& InContext, TArray<FStationOption>& InOutOptions)
+	{
+		const auto& Records = InContext.Village->GetLife().Stories;
+		const auto bBring = VillageStories::IsAt(Records, EVillageStoryGoal::Bring, InContext.Villager);
+		if (!bBring && !VillageStories::IsAt(Records, EVillageStoryGoal::Choose, InContext.Villager)) return;
+
+		const auto Folk = GetFolk(InContext);
+		const auto* Step = VillageStories::GetStep(Records);
+		for (int32 Answer = 0; Answer < Step->Answers.Num(); ++Answer)
+		{
+			auto& Option = InOutOptions.AddDefaulted_GetRef();
+			Option.Verb = EStationVerb::Story;
+			Option.Slot = Answer;
+			Option.Label = VillageStories::FormatNames(Step->Answers[Answer].Label, Records.Last(), Folk);
+			Option.Description = VillageStories::DescribeStep(Records, Folk);
+			if (!bBring) continue;
+
+			Option.Item = FItemKey::OfGoods(UCraftBook::Get().FindItem(Step->Item));
+			Option.Count = Step->Count;
+			const int32 Carried = Option.Item.IsValid() ? CountCarried(*InContext.Farmer, Option.Item) : 0;
+			Option.Detail = FText::Format(LOCTEXT("StoryCarried", "{0} / {1}"), FText::AsNumber(Carried), FText::AsNumber(Step->Count));
+			Option.bEnabled = Carried >= Step->Count;
+		}
+	}
+
+	EVillagerSky GetSky(const FStationContext& InContext)
+	{
+		if (!InContext.Weather || !InContext.Weather->HasSeed()) return EVillagerSky::Dry;
+		const auto Type = InContext.Weather->GetToday().Type;
+		if (Type == EWeatherType::Snow) return EVillagerSky::Snow;
+		// A wet day is dry until the rain begins.
+		if (!InContext.Weather->GetNow().bRaining) return EVillagerSky::Dry;
+		return Type == EWeatherType::Storm ? EVillagerSky::Storm : EVillagerSky::Rain;
+	}
+
+	// The crop that brought the most last night, null when none was sold.
+	const UCropType* FindBestCrop(const UFarmerComponent& InFarmer)
+	{
+		const FSoldItem* Best = nullptr;
+		for (const auto& Sold : InFarmer.GetLastNight().Payout.Sold)
+		{
+			if (Sold.Item.Kind == EItemKind::Produce && Sold.Item.Crop && (!Best || Sold.Gold > Best->Gold)) Best = &Sold;
+		}
+		return Best ? Best->Item.Crop : nullptr;
+	}
+
+	// What a villager knows of the farmer's deeds, with the names of the things.
+	TArray<FVillagerMemory> GetNamedMemories(const FStationContext& InContext, const FVillageCast& InCast)
+	{
+		auto Memories = VillageMemory::GetMemories(InContext.Village->GetLife().Deeds, InCast, InContext.Villager, GetDay(InContext));
+		for (auto& Memory : Memories)
+		{
+			const auto& Deed = Memory.Deed;
+			if (Deed.Thing.IsNull()) continue;
+			const auto bGoods = Deed.ThingKind == EItemKind::Goods;
+			Memory.Thing = ItemRules::GetName(bGoods ? FItemKey::OfGoods(FarmSave::ResolveItem(Deed.Thing)) : FItemKey::OfCrop(Deed.ThingKind, FarmSave::ResolveCrop(Deed.Thing)));
+		}
+		// The thing may be gone from the game since.
+		Memories.RemoveAll([](const FVillagerMemory& InMemory) { return !InMemory.Deed.Thing.IsNull() && InMemory.Thing.IsEmpty(); });
+		return Memories;
+	}
+
+	// Gifts nobody cares about are not remembered.
+	void RememberGift(FVillageLife& InOutLife, int32 InVillager, const FItemKey& InItem, int32 InDay)
+	{
+		const auto Taste = VillageLife::GetTaste(InVillager, InItem);
+		if (Taste == EGiftTaste::Disliked)
+		{
+			VillageMemory::Record(InOutLife.Deeds, EVillageDeed::BadGift, InVillager, InDay, InItem);
+		}
+		else if (Birthdays::IsBirthday(InVillager, InDay))
+		{
+			VillageMemory::Record(InOutLife.Deeds, EVillageDeed::BirthdayGift, InVillager, InDay, InItem);
+		}
+		else if (Taste != EGiftTaste::Neutral)
+		{
+			VillageMemory::Record(InOutLife.Deeds, EVillageDeed::GoodGift, InVillager, InDay, InItem);
+		}
+	}
+
+	// What there is to talk about with a villager now.
+	FVillagerMoment MakeMoment(const FStationContext& InContext, const FVillageCast& InCast)
+	{
+		constexpr int32 LongAwayDays = 7;
+		constexpr int32 FestivalSoonDays = 3;
+		constexpr float MorningEndHour = 10.f;
+		constexpr float EveningStartHour = 17.f;
+		constexpr float TiredShare = 0.2f;
+
+		const auto& Life = InContext.Village->GetLife();
+		FVillageFriends Friends;
+		Life.Friends.Load(Friends);
+		const auto Friend = InContext.Villager >= 0 && InContext.Villager < VillageFriends::VillagerCount ? Friends.GetState(InContext.Villager) : FFriendState();
+
+		FVillagerMoment Moment;
+		Moment.Villager = InContext.Villager;
+		Moment.Day = GetDay(InContext);
+		Moment.Hearts = Life.GetHearts(InContext.Villager);
+		Moment.Season = FarmCalendar::GetSeason(Moment.Day);
+		Moment.Sky = GetSky(InContext);
+		Moment.Memories = GetNamedMemories(InContext, InCast);
+		Moment.Stories = VillageStories::GetParts(Life.Stories, Moment.Villager);
+		const auto AddIf = [&Moment](bool bInTrue, EVillagerEvent InEvent) { if (bInTrue) Moment.Events.Add(InEvent); };
+
+		AddIf(Friend.LastTalkDay <= 0, EVillagerEvent::FirstMeeting);
+		AddIf(Friend.LastTalkDay > 0 && Moment.Day - Friend.LastTalkDay >= LongAwayDays, EVillagerEvent::LongAway);
+		// Nobody gives thanks for a gift they did not like.
+		const auto bBadGift = Life.Deeds.ContainsByPredicate([&Moment, &Friend](const FVillageDeed& InDeed)
+		{
+			return InDeed.Kind == EVillageDeed::BadGift && InDeed.About == Moment.Villager && InDeed.Day == Friend.LastGiftDay;
+		});
+		AddIf(Friend.LastGiftDay > 0 && Moment.Day - Friend.LastGiftDay <= 1 && !bBadGift, EVillagerEvent::GiftLately);
+		AddIf(Life.Donated > 0, EVillagerEvent::Donated);
+
+		Moment.DaysToFestival = Festivals::GetDaysUntilNext(Moment.Day);
+		Moment.Festival = FText::FromString(Festivals::GetName(Moment.Day + Moment.DaysToFestival));
+		AddIf(Moment.DaysToFestival == 0, EVillagerEvent::FestivalToday);
+		AddIf(Moment.DaysToFestival > 0 && Moment.DaysToFestival <= FestivalSoonDays, EVillagerEvent::FestivalSoon);
+
+		for (int32 Villager = 0; Villager < InCast.People.Num(); ++Villager)
+		{
+			if (!Birthdays::IsBirthday(Villager, Moment.Day)) continue;
+			AddIf(true, Villager == Moment.Villager ? EVillagerEvent::OwnBirthday : EVillagerEvent::OtherBirthday);
+			if (Villager != Moment.Villager) Moment.Birthday = InCast.People[Villager].Name;
+		}
+
+		// The place on the board is who asks.
+		const auto Orders = VillageLife::GetOrders(GetSeed(InContext), Moment.Day, Life.GetRank());
+		if (const auto* Order = Orders.FindByPredicate([&Moment](const FVillageOrder& InOrder) { return InOrder.Slot == Moment.Villager; }))
+		{
+			Moment.Wanted = ItemRules::GetName(Order->Item);
+			AddIf(true, Life.IsFilled(Order->Slot, Moment.Day) ? EVillagerEvent::OrderFilled : EVillagerEvent::OrderOpen);
+		}
+
+		if (InContext.Farmer)
+		{
+			if (const auto* Crop = FindBestCrop(*InContext.Farmer))
+			{
+				Moment.Crop = Crop->DisplayName;
+				AddIf(true, EVillagerEvent::SoldCrop);
+			}
+			AddIf(InContext.Farmer->GetEnergy() < InContext.Farmer->GetMaxEnergy() * TiredShare, EVillagerEvent::FarmerTired);
+		}
+
+		if (InContext.DayCycle)
+		{
+			const auto Hour = FarmCalendar::ToClockHour(InContext.DayCycle->GetTimeOfDay01());
+			AddIf(Hour < MorningEndHour, EVillagerEvent::Morning);
+			AddIf(Hour >= EveningStartHour, EVillagerEvent::Evening);
+		}
+		return Moment;
+	}
+
+	// What the villager has just said, with their name.
+	FText GetSaying(const FStationContext& InContext)
+	{
+		if (!InContext.Village) return FText::GetEmpty();
+		const auto Folk = GetFolk(InContext);
+		const auto* Line = VillagerTalk::FindLast(VillagerTalk::GetLines(), InContext.Village->GetLife().Heard, InContext.Villager);
+		if (!Line || !Folk.People.IsValidIndex(InContext.Villager)) return FText::GetEmpty();
+		return FText::Format(LOCTEXT("Says", "{0}: {1}"), Folk.People[InContext.Villager].Name, VillagerTalk::Format(*Line, Folk, MakeMoment(InContext, Folk)));
 	}
 }
 
@@ -140,11 +302,14 @@ namespace VillageStation
 		// Always possible: only the first talk of a day counts.
 		Talk.Description = Life.HasTalked(InContext.Villager, Day) ? LOCTEXT("TalkedDesc", "You have talked today") : LOCTEXT("TalkDesc", "A chat a day makes a friend");
 
+		// Before the gifts, so that what a story asks for is not given away by mistake.
+		AddStoryOptions(InContext, Options);
+
 		const auto bGiven = Life.HasGiven(InContext.Villager, Day);
 		for (const auto& Stack : InContext.Farmer->GetInventory().GetStacks())
 		{
 			const auto Item = Stack.GetKey().WithQuality(EHarvestQuality::Normal);
-			if (!VillageLife::CanGive(Item) || Options.ContainsByPredicate([&Item](const FStationOption& InOption) { return InOption.Item == Item; })) continue;
+			if (!VillageLife::CanGive(Item) || Options.ContainsByPredicate([&Item](const FStationOption& InOption) { return InOption.Verb == EStationVerb::Give && InOption.Item == Item; })) continue;
 
 			auto& Gift = Options.AddDefaulted_GetRef();
 			Gift.Verb = EStationVerb::Give;
@@ -163,6 +328,7 @@ namespace VillageStation
 		if (!InContext.Village) return;
 		const auto& Life = InContext.Village->GetLife();
 		const int32 Day = GetDay(InContext);
+		if (const auto Story = VillageStories::DescribeStep(Life.Stories, GetFolk(InContext)); !Story.IsEmpty()) InOutDescription.Lines.Add(Story);
 		const int32 Missing = VillageRank::ToNext(Life.GetReputation());
 		InOutDescription.Lines.Add(Missing > 0
 			? FText::Format(LOCTEXT("Rank", "Village rank {0}, {1} reputation to the next"), FText::AsNumber(Life.GetRank()), FText::AsNumber(Missing))
@@ -178,7 +344,21 @@ namespace VillageStation
 	void DescribeVillager(const FStationContext& InContext, FTileDescription& InOutDescription)
 	{
 		if (!InContext.Village) return;
-		InOutDescription.Title = VillageLife::GetVillagerName(InContext.Villager);
+		const auto Folk = GetFolk(InContext);
+		if (!Folk.People.IsValidIndex(InContext.Villager)) return;
+
+		// What a farmer knows about them grows with the friendship.
+		constexpr int32 TraitHearts = 1;
+		constexpr int32 PastHearts = 2;
+		const auto& Person = Folk.People[InContext.Villager];
+		const int32 Known = InContext.Village->GetLife().GetHearts(InContext.Villager);
+		InOutDescription.Title = FText::Format(LOCTEXT("NameAndJob", "{0}, {1}"), Person.Name, VillageLife::GetVillagerName(InContext.Villager));
+		if (Known >= TraitHearts) InOutDescription.Lines.Add(VillagePeople::DescribeTraits(Person));
+		if (Known >= PastHearts) InOutDescription.Lines.Add(VillagePeople::DescribePast(Person));
+		// Only when the story is waiting for this villager.
+		const auto& Stories = InContext.Village->GetLife().Stories;
+		const auto* Step = VillageStories::GetStep(Stories);
+		if (Step && VillageStories::IsAt(Stories, Step->Goal, InContext.Villager)) InOutDescription.Lines.Add(VillageStories::DescribeStep(Stories, Folk));
 		InOutDescription.Lines.Add(FText::Format(LOCTEXT("Hearts", "Hearts {0} / {1}"), FText::AsNumber(InContext.Village->GetLife().GetHearts(InContext.Villager)),
 			FText::AsNumber(static_cast<int32>(Friendship::MaxHearts))));
 	}
@@ -189,6 +369,7 @@ namespace VillageStation
 		{
 			case EStationVerb::Talk:
 			case EStationVerb::Give:
+			case EStationVerb::Story:
 			case EStationVerb::FillOrder:
 			case EStationVerb::Donate:
 			case EStationVerb::BuyTicket: return true;
@@ -202,15 +383,46 @@ namespace VillageStation
 		auto& Farmer = *InContext.Farmer;
 		auto& Life = InContext.Village->Change();
 		const int32 Day = GetDay(InContext);
+		VillageStories::Update(Life, Day);
 		switch (InOption.Verb)
 		{
 			case EStationVerb::Talk:
+			{
+				// Before the talk counts: afterwards nobody is a stranger.
+				const int32 Seed = GetSeed(InContext);
+				VillageStories::TryStart(Life, GetFolk(InContext), Seed, Day);
+				const auto Folk = GetFolk(InContext);
+				const auto* Line = VillagerTalk::Pick(VillagerTalk::GetLines(), Folk, MakeMoment(InContext, Folk), Life.Heard, Seed);
+				if (Line)
+				{
+					VillagerTalk::Remember(Life.Heard, InContext.Villager, *Line, Day);
+					// Heard what this step of the story was about.
+					if (Line->Story && VillageStories::IsAt(Life.Stories, EVillageStoryGoal::Talk, InContext.Villager)
+						&& Life.Stories.Last().Story == FName(Line->Story) && Life.Stories.Last().Step == Line->StoryStep) VillageStories::Advance(Life, Day);
+				}
 				Life.Talk(InContext.Villager, Day);
 				return true;
+			}
 
 			case EStationVerb::Give:
 				if (Life.HasGiven(InContext.Villager, Day) || !VillageLife::CanGive(InOption.Item) || !TakeWorst(Farmer, InOption.Item, 1)) return false;
-				return Life.Gift(InContext.Villager, VillageLife::GetTaste(InContext.Villager, InOption.Item), Day).bApplied;
+				if (!Life.Gift(InContext.Villager, VillageLife::GetTaste(InContext.Villager, InOption.Item), Day).bApplied) return false;
+				RememberGift(Life, InContext.Villager, InOption.Item, Day);
+				if (const auto Taste = VillageLife::GetTaste(InContext.Villager, InOption.Item); (Taste == EGiftTaste::Loved || Taste == EGiftTaste::Liked)
+					&& VillageStories::IsAt(Life.Stories, EVillageStoryGoal::Gift, InContext.Villager)) VillageStories::Advance(Life, Day);
+				return true;
+
+			case EStationVerb::Story:
+			{
+				// Asked again: the wheel may have been open for a while.
+				TArray<FStationOption> Now;
+				AddStoryOptions(InContext, Now);
+				if (!Now.IsValidIndex(InOption.Slot) || !Now[InOption.Slot].bEnabled) return false;
+				const auto& Option = Now[InOption.Slot];
+				if (Option.Count > 0 && !TakeWorst(Farmer, Option.Item, Option.Count)) return false;
+				VillageStories::Advance(Life, Day, InOption.Slot);
+				return true;
+			}
 
 			case EStationVerb::FillOrder:
 			{
@@ -219,6 +431,7 @@ namespace VillageStation
 				const auto* Order = Orders.FindByPredicate([&InOption](const FVillageOrder& InOrder) { return InOrder.Slot == InOption.Slot; });
 				if (!Order || Order->Item != InOption.Item || Life.IsFilled(Order->Slot, Day) || !TakeWorst(Farmer, Order->Item, Order->Count)) return false;
 				Life.Fill(Order->Slot, Day);
+				VillageMemory::Record(Life.Deeds, EVillageDeed::Order, Order->Slot, Day, Order->Item);
 				Farmer.AddMoney(Order->Reward);
 				return true;
 			}
@@ -226,11 +439,13 @@ namespace VillageStation
 			case EStationVerb::Donate:
 				if (!Farmer.TrySpend(VillageLife::DonationSize)) return false;
 				Life.Donated += VillageLife::DonationSize;
+				VillageMemory::Record(Life.Deeds, EVillageDeed::Donation, INDEX_NONE, Day);
 				return true;
 
 			case EStationVerb::BuyTicket:
 				if (Festivals::GetName(Day).IsEmpty() || Life.TicketDay == Day || !Farmer.TrySpend(VillageLife::TicketPrice)) return false;
 				Life.TicketDay = Day;
+				if (Lottery::Prize(VillageLife::GetMatches(GetSeed(InContext), Day)) > 0) VillageMemory::Record(Life.Deeds, EVillageDeed::Prize, INDEX_NONE, Day);
 				Farmer.AddMoney(Lottery::Prize(VillageLife::GetMatches(GetSeed(InContext), Day)));
 				return true;
 
@@ -243,7 +458,8 @@ namespace VillageStation
 		const int32 Day = GetDay(InContext);
 		switch (InOption.Verb)
 		{
-			case EStationVerb::Talk: return FText::Format(LOCTEXT("Says", "{0}: {1}"), VillageLife::GetVillagerName(InContext.Villager), GetSaying(InContext.Villager, Day));
+			case EStationVerb::Talk:  return GetSaying(InContext);
+			case EStationVerb::Story: return InContext.Village ? VillageStories::GetReply(InContext.Village->GetLife().Stories, GetFolk(InContext), InOption.Slot) : FText::GetEmpty();
 			case EStationVerb::Give:
 				switch (VillageLife::GetTaste(InContext.Villager, InOption.Item))
 				{

@@ -1251,7 +1251,10 @@ void AChillFarmGamePlayerController::SetWheelSlowMotion(bool bInSlow)
 
 void AChillFarmGamePlayerController::ShowMessage(const FText& InMessage) const
 {
-	if (Hud) Hud->ShowMessage(InMessage);
+	// Long enough to read: what villagers say is longer than the usual few words.
+	constexpr float LeastSeconds = 2.5f;
+	constexpr float SecondsPerLetter = 0.07f;
+	if (Hud) Hud->ShowMessage(InMessage, FMath::Max(LeastSeconds, InMessage.ToString().Len() * SecondsPerLetter));
 }
 
 #undef LOCTEXT_NAMESPACE

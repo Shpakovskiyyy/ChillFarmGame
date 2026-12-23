@@ -136,8 +136,33 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	if (MessageSecondsLeft > 0.f && !Message.IsEmpty())
 	{
 		const auto Alpha = FMath::Clamp(MessageSecondsLeft / 0.4f, 0.f, 1.f);
-		const FVector2f MessageSize = Measure->Measure(Message, ToolFont);
-		Text(Message, ToolFont, FVector2f(Origin.X, Origin.Y - MessageSize.Y - 8.f), TextColor.CopyWithNewOpacity(Alpha), Layer);
+		// What villagers say can be longer than the screen is wide, so it wraps between words.
+		constexpr float MaxMessageWidth = 720.f;
+		const auto MessageWidth = FMath::Min(MaxMessageWidth, Screen.X - Origin.X * 2.f);
+		TArray<FString> Words;
+		Message.ToString().ParseIntoArrayWS(Words);
+		TArray<FString> MessageLines;
+		for (const auto& Word : Words)
+		{
+			const auto Longer = MessageLines.IsEmpty() ? Word : MessageLines.Last() + TEXT(" ") + Word;
+			if (MessageLines.IsEmpty() || Measure->Measure(Longer, ToolFont).X > MessageWidth)
+			{
+				MessageLines.Add(Word);
+			}
+			else
+			{
+				MessageLines.Last() = Longer;
+			}
+		}
+
+		// The last line sits right above the panel.
+		auto MessageY = Origin.Y - 8.f;
+		for (int32 Index = MessageLines.Num() - 1; Index >= 0; --Index)
+		{
+			const auto Line = FText::FromString(MessageLines[Index]);
+			MessageY -= static_cast<float>(Measure->Measure(Line, ToolFont).Y);
+			Text(Line, ToolFont, FVector2f(Origin.X, MessageY), TextColor.CopyWithNewOpacity(Alpha), Layer);
+		}
 	}
 	// The morning summary, top centre, fading out at the end.
 	if (SummarySecondsLeft > 0.f && !SummaryTitle.IsEmpty())

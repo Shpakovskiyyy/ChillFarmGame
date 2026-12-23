@@ -107,6 +107,20 @@ FFriendEvent FVillageLife::Gift(int32 InVillager, EGiftTaste InTaste, int32 InDa
 	return Event;
 }
 
+void FVillageLife::AddFriendPoints(int32 InVillager, int32 InPoints)
+{
+	FVillageFriends All;
+	Friends.Load(All);
+	TArray<FFriendState> States;
+	for (int32 Villager = 0; Villager < VillageFriends::VillagerCount; ++Villager)
+	{
+		auto& State = States.Add_GetRef(All.GetState(Villager));
+		if (Villager == InVillager) State.Points = FMath::Clamp(State.Points + InPoints, 0, VillageFriends::MaxPoints);
+	}
+	All.SetStates(States);
+	Friends.Save(All);
+}
+
 int32 FVillageLife::GetReputation() const
 {
 	return OrderReputation + CharityTier::Tier(Donated) * VillageLife::TierReputation;
@@ -140,6 +154,7 @@ void FVillageLife::RunNight(int32 InDay)
 	Friends.Load(All);
 	All.Night(InDay);
 	Friends.Save(All);
+	VillageStories::Update(*this, InDay + 1);
 }
 
 
