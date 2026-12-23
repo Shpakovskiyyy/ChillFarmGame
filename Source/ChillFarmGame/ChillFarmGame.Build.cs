@@ -20,6 +20,7 @@ public class ChillFarmGame : ModuleRules
 			"ChillFarmGame/Resources",
 			"ChillFarmGame/Sky",
 			"ChillFarmGame/UI",
+			"ChillFarmGame/Wildlife",
 			"ChillFarmGame/WorldGeneration",
 			"ChillFarmGame/WorldFill"
 		});
