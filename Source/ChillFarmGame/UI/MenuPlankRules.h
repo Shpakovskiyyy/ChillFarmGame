@@ -77,6 +77,64 @@ namespace MenuPlankRules
 		float Reverse = 1.f;
 	};
 
+	// The look of a plank and of the ropes that hang it.
+	struct FPlankLook
+	{
+		// Multiplies the painted colours: above 1 is lit, below 1 is in shade.
+		FLinearColor Tint = FLinearColor::White;
+
+		// 0 to 1: how far the colours are washed to grey.
+		float Grey = 0.f;
+
+		// Light of its own, as a share of the colour, so it shows in shade and at night.
+		float Glow = 0.f;
+
+		// Degrees the bottom edge is pushed back, around the top edge.
+		float Pitch = 0.f;
+
+		// How far the middle of a rope bows out, in centimetres.
+		float Slack = 0.f;
+
+		bool operator==(const FPlankLook& Other) const = default;
+	};
+
+	// Hover is lit and warm, pressed is dark, tipped back and loose, disabled is grey on slack ropes.
+	constexpr FLinearColor HoverTint(1.75f, 1.55f, 1.12f);
+	constexpr FLinearColor PressedTint(0.56f, 0.5f, 0.47f);
+	constexpr FLinearColor DisabledTint(0.82f, 0.82f, 0.84f);
+	constexpr float HoverGlow = 0.22f;
+	constexpr float PressedPitch = 14.f;
+	constexpr float PressedSlack = 1.8f;
+	constexpr float DisabledGrey = 0.88f;
+	constexpr float DisabledSlack = 4.2f;
+
+	// A rope never bows out by more than this share of its length, so a short one does not kink.
+	constexpr float MaxSlackShare = 0.25f;
+
+	// How quickly the look follows the state: the share of the way left shrinks by e every 1/LookRate seconds.
+	constexpr float LookRate = 16.f;
+
+	// A rope as a Hermite curve: the tangents at its two ends.
+	struct FRopeTangents
+	{
+		FVector Start = FVector::ZeroVector;
+		FVector End = FVector::ZeroVector;
+	};
+
+	enum class EPlankSound : uint8
+	{
+		None,
+		Creak,
+		Knock,
+		Thud,
+	};
+
+	// A creak is not repeated sooner than this, so a cursor sweeping over the planks does not rattle.
+	constexpr float CreakInterval = 0.18f;
+
+	// How far above or below its own pitch a sound can play.
+	constexpr float SoundPitchSpread = 0.07f;
+
 	// Disabled wins over everything; a press counts only while the cursor is still on the plank.
 	CHILLFARMGAME_API EPlankState GetState(bool bInEnabled, bool bInHovered, bool bInPressed);
 
@@ -96,6 +154,24 @@ namespace MenuPlankRules
 	// motion, one spring per plank. The drop is passed on at once, the ropes do not stretch.
 	CHILLFARMGAME_API TArray<FPlankPose> StepLadder(TConstArrayView<FPlankPose> InOwn, TArray<FPlankSpring>& InOutCarried,
 		float InDeltaSeconds);
+
+	CHILLFARMGAME_API FPlankLook GetTargetLook(EPlankState InState);
+
+	// The look moved towards InTarget for the given time, the same in one step or in many.
+	CHILLFARMGAME_API FPlankLook FadeLook(const FPlankLook& InLook, const FPlankLook& InTarget, float InDeltaSeconds);
+
+	// The tangents of a rope from InFrom to InTo whose middle is InSlack along InSide off the straight line.
+	// Without slack the rope is straight, and MaxSlackShare bounds the bow of a short one. The ends never move, so a rope stays tied in every pose.
+	CHILLFARMGAME_API FRopeTangents GetRopeTangents(const FVector& InFrom, const FVector& InTo, const FVector& InSide,
+		float InSlack);
+
+	// What one plank is heard doing this frame. A press knocks, or thuds on a disabled plank; a cursor arriving
+	// from rest creaks, unless a creak was heard less than CreakInterval ago.
+	CHILLFARMGAME_API EPlankSound GetSound(EPlankState InFrom, EPlankState InTo, bool bInPressedOnIt,
+		float InSecondsSinceCreak);
+
+	// InRandom is -1 to 1.
+	CHILLFARMGAME_API float GetSoundPitch(float InRandom);
 
 	// A click counts when the mouse button went down and up on the same enabled plank.
 	CHILLFARMGAME_API bool ShouldActivate(int32 InPressedIndex, int32 InReleasedIndex, bool bInEnabled);

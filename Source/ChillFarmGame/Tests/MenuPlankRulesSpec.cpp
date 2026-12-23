@@ -172,6 +172,109 @@ void FMenuPlankRulesSpec::Define()
 		});
 	});
 
+	Describe("GetTargetLook", [this]()
+	{
+		It("leaves a plank at rest as painted", [this]()
+		{
+			TestTrue(TEXT("Normal"), GetTargetLook(EPlankState::Normal) == FPlankLook());
+		});
+
+		It("lights a hovered plank and darkens a pressed one", [this]()
+		{
+			const auto Hover = GetTargetLook(EPlankState::Hover);
+			TestTrue(TEXT("Lighter"), Hover.Tint.R > 1.f && Hover.Glow > 0.f);
+			TestEqual(TEXT("Taut"), Hover.Slack, 0.f);
+
+			const auto Pressed = GetTargetLook(EPlankState::Pressed);
+			TestTrue(TEXT("Darker"), Pressed.Tint.R < 1.f);
+			TestTrue(TEXT("Tipped"), Pressed.Pitch > 0.f && Pressed.Slack > 0.f);
+		});
+
+		It("greys a disabled plank and slackens its ropes the most", [this]()
+		{
+			const auto Look = GetTargetLook(EPlankState::Disabled);
+			TestTrue(TEXT("Grey"), Look.Grey > 0.5f);
+			TestTrue(TEXT("Slack"), Look.Slack > GetTargetLook(EPlankState::Pressed).Slack);
+		});
+	});
+
+	Describe("FadeLook", [this]()
+	{
+		It("ends at the target and does not depend on the step", [this]()
+		{
+			const auto Target = GetTargetLook(EPlankState::Pressed);
+			const auto Once = FadeLook(FPlankLook(), Target, 0.1f);
+			auto Stepped = FPlankLook();
+			for (auto Step = 0; Step < 10; ++Step) Stepped = FadeLook(Stepped, Target, 0.01f);
+			TestEqual(TEXT("Same"), Stepped.Pitch, Once.Pitch, 0.001f);
+			TestEqual(TEXT("End"), FadeLook(FPlankLook(), Target, 5.f).Pitch, Target.Pitch, 0.001f);
+		});
+
+		It("does nothing without time passing", [this]()
+		{
+			const auto Look = FadeLook(FPlankLook(), GetTargetLook(EPlankState::Hover), 0.f);
+			TestTrue(TEXT("Unchanged"), Look == FPlankLook());
+		});
+	});
+
+	Describe("GetRopeTangents", [this]()
+	{
+		const FVector From(0.0, 0.0, 20.0);
+		const FVector To(0.0, 0.0, 0.0);
+
+		It("is straight without slack", [this, From, To]()
+		{
+			const auto Tangents = GetRopeTangents(From, To, FVector::RightVector, 0.f);
+			TestEqual(TEXT("Start"), Tangents.Start, To - From);
+			TestEqual(TEXT("End"), Tangents.End, To - From);
+		});
+
+		It("puts the middle of the rope off the straight line by the slack", [this, From, To]()
+		{
+			const auto Tangents = GetRopeTangents(From, To, FVector(0.0, 2.0, 0.0), 3.f);
+			const auto Middle = FMath::CubicInterp(From, Tangents.Start, To, Tangents.End, 0.5);
+			TestEqual(TEXT("Middle"), Middle, FVector(0.0, 3.0, 10.0));
+		});
+
+		It("bows a short rope by no more than a share of its length", [this, From, To]()
+		{
+			const auto Tangents = GetRopeTangents(From, To, FVector::RightVector, 100.f);
+			const auto Middle = FMath::CubicInterp(From, Tangents.Start, To, Tangents.End, 0.5);
+			TestEqual(TEXT("Middle"), Middle, FVector(0.0, 5.0, 10.0));
+		});
+	});
+
+	Describe("GetSound", [this]()
+	{
+		It("knocks on a press and thuds on a disabled plank", [this]()
+		{
+			TestEqual(TEXT("Press"), GetSound(EPlankState::Hover, EPlankState::Pressed, true, 0.f), EPlankSound::Knock);
+			TestEqual(TEXT("Dead"), GetSound(EPlankState::Disabled, EPlankState::Disabled, true, 0.f), EPlankSound::Thud);
+		});
+
+		It("creaks when the cursor arrives, but not again at once", [this]()
+		{
+			TestEqual(TEXT("Arrived"), GetSound(EPlankState::Normal, EPlankState::Hover, false, 1.f), EPlankSound::Creak);
+			TestEqual(TEXT("Soon"), GetSound(EPlankState::Normal, EPlankState::Hover, false, 0.05f), EPlankSound::None);
+		});
+
+		It("is silent when the cursor stays, leaves, releases or is over a disabled plank", [this]()
+		{
+			TestEqual(TEXT("Stays"), GetSound(EPlankState::Hover, EPlankState::Hover, false, 1.f), EPlankSound::None);
+			TestEqual(TEXT("Leaves"), GetSound(EPlankState::Hover, EPlankState::Normal, false, 1.f), EPlankSound::None);
+			TestEqual(TEXT("Releases"), GetSound(EPlankState::Pressed, EPlankState::Hover, false, 1.f), EPlankSound::None);
+			TestEqual(TEXT("Disabled"), GetSound(EPlankState::Disabled, EPlankState::Disabled, false, 1.f),
+				EPlankSound::None);
+		});
+
+		It("varies the pitch a little", [this]()
+		{
+			TestEqual(TEXT("Middle"), GetSoundPitch(0.f), 1.f);
+			TestEqual(TEXT("Low"), GetSoundPitch(-1.f), 0.93f, 0.001f);
+			TestEqual(TEXT("High"), GetSoundPitch(1.f), 1.07f, 0.001f);
+		});
+	});
+
 	Describe("ShouldActivate", [this]()
 	{
 		It("clicks when pressed and released on the same enabled plank", [this]()

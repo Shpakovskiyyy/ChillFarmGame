@@ -911,6 +911,15 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Cost:** prints are dented by light, not geometry (a vertex every 25 cm is too coarse). Sky clouds and ground shadows still match in kind, not cloud for cloud.
 - **Check:** `ChillFarmGame.Weather` (sunny share, cover and names), `ChillFarmGame.Weather.Snow`; in play `CFG.Weather.Force 1..6`, `CFG.Snow.Force 1`, `CFG.Player.LookAt Sun|Moon` and `CFG.Player.GoToWater`. Looked at in GenerationTest on 2026-12-23: noon, sunset, two moon phases, rain, snow. GPU time at 1280 x 720 (no timing from before to compare with): with the camera on the sky, the sky pass 0.12 ms on a sunny day and 0.35 in rain; from the farm camera at noon, the sky pass 0.08 and the toon pass 0.08; looking down in snowfall, the toon pass 0.31. Keeping the ground's cached shadows from redrawing for the snow's vertex offset changed nothing measurable, so it is not set.
 
+### D90. The menu signpost is built by script, with its own material, lettering and sounds
+
+- **Before:** the signpost was engine basic shapes with `UTextRender` names and no sound.
+- **After:** `AssetTools/menu_sign` builds everything: `make_menu_sign.py` (Blender: post, beam, four planks, rope loop, rope, knot, the four names as raised letters, and one painted atlas), `make_menu_sounds.py` (synthesised creak, knock and dull thud) and `ue_import_menu_sign.py` (into `Content/ChillFarmGame/UI/MenuSign`). Ropes are spline meshes from the beam loop, or from a hole in the plank above, to the knot on the plank below, so they stay tied in every pose; they bow when slack (`MenuPlankRules::GetRopeTangents`).
+- **Material:** `M_MenuSign`, not `M_ToonProp`: the sign needs a tint, a grey and a glow per plank, unlit lettering and none of the wind, snow or see-through. The painted highlight is in the vertex colour. A toon post-process repaints every surface that has a base colour and drops its glow. The lettering therefore has none (`Look.B` = 1) and only shines, so it reads at night with or without the toon pass; wood and rope go dark with the world.
+- **Lettering:** meshes made from M PLUS Rounded 1c ExtraBold (SIL OFL, licence beside the font; the font itself is not shipped). They are English only; a plank without a letter mesh shows its `FText` in a text component.
+- **References are hard**, unlike D41's rule for art: the menu needs the sign in its first frame, and a cook takes what the class refers to without a config entry.
+- **Check:** `ChillFarmGame.UI.MenuPlank`; outside shipping, `CFG.MenuSign.Hover 0..3` and `CFG.MenuSign.Hold 1` stand in for the mouse.
+
 ## 5. What I deliberately did not change
 
 - **Rendering technology.** HISM stays. Whether to move to one generated mesh per chunk depends on cliffs and map size, which are not decided yet. The visual grid is the only class that would change.
