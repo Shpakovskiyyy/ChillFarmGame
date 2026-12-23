@@ -200,6 +200,32 @@ void FWeatherSpec::Define()
 			TestTrue(TEXT("clear day stays clear"), !ClearNow.bRaining && ClearNow.To == EWeatherType::Clear && ClearNow.Blend == 1.f);
 		});
 
+		It("makes a good share of clear days sunny, without a cloud", [this]()
+		{
+			const FWeatherWeights Weights;
+			const USkyLookData& Look = *GetDefault<USkyLookData>();
+			constexpr int32 NumDays = 8000;
+			int32 Clear = 0, Sunny = 0;
+			bool bCoverMatches = true, bOthersUntouched = true;
+			for (int32 Day = 1; Day <= NumDays; ++Day)
+			{
+				const auto Weather = WeatherRules::GetWeatherForDay(Seed, Day, Weights);
+				if (Weather.Type != EWeatherType::Clear)
+				{
+					bOthersUntouched &= Weather.Cloudiness == 1.f;
+					continue;
+				}
+				++Clear;
+				const bool bSunny = WeatherRules::IsSunny(Weather.Type, Weather.Cloudiness);
+				Sunny += bSunny ? 1 : 0;
+				const float Cover = Look.GetWeatherLook(WeatherRules::GetWeatherAt(Weather, 0.5f)).CloudCover;
+				bCoverMatches &= bSunny ? Cover == 0.f : Cover > 0.05f;
+			}
+			TestNearlyEqual(TEXT("share of clear days"), Sunny / float(Clear), WeatherRules::SunnyShare, 0.025f);
+			TestTrue(TEXT("sunny days have no clouds, other clear days have some"), bCoverMatches);
+			TestTrue(TEXT("other weather keeps its clouds"), bOthersUntouched);
+		});
+
 		It("blends the sky's look from the weather before to the weather now", [this]()
 		{
 			const USkyLookData& Look = *GetDefault<USkyLookData>();
@@ -267,6 +293,11 @@ void FWeatherSpec::Define()
 		{
 			FDayWeather Clear;
 			TestEqual(TEXT("clear"), WeatherRules::DescribeDay(Clear).ToString(), FString(TEXT("Clear")));
+
+			FDayWeather Sunny;
+			Sunny.Cloudiness = 0.f;
+			TestEqual(TEXT("sunny"), WeatherRules::DescribeDay(Sunny).ToString(), FString(TEXT("Sunny")));
+			TestEqual(TEXT("sunny now"), WeatherRules::DescribeNow(WeatherRules::GetWeatherAt(Sunny, 0.5f)).ToString(), FString(TEXT("Sunny")));
 
 			FDayWeather Storm;
 			Storm.Type = EWeatherType::Storm;

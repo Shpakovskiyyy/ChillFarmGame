@@ -26,7 +26,7 @@ namespace WeatherSubsystemPrivate
 	TAutoConsoleVariable<int32> CVarForce(
 		TEXT("CFG.Weather.Force"),
 		0,
-		TEXT("Debug: today's weather from dawn, whatever the seed says. 0 off, 1 clear, 2 cloudy, 3 rain, 4 storm, 5 snow."));
+		TEXT("Debug: today's weather from dawn, whatever the seed says. 0 off, 1 clear, 2 cloudy, 3 rain, 4 storm, 5 snow, 6 sunny (clear without clouds)."));
 
 	TAutoConsoleVariable<bool> CVarForceFrost(
 		TEXT("CFG.Weather.ForceFrost"),
@@ -37,8 +37,15 @@ namespace WeatherSubsystemPrivate
 	FDayWeather ApplyForce(FDayWeather InWeather)
 	{
 		const int32 Forced = CVarForce.GetValueOnGameThread();
-		if (Forced >= 1 && Forced <= 5)
+		constexpr int32 ForceSunny = 6;
+		if (Forced == ForceSunny)
 		{
+			InWeather.Type = EWeatherType::Clear;
+			InWeather.Cloudiness = 0.f;
+		}
+		else if (Forced >= 1 && Forced < ForceSunny)
+		{
+			InWeather.Cloudiness = 1.f;
 			InWeather.Type = static_cast<EWeatherType>(Forced - 1);
 			InWeather.RainStart01 = 0.f;
 		}

@@ -63,6 +63,7 @@ namespace SkyLookDataPrivate
 		float FogPaleness;
 		float RainAmount;
 		float LightningPerMinute;
+		float SnowAmount = 0.f;
 	};
 
 	void AddWeather(TMap<EWeatherType, FWeatherLook>& OutLooks, EWeatherType InType, const FWeatherLookKeys& InKeys)
@@ -76,6 +77,7 @@ namespace SkyLookDataPrivate
 		Weather.FogPaleness = InKeys.FogPaleness;
 		Weather.RainAmount = InKeys.RainAmount;
 		Weather.LightningPerMinute = InKeys.LightningPerMinute;
+		Weather.SnowAmount = InKeys.SnowAmount;
 	}
 
 	FLinearColor Grey(const FLinearColor& InColor, float InAmount)
@@ -150,12 +152,12 @@ USkyLookData::USkyLookData()
 	SetKeys(ExposureBias, {
 		{0.f, 1.8f}, {4.8f, 1.8f}, {6.f, 0.6f}, {8.f, 0.f}, {16.f, 0.f}, {18.f, 0.6f}, {19.3f, 1.8f}, {24.f, 1.8f}});
 
-	// Cover, wind, light, grey, fog, pale fog, rain, lightning per minute.
+	// Cover, wind, light, grey, fog, pale fog, rain, lightning per minute, snowfall.
 	AddWeather(WeatherLooks, EWeatherType::Clear, {0.2f, 0.8f, 1.f, 0.f, 1.f, 0.f, 0.f, 0.f});
 	AddWeather(WeatherLooks, EWeatherType::Cloudy, {0.6f, 1.2f, 0.7f, 0.25f, 1.3f, 0.2f, 0.f, 0.f});
 	AddWeather(WeatherLooks, EWeatherType::Rain, {0.85f, 1.8f, 0.45f, 0.5f, 2.f, 0.45f, 0.6f, 0.f});
 	AddWeather(WeatherLooks, EWeatherType::Storm, {0.95f, 3.f, 0.3f, 0.6f, 2.4f, 0.5f, 1.f, 4.f});
-	AddWeather(WeatherLooks, EWeatherType::Snow, {0.85f, 1.f, 0.65f, 0.4f, 1.8f, 0.6f, 0.f, 0.f});
+	AddWeather(WeatherLooks, EWeatherType::Snow, {0.85f, 1.f, 0.65f, 0.4f, 1.8f, 0.6f, 0.f, 0.f, 1.f});
 }
 
 FWeatherLook USkyLookData::GetWeatherLook(EWeatherType InType) const
@@ -166,8 +168,14 @@ FWeatherLook USkyLookData::GetWeatherLook(EWeatherType InType) const
 
 FWeatherLook USkyLookData::GetWeatherLook(const FWeatherNow& InWeather) const
 {
-	const auto From = GetWeatherLook(InWeather.From);
-	const auto To = GetWeatherLook(InWeather.To);
+	const auto LookFor = [this, &InWeather](EWeatherType InType)
+	{
+		auto TypeLook = GetWeatherLook(InType);
+		if (InType == EWeatherType::Clear) TypeLook.CloudCover *= InWeather.Cloudiness;
+		return TypeLook;
+	};
+	const auto From = LookFor(InWeather.From);
+	const auto To = LookFor(InWeather.To);
 	const auto Blend = FMath::Clamp(InWeather.Blend, 0.f, 1.f);
 
 	FWeatherLook Look;
@@ -178,6 +186,7 @@ FWeatherLook USkyLookData::GetWeatherLook(const FWeatherNow& InWeather) const
 	Look.FogScale = FMath::Lerp(From.FogScale, To.FogScale, Blend);
 	Look.FogPaleness = FMath::Lerp(From.FogPaleness, To.FogPaleness, Blend);
 	Look.RainAmount = FMath::Lerp(From.RainAmount, To.RainAmount, Blend);
+	Look.SnowAmount = FMath::Lerp(From.SnowAmount, To.SnowAmount, Blend);
 	Look.LightningPerMinute = FMath::Lerp(From.LightningPerMinute, To.LightningPerMinute, Blend);
 	return Look;
 }

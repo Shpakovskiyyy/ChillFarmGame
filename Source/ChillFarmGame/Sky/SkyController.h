@@ -70,7 +70,8 @@ namespace SkyParameters
 	inline const FName WindDrift(TEXT("WindDrift"));
 	inline const FName Snow(TEXT("Snow"));
 
-	// x how hard it rains on screen (0..1), y the streaks' screen slant, w a lightning flash (1 at the
+	// x how hard it rains on screen (0..1), y the streaks' screen slant, z how thick the snow falls (0..1),
+	// w a lightning flash (1 at the
 	// strike, fading in a few frames).
 	inline const FName Rain(TEXT("Rain"));
 }
@@ -188,6 +189,10 @@ public:
 	// the look's WeatherLooks. Without it (the editor) the sky shows this weather and wind direction.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview")
 	EWeatherType PreviewWeather = EWeatherType::Clear;
+
+	// How cloudy a clear preview day is (FDayWeather::Cloudiness). 0 is a sunny day without clouds.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview", meta = (ClampMin = "0", ClampMax = "2"))
+	float PreviewCloudiness = 1.f;
 
 	// World yaw the wind blows towards in the preview, in degrees.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preview")
