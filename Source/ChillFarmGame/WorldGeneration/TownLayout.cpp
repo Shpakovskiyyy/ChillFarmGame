@@ -1167,7 +1167,8 @@ namespace TownLayout
 			{
 				const int32 Before = Streets.Num();
 				LayLanes(0.2f, 0.95f);
-				if (Streets.Num() == Before) break;
+				// A round that lays nothing draws other places the next time.
+				if (Streets.Num() == Before) continue;
 				PlaceBuildings(Wanted);
 			}
 			TrimStreets();

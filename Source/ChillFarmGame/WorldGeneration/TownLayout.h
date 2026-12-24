@@ -110,7 +110,7 @@ struct FTownSettings
 	// Nothing of the town is further than this from the middle of its square, in tiles.
 	int32 Radius = 64;
 
-	// A house's plot, tiles a side; a lodge's is one more. Big enough for a room the farmer can walk into.
+	// A house's plot, tiles a side; a lodge's is one more. Big enough for a room inside.
 	int32 HouseSide = 6;
 };
 
