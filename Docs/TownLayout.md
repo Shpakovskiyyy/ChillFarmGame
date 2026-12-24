@@ -74,14 +74,21 @@ less 90 degrees. Not yet seen in a picture.
 
 Stand-ins are boxes like today's (`VillageBoxes`). New models need a concept the user approves first.
 
-**Sized to be entered, not yet enterable.** The user wants bigger houses that can actually be visited. The plots match
-the sizes on `claude/village-houses` (not committed when this was written): house 6 x 6, store 5 x 5, smithy and feed
-store 4 x 4. No building has an inside yet. How going in should work was being asked from that session:
+**Not enterable yet.** The user wants bigger houses that can actually be visited. The plots match the sizes on
+`claude/village-houses` (not committed when this was written): house 6 x 6, store 5 x 5, smithy and feed store 4 x 4.
+No building has an inside yet. That session reports that the user chose to try **walking straight in** and is comparing
+houses of 7, 8 and 10 tiles; no size is picked. By estimate a farmhouse at 6 x 6 has a door of only 1.5 to 1.65 m
+against a 1.9 m farmer. The town is still at 6 x 6. What bigger houses (`FTownSettings::HouseSide`, a lodge one more)
+give on the eight maps, 48 asked:
 
-- **A separate room behind the door** needs no bigger plot.
-- **Walking straight in** needs a taller door than the farmhouse has at this size (by estimate 1.5 to 1.65 m, against a
-  1.9 m farmer), so roughly 8 x 8 houses or a new model. At 8 x 8 (`FTownSettings::HouseSide`) the eight maps build 35
-  to 48 of 48, only two of them all 48: the radius or the street rules would have to change too.
+| Seed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | All 48 |
+|---|---|---|---|---|---|---|---|---|---|
+| 6 x 6 | 48 | 48 | 48 | 48 | 48 | 48 | 48 | 48 | 8 of 8 |
+| 7 x 7 | 48 | 46 | 48 | 48 | 48 | 48 | 38 | 47 | 5 of 8 |
+| 8 x 8 | 47 | 39 | 36 | 48 | 43 | 48 | 35 | 42 | 2 of 8 |
+
+So a bigger house also needs a wider town or different street rules; neither has been tried. At 10 x 10 nothing has
+been measured.
 
 That work also puts the general store's door right of the middle, to meet the model's (`VillagePosts::GetDoorTile`):
 when wiring, take a store's door from that function. The user has no preference between that and a middle door.
