@@ -239,14 +239,21 @@ namespace RegionSpecPrivate
 		return Context.Grid.GetTiles()[Index].IsWater() && Context.WaterBody[Index] == INDEX_NONE;
 	}
 
-	// Measure the finished footprint including both diagonals. Also measure
-	// channels and ponds separately so broad lake interiors cannot mask a failure.
+	// Measure river paths and ponds including both diagonals, without the width of the
+	// rivers, whose banks may run on. Leave out broad lakes so they cannot mask a failure.
 	int32 LongestStraight(const FTileGenerationContext& Context, const TSet<int32>& Excluded)
 	{
 		const auto& Layout = Context.GetLayout();
+		TBitArray<> Path(false, Layout.NumTiles());
+		for (const auto& River : Context.Rivers)
+		{
+			for (const int32 Index : River) Path[Index] = true;
+		}
 		const auto Wet = [&](int32 Index)
 		{
-			return Context.Grid.GetTiles()[Index].IsWater() && !Excluded.Contains(Context.WaterBody[Index]);
+			if (!Context.Grid.GetTiles()[Index].IsWater()) return false;
+			const int32 Body = Context.WaterBody[Index];
+			return Body == INDEX_NONE ? static_cast<bool>(Path[Index]) : !Excluded.Contains(Body);
 		};
 		const FIntPoint Directions[] = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } };
 		int32 Longest = 0;
@@ -269,6 +276,30 @@ namespace RegionSpecPrivate
 			}
 		}
 		return Longest;
+	}
+
+	// Single dry tiles standing in a river: water on at least three sides, one of them a river.
+	int32 CountRiverTeeth(const FTileGenerationContext& Context)
+	{
+		const auto& Layout = Context.GetLayout();
+		int32 Teeth = 0;
+		for (int32 Index = 0; Index < Layout.NumTiles(); ++Index)
+		{
+			if (Context.Grid.GetTiles()[Index].IsWater()) continue;
+			int32 Wet = 0;
+			auto bRiver = false;
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+			{
+				const auto Next = Layout.ToTile(Index) + Offset;
+				if (!Layout.Contains(Next)) continue;
+				const int32 NextIndex = Layout.ToIndex(Next);
+				if (Context.Grid.GetTiles()[NextIndex].IsWater()) ++Wet;
+				bRiver |= IsRiver(Context, NextIndex);
+			}
+			constexpr int32 WetSidesOfTooth = 3;
+			if (bRiver && Wet >= WetSidesOfTooth) ++Teeth;
+		}
+		return Teeth;
 	}
 
 	struct FDrainage
@@ -1817,6 +1848,11 @@ void FRegionSpec::Define()
 			}
 			const int32 Straight = LongestStraight(Context, Mix.LargeBodies);
 			AddInfo(FString::Printf(TEXT("Longest wet run including open lakes %d"), LongestStraight(Context, {})));
+			const int32 Teeth = CountRiverTeeth(Context);
+			AddInfo(FString::Printf(TEXT("%d seed %d dry teeth in rivers %d"), Size, Seed, Teeth));
+			// Joins and tight bends leave a few. The banks of wide rivers used to add 40 or more per 1024 map.
+			constexpr int32 MaxTeethPer1024Map = 25;
+			TestTrue(TEXT("Few dry teeth in rivers"), Teeth <= MaxTeethPer1024Map * FMath::Square(Size / 1024));
 			const auto Density = static_cast<double>(MeadowRivers) / MeadowTiles;
 			const auto Reference = static_cast<double>(OffRivers) / Total;
 			TArray<int32> Walk;
@@ -1835,7 +1871,7 @@ void FRegionSpec::Define()
 			TestTrue(TEXT("Ridge spans at least 150 tiles"), Ridges.Longest >= 150);
 			TestTrue(TEXT("Meadow river density at least 60% of reference"), Density >= 0.6 * Reference);
 			TestTrue(TEXT("Meadow river spans at least 200 tiles"), Rivers.Longest >= 200);
-			TestTrue(TEXT("No straight water run over 24 tiles outside large lakes"), Straight <= 24);
+			TestTrue(TEXT("No river path or pond runs straight over 24 tiles"), Straight <= 24);
 			TestTrue(TEXT("Mountain lakes at most 400 tiles"), Lakes.Largest <= 400);
 			TestEqual(TEXT("All walkable tiles connect"), Areas, 1);
 			TestTrue(TEXT("Chosen plot is flat in the meadow core"), CheckFarm(Context));
