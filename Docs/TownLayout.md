@@ -33,7 +33,8 @@ side by side in a disk, at the best centre, with the farm kept free. Measured on
 
 `ChillFarmGame.Reports.TownPictures` draws the town on seeds 1 to 8 as `Saved/Reports/Town_Seed*.png`, on maps without
 the village roads (the town comes before them), then lays the farm's road to the main street. On all eight: 48 of 48
-buildings, every door walkable from the farm, a green, two or three levels built on, 78 to 88 tiles from the farm. Site
+buildings, every door walkable from the farm with a street or the square in front of it, a green, two or three levels
+built on, 78 to 88 tiles from the farm. Asked for 40 or 60 on the same sites, it builds 40 or 60 on all eight. Site
 and layout together take under half a second. They are top-down drawings, not the game: how the town reads from the
 ground has not been seen. Where a main road already crosses the site (seed 4), the town grows along both sides of it.
 
@@ -64,15 +65,26 @@ house 3 x 3, shops 3 x 3, well and noticeboard 1 x 1.
 | Fences, garden walls | the game's own fence shapes; `SM_StoneWall` is 1.5 m long | | 1 x 1 | usable (fence shapes) |
 
 Not used: `SM_AlpineHut` (snow on the roof: for a mountain village), `SM_BarnStilt` (6 x 10), `SM_HenhouseStilt`,
-`SM_Watchtower` (a 6 x 6 ruin: a landmark, not a town building). The meshes' front is -Y in Blender; which way that is
-in Unreal has not been checked.
+`SM_Watchtower` (a 6 x 6 ruin: a landmark, not a town building). The meshes' front is -Y in Blender and +Y in Unreal
+by the game's model convention (`Farming/FarmModels.h` on `development`), so a building's yaw is the yaw of its facing
+less 90 degrees. Not yet seen in a picture.
 
 Stand-ins are boxes like today's (`VillageBoxes`). New models need a concept the user approves first.
 
+**Open: size by the door.** The farmhouse's and lodge's doors are only about 1.1 m as modelled. The work on
+`claude/village-houses` (not committed when this was written) scales the village's models up to their doors, on square
+plots: house 6 x 6, general store 5 x 5, smithy 4 x 4, stall 2 x 2, well and noticeboard 1 x 1. The town above uses
+the models' own sizes. That work also puts the general store's door right of the middle, to meet the model's
+(`VillagePosts::GetDoorTile`): when wiring, take a store's door from that function. If the larger village sizes are
+accepted, the town's footprints should follow, and the reports should be run again: the lots were measured for the
+smaller sizes.
+
 ## Wiring plan
 
-Not done; waits for `field-batch` to land, which changes `Village.cpp`, `VillageBoxes`, `VillageGround`,
-`VillageSubsystem` and `VillagerPosts`.
+Not done. `field-batch` landed on `development` (c19d124) after this branch started. The village half that today's
+villages need too (footprints that fit the meshes, drawing them, the station's width) is being done on
+`claude/village-houses`: check what it changed before doing the rows below. `field-batch` also clears trees round
+village buildings (`VillageGround::GetClearing`); the town needs the same.
 
 ### Generation
 
