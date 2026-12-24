@@ -111,12 +111,18 @@ public:
 	inline static const FName FlourId = TEXT("Flour");
 	inline static const FName BreadId = TEXT("Bread");
 	inline static const FName ClayId = TEXT("Clay");
+	inline static const FName MilkId = TEXT("Milk");
+	inline static const FName ButterId = TEXT("Butter");
+	inline static const FName WoolId = TEXT("Wool");
+	inline static const FName ClothId = TEXT("Cloth");
 
 	// The raw goods after 4 hours in the smoke (1) or 12 (2).
 	static FName GetSmokedId(FName InRaw, int32 InLevel);
 	static FName GetDriedId(FName InRaw);
 	// Aged this many weeks in a cask: 0 is fresh from the press.
 	static FName GetCiderId(int32 InWeeks);
+	// 1 to 3 (CheeseAging::Grade).
+	static FName GetCheeseId(int32 InGrade);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crafting")
 	TArray<TObjectPtr<UItemType>> Items;

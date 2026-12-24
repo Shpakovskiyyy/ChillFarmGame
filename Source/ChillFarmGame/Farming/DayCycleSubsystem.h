@@ -57,6 +57,9 @@ public:
 	// How many crops last night's storm hit.
 	int32 GetStormHits() const { return StormHits; }
 
+	// How many giant crops formed last night.
+	int32 GetNewGiants() const { return NewGiants; }
+
 	// 0 at dawn, 1 at the end of the day.
 	float GetTimeOfDay01() const;
 
@@ -70,6 +73,14 @@ public:
 
 	// Sets the clock from a save game. No night runs and OnDayStarted is not broadcast.
 	void RestoreTime(int32 InDay, float InSecondsIntoDay);
+
+	// Clock hours until the day ends by itself. 0 when the clock is stopped.
+	float GetHoursLeft() const;
+
+	// Moves today's clock on at once. Nothing is lost: the weather and the sky read the clock, and the placed things
+	// work through the minutes that passed at their next tick. The farmer's effects run on their own timers
+	// (UFarmerComponent::TakeNap). False, and nothing happens, when the day would end first or the clock is stopped.
+	bool PassHours(float InHours);
 
 	// Runs the night and starts the next day.
 	void StartNextDay();
@@ -97,4 +108,5 @@ private:
 	int32 BirdVisits = 0;
 	int32 FrostKills = 0;
 	int32 StormHits = 0;
+	int32 NewGiants = 0;
 };

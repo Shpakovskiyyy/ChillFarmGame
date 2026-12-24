@@ -83,7 +83,7 @@ void APlacingGhost::Show(const UPlaceableSubsystem& InPlaceables, const UPlaceab
 	const FRotator Turn(0.0, PlaceableShapes::GetYaw(InType, Mask), 0.0);
 	for (const auto& Shape : PlaceableShapes::Get(InType, Mask, false))
 	{
-		TakeMesh(Shape.Mesh, FTransform(Turn, Centre + Turn.RotateVector(Shape.Location), Shape.Scale), bInFits ? FitsMaterial : BlockedMaterial);
+		TakeMesh(Shape.Mesh, FTransform(Turn + FRotator(0.0, Shape.Yaw, 0.0), Centre + Turn.RotateVector(Shape.Location), Shape.Scale), bInFits ? FitsMaterial : BlockedMaterial);
 	}
 	for (const auto& Covered : GetCovered(InType, InTile, Tiles->GetGrid().GetSize()))
 	{

@@ -64,6 +64,26 @@ struct FSavedLandVillage
 };
 
 
+// FBridgeSite for a save, and whether it is repaired.
+USTRUCT()
+struct FSavedLandBridge
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FIntPoint First = FIntPoint::ZeroValue;
+
+	UPROPERTY()
+	FIntPoint Along = FIntPoint(1, 0);
+
+	UPROPERTY()
+	int32 Length = 1;
+
+	UPROPERTY()
+	bool bRepaired = false;
+};
+
+
 // The land around the player as it looked when the farm was saved: the picture behind the main menu.
 //
 // Loading the farm never reads it, the map comes from the seed. It is only here so the menu can show
@@ -109,6 +129,9 @@ struct FSavedLand
 
 	UPROPERTY()
 	TArray<FSavedLandVillage> Villages;
+
+	UPROPERTY()
+	TArray<FSavedLandBridge> Bridges;
 
 	// Empty in saves made before the menu showed the farm.
 	bool IsEmpty() const { return Data.IsEmpty(); }

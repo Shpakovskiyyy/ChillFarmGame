@@ -167,6 +167,20 @@ void FWildSpec::Define()
 			TestTrue(TEXT("Not on the field"), Land.Size(Field) == 0.f && !Land.Wild->GetFelled().Contains(Field));
 		});
 
+		It("does not come back close to a building", [this]()
+		{
+			const FIntPoint Away(3, 3);
+			const FWildLand Land(MakeMeadow(5), { MakeResource(TreeTile, TEXT("Oak")), MakeResource(Away, TEXT("Oak")) });
+			Land.Resources->AddTreeless({ TreeTile });
+			Land.Morning(1);
+			Land.Fell(TreeTile);
+			Land.Fell(Away);
+			Land.Morning(22);
+			TestEqual(TEXT("Beside the building"), Land.Size(TreeTile), 0.f);
+			TestFalse(TEXT("It is forgotten"), Land.Wild->GetFelled().Contains(TreeTile));
+			TestEqual(TEXT("Further away"), Land.Size(Away), 1.f);
+		});
+
 		It("is the same after a save and a load", [this]()
 		{
 			const TArray<FTileResource> Placed = { MakeResource(TreeTile, TEXT("Oak")), MakeResource(FIntPoint(3, 3), TEXT("Oak")) };

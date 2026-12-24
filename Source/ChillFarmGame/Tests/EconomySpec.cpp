@@ -330,7 +330,7 @@ void FEconomySpec::Define()
 			TestTrue(TEXT("Open at 10:00"), Stall.GetOptions(Crop, 1, 10.f)[0].bEnabled);
 			const auto Evening = Stall.GetOptions(Crop, 1, 18.f);
 			TestTrue(TEXT("Closed at 18:00"), Evening.Num() == 1 && !Evening[0].bEnabled);
-			TestTrue(TEXT("Opens tomorrow"), Evening[0].Description.ToString().Contains(TEXT("day 2 at 9:00")));
+			TestTrue(TEXT("Opens tomorrow"), Evening[0].Description.ToString().Contains(TEXT("Spring 2, Year 1 at 9:00")));
 			TestTrue(TEXT("Opens later today"), Stall.GetOptions(Crop, 1, 7.f)[0].Description.ToString().Contains(TEXT("opens at 9:00")));
 			TestFalse(TEXT("Closed all of day 3"), Stall.GetOptions(Crop, 3, 10.f)[0].bEnabled);
 			TestTrue(TEXT("Open on the sale day"), Stall.GetOptions(Crop, 7, 10.f)[0].bEnabled);

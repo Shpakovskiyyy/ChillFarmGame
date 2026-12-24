@@ -1,5 +1,6 @@
 #include "VillageSubsystem.h"
 
+#include "CraftBook.h"
 #include "ResourceSubsystem.h"
 #include "TileMutation.h"
 #include "TileMutationHistory/ETileMutationSource.h"
@@ -110,6 +111,15 @@ void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntP
 		Keep.Append(VillageGround::GetDoorways(AllBuildings, InGrid.GetSize()));
 		for (const auto& Tile : Keep) ResourceWorld->RemoveResource(Tile, Context);
 		ResourceWorld->SetKeepClear(Keep);
+
+		// Bushes and rocks may stay, and the farmer may still build there.
+		const auto& Book = UCraftBook::Get();
+		const auto Clearing = VillageGround::GetClearing(AllBuildings, InGrid.GetSize());
+		ResourceWorld->AddTreeless(Clearing);
+		for (const auto& Tile : Clearing)
+		{
+			if (Book.IsTree(ResourceWorld->FindResource(Tile))) ResourceWorld->RemoveResource(Tile, Context);
+		}
 	}
 
 	auto* Tiles = TileWorld.Get();

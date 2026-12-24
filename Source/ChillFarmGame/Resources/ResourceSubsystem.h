@@ -61,6 +61,11 @@ public:
 
 	const TSet<FIntPoint>& GetKeepClear() const { return KeepClear; }
 
+	// Tiles where no felled tree grows back (around villages and the farm's buildings). Bushes and rocks may stand there.
+	// A cleared or rebuilt map starts with none.
+	void AddTreeless(const TSet<FIntPoint>& InTiles) { Treeless.Append(InTiles); }
+	bool IsTreeless(const FIntPoint& InTile) const { return Treeless.Contains(InTile); }
+
 	// Ground it can stand on (see ResourceRules), not occupied, a type set, not kept clear.
 	bool CanAddResource(const FTileResource& InResource) const;
 
@@ -100,6 +105,9 @@ private:
 
 	UPROPERTY()
 	TSet<FIntPoint> KeepClear;
+
+	UPROPERTY()
+	TSet<FIntPoint> Treeless;
 
 	TWeakObjectPtr<UTileWorldSubsystem> TileWorld;
 

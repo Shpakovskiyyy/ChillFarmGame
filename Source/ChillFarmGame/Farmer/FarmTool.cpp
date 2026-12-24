@@ -15,7 +15,8 @@ namespace FarmTools
 		auto Action = EFarmAction::None;
 		switch (InTool)
 		{
-			case EFarmTool::Hand:        Action = InInput.bHasPick ? EFarmAction::Pick : InInput.bHasWeeds ? EFarmAction::ClearWeeds : EFarmAction::Harvest; break;
+			case EFarmTool::Hand:        Action = InInput.bHasPick ? EFarmAction::Pick : InInput.bHasWeeds ? EFarmAction::ClearWeeds
+				: InInput.bCropHasPests && !InInput.bCropRipe ? EFarmAction::ClearPests : EFarmAction::Harvest; break;
 			case EFarmTool::Hoe:         Action = InInput.bHasWeeds && InTile.Type == ETileType::Farmland ? EFarmAction::ClearWeeds : EFarmAction::Till; break;
 			case EFarmTool::WateringCan: Action = InTile.Type == ETileType::Water ? EFarmAction::Refill : EFarmAction::Water; break;
 			case EFarmTool::Seeds:       Action = EFarmAction::Plant;   break;
@@ -66,7 +67,7 @@ namespace FarmTools
 	{
 		switch (InTool)
 		{
-			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops, picks what grows wild and pulls weeds");
+			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops, picks what grows wild, pulls weeds and takes pests off crops");
 			case EFarmTool::Hoe:         return LOCTEXT("HoeDesc", "Tills grass and dirt into farmland and clears weeds");
 			case EFarmTool::WateringCan: return LOCTEXT("WateringCanDesc", "Waters dry farmland, once a day. Fill it at any water");
 			case EFarmTool::Seeds:       return LOCTEXT("SeedsDesc", "Plants on empty farmland");

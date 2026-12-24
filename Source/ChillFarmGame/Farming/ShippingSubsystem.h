@@ -24,6 +24,8 @@ struct FShippingPayout
 	TArray<FSoldItem> Sold;
 	// What shipping day after day added (ShippingStreak), already in the total.
 	int32 StreakBonus = 0;
+	// What the rented market stall added (MarketDay), also in the total.
+	int32 StallBonus = 0;
 	int32 Total = 0;
 };
 

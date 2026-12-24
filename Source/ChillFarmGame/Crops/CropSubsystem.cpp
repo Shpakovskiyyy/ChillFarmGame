@@ -7,6 +7,9 @@
 #include "CropVisuals.h"
 #include "FarmCalendar.h"
 #include "FertilizerBoost.h"
+#include "GiantCrop.h"
+#include "PestSpread.h"
+#include "Scarecrow.h"
 #include "SelfSeeding.h"
 #include "SoilWater.h"
 #include "StormDamage.h"
@@ -94,21 +97,125 @@ bool UCropSubsystem::CanHarvest(const FIntPoint& InTile) const
 FCropHarvest UCropSubsystem::GetHarvest(const FIntPoint& InTile) const
 {
 	const auto* Crop = Crops.Find(InTile);
-	return Crop && Crop->Type ? CropGrowth::GetHarvest(Crop->State, *Crop->Type) : FCropHarvest();
+	if (!Crop || !Crop->Type) return FCropHarvest();
+
+	const auto Middle = FindGiant(InTile);
+	if (!Middle) return CropGrowth::GetHarvest(Crop->State, *Crop->Type);
+
+	// The parts age together, so they are all fresh, overripe or rotten. Their health can differ.
+	int32 Count = 0;
+	int32 Health = 0;
+	auto Whole = Crop->State;
+	for (int32 Part = 1; Part <= GiantCrop::NumParts; ++Part)
+	{
+		const auto& State = Crops[*Middle + GiantCrop::GetOffset(Part)].State;
+		Count += CropGrowth::GetHarvest(State, *Crop->Type).Count;
+		Health += State.Health;
+	}
+	Whole.Health = static_cast<uint8>(Health / GiantCrop::NumParts);
+	auto Harvest = CropGrowth::GetHarvest(Whole, *Crop->Type);
+	Harvest.Count = Harvest.bRotten ? Count : Count * GiantCrop::YieldFactor;
+	return Harvest;
+}
+
+TOptional<FIntPoint> UCropSubsystem::FindGiant(const FIntPoint& InTile) const
+{
+	const auto* Crop = Crops.Find(InTile);
+	if (!Crop || !Crop->Type || Crop->State.GiantPart == 0) return {};
+
+	const auto Middle = InTile - GiantCrop::GetOffset(Crop->State.GiantPart);
+	for (int32 Part = 1; Part <= GiantCrop::NumParts; ++Part)
+	{
+		const auto* Other = Crops.Find(Middle + GiantCrop::GetOffset(Part));
+		if (!Other || Other->Type != Crop->Type || Other->State.GiantPart != Part || !CropGrowth::IsRipe(Other->State, *Crop->Type)) return {};
+	}
+	return Middle;
+}
+
+TArray<FCropState*, TInlineAllocator<9>> UCropSubsystem::FindRipeSquare(const FIntPoint& InMiddle)
+{
+	const auto* Tiles = TileWorld.Get();
+	const auto* Middle = Crops.Find(InMiddle);
+	const auto* Ground = Tiles ? Tiles->GetGrid().FindTile(InMiddle) : nullptr;
+	if (!Middle || !Middle->Type || !Middle->Type->bCanBeGiant || !Ground) return {};
+
+	const auto& Type = *Middle->Type;
+	TArray<FCropState*, TInlineAllocator<9>> Square;
+	for (int32 Part = 1; Part <= GiantCrop::NumParts; ++Part)
+	{
+		const auto Place = InMiddle + GiantCrop::GetOffset(Part);
+		auto* Crop = Crops.Find(Place);
+		const auto* Tile = Tiles->GetGrid().FindTile(Place);
+		if (!Crop || Crop->Type != Middle->Type || !Tile || Tile->Height != Ground->Height) return {};
+		if (!CropGrowth::IsRipe(Crop->State, Type) || CropGrowth::GetRipeness(Crop->State, Type) != ECropRipeness::Ripe) return {};
+		if (Crop->State.GiantPart != 0) return {};
+		Square.Add(&Crop->State);
+	}
+	return Square;
+}
+
+int32 UCropSubsystem::FormGiants(int32 InDay)
+{
+	if (!GiantCrop::CanForm(GiantCrop::MatureInSquareNeeded, InDay)) return 0;
+
+	// Row by row: the map's own order can change with a load.
+	TArray<FIntPoint> Places;
+	Crops.GetKeys(Places);
+	Places.Sort([](const FIntPoint& InA, const FIntPoint& InB) { return InA.Y != InB.Y ? InA.Y < InB.Y : InA.X < InB.X; });
+
+	// A save whose field changed can leave parts of a giant crop behind.
+	for (const auto& Place : Places)
+	{
+		auto& State = Crops[Place].State;
+		if (State.GiantPart != 0 && !FindGiant(Place)) State.GiantPart = 0;
+	}
+
+	int32 Formed = 0;
+	TArray<FIntPoint> Changed;
+	for (const auto& Place : Places)
+	{
+		const auto Square = FindRipeSquare(Place);
+		if (!GiantCrop::CanForm(Square.Num(), InDay)) continue;
+
+		for (int32 Index = 0; Index < Square.Num(); ++Index)
+		{
+			auto& State = *Square[Index];
+			State.GiantPart = static_cast<uint8>(Index + 1);
+			// From here on the parts age as one.
+			State.NightsRipe = 0;
+			State.bPests = false;
+			Changed.Add(Place + GiantCrop::GetOffset(Index + 1));
+		}
+		++Formed;
+	}
+	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return Formed;
+}
+
+void UCropSubsystem::BreakGiant(const FIntPoint& InMiddle)
+{
+	for (int32 Part = 1; Part <= GiantCrop::NumParts; ++Part)
+	{
+		if (auto* Crop = Crops.Find(InMiddle + GiantCrop::GetOffset(Part))) Crop->State.GiantPart = 0;
+	}
 }
 
 int32 UCropSubsystem::Harvest(const FIntPoint& InTile)
 {
 	if (!CanHarvest(InTile)) return 0;
 
-	auto& Crop = Crops[InTile];
-	const auto& Type = *Crop.Type;
-	const int32 Yield = CropGrowth::GetHarvest(Crop.State, Type).Count;
+	const auto& Type = *Crops[InTile].Type;
+	const int32 Yield = GetHarvest(InTile).Count;
 
-	if (!CropGrowth::Regrow(Crop.State, Type)) Crops.Remove(InTile);
+	TArray<FIntPoint> Changed;
+	if (const auto Middle = FindGiant(InTile))
+	{
+		for (int32 Part = 1; Part <= GiantCrop::NumParts; ++Part) Changed.Add(*Middle + GiantCrop::GetOffset(Part));
+	}
+	else Changed.Add(InTile);
+	for (const auto& Tile : Changed) if (!CropGrowth::Regrow(Crops[Tile].State, Type)) Crops.Remove(Tile);
 
 	OnCropHarvested.Broadcast(InTile, Type, Yield);
-	const FIntPoint Changed[] = { InTile };
 	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
 	return Yield;
 }
@@ -265,6 +372,66 @@ int32 UCropSubsystem::HitByStorm(int32 InSeed, int32 InDay, TConstArrayView<FInt
 	return Hits;
 }
 
+int32 UCropSubsystem::PassPestNight(int32 InSeed, int32 InDay, TConstArrayView<FIntPoint> InScarecrows)
+{
+	// Judged by the morning: nobody wakes up to pests in autumn.
+	const auto bSummer = FarmCalendar::GetSeason(InDay + 1) == EFarmSeason::Summer;
+
+	TMap<FIntPoint, FName> Names;
+	TSet<FIntPoint> Before;
+	for (auto& Pair : Crops)
+	{
+		if (!Pair.Value.Type) continue;
+		Names.Add(Pair.Key, Pair.Value.Type->GetCropId());
+		if (!Pair.Value.State.bPests) continue;
+		// Only pests the farmer has had a day to see.
+		CropGrowth::Hurt(Pair.Value.State, CropGrowth::PestDamage);
+		Before.Add(Pair.Key);
+	}
+
+	const auto Spread = bSummer ? PestSpread::Spread(Names, Before, InSeed, InDay, PestSpread::SpreadChancePercent) : TSet<FIntPoint>();
+	int32 Count = 0;
+	TArray<FIntPoint> Changed;
+	for (auto& Pair : Crops)
+	{
+		const UCropType* Type = Pair.Value.Type;
+		if (!Type) continue;
+
+		auto& State = Pair.Value.State;
+		const auto bCanCatch = bSummer && Type->GrowsIn(EFarmSeason::Summer) && !CropGrowth::IsRipe(State, *Type) && !Scarecrow::IsCovered(Pair.Key, InScarecrows);
+		const auto bNow = State.bPests ? bSummer : bCanCatch && (Spread.Contains(Pair.Key) || PestSpread::Starts(InSeed, InDay, Pair.Key));
+		if (bNow) ++Count;
+		if (bNow == State.bPests) continue;
+		State.bPests = bNow;
+		Changed.Add(Pair.Key);
+	}
+
+	if (!Changed.IsEmpty()) OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return Count;
+}
+
+bool UCropSubsystem::HasPests(const FIntPoint& InTile) const
+{
+	const auto* Crop = Crops.Find(InTile);
+	return Crop && Crop->State.bPests;
+}
+
+bool UCropSubsystem::ClearPests(const FIntPoint& InTile)
+{
+	if (!HasPests(InTile)) return false;
+	Crops[InTile].State.bPests = false;
+	const FIntPoint Changed[] = { InTile };
+	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
+	return true;
+}
+
+int32 UCropSubsystem::CountPests() const
+{
+	int32 Count = 0;
+	for (const auto& Pair : Crops) if (Pair.Value.State.bPests) ++Count;
+	return Count;
+}
+
 int32 UCropSubsystem::CountRipe(ECropRipeness InRipeness) const
 {
 	int32 Count = 0;
@@ -310,6 +477,7 @@ bool UCropSubsystem::RestoreCrop(const FIntPoint& InTile, const UCropType& InTyp
 	Crop.State.Health = static_cast<uint8>(FMath::Clamp<int32>(InState.Health, CropGrowth::MinHealth, CropGrowthPoints::FullHealth));
 	Crop.State.Stress = static_cast<uint8>(FMath::Min<int32>(InState.Stress, CropGrowthPoints::MaxStress));
 	Crop.State.Fertilizer = static_cast<uint8>(FMath::Min<int32>(InState.Fertilizer, FertilizerBoost::NumGrades - 1));
+	if (InState.GiantPart > GiantCrop::NumParts) Crop.State.GiantPart = 0;
 
 	const FIntPoint Changed[] = { InTile };
 	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));
@@ -324,6 +492,7 @@ void UCropSubsystem::HandleTileChanged(const FTileChange& InChange)
 	Rotation.Remove(InChange.Coordinates);
 	if (!Crops.Contains(InChange.Coordinates)) return;
 
+	if (const auto Middle = FindGiant(InChange.Coordinates)) BreakGiant(*Middle);
 	Crops.Remove(InChange.Coordinates);
 	const FIntPoint Changed[] = { InChange.Coordinates };
 	OnCropsChanged.Broadcast(TConstArrayView<FIntPoint>(Changed));

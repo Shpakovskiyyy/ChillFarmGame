@@ -249,8 +249,50 @@ void FVillageGroundAcceptanceSpec::Define()
 		});
 	});
 
+	Describe("The clearing", [this]()
+	{
+		It("reaches three tiles from a footprint on every side", [this]()
+		{
+			const auto Clearing = VillageGround::GetClearing({ MakeVGBuilding(EVillageBuildingKind::House, FIntPoint(20, 20), 3, ETileDirection::South) }, VGSize);
+			TestEqual(TEXT("9x9 tiles"), Clearing.Num(), 81);
+			TestTrue(TEXT("The north-west corner"), Clearing.Contains(FIntPoint(17, 17)));
+			TestTrue(TEXT("The south-east corner"), Clearing.Contains(FIntPoint(25, 25)));
+			TestFalse(TEXT("One further"), Clearing.Contains(FIntPoint(26, 25)));
+		});
+
+		It("stops at the map edge", [this]()
+		{
+			const auto Clearing = VillageGround::GetClearing({ MakeVGBuilding(EVillageBuildingKind::Well, FIntPoint(0, 0), 1, ETileDirection::South) }, VGSize);
+			TestEqual(TEXT("4x4 tiles"), Clearing.Num(), 16);
+		});
+	});
+
 	Describe("The subsystems", [this]()
 	{
+		It("leave no tree near a building, but keep bushes and trees further away", [this]()
+		{
+			const auto Count = [this](const TCHAR* InId, const TSet<FIntPoint>& InClearing)
+			{
+				auto* Type = MakeVGTreeType();
+				Type->Id = InId;
+				auto* Tiles = NewObject<UTileWorldSubsystem>();
+				Tiles->SetGrid(MakeVGFlatGrass(VGMapSize));
+				auto* Resources = MakeVGResources(*Tiles, Type);
+				auto* Village = NewObject<UVillageSubsystem>();
+				Village->BindToTileWorld(*Tiles);
+				Village->BuildPlan(Tiles->GetGrid(), { FIntPoint(VGCentre, VGCentre) }, VGSeed);
+				TestTrue(TEXT("(40,40) keeps its resource"), Resources->HasResource(FIntPoint(VGFar, VGFar)));
+				int32 Left = 0;
+				for (const auto& Tile : InClearing) if (Resources->HasResource(Tile)) ++Left;
+				return Left;
+			};
+
+			const auto Buildings = VillageLayout::Build(MakeVGFlatGrass(VGMapSize), FIntPoint(VGCentre, VGCentre), VGSeed);
+			const auto Clearing = VillageGround::GetClearing(Buildings, VGSize);
+			TestEqual(TEXT("Oaks in the clearing"), Count(TEXT("Oak"), Clearing), 0);
+			TestTrue(TEXT("Bushes in the clearing"), Count(TEXT("Bush"), Clearing) > 0);
+		});
+
 		It("clears the keep-clear tiles and refuses resources on them", [this]()
 		{
 			auto* Tree = MakeVGTreeType();

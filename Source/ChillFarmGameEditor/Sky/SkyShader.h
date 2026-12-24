@@ -256,6 +256,25 @@ if (BaseLum >= 0.0001)
     // Lightning: for a moment everything falls into the lit band, brighter than day.
     Band = lerp(Band, LitColor * 1.8, saturate(Rain.w));
 
+)HLSL")
+	TEXT(R"HLSL(    // Lamps and fires. Their light is what the surface gets beyond the most the sun, the moon and the sky can
+    // give now, as two flat pools of its own colour. Only warm light counts, and only near by: height fog over a dark
+    // surface looks like light too.
+    const float KeyRadiance = 3.1;     // sun or moon on a surface facing it, for a light scale of 1
+    const float SkyRadiance = 1.5;     // the sky and what bounces, for a light scale of 1
+    const float NightRadiance = 0.12;  // what is left without a sun or a moon
+    const float LampFadeStart = 5000.0;
+    const float LampFadeEnd = 8000.0;
+    float3 Radiance = Light / max(Exposure, 0.0001);
+    float Brightest = max(max(Radiance.r, Radiance.g), max(Radiance.b, 0.0001));
+    float Warm = smoothstep(0.25, 0.55, (Radiance.r - Radiance.b) / Brightest);
+    float Beyond = dot(Radiance, float3(0.3, 0.59, 0.11)) - (KeyRadiance + SkyRadiance) * LightScale - NightRadiance;
+    float LampPool = 0.30 * smoothstep(0.10, 0.22, Beyond) + 0.38 * smoothstep(0.75, 1.05, Beyond);
+    LampPool *= Warm * smoothstep(0.01, 0.03, BaseLum) * (1.0 - smoothstep(LampFadeStart, LampFadeEnd, Depth));
+    // By day the pools fade out, and lightning outshines them.
+    LampPool *= saturate(1.5 - 2.0 * LightScale) * (1.0 - saturate(Rain.w));
+    Band += Radiance / Brightest * LampPool;
+
     // Wet ground: surfaces facing up darken and deepen their colour, the way watered farmland does
     // (122,80,54 to 86,58,44), so tiles, crops and props all get wet without their own materials.
     float3 WetBase = Base * lerp(float3(1.0, 1.0, 1.0), float3(0.68, 0.71, 0.80), saturate(Wetness) * FacingUp);

@@ -18,21 +18,21 @@ void FMoneyTextSpec::Define()
 	{
 		It("groups digits in threes with commas", [this]()
 		{
-			TestEq(*this, TEXT("Zero"), MoneyText::Format(0), FString(TEXT("0 g")));
-			TestEq(*this, TEXT("No group"), MoneyText::Format(999), FString(TEXT("999 g")));
-			TestEq(*this, TEXT("One group"), MoneyText::Format(1000), FString(TEXT("1,000 g")));
-			TestEq(*this, TEXT("Many groups"), MoneyText::Format(1234567), FString(TEXT("1,234,567 g")));
+			TestEq(*this, TEXT("Zero"), MoneyText::Format(0), FString(TEXT("0")));
+			TestEq(*this, TEXT("No group"), MoneyText::Format(999), FString(TEXT("999")));
+			TestEq(*this, TEXT("One group"), MoneyText::Format(1000), FString(TEXT("1,000")));
+			TestEq(*this, TEXT("Many groups"), MoneyText::Format(1234567), FString(TEXT("1,234,567")));
 		});
 
 		It("puts the minus sign first", [this]()
 		{
-			TestEq(*this, TEXT("Negative, grouped"), MoneyText::Format(-1500), FString(TEXT("-1,500 g")));
-			TestEq(*this, TEXT("Negative, no group"), MoneyText::Format(-7), FString(TEXT("-7 g")));
+			TestEq(*this, TEXT("Negative, grouped"), MoneyText::Format(-1500), FString(TEXT("-1,500")));
+			TestEq(*this, TEXT("Negative, no group"), MoneyText::Format(-7), FString(TEXT("-7")));
 		});
 
 		It("does not overflow on the most negative int32", [this]()
 		{
-			TestEq(*this, TEXT("INT_MIN"), MoneyText::Format(static_cast<int32>(0x80000000)), FString(TEXT("-2,147,483,648 g")));
+			TestEq(*this, TEXT("INT_MIN"), MoneyText::Format(static_cast<int32>(0x80000000)), FString(TEXT("-2,147,483,648")));
 		});
 
 		It("gives the same text every time", [this]()

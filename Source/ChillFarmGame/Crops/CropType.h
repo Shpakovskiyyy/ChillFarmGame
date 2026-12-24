@@ -21,6 +21,11 @@ struct FCropStage
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop", meta = (ClampMin = "1"))
 	int32 Days = 1;
 
+	// The stage's own art, drawn at its real size with its own material. While it is not there (nobody ran the
+	// import, AssetTools/tools/ue_import_crops.py), Mesh stands in for it.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	TSoftObjectPtr<UStaticMesh> Model;
+
 	// Soft: a crop type's art loads when the crop is first drawn (or ahead of that, see
 	// UCropType::GetAssetPaths), not with every asset that mentions the crop type.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
@@ -65,7 +70,13 @@ public:
 	// Whether the crop grows in this season. An empty Seasons list means all year.
 	bool GrowsIn(EFarmSeason InSeason) const;
 
-	// Every stage's mesh and material, for loading them ahead of use.
+	// Whether a model's asset exists, without loading it.
+	static bool HasModel(const TSoftObjectPtr<UStaticMesh>& InModel);
+
+	// How much the wind moves a stage, 0..1: a seed in the ground not at all, the others by their WindResponse.
+	float GetWindResponse(int32 InStage) const { return InStage > 0 ? WindResponse : 0.f; }
+
+	// What every stage and the giant crop are drawn with, for loading it ahead of use.
 	void GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const;
 
 #if WITH_EDITOR
@@ -118,6 +129,14 @@ public:
 	// Ground into flour (Mill). Never made into preserves, which would beat the bread.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
 	bool bGrain = false;
+
+	// Nine ripe ones in a square can grow together into a giant one (GiantCrop).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	bool bCanBeGiant = false;
+
+	// The giant crop's own art, drawn at its real size. The ripe crop, made bigger, stands in for it.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crop")
+	TSoftObjectPtr<UStaticMesh> GiantModel;
 
 	// The water level the crop wants in the soil.
 	UPROPERTY(EditAnywhere, Category = "Crop")

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+#include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "Gifts.h"
 #include "VillageFriends.h"
@@ -22,6 +23,24 @@ struct FVillageOrder
 	int32 Reward = 0;
 	// The last day it can be filled.
 	int32 LastDay = 0;
+};
+
+
+// What was given to one of the seasons' collections so far (VillageCollections).
+USTRUCT()
+struct FVillageCollected
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	uint8 Season = 0;
+
+	// The crop's or item's id. Some crops are asked for in two seasons, so it takes both to name a part.
+	UPROPERTY()
+	FName Id;
+
+	UPROPERTY()
+	int32 Count = 0;
 };
 
 
@@ -67,6 +86,14 @@ struct CHILLFARMGAME_API FVillageLife
 	UPROPERTY()
 	int32 TicketDay = 0;
 
+	UPROPERTY()
+	TArray<FVillageCollected> Collected;
+
+	// The collections that are complete, one bit per season.
+	UPROPERTY()
+	int32 CollectionsDone = 0;
+
+	FFriendState GetFriend(int32 InVillager) const;
 	int32 GetHearts(int32 InVillager) const;
 	bool HasTalked(int32 InVillager, int32 InDay) const;
 	bool HasGiven(int32 InVillager, int32 InDay) const;
@@ -84,11 +111,16 @@ struct CHILLFARMGAME_API FVillageLife
 	// False when it was filled already.
 	bool Fill(int32 InSlot, int32 InDay);
 
+	int32 GetCollected(EFarmSeason InSeason, FName InId) const;
+	void AddCollected(EFarmSeason InSeason, FName InId, int32 InCount);
+
+	bool IsCollectionDone(EFarmSeason InSeason) const;
+	// Everyone in the village likes the farmer better for it. It does not use up the day's gift.
+	// False when it was done already.
+	bool CompleteCollection(EFarmSeason InSeason);
+
 	// The night that ends InDay: ignored friends drift away slowly.
 	void RunNight(int32 InDay);
-
-private:
-	FFriendState GetFriend(int32 InVillager) const;
 };
 
 

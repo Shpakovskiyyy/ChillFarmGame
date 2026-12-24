@@ -59,7 +59,7 @@ namespace FarmActions
 	// Leaves out tiles that do not allow the action or lie at another height, and stops when the can runs out.
 	CHILLFARMGAME_API TArray<FIntPoint> GetTiles(const UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTarget, const FIntPoint& InFacing);
 
-	// Harvests into the inventory, plants a carried seed, clears weeds, tills, waters, fills the can or hits a tree or rock, or spreads carried compost. Not done, and
+	// Harvests into the inventory, plants a carried seed, clears weeds, tills, waters, fills the can or hits a tree or rock, spreads carried compost or picks pests off. Not done, and
 	// nothing changed, when the target does not allow it. InFacing is GetFacing's; none works only the target.
 	CHILLFARMGAME_API FFarmActionResult Execute(UFarmerComponent& InFarmer, TileFarming::EFarmAction InAction, const FIntPoint& InTile, const FFarmToolSlot& InSlot,
 		const FIntPoint& InFacing = FIntPoint::ZeroValue);

@@ -15,6 +15,7 @@
 #include "FishingAbility.h"
 #include "FishType.h"
 #include "ItemType.h"
+#include "Nap.h"
 #include "PathSpeed.h"
 #include "SnowWalking.h"
 #include "PlaceableType.h"
@@ -163,6 +164,28 @@ void UFarmerComponent::RunNight(int32 InDay, UShippingSubsystem* InShipping, flo
 
 	// So a farm far from any water can still be watered.
 	RefillCan();
+}
+
+void UFarmerComponent::TakeNap(int32 InMinutes)
+{
+	auto* AbilitySystem = GetAbilitySystem();
+	if (!AbilitySystem) return;
+
+	// Like the night: the clock has jumped and the timers have not. A shorter effect is applied anew.
+	TArray<TPair<TSubclassOf<UFarmerEffect>, float>> Effects;
+	for (const auto& Handle : FarmerComponentPrivate::FindEffects(*AbilitySystem, nullptr))
+	{
+		const TSubclassOf<UFarmerEffect> Effect = AbilitySystem->GetActiveGameplayEffect(Handle)->Spec.Def->GetClass();
+		Effects.Emplace(Effect, GetEffectHoursLeft(Effect) - InMinutes / 60.f);
+	}
+	for (const auto& Pair : Effects)
+	{
+		RemoveEffects(Pair.Key);
+		if (Pair.Value > 0.f) ApplyEffect(Pair.Key, Pair.Value);
+	}
+
+	// The rule counts in full days' stamina, the farmer in shares of their own maximum.
+	ChangeEnergy(GetMaxEnergy() * Nap::Restore(0, InMinutes) / Stamina::Max);
 }
 
 const UCropType* UFarmerComponent::GetStartingSeedCrop() const
@@ -370,6 +393,7 @@ float UFarmerComponent::GetEnergyCost(TileFarming::EFarmAction InAction) const
 		case TileFarming::EFarmAction::Plant:
 		case TileFarming::EFarmAction::Fertilize: Base = PlantCost; break;
 		case TileFarming::EFarmAction::Pick:
+		case TileFarming::EFarmAction::ClearPests:
 		case TileFarming::EFarmAction::Harvest:
 		case TileFarming::EFarmAction::ClearWeeds: Base = HarvestCost; break;
 		case TileFarming::EFarmAction::Chop:
@@ -415,12 +439,14 @@ void UFarmerComponent::SetInSnow(float InCover, bool bInOnRoad)
 float UFarmerComponent::GetCarriedLoad() const
 {
 	auto Load = 0.f;
-	for (const auto& Stack : Inventory.GetStacks())
-	{
-		const auto Weight = Stack.Kind == EItemKind::Seed ? SeedWeight : Stack.Item ? Stack.Item->Weight : 1.f;
-		Load += Stack.Count * Weight;
-	}
+	for (const auto& Stack : Inventory.GetStacks()) Load += Stack.Count * GetItemWeight(Stack.GetKey());
 	return Load;
+}
+
+float UFarmerComponent::GetItemWeight(const FItemKey& InItem) const
+{
+	if (InItem.Kind == EItemKind::Seed) return SeedWeight;
+	return InItem.Item ? InItem.Item->Weight : 1.f;
 }
 
 void UFarmerComponent::UpdateLoad()

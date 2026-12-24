@@ -51,6 +51,7 @@ private:
 	bool FindView();
 	bool SpawnScene();
 	void SpawnBuildings() const;
+	void SpawnBridges() const;
 
 	// The rod in the farmer's hand and the float on the water.
 	void CastLine();

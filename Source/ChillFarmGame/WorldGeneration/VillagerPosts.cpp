@@ -214,6 +214,17 @@ namespace VillagePosts
 		return Posts;
 	}
 
+	TSet<FIntPoint> GetHousesInUse(const FVillagePlan& InPlan, TConstArrayView<FVillagerPost> InPosts)
+	{
+		TSet<FIntPoint> Houses;
+		for (const auto& Building : InPlan.Buildings)
+		{
+			if (Building.Kind != EVillageBuildingKind::House) continue;
+			if (InPosts.Contains(FVillagerPost{ true, GetDoorTile(Building) })) Houses.Add(Building.NW);
+		}
+		return Houses;
+	}
+
 	FVillageSpots FindSpots(const FVillagePlan& InPlan, const FTileGrid& InGrid)
 	{
 		using namespace VillagePostsPrivate;

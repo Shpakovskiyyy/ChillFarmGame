@@ -1,5 +1,8 @@
 #include "FarmerHudWidget.h"
 
+#include "DateText.h"
+#include "DayPhase.h"
+#include "FarmCalendar.h"
 #include "DayCycleSubsystem.h"
 #include "FarmerComponent.h"
 #include "PlaceableType.h"
@@ -163,13 +166,16 @@ int32 UFarmerHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 
 	const auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	const auto* Weather = GetWorld() ? GetWorld()->GetSubsystem<UWeatherSubsystem>() : nullptr;
+	// The date and the part of the day.
+	const auto DateNow = DayCycle ? FText::Format(LOCTEXT("DateAndPhase", "{0}   {1}"), FText::FromString(DateText::Format(DayCycle->GetDay())),
+		FText::FromString(DayPhase::Name(FarmCalendar::ToClockHour(DayCycle->GetTimeOfDay01())))) : FText::GetEmpty();
 	auto DayText = DayCycle
-		? FText::Format(LOCTEXT("DayAndMoney", "Day {0}   {1}g"), FText::AsNumber(DayCycle->GetDay()), FText::AsNumber(Farmer->GetMoney()))
+		? FText::Format(LOCTEXT("DayAndMoney", "{0}   {1}g"), DateNow, FText::AsNumber(Farmer->GetMoney()))
 		: FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(Farmer->GetMoney()));
 	if (DayCycle && Weather && Weather->HasSeed())
 	{
-		DayText = FText::Format(LOCTEXT("DayWeatherMoney", "Day {0}   {1}   {2}g"),
-			FText::AsNumber(DayCycle->GetDay()), WeatherRules::DescribeNow(Weather->GetNow()), FText::AsNumber(Farmer->GetMoney()));
+		DayText = FText::Format(LOCTEXT("DayWeatherMoney", "{0}   {1}   {2}g"),
+			DateNow, WeatherRules::DescribeNow(Weather->GetNow()), FText::AsNumber(Farmer->GetMoney()));
 	}
 	DayText = FText::Format(LOCTEXT("LevelAndDay", "Level {0}   {1}"), FText::AsNumber(Farmer->GetLevel()), DayText);
 	const auto EnergyText = FText::Format(LOCTEXT("Energy", "Energy {0} / {1}"),

@@ -120,6 +120,9 @@ public:
 	// (Stamina::GetMorningStamina). The bedtime is a clock hour; at DayEndHour the clock ran out on them and they
 	// wake up tired. Bound to the day cycle's OnNight at BeginPlay; tests call it directly.
 	void RunNight(int32 InDay, UShippingSubsystem* InShipping, float InBedHour = 22.f);
+	// A nap of this many minutes, once the clock has moved on by them (UDayCycleSubsystem::PassHours): it gives energy
+	// (Nap::Restore) and the effects run that much shorter.
+	void TakeNap(int32 InMinutes);
 	const FNightReport& GetLastNight() const { return LastNight; }
 	const FShippingPayout& GetLastNightPayout() const { return LastNight.Payout; }
 
@@ -142,6 +145,9 @@ public:
 	void SetOnPath(bool bInOnPath);
 	// Snow on the ground (0..1) slows the farmer down, except on a road (SnowWalking).
 	void SetInSnow(float InCover, bool bInOnRoad);
+	// What one of an item weighs in the backpack, in kilograms.
+	float GetItemWeight(const FItemKey& InItem) const;
+
 	// What the inventory weighs. Past half of CarryCapacity it slows the farmer down (CarryLoad::SpeedFor).
 	float GetCarriedLoad() const;
 	// CarryCapacity, more with a bigger backpack (BackpackUpgrade).

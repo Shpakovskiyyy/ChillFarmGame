@@ -2,7 +2,8 @@
 
 #include "CoreMinimal.h"
 
-// How far a crop leans in the wind, for the material later. Nothing in the game uses it yet.
+// How far a crop leans in the wind. Nothing in the game uses it: M_ToonProp bends crops by the wind itself
+// (UCropType::WindResponse, WindRules).
 namespace CropSway
 {
 	// Wind speed at or below which the strength is 0.

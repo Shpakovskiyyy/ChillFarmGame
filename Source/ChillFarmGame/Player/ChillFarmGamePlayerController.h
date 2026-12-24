@@ -22,13 +22,16 @@ class UInputMappingContext;
 class UInputAction;
 class UFarmerAttributeSet;
 class UFarmerComponent;
+class UEnhancedInputComponent;
 class UFarmerHudWidget;
+class UJournalWidget;
 class URadialMenuWidget;
 struct FFishingNews;
 struct FInputActionValue;
 struct FTileData;
 struct FStreamableHandle;
 enum class EFarmActionBlock : uint8;
+enum class EJournalPage : uint8;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogCFGPlayerController, Log, All);
 
@@ -59,6 +62,11 @@ public:
 	bool TapStation(AFarmStation& InStation);
 	// Does one station choice if the station is in reach, and says what happened.
 	bool UseStation(AFarmStation& InStation, const FStationOption& InOption);
+
+	// Pauses the game and opens the journal, or turns an open one to the page. Not while a wheel is open.
+	void OpenJournal(EJournalPage InPage);
+	void CloseJournal();
+	bool IsJournalOpen() const;
 
 protected:
 	AChillFarmGamePlayerController();
@@ -184,6 +192,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSoftClassPtr<UAimDotWidget> AimDotClass;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSoftClassPtr<UJournalWidget> JournalClass;
+
 	// Keeps the wheel widgets and the cursor effect loaded once BeginPlay has asked for them.
 	TSharedPtr<FStreamableHandle> UiAssetsHandle;
 
@@ -281,9 +292,19 @@ protected:
 
 	void HandleDayStarted(int32 InDay);
 
+	// The journal (ChillFarmGamePlayerControllerJournal.cpp).
+	void OnJournalToggled();
+	void OnJournalPage(const FInputActionValue& InValue);
+	void OnJournalClick();
+	void OnJournalScroll(const FInputActionValue& InValue);
+	void OnJournalMoveAcross(const FInputActionValue& InValue);
+	void OnJournalMoveDown(const FInputActionValue& InValue);
+
 	// The tile under the cursor, if there is one.
 	const FTileData* FindTileUnderCursor(FIntPoint& OutTile) const;
 	bool IsInReach(const FIntPoint& InTile) const;
+	// Counted from the nearest side of the station.
+	bool IsInReach(const AFarmStation& InStation) const;
 
 	void ShowMessage(const FText& InMessage) const;
 	// What to tell the player about an action the farmer cannot do now.
@@ -292,6 +313,8 @@ protected:
 private:
 	// Actions and a mapping context for the inputs that have no asset assigned.
 	void CreateFallbackInput();
+	void CreateJournalInput(UInputMappingContext& InContext);
+	void BindJournalInput(UEnhancedInputComponent& InInput);
 
 	void UpdateCameraInput();
 	bool CanAimAtWorld() const;
@@ -303,6 +326,7 @@ private:
 
 private:
 	static inline constexpr int32 WheelViewportZOrder = 10;
+	static inline constexpr int32 JournalViewportZOrder = 20;
 
 	FVector CachedDestination;
 	float FollowTime; // For how long it has been pressed
@@ -339,6 +363,31 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<URadialMenuWidget> TileWheel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UJournalWidget> Journal;
+
+	// Made at runtime: they have to work in the pause.
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalToggleAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalCloseAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalPageAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalClickAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalScrollAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalMoveAcrossAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JournalMoveDownAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<APlacingGhost> PlacingGhost;

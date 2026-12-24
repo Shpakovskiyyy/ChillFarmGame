@@ -18,4 +18,9 @@ namespace LampRules
 		if (InHour >= FullNightHour) return 1.f;
 		return FMath::Clamp(InHour - DuskFadeStartHour, 0.f, 1.f);
 	}
+
+	float GetBrightness(float InHour, float InNight)
+	{
+		return FMath::Max(GetBrightness(InHour), FMath::Clamp(InNight, 0.f, 1.f));
+	}
 }

@@ -20,6 +20,6 @@ namespace MoneyText
 		} while (Remaining != 0);
 		Grouped.ReverseString();
 
-		return FString::Printf(TEXT("%s%s g"), InAmount < 0 ? TEXT("-") : TEXT(""), *Grouped);
+		return FString::Printf(TEXT("%s%s"), InAmount < 0 ? TEXT("-") : TEXT(""), *Grouped);
 	}
 }

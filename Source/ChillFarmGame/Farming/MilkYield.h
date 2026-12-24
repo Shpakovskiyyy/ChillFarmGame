@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 
-// How many litres of milk an animal gives in a day. A pure rule: it only reads its inputs, never
-// touches the world, and nothing in the game calls it yet.
+// How many litres of milk an animal gives in a day (FAnimalYard). A pure rule: it only reads its inputs and never
+// touches the world.
 namespace MilkYield
 {
 	// Litres a fed animal gives with no hearts and no brushing.

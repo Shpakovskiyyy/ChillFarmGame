@@ -1,6 +1,8 @@
 #include "MenuFarm.h"
 
 #include "AnimalSubsystem.h"
+#include "Bridge.h"
+#include "BridgeSubsystem.h"
 #include "CropGrowth.h"
 #include "CropSubsystem.h"
 #include "DayCycleSubsystem.h"
@@ -145,9 +147,11 @@ bool AMenuFarm::FindView()
 	Focus = Save->PlayerTransform.GetLocation();
 
 	auto Ground = FMenuFarmGround{ Grid };
-	for (const auto& [Tile, Crop] : GetWorld()->GetSubsystem<UCropSubsystem>()->GetCrops())
+	const auto* Crops = GetWorld()->GetSubsystem<UCropSubsystem>();
+	for (const auto& [Tile, Crop] : Crops->GetCrops())
 	{
 		if (!Crop.Type) continue;
+		if (Crops->FindGiant(Tile)) Ground.Giants.Add(Tile);
 		Ground.Crops.Add(Tile, CropGrowth::IsRipe(Crop.State, *Crop.Type));
 		Ground.Sights.Add(Tile);
 	}
@@ -157,12 +161,27 @@ bool AMenuFarm::FindView()
 	{
 		for (const auto& Building : Village.Buildings) Ground.Sights.Add(Building.NW + Building.Size / 2);
 	}
+	for (const auto& Saved : Save->Land.Bridges)
+	{
+		const FBridgeSite Site{ Saved.First, Saved.Along, Saved.Length };
+		Ground.Bridges.Append(Site.GetBankTiles());
+		Ground.Bridges.Append(Site.GetWaterTiles());
+		Ground.Sights.Add(Saved.First);
+		Ground.Sights.Add(Site.GetFarBank());
+	}
 	if (const auto* Revert = GetWorld()->GetSubsystem<UFarmlandRevertSubsystem>()) Ground.Weeds.Append(Revert->GetWeedyTiles());
+	// Its rails hide the farmer's legs like weeds do.
+	Ground.Weeds.Append(Ground.Bridges);
 	const auto* Weather = GetWorld()->GetSubsystem<UWeatherSubsystem>();
 	Ground.bRaining = Weather && Weather->HasSeed() && Weather->GetNow().bRaining;
 
 	const auto Found = MenuFarmRules::FindView(Ground, Layout.WorldToTile(Focus));
 	if (Found) View = *Found;
+	if (Found && !Ground.Giants.IsEmpty())
+	{
+		UE_LOG(LogMenuFarm, Log, TEXT("Giant crops cover %d tiles, %s"), Ground.Giants.Num(),
+			MenuFarmRules::IsClear(Ground, View.Tile, View.Yaw) ? TEXT("none before the farmer") : TEXT("some before the farmer"));
+	}
 	return Found.IsSet();
 }
 
@@ -297,10 +316,33 @@ void AMenuFarm::SpawnBuildings() const
 		Village->Build(Plan, Saved.bHome);
 	}
 
+	SpawnBridges();
 	if (auto* Animals = World->GetSubsystem<UAnimalSubsystem>()) Animals->StartActors();
-	UE_LOG(LogMenuFarm, Log, TEXT("On the land: %d crops, %d placed things, %d stations, %d villages"),
+	UE_LOG(LogMenuFarm, Log, TEXT("On the land: %d crops, %d placed things, %d stations, %d villages, %d bridges"),
 		World->GetSubsystem<UCropSubsystem>()->NumCrops(), World->GetSubsystem<UPlaceableSubsystem>()->GetThings().Num(),
-		Save->Land.Stations.Num(), Save->Land.Villages.Num());
+		Save->Land.Stations.Num(), Save->Land.Villages.Num(), Save->Land.Bridges.Num());
+}
+
+void AMenuFarm::SpawnBridges() const
+{
+	auto* World = GetWorld();
+	auto* BridgeWorld = World->GetSubsystem<UBridgeSubsystem>();
+	if (!BridgeWorld) return;
+
+	TArray<FBridgeSite> Sites;
+	TArray<FIntPoint> Repaired;
+	for (const auto& Saved : Save->Land.Bridges)
+	{
+		Sites.Add({ Saved.First, Saved.Along, Saved.Length });
+		if (Saved.bRepaired) Repaired.Add(Saved.First);
+	}
+	BridgeWorld->Show(Sites, Repaired);
+
+	const auto& Grid = World->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	for (int32 Index = 0; Index < Sites.Num(); ++Index)
+	{
+		if (auto* Bridge = World->SpawnActor<ABridge>()) Bridge->Build(Sites[Index], Index, Grid);
+	}
 }
 
 void AMenuFarm::RemoveMenuSky() const

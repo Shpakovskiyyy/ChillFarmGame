@@ -6,6 +6,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "BridgePlan.h"
+#include "BridgeSubsystem.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
@@ -46,14 +48,14 @@ namespace MenuFarmSpecPrivate
 	}
 }
 
-using namespace MenuFarmSpecPrivate;
-
 
 BEGIN_DEFINE_SPEC(FMenuFarmSpec, "ChillFarmGame.UI.MenuFarm", TileTestUtils::SpecFlags)
 END_DEFINE_SPEC(FMenuFarmSpec)
 
 void FMenuFarmSpec::Define()
 {
+	using namespace MenuFarmSpecPrivate;
+
 	Describe("The saved land", [this]()
 	{
 		It("takes whole chunks around the player, cut off at the map's edges", [this]()
@@ -300,6 +302,60 @@ void FMenuFarmSpec::Define()
 				for (int32 X = -40; X <= 40; ++X) Ground.Weeds.Add(Middle + FIntPoint(X, Y));
 			}
 			TestTrue(TEXT("Shown all the same"), MenuFarmRules::FindView(Ground, Middle).IsSet());
+		});
+
+		It("keeps giant crops from before the farmer, unless they are everywhere", [this]()
+		{
+			const auto Grid = MakeMeadow();
+			auto Ground = FMenuFarmGround{ Grid };
+
+			// Left of the line from the camera to the farmer, past the signpost: only a tall crop is in the way there.
+			for (int32 Y = -1; Y <= 1; ++Y)
+			{
+				for (int32 X = -1; X <= 1; ++X) Ground.Crops.Add(Middle + FIntPoint(X - 2, Y - 3), true);
+			}
+			TestTrue(TEXT("Low crops"), MenuFarmRules::IsClear(Ground, Middle, 0.0));
+			for (const auto& Pair : Ground.Crops) Ground.Giants.Add(Pair.Key);
+			TestFalse(TEXT("A giant"), MenuFarmRules::IsClear(Ground, Middle, 0.0));
+			TestTrue(TEXT("The giant behind the camera"), MenuFarmRules::IsClear(Ground, Middle, 90.0) || MenuFarmRules::IsClear(Ground, Middle, 180.0));
+
+			const auto View = MenuFarmRules::FindView(Ground, Middle);
+			TestTrue(TEXT("A free view"), View.IsSet() && MenuFarmRules::IsClear(Ground, View->Tile, View->Yaw));
+
+			Ground.Crops.Reset();
+			for (int32 Index = 0; Index < Grid.GetLayout().NumTiles(); ++Index) Ground.Giants.Add(Grid.GetLayout().ToTile(Index));
+			TestTrue(TEXT("Still a picture"), MenuFarmRules::FindView(Ground, Middle).IsSet());
+		});
+
+		It("neither stands on a bridge's banks nor fishes under it", [this]()
+		{
+			auto Grid = MakeMeadow();
+			for (int32 X = 0; X < FieldSide; ++X)
+			{
+				for (int32 Y = 0; Y < 4; ++Y) Grid.ApplyMutation(FIntPoint(X, Middle.Y + 1 + Y), FTileMutation().SetType(ETileType::Water));
+			}
+			const FBridgeSite Site{ Middle, FIntPoint(0, 1), 4 };
+			auto Ground = FMenuFarmGround{ Grid };
+			Ground.Bridges.Append(Site.GetBankTiles());
+			Ground.Bridges.Append(Site.GetWaterTiles());
+			Ground.Weeds = Ground.Bridges;
+
+			TestFalse(TEXT("On the bank"), MenuFarmRules::CanStand(Ground, Middle));
+			const auto View = MenuFarmRules::FindView(Ground, Middle);
+			if (!TestTrue(TEXT("Found"), View.IsSet())) return;
+			TestFalse(TEXT("Beside the bridge"), Ground.Bridges.Contains(View->Tile));
+			TestFalse(TEXT("Not into it"), Ground.Bridges.Contains(View->Tile + View->Look));
+			if (View->Activity != EMenuActivity::Shore) return;
+			TestFalse(TEXT("Nor the float"), Ground.Bridges.Contains(MenuFarmRules::GetCastTile(Grid, View->Tile, View->Look, View->Yaw)));
+		});
+
+		It("shows the bridges it is given, repaired or not", [this]()
+		{
+			auto* Bridges = NewObject<UBridgeSubsystem>();
+			Bridges->Show({ { FIntPoint(3, 4), FIntPoint(1, 0), 2 }, { FIntPoint(9, 4), FIntPoint(0, 1), 3 } }, { FIntPoint(9, 4), FIntPoint(1, 1) });
+			TestFalse(TEXT("The first is broken"), Bridges->IsRepaired(0));
+			TestTrue(TEXT("The second is repaired"), Bridges->IsRepaired(1));
+			TestEq(*this, TEXT("No other"), Bridges->GetRepaired().Num(), 1);
 		});
 
 		It("fishes from the bank with the most open water before it", [this]()

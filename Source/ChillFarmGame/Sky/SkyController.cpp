@@ -2,9 +2,12 @@
 
 #include "DayCycleSubsystem.h"
 #include "FarmCalendar.h"
+#include "SeasonColors.h"
 #include "SkyLookData.h"
+#include "SkyMoodComponent.h"
 #include "SnowRules.h"
 #include "SnowTrailComponent.h"
+#include "ThunderDelay.h"
 #include "TileWorldSubsystem.h"
 #include "WeatherSubsystem.h"
 #include "WindGustComponent.h"
@@ -28,6 +31,7 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "MaterialShared.h"
@@ -44,6 +48,24 @@ namespace SkyControllerPrivate
 		TEXT("CFG.Snow.Force"),
 		-1.f,
 		TEXT("Debug: override snow cover. -1 follows the weather, 0..1 sets the amount."));
+
+	TAutoConsoleVariable<int32> CVarMoodForce(
+		TEXT("CFG.Mood.Force"),
+		0,
+		TEXT("Debug: 1 shows all of the fog, dew, fireflies, leaves, butterflies, northern lights and rainbow at once, whatever the season and hour."));
+
+	// How far away lightning strikes, in metres: the thunder follows after 0.8 to 3 seconds.
+	constexpr float NearestStrike = 275.f;
+	constexpr float FarthestStrike = 1030.f;
+
+	// The lights' dome is this much smaller, so the sky never covers it.
+	constexpr double LightsScale = 0.98;
+
+	// Seconds the northern lights and the rainbow take to come or go.
+	constexpr float LightsFadeSeconds = 20.f;
+
+	// Full fog turns the haze and the horizon this far to grey.
+	constexpr float FogPaleness = 0.6f;
 
 	FAutoConsoleCommandWithWorld ReportCommand(
 		TEXT("CFG.Sky.Report"),
@@ -131,12 +153,9 @@ namespace SkyControllerPrivate
 	constexpr int32 SunForwardShadingPriority = 1;
 	constexpr int32 MoonForwardShadingPriority = 0;
 
-	// Lightning: extra sun at the strike, how fast the flash fades (it is gone within a few frames),
-	// and how long the thunder takes to arrive.
+	// Lightning: extra sun at the strike and how fast the flash fades (it is gone within a few frames).
 	constexpr float FlashSunLux = 20.f;
 	constexpr float FlashFadePerSecond = 18.f;
-	constexpr float ThunderDelayMin = 0.8f;
-	constexpr float ThunderDelayMax = 3.f;
 
 	// Screen slant of the rain streaks per unit of cross wind.
 	constexpr float RainSlantPerWind = 0.12f;
@@ -169,6 +188,8 @@ ASkyController::ASkyController()
 	Moon->bAtmosphereSunLight = true;
 	Moon->AtmosphereSunLightIndex = SkyControllerPrivate::MoonAtmosphereIndex;
 	Moon->ForwardShadingPriority = SkyControllerPrivate::MoonForwardShadingPriority;
+	// The toon bands draw no highlights, and one on the ground would darken a lamp's warm pool.
+	Moon->SetSpecularScale(0.f);
 	Moon->SetIntensity(0.f);
 
 	Dome = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Dome"));
@@ -183,8 +204,20 @@ ASkyController::ASkyController()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> DomeMesh(TEXT("/Game/ChillFarmGame/Rendering/SM_SkyDome.SM_SkyDome"));
 	if (DomeMesh.Succeeded()) Dome->SetStaticMesh(DomeMesh.Object);
 
+	Lights = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Lights"));
+	Lights->SetupAttachment(Dome);
+	Lights->SetRelativeScale3D(FVector(SkyControllerPrivate::LightsScale));
+	Lights->SetMobility(EComponentMobility::Movable);
+	Lights->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Lights->SetCastShadow(false);
+	Lights->bAffectDistanceFieldLighting = false;
+	Lights->SetGenerateOverlapEvents(false);
+	Lights->SetVisibility(false);
+	if (DomeMesh.Succeeded()) Lights->SetStaticMesh(DomeMesh.Object);
+
 	Gusts = CreateDefaultSubobject<UWindGustComponent>(TEXT("Gusts"));
 	SnowTrail = CreateDefaultSubobject<USnowTrailComponent>(TEXT("SnowTrail"));
+	Mood = CreateDefaultSubobject<USkyMoodComponent>(TEXT("Mood"));
 
 	Exposure = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Exposure"));
 	Exposure->SetupAttachment(Root);
@@ -233,6 +266,12 @@ void ASkyController::BeginPlay()
 	Super::BeginPlay();
 	if (auto* Wind = GetWorld()->GetSubsystem<UWindSubsystem>()) Wind->SetLook(&GetLook());
 	FindLevelActors();
+	if (auto* Material = LightsMaterial.LoadSynchronous())
+	{
+		LightsInstance = UMaterialInstanceDynamic::Create(Material, this);
+		Lights->SetMaterial(0, LightsInstance);
+	}
+	else UE_LOG(LogCFGSky, Warning, TEXT("No sky lights material (run -run=MoodSetup): no northern lights and no rainbow."));
 	Apply(0.f);
 	UpdateDome();
 	if (!ThunderSound.IsNull()) ThunderSoundHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(ThunderSound.ToSoftObjectPath());
@@ -368,14 +407,50 @@ ASkyController::FSkyWeather ASkyController::GetSkyWeather(float InClockHour) con
 	return Weather;
 }
 
+FSkyMood ASkyController::GetMood(const FSkyTime& InTime, const FSkyWeather& InWeather) const
+{
+	if (SkyControllerPrivate::CVarMoodForce.GetValueOnGameThread() != 0)
+	{
+		return { 1.f, 1.f, SkyMood::MaxFireflies, SkyMood::MaxLeaves, SkyMood::MaxButterflies, 1.f, 1.f };
+	}
+
+	FSkyMoodSources Sources;
+	Sources.Season = InTime.Season;
+	Sources.DayOfSeason = FarmCalendar::GetDayOfSeason(InTime.Day);
+	Sources.ClockHour = InTime.ClockHour;
+	Sources.Night = SkyMath::GetNightAmount(InTime);
+	Sources.bRaining = InWeather.Now.bRaining;
+	Sources.SnowCover = InWeather.SnowCover;
+	const auto* WeatherSystem = GetWorld()->GetSubsystem<UWeatherSubsystem>();
+	if (WeatherSystem && WeatherSystem->HasSeed())
+	{
+		Sources.bRainedYesterday = WeatherRules::IsWet(WeatherSystem->GetYesterday().Type);
+		Sources.Temperature = WeatherSystem->GetTemperature();
+		Sources.Yesterday = WeatherSystem->GetYesterday().Type;
+		Sources.Today = WeatherSystem->GetToday().Type;
+		Sources.bClearSky = InWeather.Now.To == EWeatherType::Clear && !InWeather.Now.bRaining;
+	}
+	return SkyMood::Get(Sources);
+}
+
 void ASkyController::Apply(float InDeltaSeconds)
 {
 	const auto* World = GetWorld();
 	if (!World || !World->GetSubsystem<UWindSubsystem>()) AdvancePreviewWind(InDeltaSeconds);
 
 	const auto Time = GetSkyTime();
-	const auto Weather = GetSkyWeather(Time.ClockHour);
-	const auto WeatherLook = GetLook().GetWeatherLook(Weather.Now);
+	auto Weather = GetSkyWeather(Time.ClockHour);
+	auto WeatherLook = GetLook().GetWeatherLook(Weather.Now);
+
+	// The preview in the editor stays plain weather.
+	if (World && World->IsGameWorld())
+	{
+		const auto MoodNow = GetMood(Time, Weather);
+		Weather.Wetness = FMath::Max(Weather.Wetness, MoodNow.Dew * SkyMood::DewWetness);
+		WeatherLook.FogPaleness = FMath::Max(WeatherLook.FogPaleness, MoodNow.Fog * SkyControllerPrivate::FogPaleness);
+		Mood->Show(MoodNow, InDeltaSeconds);
+		ShowLights(Time, MoodNow, InDeltaSeconds);
+	}
 
 	auto Sample = GetLook().Sample(Time);
 	USkyLookData::ApplyWeather(Sample, WeatherLook);
@@ -387,7 +462,40 @@ void ASkyController::Apply(float InDeltaSeconds)
 
 	ApplyLights(Time, Sample);
 	ApplyParameters(Time, Sample, Weather, WeatherLook);
-	ApplyGroundParameters(Weather, InDeltaSeconds);
+	ApplyGroundParameters(Time, Weather, InDeltaSeconds);
+}
+
+void ASkyController::ShowLights(const FSkyTime& InTime, const FSkyMood& InMood, float InDeltaSeconds)
+{
+	using namespace SkyControllerPrivate;
+
+	if (!LightsInstance) return;
+	LightsSeconds += InDeltaSeconds;
+	ShownAurora = FMath::FInterpConstantTo(ShownAurora, InMood.Aurora, InDeltaSeconds, 1.f / LightsFadeSeconds);
+	ShownRainbow = FMath::FInterpConstantTo(ShownRainbow, InMood.Rainbow, InDeltaSeconds, 1.f / LightsFadeSeconds);
+
+	// After a night's sleep or a load there is nothing to fade from.
+	if (LightsDay != InTime.Day)
+	{
+		LightsDay = InTime.Day;
+		ShownAurora = InMood.Aurora;
+		ShownRainbow = InMood.Rainbow;
+	}
+
+	const auto bShow = ShownAurora > 0.f || ShownRainbow > 0.f;
+	if (Lights->IsVisible() != bShow) Lights->SetVisibility(bShow);
+	if (!bShow) return;
+
+	LightsInstance->SetVectorParameterValue(SkyLightParameters::Aurora, FLinearColor(ShownAurora, LightsSeconds, 0.f, 0.f));
+	FLinearColor Rainbow(FVector3f(InTime.SunDirection));
+	Rainbow.A = ShownRainbow;
+	LightsInstance->SetVectorParameterValue(SkyLightParameters::Rainbow, Rainbow);
+}
+
+FString ASkyController::DescribeLights() const
+{
+	if (!LightsInstance) return TEXT("no material");
+	return FString::Printf(TEXT("aurora %.2f, rainbow %.2f"), ShownAurora, ShownRainbow);
 }
 
 void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMinute)
@@ -425,7 +533,7 @@ void ASkyController::UpdateLightning(float InDeltaSeconds, float InStrikesPerMin
 	if (!(NextStrikeSeconds <= 0.f)) return;
 
 	Flash = 1.f;
-	ThunderSeconds = FMath::FRandRange(ThunderDelayMin, ThunderDelayMax);
+	ThunderSeconds = ThunderDelay::Seconds(FMath::FRandRange(NearestStrike, FarthestStrike));
 	NextStrikeSeconds = FMath::FRandRange(MinStrikeGapMultiplier, MaxStrikeGapMultiplier) * MeanGap;
 }
 
@@ -504,7 +612,7 @@ void ASkyController::ApplyParameters(const FSkyTime& InTime, const FSkyLookSampl
 	ApplyWindParameters();
 }
 
-void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather, float InDeltaSeconds) const
+void ASkyController::ApplyGroundParameters(const FSkyTime& InTime, const FSkyWeather& InWeather, float InDeltaSeconds) const
 {
 	auto* Instance = GetWorldInstance();
 	if (!Instance) return;
@@ -525,6 +633,10 @@ void ASkyController::ApplyGroundParameters(const FSkyWeather& InWeather, float I
 	const auto ForcedSnow = SkyControllerPrivate::CVarSnowForce.GetValueOnGameThread();
 	const auto SnowCover = ForcedSnow >= 0.f ? FMath::Min(ForcedSnow, 1.f) : InWeather.SnowCover;
 	Instance->SetVectorParameterValue(WorldParameters::Snow, FLinearColor(SnowCover, 0.f, 0.f, 0.f));
+
+	const auto Season = SeasonColors::GetForDay(InTime.Day);
+	Instance->SetVectorParameterValue(WorldParameters::SeasonGrass, Season.Grass);
+	Instance->SetVectorParameterValue(WorldParameters::SeasonLeaves, Season.Leaves);
 
 	const auto Window = GetWorld()->IsGameWorld()
 		? SnowTrail->UpdateTrail(InDeltaSeconds, SnowCover, InWeather.Now.To == EWeatherType::Snow)

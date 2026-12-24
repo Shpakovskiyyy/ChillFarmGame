@@ -89,6 +89,9 @@ public:
 	// The terrain's colours, read from the tile materials' colour parameter (UTerrainSettings::ColorParameter).
 	FTileTerrainPalette MakeTerrainPalette() const;
 
+	// Water a character may be on, because a bridge stands over it: it gets no invisible walls. Forgotten with the map.
+	void SetOpenWater(TSet<FIntPoint> InTiles);
+
 	// Starts loading the tile meshes and materials in the background (the visual set points at them
 	// with soft references). The world generator calls it before it generates, so the art loads while
 	// the generation passes run and is in memory by the time the chunks are built. Building never waits
@@ -219,6 +222,8 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FIntPoint, TObjectPtr<UProceduralMeshComponent>> FarPatches;
+
+	TSet<FIntPoint> OpenWater;
 
 	TSet<FIntPoint> DirtyFarPatches;
 	bool bRegions = false;

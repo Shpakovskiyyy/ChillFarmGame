@@ -94,6 +94,7 @@ UAnimSequenceBase* UFarmerAnimInstance::GetActionAnim(TileFarming::EFarmAction I
 	switch (InAction)
 	{
 		case TileFarming::EFarmAction::Pick:
+		case TileFarming::EFarmAction::ClearPests:
 		case TileFarming::EFarmAction::Harvest:
 		case TileFarming::EFarmAction::ClearWeeds: return HarvestAnim;
 		case TileFarming::EFarmAction::Till:

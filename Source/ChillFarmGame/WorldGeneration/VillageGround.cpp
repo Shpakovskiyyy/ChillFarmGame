@@ -68,4 +68,17 @@ namespace VillageGround
 		}
 		return Result;
 	}
+
+	TSet<FIntPoint> GetClearing(TConstArrayView<FVillageBuilding> InBuildings, const FIntPoint& InMapSize, int32 InTiles)
+	{
+		TSet<FIntPoint> Result;
+		for (const auto& Building : InBuildings)
+		{
+			for (int32 Y = -InTiles; Y < Building.Size.Y + InTiles; ++Y)
+			{
+				for (int32 X = -InTiles; X < Building.Size.X + InTiles; ++X) KeepTile(Result, Building.NW + FIntPoint(X, Y), InMapSize);
+			}
+		}
+		return Result;
+	}
 }
