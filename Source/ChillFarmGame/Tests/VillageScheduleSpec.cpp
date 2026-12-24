@@ -88,9 +88,20 @@ void FVillageScheduleSpec::Define()
 		TestEq(*this, TEXT("Keeper day 38 at 10"), VillageSchedule::GetPlace(0, 38, 10.f, false, FShopHours()), VillageSchedule::EVillagerLocation::Work);
 	});
 
+	It("Those without a shop work on dry days and stay in when it rains", [this]()
+	{
+		for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager)
+		{
+			const auto Rainy = Villager < VillageSchedule::ShopkeeperCount ? VillageSchedule::EVillagerLocation::Work : VillageSchedule::EVillagerLocation::Home;
+			TestEq(*this, TEXT("10, dry"), VillageSchedule::GetPlace(Villager, 2, 10.f, false, FShopHours()), VillageSchedule::EVillagerLocation::Work);
+			TestEq(*this, TEXT("10, raining"), VillageSchedule::GetPlace(Villager, 2, 10.f, true, FShopHours()), Rainy);
+			TestEq(*this, TEXT("12, raining"), VillageSchedule::GetPlace(Villager, 2, 12.f, true, FShopHours()), Rainy);
+		}
+	});
+
 	It("InSquare on day 2 at 12", [this]()
 	{
-		const TArray<int32> DryAll = { 0, 1, 2 };
+		const TArray<int32> DryAll = { 0, 1, 2, 3, 4, 5 };
 		const TArray<int32> RainingNone = {};
 		CheckList(*this, TEXT("day 2, 12, dry"), VillageSchedule::InSquare(2, 12.f, false), DryAll);
 		CheckList(*this, TEXT("day 2, 12, raining"), VillageSchedule::InSquare(2, 12.f, true), RainingNone);

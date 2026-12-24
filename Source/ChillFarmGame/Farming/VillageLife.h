@@ -2,9 +2,13 @@
 
 #include "CoreMinimal.h"
 
+#include "FarmCalendar.h"
 #include "FarmInventory.h"
 #include "Gifts.h"
 #include "VillageFriends.h"
+#include "VillageMemory.h"
+#include "VillageStories.h"
+#include "VillagerTalk.h"
 
 #include "VillageLife.generated.h"
 
@@ -22,9 +26,27 @@ struct FVillageOrder
 };
 
 
+// What was given to one of the seasons' collections so far (VillageCollections).
+USTRUCT()
+struct FVillageCollected
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	uint8 Season = 0;
+
+	// The crop's or item's id. Some crops are asked for in two seasons, so it takes both to name a part.
+	UPROPERTY()
+	FName Id;
+
+	UPROPERTY()
+	int32 Count = 0;
+};
+
+
 // What the farmer has done in the village they live near: friendships, orders filled, money given. Saved as it is.
 //
-// Only that village's three people can be befriended (0 Keeper, 1 SeedSeller, 2 Blacksmith, as in VillageSchedule).
+// Only that village's people can be befriended, numbered as in VillageSchedule.
 // Everything else about the village follows from the seed and the day (VillageLife).
 USTRUCT()
 struct CHILLFARMGAME_API FVillageLife
@@ -33,6 +55,18 @@ struct CHILLFARMGAME_API FVillageLife
 
 	UPROPERTY()
 	FVillageFriendsSave Friends;
+
+	// What the villagers have said (VillagerTalk).
+	UPROPERTY()
+	TArray<FVillagerHeard> Heard;
+
+	// What the farmer did and the villagers remember (VillageMemory).
+	UPROPERTY()
+	TArray<FVillageDeed> Deeds;
+
+	// The stories so far, the one that is running last (VillageStories).
+	UPROPERTY()
+	TArray<FVillageStoryRecord> Stories;
 
 	// For filled orders. Donations count on top (GetReputation).
 	UPROPERTY()
@@ -52,6 +86,14 @@ struct CHILLFARMGAME_API FVillageLife
 	UPROPERTY()
 	int32 TicketDay = 0;
 
+	UPROPERTY()
+	TArray<FVillageCollected> Collected;
+
+	// The collections that are complete, one bit per season.
+	UPROPERTY()
+	int32 CollectionsDone = 0;
+
+	FFriendState GetFriend(int32 InVillager) const;
 	int32 GetHearts(int32 InVillager) const;
 	bool HasTalked(int32 InVillager, int32 InDay) const;
 	bool HasGiven(int32 InVillager, int32 InDay) const;
@@ -59,6 +101,8 @@ struct CHILLFARMGAME_API FVillageLife
 	// Each once a day per villager.
 	FFriendEvent Talk(int32 InVillager, int32 InDay);
 	FFriendEvent Gift(int32 InVillager, EGiftTaste InTaste, int32 InDay);
+	// For what is neither a talk nor a gift. It uses up neither.
+	void AddFriendPoints(int32 InVillager, int32 InPoints);
 
 	int32 GetReputation() const;
 	int32 GetRank() const;
@@ -67,11 +111,16 @@ struct CHILLFARMGAME_API FVillageLife
 	// False when it was filled already.
 	bool Fill(int32 InSlot, int32 InDay);
 
+	int32 GetCollected(EFarmSeason InSeason, FName InId) const;
+	void AddCollected(EFarmSeason InSeason, FName InId, int32 InCount);
+
+	bool IsCollectionDone(EFarmSeason InSeason) const;
+	// Everyone in the village likes the farmer better for it. It does not use up the day's gift.
+	// False when it was done already.
+	bool CompleteCollection(EFarmSeason InSeason);
+
 	// The night that ends InDay: ignored friends drift away slowly.
 	void RunNight(int32 InDay);
-
-private:
-	FFriendState GetFriend(int32 InVillager) const;
 };
 
 

@@ -111,6 +111,49 @@ void FFieldSpec::Define()
 			for (const auto& Pair : Book.Companions) TestTrue(TEXT("A pair of crops there are"), Book.FindCrop(Pair.A) && Book.FindCrop(Pair.B));
 			TestTrue(TEXT("The first grows in spring"), Book.Crops[0]->GrowsIn(EFarmSeason::Spring));
 		});
+
+		It("names a model for every stage, and a giant one for the crops that can be", [this]()
+		{
+			for (const UCropType* Crop : UCropBook::Get().Crops)
+			{
+				const auto Name = Crop->GetName();
+				const TArray<FString> Models = { TEXT("SM_Seeds"), TEXT("SM_") + Name + TEXT("_Sprout"), TEXT("SM_") + Name + TEXT("_Young"), TEXT("SM_") + Name };
+				for (int32 Stage = 0; Stage < Models.Num(); ++Stage) TestEq(*this, Name, Crop->Stages[Stage].Model.GetAssetName(), Models[Stage]);
+				TestEq(*this, Name + TEXT(": giant"), Crop->GiantModel.GetAssetName(), Crop->bCanBeGiant ? TEXT("SM_Giant") + Name : FString());
+			}
+		});
+
+		It("keeps the seed still in the wind", [this]()
+		{
+			for (const UCropType* Crop : UCropBook::Get().Crops)
+			{
+				TestEqual(Crop->GetName() + TEXT(": seed"), Crop->GetWindResponse(0), 0.f);
+				TestEqual(Crop->GetName() + TEXT(": ripe"), Crop->GetWindResponse(Crop->GetLastStage()), Crop->WindResponse);
+				TestTrue(Crop->GetName() + TEXT(": moves"), Crop->WindResponse > 0.f && Crop->WindResponse <= 1.f);
+			}
+		});
+
+		It("loads a model instead of its stand-in only when the model is there", [this]()
+		{
+			const TSoftObjectPtr<UStaticMesh> There(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube")));
+			const TSoftObjectPtr<UStaticMesh> Missing(FSoftObjectPath(TEXT("/Game/ChillFarmGame/Crops/SM_NoSuchCrop.SM_NoSuchCrop")));
+			const TSoftObjectPtr<UStaticMesh> StandIn(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+			auto* Crop = NewObject<UCropType>();
+			Crop->Stages.SetNum(1);
+			Crop->Stages[0].Mesh = StandIn;
+			auto GetPaths = [Crop]()
+			{
+				TArray<FSoftObjectPath> Paths;
+				Crop->GetAssetPaths(Paths);
+				return Paths;
+			};
+
+			Crop->Stages[0].Model = Missing;
+			Crop->GiantModel = Missing;
+			TestTrue(TEXT("The stand-in"), GetPaths() == TArray<FSoftObjectPath>{ StandIn.ToSoftObjectPath() });
+			Crop->Stages[0].Model = There;
+			TestTrue(TEXT("The model"), GetPaths() == TArray<FSoftObjectPath>{ There.ToSoftObjectPath() });
+		});
 	});
 
 	Describe("Growth", [this]()
@@ -309,6 +352,39 @@ void FFieldSpec::Define()
 			TestTrue(TEXT("Not by a tap"), TileFarming::ChooseAction(Full, Input) != EFarmAction::Fertilize);
 		});
 
+		It("digs up a growing crop from the wheel only, and the field can be planted again", [this]()
+		{
+			using TileFarming::EFarmAction;
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			auto* Crops = Test.World->GetSubsystem<UCropSubsystem>();
+			Tiles->SetGrid(MakeGrid({ TEXT("F") }));
+			const FIntPoint Tile(0, 0);
+			const auto Hoe = FFarmToolSlot::MakeTool(EFarmTool::Hoe);
+			auto* Type = MakeFieldCrop(5);
+
+			TestFalse(TEXT("Nothing to dig up"), Test.Farmer->DoFarmAction(EFarmAction::DigUp, Tile, Hoe).bDone);
+			Crops->Plant(Tile, *Type);
+			const float Before = Test.Farmer->GetEnergy();
+			TestTrue(TEXT("Done"), Test.Farmer->DoFarmAction(EFarmAction::DigUp, Tile, Hoe).bDone);
+			TestFalse(TEXT("Gone"), Crops->HasCrop(Tile));
+			TestEqual(TEXT("Costs as much as tilling"), Test.Farmer->GetEnergy(), Before - Test.Farmer->GetEnergyCost(EFarmAction::Till));
+			TestEq(*this, TEXT("The seed is lost"), Test.Farmer->GetInventory().Count(EItemKind::Seed, Type), 0);
+			TestEq(*this, TEXT("Still a field"), Tiles->GetGrid().GetTile(Tile).Type, ETileType::Farmland);
+			TestTrue(TEXT("Planted again"), Crops->Plant(Tile, *Type));
+
+			FTileData Full;
+			Full.Type = ETileType::Farmland;
+			Full.Water = 100;
+			TileFarming::FFarmActionInput Input;
+			Input.bHasCrop = true;
+			TestTrue(TEXT("On the wheel"), TileFarming::GetAllowedActions(Full, Input).Contains(EFarmAction::DigUp));
+			TestEq(*this, TEXT("Not by a tap"), TileFarming::ChooseAction(Full, Input), EFarmAction::None);
+			TestEq(*this, TEXT("Not by the hoe"), FarmTools::ActionFor(EFarmTool::Hoe, Full, Input), EFarmAction::None);
+			Input.bCropRipe = true;
+			TestFalse(TEXT("A ripe one is harvested"), TileFarming::GetAllowedActions(Full, Input).Contains(EFarmAction::DigUp));
+		});
+
 		It("turns crops into compost, and gives everything back when picked up", [this]()
 		{
 			const FFieldFarm Farm;
@@ -368,10 +444,11 @@ void FFieldSpec::Define()
 			TestTrue(TEXT("Nothing"), FFieldNews().GetLines().IsEmpty());
 			FFieldNews News;
 			News.StormHits = 2;
+			News.Pests = 4;
 			News.Overripe = 1;
 			News.Rotten = 3;
 			News.HotDays = Heatwave::HeatwaveDayCount;
-			TestEq(*this, TEXT("Lines"), News.GetLines().Num(), 4);
+			TestEq(*this, TEXT("Lines"), News.GetLines().Num(), 5);
 		});
 	});
 
@@ -389,6 +466,7 @@ void FFieldSpec::Define()
 			State.Health = 55;
 			State.Stress = 3;
 			State.Fertilizer = 2;
+			State.bPests = true;
 			TestTrue(TEXT("A growing crop"), Farm.Crops->RestoreCrop(Field, Kale, State));
 			FCropState Ripe;
 			Ripe.Stage = static_cast<uint8>(Kale.GetLastStage());

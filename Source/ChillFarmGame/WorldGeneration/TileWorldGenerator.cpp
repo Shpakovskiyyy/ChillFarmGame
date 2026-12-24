@@ -1,5 +1,6 @@
 ﻿#include "TileWorldGenerator.h"
 
+#include "BridgeSubsystem.h"
 #include "DayCycleSubsystem.h"
 #include "FarmSaveGame.h"
 #include "FarmSaveSubsystem.h"
@@ -432,6 +433,8 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 	{
 		VillageWorld->BuildPlan(TileWorld->GetGrid(), Context.Villages, Context.Seed, Reserved);
 	}
+	// After the villages, whose ground the bridges keep off.
+	if (auto* BridgeWorld = World->GetSubsystem<UBridgeSubsystem>()) BridgeWorld->BuildPlan(TileWorld->GetGrid(), Context.Seed, Reserved);
 	const auto End = FPlatformTime::Seconds();
 	Published.SaveCheckMs = (TilesStart - Published.Start) * TileWorldGeneratorPrivate::MillisecondsPerSecond;
 	Published.TilesMs = (ResourcesStart - TilesStart) * TileWorldGeneratorPrivate::MillisecondsPerSecond;

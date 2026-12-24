@@ -8,6 +8,7 @@
 class UMaterialInstanceDynamic;
 class UPlaceableSubsystem;
 class UPlaceableType;
+class UPointLightComponent;
 class UPrimitiveComponent;
 class USceneComponent;
 
@@ -23,6 +24,17 @@ struct FPlaceablePieces
 
 	UPROPERTY()
 	TObjectPtr<const UPlaceableType> Type = nullptr;
+
+	// A lamp post's light, one of the components.
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> Lamp = nullptr;
+
+	// Its lantern, one of the components, and what it wears by day (null for the mesh's own material).
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Lantern = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> LanternByDay = nullptr;
 
 	uint8 FenceMask = 0;
 	bool bLit = false;
@@ -43,6 +55,8 @@ class APlaceableVisuals : public AActor
 public:
 	APlaceableVisuals();
 
+	virtual void Tick(float DeltaSeconds) override;
+
 	void Bind(UPlaceableSubsystem& InPlaceables);
 
 	// The tile of the thing a trace hit. False when it hit something else.
@@ -58,7 +72,13 @@ private:
 	// Draws the thing on the tile, or removes what was drawn there. Does nothing when it looks the same.
 	void Redraw(const FIntPoint& InTile);
 	void Remove(const FIntPoint& InTile);
+	// How bright the lamps are now, 0..1.
+	float GetLampBrightness() const;
+	void ShowLamp(const FPlaceablePieces& InPieces, float InBrightness);
+	UPointLightComponent* AddLight(const FVector& InLocation, float InIntensity, float InRadius, FPlaceablePieces& InOutPieces);
 	UMaterialInstanceDynamic* GetMaterial(const FColor& InColor);
+	// Unlit, one per colour. Null without the asset.
+	UMaterialInstanceDynamic* GetGlow(const FLinearColor& InColor);
 
 private:
 	UPROPERTY(Transient)
@@ -67,6 +87,10 @@ private:
 	// One material per colour (FColor::DWColor).
 	UPROPERTY(Transient)
 	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Materials;
+
+	// What lit lanterns and flames wear, by colour like Materials.
+	UPROPERTY(Transient)
+	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Glows;
 
 	TMap<TObjectKey<UPrimitiveComponent>, FIntPoint> TileOfComponent;
 	TWeakObjectPtr<UPlaceableSubsystem> Placeables;

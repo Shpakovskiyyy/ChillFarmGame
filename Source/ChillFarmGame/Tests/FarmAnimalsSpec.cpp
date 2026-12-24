@@ -9,6 +9,9 @@
 
 #include "AnimalSubsystem.h"
 #include "AnimalWalk.h"
+#include "StationLot.h"
+#include "StationPlaces.h"
+#include "Kismet/GameplayStatics.h"
 #include "CraftBook.h"
 #include "CropSubsystem.h"
 #include "DayCycleSubsystem.h"
@@ -119,6 +122,31 @@ void FFarmAnimalsSpec::Define()
 			Saved->Yard = FAnimalYard();
 			Save->Apply(*Saved);
 			TestFalse(TEXT("Nothing left of the newer farm"), Animals->GetYard().bBuilt);
+		});
+
+		It("saves where the stations stand, and a load during play moves none", [this]()
+		{
+			FFarmerTestWorld Test;
+			Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MakeGrid({ TEXT("GGG"), TEXT("GGG") }));
+			auto* Save = Test.World->GetSubsystem<UFarmSaveSubsystem>();
+			auto* Places = Test.World->GetSubsystem<UStationPlaces>();
+			Places->Set(EFarmStationKind::Bed, FIntPoint(1, 0));
+
+			auto* Saved = NewObject<UFarmSaveGame>();
+			Save->Capture(*Saved);
+			TArray<uint8> Bytes;
+			UGameplayStatics::SaveGameToMemory(Saved, Bytes);
+			const auto* Read = Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+			if (!TestNotNull(TEXT("Read back"), Read)) return;
+
+			Places->Forget();
+			TestTrue(TEXT("A new day"), Save->Apply(*Read));
+			TestTrue(TEXT("The bed's place"), Places->Find(EFarmStationKind::Bed) == FIntPoint(1, 0));
+			TestTrue(TEXT("The bank never had one"), Places->Find(EFarmStationKind::Bank) == FIntPoint::NoneValue);
+
+			Places->Set(EFarmStationKind::Bed, FIntPoint(2, 0));
+			Save->Apply(*Read);
+			TestTrue(TEXT("Stands where it stood"), Places->Find(EFarmStationKind::Bed) == FIntPoint(2, 0));
 		});
 
 		It("keeps goods in the inventory and drops one whose asset is gone", [this]()
@@ -257,11 +285,35 @@ void FFarmAnimalsSpec::Define()
 		{
 			const auto Grid = MakeGrid({ TEXT("GWGGG"), TEXT("GGGGG"), TEXT("GGGGG") });
 			auto IsGood = [&Grid](const FIntPoint& InTile) { return AnimalWalk::IsFree(Grid.GetTile(InTile)); };
-			TestFalse(TEXT("Water in it"), HenhouseLot::Fits(Grid, FIntPoint(0, 0), IsGood));
-			TestTrue(TEXT("Fits"), HenhouseLot::Fits(Grid, FIntPoint(2, 0), IsGood));
-			TestFalse(TEXT("Over the edge"), HenhouseLot::Fits(Grid, FIntPoint(3, 1), IsGood));
-			TestTrue(TEXT("The nearest"), HenhouseLot::Find(Grid, FIntPoint(1, 0), 3, IsGood) == FIntPoint(2, 0));
-			TestTrue(TEXT("None"), HenhouseLot::Find(MakeGrid({ TEXT("GGG") }), FIntPoint(0, 0), 3, [](const FIntPoint&) { return true; }) == FIntPoint::NoneValue);
+			const FIntPoint Size(3, 2);
+			TestFalse(TEXT("Water in it"), StationLot::Fits(Grid, FIntPoint(0, 0), Size, IsGood));
+			TestTrue(TEXT("Fits"), StationLot::Fits(Grid, FIntPoint(2, 0), Size, IsGood));
+			TestFalse(TEXT("Over the edge"), StationLot::Fits(Grid, FIntPoint(3, 1), Size, IsGood));
+			TestTrue(TEXT("The nearest"), StationLot::Find(Grid, FIntPoint(1, 0), Size, 3, IsGood) == FIntPoint(2, 0));
+			TestFalse(TEXT("Too deep"), StationLot::Fits(Grid, FIntPoint(2, 0), FIntPoint(3, 4), IsGood));
+			TestTrue(TEXT("None"), StationLot::Find(MakeGrid({ TEXT("GGG") }), FIntPoint(0, 0), Size, 3, [](const FIntPoint&) { return true; }) == FIntPoint::NoneValue);
+		});
+
+		It("is as near to a big station as its nearest side", [this]()
+		{
+			const FIntPoint Corner(10, 10);
+			const FIntPoint Size(5, 4);
+			TestTrue(TEXT("Front"), Corner + StationLot::GetFrontOffset(Size) == FIntPoint(12, 13));
+			TestEq(*this, TEXT("On it"), StationLot::GetDistance(Corner, Size, FIntPoint(14, 13)), 0);
+			TestEq(*this, TEXT("Beside its back"), StationLot::GetDistance(Corner, Size, FIntPoint(15, 10)), 1);
+			TestEq(*this, TEXT("Behind its corner"), StationLot::GetDistance(Corner, Size, FIntPoint(8, 9)), 2);
+			TestEq(*this, TEXT("In front"), StationLot::GetDistance(Corner, Size, FIntPoint(12, 16)), 3);
+		});
+
+		It("finds open ground on the same level for who stands in the way", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto* Tiles = Test.World->GetSubsystem<UTileWorldSubsystem>();
+			Tiles->SetGrid(MakeGrid({ TEXT("WGGG") }));
+			FTileChangeContext Context;
+			Context.Source = ETileMutationSource::Gameplay;
+			for (const int32 X : { 1, 2 }) Tiles->MutateTile(FIntPoint(X, 0), FTileMutation().SetFlag(ETileFlags::Occupied, true), Context);
+			TestTrue(TEXT("Past the station and off the water"), StationLot::FindStandingTile(Tiles->GetGrid(), FIntPoint(1, 0)) == FIntPoint(3, 0));
 		});
 
 		It("keeps hens off water, farmland and far ground", [this]()

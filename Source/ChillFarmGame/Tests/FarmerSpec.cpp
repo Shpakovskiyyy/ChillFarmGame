@@ -465,7 +465,7 @@ void FFarmerSpec::Define()
 			Context.DayCycle = Days;
 
 			const auto Options = FarmStations::GetOptions(EFarmStationKind::Bed, {}, Context);
-			TestTrue(TEXT("Sleep"), Options.Num() == 1 && Options[0].Verb == EStationVerb::Sleep && Options[0].bEnabled);
+			TestTrue(TEXT("Sleep"), Options.Num() == 2 && Options[0].Verb == EStationVerb::Sleep && Options[0].bEnabled);
 			const int32 Day = Days->GetDay();
 			TestTrue(TEXT("Slept"), FarmStations::Do(Options[0], Context));
 			TestEqual(TEXT("Next day"), Days->GetDay(), Day + 1);

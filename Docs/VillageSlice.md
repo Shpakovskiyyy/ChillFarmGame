@@ -25,7 +25,7 @@ village now stands near the farm.
 | 6 | Box buildings | done |
 | 7 | Seed stall: hours, price, one money, seeds into the inventory | done |
 | 8 | Save the shop's daily spend | not needed |
-| 9 | Three villagers standing where the schedule says | done; they do not walk |
+| 9 | Three villagers standing where the schedule says | done; they walk between their places (D68), and there are six since D72 |
 | 10 | **Play it with placeholders and judge it** | you |
 | 11 | Models: well, seed stall, four shop buildings, house | your concept verdict |
 | 12 | Villager models, idle and walk: store keeper, seed seller, blacksmith | your design approval |

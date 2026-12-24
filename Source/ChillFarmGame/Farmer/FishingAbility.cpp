@@ -24,6 +24,9 @@ namespace FishingAbilityPrivate
 	// Moving further than this counts as walking off.
 	constexpr double WalkedOffDistance = 60.0;
 
+	// Where the line leaves the rod, above the farmer's middle.
+	const FVector RodTip(0.0, 0.0, 70.0);
+
 	int32 GetBiteChance(const UWorld& InWorld)
 	{
 		const auto* DayCycle = InWorld.GetSubsystem<UDayCycleSubsystem>();
@@ -101,7 +104,7 @@ void UFishingAbility::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 	const auto* TileWorld = World->GetSubsystem<UTileWorldSubsystem>();
 	const auto* Water = TileWorld->GetGrid().FindTile(Target);
 	Float = World->SpawnActor<AFishingFloat>();
-	if (Float.IsValid() && Water) Float->Place(CastFrom, TileWorld->GetLayout().TileCenter(Target, Water->Height));
+	if (Float.IsValid() && Water) Float->Place(CastFrom + FishingAbilityPrivate::RodTip, AFishingFloat::GetWaterPlace(TileWorld->GetGrid(), Target));
 
 	World->GetTimerManager().SetTimer(Timer, this, &UFishingAbility::HandleTimer, FishingAbilityPrivate::StepSeconds, true);
 }

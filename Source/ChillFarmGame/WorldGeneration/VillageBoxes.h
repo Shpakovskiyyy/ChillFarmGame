@@ -20,6 +20,9 @@ struct CHILLFARMGAME_API FVillageBuildingBoxes
 {
 	FVillageBox Body;
 	TOptional<FVillageBox> Door;
+
+	// On the roof of a house.
+	TOptional<FVillageBox> Chimney;
 };
 
 // The placeholder boxes of the village buildings: a pure rule that reads a building and the tile
@@ -42,6 +45,10 @@ namespace VillageBoxes
 	inline constexpr float DoorDepth = 10.f;
 	inline constexpr float DoorWidth = 60.f;
 	inline constexpr float DoorHeight = 180.f;
+
+	// The chimney stands on the roof, towards the back and to one side.
+	inline constexpr float ChimneyWidth = 45.f;
+	inline constexpr float ChimneyHeight = 90.f;
 
 	// The body height of a kind, in world units.
 	CHILLFARMGAME_API float HeightOf(EVillageBuildingKind InKind);

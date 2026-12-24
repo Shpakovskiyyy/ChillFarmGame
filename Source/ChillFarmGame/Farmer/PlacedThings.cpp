@@ -207,9 +207,10 @@ namespace PlacedThingsPrivate
 		const auto Job = Workshops::GetJob(InThing.Type->Kind, InFarmer.GetInventory());
 		const auto Kind = InThing.Type->Kind;
 		const auto Label = Kind == EPlaceableKind::Mill ? LOCTEXT("Grind", "Grind flour") : Kind == EPlaceableKind::BreadOven ? LOCTEXT("Bake", "Bake bread")
-			: LOCTEXT("Press", "Press cider");
+			: Kind == EPlaceableKind::ButterChurn ? LOCTEXT("Churn", "Churn butter") : LOCTEXT("Press", "Press cider");
 		const auto Needs = Kind == EPlaceableKind::Mill ? LOCTEXT("GrindNeeds", "Three wheat make two flour")
-			: Kind == EPlaceableKind::BreadOven ? LOCTEXT("BakeNeeds", "Two flour and one wood make a loaf") : LOCTEXT("PressNeeds", "Five apples make a bottle");
+			: Kind == EPlaceableKind::BreadOven ? LOCTEXT("BakeNeeds", "Two flour and one wood make a loaf")
+			: Kind == EPlaceableKind::ButterChurn ? LOCTEXT("ChurnNeeds", "Three milk make one butter") : LOCTEXT("PressNeeds", "Five apples make a bottle");
 		auto& Option = OutOptions.Add_GetRef(MakeOption(EThingVerb::MakeGoods, Label, Job.OutputCount > 0, Needs, Needs));
 		if (Job.OutputCount > 0) Option.Detail = FText::Format(LOCTEXT("MakeDetail", "{0} into {1}"), FText::AsNumber(Job.InputCount), FText::AsNumber(Job.OutputCount));
 	}
@@ -217,6 +218,8 @@ namespace PlacedThingsPrivate
 	// What waiting for the next step is worth, as far as the workshop's own rule says.
 	FText DescribeWait(const FPlacedThing& InThing)
 	{
+		// A loom's load comes off as a whole.
+		if (InThing.Type->Kind == EPlaceableKind::Loom) return FText::Format(LOCTEXT("LoomWait", "Woven in {0} {0}|plural(one=hour,other=hours)"), Workshops::GetHoursLeft(InThing, false));
 		return FText::Format(LOCTEXT("WorkshopWait", "Better in {0} {0}|plural(one=hour,other=hours)"), Workshops::GetHoursLeft(InThing, false));
 	}
 
@@ -246,7 +249,8 @@ namespace PlacedThingsPrivate
 
 		const auto Kind = InThing.Type->Kind;
 		const auto WhyNot = Kind == EPlaceableKind::SmokeHouse ? LOCTEXT("NothingToSmoke", "Bring fish or crabs") : Kind == EPlaceableKind::DryingRack
-			? LOCTEXT("NothingToDry", "Bring wild herbs or mushrooms") : LOCTEXT("NothingToAge", "Bring cider from the press");
+			? LOCTEXT("NothingToDry", "Bring wild herbs or mushrooms") : Kind == EPlaceableKind::CheeseShelf ? LOCTEXT("NothingToRipen", "Bring milk")
+			: Kind == EPlaceableKind::Loom ? LOCTEXT("NothingToWeave", "Bring wool") : LOCTEXT("NothingToAge", "Bring cider from the press");
 		OutOptions.Add(MakeOption(EThingVerb::LoadGoods, LOCTEXT("LoadNothing", "Put in"), false, FText::GetEmpty(), WhyNot));
 	}
 
@@ -307,11 +311,14 @@ namespace PlacedThings
 			case EPlaceableKind::Mill:
 			case EPlaceableKind::BreadOven:
 			case EPlaceableKind::CiderPress:
+			case EPlaceableKind::ButterChurn:
 				AddMakeOption(InThing, InFarmer, Options);
 				break;
 			case EPlaceableKind::SmokeHouse:
 			case EPlaceableKind::DryingRack:
 			case EPlaceableKind::CiderCask:
+			case EPlaceableKind::CheeseShelf:
+			case EPlaceableKind::Loom:
 				AddLoadOptions(InThing, InFarmer, Options);
 				break;
 			default:
@@ -416,9 +423,17 @@ namespace PlacedThings
 			case EPlaceableKind::CiderPress:
 				Info.Lines.Add(LOCTEXT("PressInfo", "Five apples make a bottle of cider"));
 				break;
+			case EPlaceableKind::ButterChurn:
+				Info.Lines.Add(LOCTEXT("ChurnInfo", "Three milk make one butter"));
+				break;
+			case EPlaceableKind::LampPost:
+				Info.Lines.Add(LOCTEXT("LampInfo", "Lights itself in the dark"));
+				break;
 			case EPlaceableKind::SmokeHouse:
 			case EPlaceableKind::DryingRack:
 			case EPlaceableKind::CiderCask:
+			case EPlaceableKind::CheeseShelf:
+			case EPlaceableKind::Loom:
 			{
 				const auto Made = Workshops::GetResult(InThing);
 				if (Made.Count < 1)

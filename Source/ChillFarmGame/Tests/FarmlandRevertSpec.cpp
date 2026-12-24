@@ -72,24 +72,25 @@ void FFarmlandRevertSpec::Define()
 
 	Describe("Neglected farmland", [this]()
 	{
-		It("leaves empty dry farmland alone for 2 nights and dirt on the 3rd", [this]()
+		It("leaves empty dry farmland alone for 4 nights and dirt on the 5th", [this]()
 		{
 			FFarm Farm({ TEXT("F") });
 			const FIntPoint Tile(0, 0);
+			for (int32 Night = 0; Night < 4; Night++)
+			{
+				Farm.Days->StartNextDay();
+				TestEq(*this, TEXT("Still farmland"), Farm.TypeAt(Tile), ETileType::Farmland);
+			}
 			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("Night 1"), Farm.TypeAt(Tile), ETileType::Farmland);
-			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("Night 2"), Farm.TypeAt(Tile), ETileType::Farmland);
-			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("Night 3"), Farm.TypeAt(Tile), ETileType::Dirt);
+			TestEq(*this, TEXT("Night 5"), Farm.TypeAt(Tile), ETileType::Dirt);
 		});
 
 		It("leaves the same tile dirt for 4 more nights and grass on the 5th", [this]()
 		{
 			FFarm Farm({ TEXT("F") });
 			const FIntPoint Tile(0, 0);
-			for (int32 Night = 0; Night < 3; Night++) Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("Reverted on night 3"), Farm.TypeAt(Tile), ETileType::Dirt);
+			for (int32 Night = 0; Night < 5; Night++) Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("Reverted on night 5"), Farm.TypeAt(Tile), ETileType::Dirt);
 			for (int32 Night = 0; Night < 4; Night++)
 			{
 				Farm.Days->StartNextDay();
@@ -112,11 +113,10 @@ void FFarmlandRevertSpec::Define()
 			Farm.Days->StartNextDay();
 			Farm.Days->StartNextDay();
 			TestEq(*this, TEXT("No neglect before evaporation"), Farm.Revert->GetTrackedCount(), 0);
+			for (int32 Night = 0; Night < 4; Night++) Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("4 further neglected nights"), Farm.TypeAt(Tile), ETileType::Farmland);
 			Farm.Days->StartNextDay();
-			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("2 further neglected nights"), Farm.TypeAt(Tile), ETileType::Farmland);
-			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("3rd further neglected night"), Farm.TypeAt(Tile), ETileType::Dirt);
+			TestEq(*this, TEXT("5th further neglected night"), Farm.TypeAt(Tile), ETileType::Dirt);
 		});
 
 		It("never reverts farmland that carries a crop", [this]()
@@ -141,15 +141,14 @@ void FFarmlandRevertSpec::Define()
 		{
 			FFarm Farm({ TEXT("F") });
 			const FIntPoint Tile(0, 0);
-			for (int32 Night = 0; Night < 3; Night++) Farm.Days->StartNextDay();
+			for (int32 Night = 0; Night < 5; Night++) Farm.Days->StartNextDay();
 			TestEq(*this, TEXT("Reverted"), Farm.TypeAt(Tile), ETileType::Dirt);
 			Farm.Till(Tile);
 			TestEq(*this, TEXT("Tilled again"), Farm.TypeAt(Tile), ETileType::Farmland);
+			for (int32 Night = 0; Night < 4; Night++) Farm.Days->StartNextDay();
+			TestEq(*this, TEXT("4 neglected nights"), Farm.TypeAt(Tile), ETileType::Farmland);
 			Farm.Days->StartNextDay();
-			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("2 neglected nights"), Farm.TypeAt(Tile), ETileType::Farmland);
-			Farm.Days->StartNextDay();
-			TestEq(*this, TEXT("3rd neglected night"), Farm.TypeAt(Tile), ETileType::Dirt);
+			TestEq(*this, TEXT("5th neglected night"), Farm.TypeAt(Tile), ETileType::Dirt);
 		});
 	});
 }

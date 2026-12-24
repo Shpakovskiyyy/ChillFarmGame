@@ -3,8 +3,11 @@
 #include "CropType.h"
 #include "ItemRules.h"
 #include "MarketPrice.h"
+#include "MarketSubsystem.h"
 #include "ShippingStreak.h"
 #include "Wallet.h"
+
+#include "Engine/World.h"
 
 
 int32 UShippingSubsystem::GetSellPrice(EItemKind InKind, const UCropType* InCrop)
@@ -65,6 +68,13 @@ FShippingPayout UShippingSubsystem::GetPayout(const FFarmInventory& InItems) con
 	const int64 Bonus = static_cast<int64>(Value) * ShippingStreak::BonusPercent(Streak + 1) / 100;
 	Payout.Total = static_cast<int32>(FMath::Min<int64>(Value + Bonus, FWallet::GoldCap));
 	Payout.StreakBonus = Payout.Total - Value;
+
+	const auto* Market = GetWorld() ? GetWorld()->GetSubsystem<UMarketSubsystem>() : nullptr;
+	if (!Market || !Market->IsStallRented()) return Payout;
+	const auto Before = Payout.Total;
+	const int64 Stall = static_cast<int64>(Value) * MarketDay::StallBonusPercent / 100;
+	Payout.Total = static_cast<int32>(FMath::Min<int64>(Before + Stall, FWallet::GoldCap));
+	Payout.StallBonus = Payout.Total - Before;
 	return Payout;
 }
 

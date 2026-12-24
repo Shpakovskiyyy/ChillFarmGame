@@ -57,6 +57,8 @@ namespace TileInfo
 				const int32 Speed = FMath::RoundToInt32(InGrowthSpeed * 100.f);
 				if (Speed != 100) Description.Lines.Add(FText::Format(LOCTEXT("CropSpeed", "Grows at {0}% speed"), FText::AsNumber(Speed)));
 			}
+			if (InCrop->State.GiantPart != 0) Description.Lines.Add(LOCTEXT("CropGiant", "Part of a giant crop: harvest it all at once"));
+			if (InCrop->State.bPests) Description.Lines.Add(LOCTEXT("CropPests", "Pests: pick them off by hand"));
 			if (InCrop->State.Health < CropGrowthPoints::FullHealth)
 			{
 				Description.Lines.Add(FText::Format(LOCTEXT("CropHealth", "Health {0}%"), FText::AsNumber(InCrop->State.Health)));

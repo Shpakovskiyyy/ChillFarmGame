@@ -339,7 +339,9 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 		}
 
 		// On the same map the tile is already as it was saved, Occupied included, so only the ground is asked.
-		const auto bFits = bInSameMap ? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates) : CanPlace(Saved.Coordinates, *Type);
+		const auto bFits = bInSameMap
+			? Tile && ResourceRules::CanStandOn(*Tile) && !Things.Contains(Saved.Coordinates)
+			: CanPutBack(Saved.Coordinates, *Type);
 		if (!bFits || bUnderBuilding)
 		{
 			AddAsItems(Thing, OutReturned);
@@ -351,6 +353,16 @@ int32 UPlaceableSubsystem::Restore(TConstArrayView<FSavedPlaceable> InSaved, boo
 	}
 	if (Missing > 0) UE_LOG(LogPlaceables, Warning, TEXT("%d saved placed things were dropped: their item type no longer exists"), Missing);
 	return Returned;
+}
+
+bool UPlaceableSubsystem::CanPutBack(const FIntPoint& InTile, const UPlaceableType& InType) const
+{
+	if (!Resources.IsValid() || !Resources->HasResource(InTile)) return CanPlace(InTile, InType);
+	if (Things.Contains(InTile) || Resources->GetKeepClear().Contains(InTile)) return false;
+
+	const auto* Tiles = TileWorld.Get();
+	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
+	return Tile && ResourceRules::CanStandOn(*Tile) && HasWhatItNeeds(InTile, InType);
 }
 
 const UItemType* UPlaceableSubsystem::GetGoods(const UPlaceableType& InType)

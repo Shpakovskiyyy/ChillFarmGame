@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "FarmStation.h"
+#include "VillagerTalk.h"
 
 
 // The choices at the village's noticeboard and with its people. FarmStations calls them.
@@ -22,4 +23,9 @@ namespace VillageStation
 
 	// What to tell the player after Do.
 	FText GetMessage(const FStationOption& InOption, const FStationContext& InContext);
+
+	// The people of this world after their stories, and what the context's villager has on their mind now.
+	// Both need a context with a Village.
+	FVillageCast GetPeople(const FStationContext& InContext);
+	FVillagerMoment GetMoment(const FStationContext& InContext);
 }

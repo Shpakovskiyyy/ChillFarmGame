@@ -30,13 +30,15 @@ namespace VillageSchedule
 			return EVillagerLocation::Home;
 		}
 
+		const auto WorkInRain = InVillager < ShopkeeperCount ? EVillagerLocation::Work : EVillagerLocation::Home;
+
 		// Lunch break: out of the shop, so the square, or home in the rain.
 		if (InClockHour >= LunchStart && InClockHour < LunchEnd)
 		{
-			return bRaining ? EVillagerLocation::Work : EVillagerLocation::Square;
+			return bRaining ? WorkInRain : EVillagerLocation::Square;
 		}
 
-		if (ShopHours::IsOpen(InDay, InClockHour, InHours)) return EVillagerLocation::Work;
+		if (ShopHours::IsOpen(InDay, InClockHour, InHours)) return bRaining ? WorkInRain : EVillagerLocation::Work;
 
 		return bRaining ? EVillagerLocation::Home : EVillagerLocation::Square;
 	}

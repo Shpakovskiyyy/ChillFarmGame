@@ -3,7 +3,9 @@
 #include "CropSubsystem.h"
 #include "TileGrid.h"
 #include "TileWorldSubsystem.h"
+#include "WeedVisuals.h"
 
+#include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 
 
@@ -11,7 +13,7 @@ namespace FarmlandRevertPrivate
 {
 	TAutoConsoleVariable<int32> CVarNightsToDirt(
 		TEXT("CFG.Farming.NeglectedNightsToDirt"),
-		3,
+		5,
 		TEXT("Neglected nights in a row (no crop, dry soil) before farmland reverts to dirt."));
 
 	TAutoConsoleVariable<int32> CVarNightsToGrass(
@@ -72,6 +74,16 @@ void UFarmlandRevertSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
+void UFarmlandRevertSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Visuals = InWorld.SpawnActor<AWeedVisuals>(Params);
+	if (Visuals) Visuals->Bind(*this);
+}
+
 void UFarmlandRevertSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsystem& InCrops)
 {
 	if (TileWorld.Get() == &InTileWorld && Crops.Get() == &InCrops) return;
@@ -81,6 +93,9 @@ void UFarmlandRevertSubsystem::Bind(UTileWorldSubsystem& InTileWorld, UCropSubsy
 	Crops = &InCrops;
 	InTileWorld.OnWorldCleared.AddUObject(this, &UFarmlandRevertSubsystem::HandleWorldReset);
 	InTileWorld.OnWorldRebuilt.AddUObject(this, &UFarmlandRevertSubsystem::HandleWorldReset);
+	// Tilling, building and planting change where the weeds are without touching the counts.
+	InTileWorld.OnTilesChanged.AddUObject(this, &UFarmlandRevertSubsystem::HandleTilesChanged);
+	InCrops.OnCropsChanged.AddUObject(this, &UFarmlandRevertSubsystem::HandleTilesChanged);
 }
 
 int32 UFarmlandRevertSubsystem::ProcessOvernight()
@@ -152,7 +167,45 @@ int32 UFarmlandRevertSubsystem::ProcessOvernight()
 		if (!ToGrass.IsEmpty()) Changed += Tiles->MutateTiles(ToGrass, FarmlandRevert::MakeRevertToGrass(), Context);
 	}
 
+	OnWeedsChanged.Broadcast();
 	return Changed;
+}
+
+void UFarmlandRevertSubsystem::SetTracked(const TMap<FIntPoint, FarmlandRevert::FNeglectedTile>& InTracked)
+{
+	Tracked = InTracked;
+	OnWeedsChanged.Broadcast();
+}
+
+TArray<FIntPoint> UFarmlandRevertSubsystem::GetWeedyTiles() const
+{
+	TArray<FIntPoint> Weedy;
+	for (const auto& Pair : Tracked) if (HasWeeds(Pair.Key)) Weedy.Add(Pair.Key);
+	return Weedy;
+}
+
+int32 UFarmlandRevertSubsystem::CountWeedsBeside(const FIntPoint& InTile) const
+{
+	int32 Count = 0;
+	for (int32 Y = -1; Y <= 1; ++Y)
+	{
+		for (int32 X = -1; X <= 1; ++X)
+		{
+			const FIntPoint Offset(X, Y);
+			if (Offset != FIntPoint::ZeroValue && HasWeeds(InTile + Offset)) ++Count;
+		}
+	}
+	return Count;
+}
+
+bool UFarmlandRevertSubsystem::ClearWeeds(const FIntPoint& InTile)
+{
+	// Dirt without its count would stay bare for good: nothing would bring the grass back.
+	if (!HasWeeds(InTile) || Tracked[InTile].Stage != EFarmlandRevertStage::Farmland) return false;
+
+	Tracked.Remove(InTile);
+	OnWeedsChanged.Broadcast();
+	return true;
 }
 
 bool UFarmlandRevertSubsystem::HasWeeds(const FIntPoint& InTile) const
@@ -168,7 +221,7 @@ bool UFarmlandRevertSubsystem::HasWeeds(const FIntPoint& InTile) const
 	const auto* Tile = Tiles->GetGrid().FindTile(InTile);
 	if (!Tile) return false;
 	const ETileType Expected = Entry->Stage == EFarmlandRevertStage::Dirt ? ETileType::Dirt : ETileType::Farmland;
-	if (Tile->Type != Expected) return false;
+	if (Tile->Type != Expected || Tile->HasFlag(ETileFlags::Occupied)) return false;
 
 	// Dirt is all weeds, as long as it is dirt.
 	if (Entry->Stage == EFarmlandRevertStage::Dirt) return true;
@@ -198,6 +251,17 @@ void UFarmlandRevertSubsystem::DropStaleEntries(const FTileGrid& InGrid)
 void UFarmlandRevertSubsystem::HandleWorldReset()
 {
 	Tracked.Reset();
+	OnWeedsChanged.Broadcast();
+}
+
+void UFarmlandRevertSubsystem::HandleTilesChanged(TConstArrayView<FIntPoint> InTiles)
+{
+	for (const auto& Tile : InTiles)
+	{
+		if (!Tracked.Contains(Tile)) continue;
+		OnWeedsChanged.Broadcast();
+		return;
+	}
 }
 
 void UFarmlandRevertSubsystem::UnbindFromTileWorld()
@@ -206,7 +270,9 @@ void UFarmlandRevertSubsystem::UnbindFromTileWorld()
 	{
 		Tiles->OnWorldCleared.RemoveAll(this);
 		Tiles->OnWorldRebuilt.RemoveAll(this);
+		Tiles->OnTilesChanged.RemoveAll(this);
 	}
+	if (auto* CropWorld = Crops.Get()) CropWorld->OnCropsChanged.RemoveAll(this);
 	TileWorld.Reset();
 	Crops.Reset();
 }

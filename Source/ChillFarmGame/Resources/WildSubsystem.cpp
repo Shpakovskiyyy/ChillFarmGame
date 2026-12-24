@@ -159,7 +159,8 @@ bool UWildSubsystem::GrowTree(const FIntPoint& InTile, int32 InFelledDay, bool b
 	auto* ResourceWorld = Resources.Get();
 	const auto* Tiles = TileWorld.Get();
 	const auto* Tile = Tiles ? Tiles->GetGrid().FindTile(InTile) : nullptr;
-	if (!ResourceWorld || !Tile || !ResourceWorld->WasGenerated(InTile)) return false;
+	// A rock may be where the tree was when the save is from another map.
+	if (!ResourceWorld || !Tile || !UCraftBook::Get().IsTree(ResourceWorld->FindGenerated(InTile))) return false;
 
 	const auto Stage = TreeRegrowth::GetStage(TreeRegrowth::CountGrowingDays(InFelledDay, Today));
 	const auto Size = WildRules::GetSize(Stage);
@@ -171,7 +172,8 @@ bool UWildSubsystem::GrowTree(const FIntPoint& InTile, int32 InFelledDay, bool b
 		return Stage != ETreeGrowth::Grown;
 	}
 
-	// The farmer uses the ground for something else now.
+	// The farmer uses the ground for something else now, or a building came close to it.
+	if (ResourceWorld->IsTreeless(InTile)) return false;
 	if (!ResourceRules::CanStandOn(*Tile) || Tile->HasFlag(ETileFlags::Occupied) || ResourceWorld->GetKeepClear().Contains(InTile)) return false;
 	if (Stage == ETreeGrowth::Stump || !bInMayComeUp) return true;
 

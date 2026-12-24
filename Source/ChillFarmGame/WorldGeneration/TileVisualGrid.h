@@ -91,6 +91,12 @@ public:
 
 	void ClearAllChunks();
 
+	// The terrain's colours, read from the tile materials' colour parameter (UTerrainSettings::ColorParameter).
+	FTileTerrainPalette MakeTerrainPalette() const;
+
+	// Water a character may be on, because a bridge stands over it: it gets no invisible walls. Forgotten with the map.
+	void SetOpenWater(TSet<FIntPoint> InTiles);
+
 	// Starts loading the tile meshes and materials in the background (the visual set points at them
 	// with soft references). The world generator calls it before it generates, so the art loads while
 	// the generation passes run and is in memory by the time the chunks are built. Building never waits
@@ -169,9 +175,6 @@ private:
 	// Builds a chunk on this thread, whichever way the ground is drawn.
 	void BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChunk);
 
-	// The terrain's colours, read from the tile materials' colour parameter (UTerrainSettings::ColorParameter).
-	FTileTerrainPalette MakeTerrainPalette() const;
-
 	void BuildChunkCliffs(const FTileGrid& InGrid, const FIntPoint& InChunk, const FIntPoint& InFirst, const FIntPoint& InEnd);
 
 	// Water is drawn like any surface, so on its own a character could stand on it. Every water tile
@@ -224,6 +227,8 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FIntPoint, TObjectPtr<UProceduralMeshComponent>> FarPatches;
+
+	TSet<FIntPoint> OpenWater;
 
 	TSet<FIntPoint> DirtyFarPatches;
 	bool bRegions = false;

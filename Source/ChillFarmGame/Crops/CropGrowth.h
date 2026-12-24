@@ -44,10 +44,20 @@ struct FCropState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Crop")
 	uint8 NightsRipe = 0;
 
+	// Pests eat at its health every night until the farmer picks them off (UCropSubsystem::PassPestNight).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Crop")
+	bool bPests = false;
+
+	// Its place in a giant crop, 1 to GiantCrop::NumParts row by row; 0 for a crop of its own. Only counts while the
+	// whole square is there (UCropSubsystem::FindGiant).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Crop")
+	uint8 GiantPart = 0;
+
 	bool operator==(const FCropState& Other) const
 	{
 		return Stage == Other.Stage && DaysInStage == Other.DaysInStage && Progress == Other.Progress && Health == Other.Health
-			&& Stress == Other.Stress && Fertilizer == Other.Fertilizer && NightsRipe == Other.NightsRipe;
+			&& Stress == Other.Stress && Fertilizer == Other.Fertilizer && NightsRipe == Other.NightsRipe && bPests == Other.bPests
+			&& GiantPart == Other.GiantPart;
 	}
 };
 
@@ -88,6 +98,9 @@ namespace CropGrowth
 
 	// The health a storm costs a crop it hits.
 	inline constexpr int32 StormDamage = 30;
+
+	// The health pests cost a crop each night. A watered crop gets half of it back.
+	inline constexpr int32 PestDamage = 20;
 
 	// Nights a crop stays ripe, then overripe, then rotten, before it falls.
 	inline constexpr FCropRipenessWindows Windows = { 7, 7, 7 };

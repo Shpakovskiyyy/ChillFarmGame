@@ -4,6 +4,8 @@
 
 .DESCRIPTION
   The script runs in the pythonscript commandlet, so it must not need editor subsystems. It saves assets itself.
+  -InEditor runs it in the full editor instead (no window), for scripts that do need them, such as importing LODs.
+  Such a script must quit the editor itself, and has to report something or the run counts as failed.
   Refuses to start while an Unreal editor is open, because saving then fails silently.
   The full log goes to Saved/TestReports/ue-import/.
 
@@ -15,6 +17,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Script,
+    [switch]$InEditor,
     [int]$TimeoutMinutes = 8,
     [string]$Engine = 'W:\Binary Unreal Engine\UE_5.8\Engine',
     [switch]$DryRun
@@ -36,7 +39,8 @@ if ($scriptPath -match '\s') { Stop-Run "The commandlet cannot take a script pat
 $runDir = Join-Path $root ("Saved\TestReports\ue-import\{0}-{1}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'),
     [IO.Path]::GetFileNameWithoutExtension($scriptPath))
 $log = Join-Path $runDir 'editor.log'
-$arguments = "`"$project`" -EnablePlugins=PythonScriptPlugin -run=pythonscript -script=$scriptPath " +
+$mode = if ($InEditor) { "-ExecutePythonScript=$scriptPath -nullrhi" } else { "-run=pythonscript -script=$scriptPath" }
+$arguments = "`"$project`" -EnablePlugins=PythonScriptPlugin $mode " +
     "-unattended -nopause -nosplash -nosound -nop4 -abslog=`"$log`""
 
 if ($DryRun) { Write-Output "`"$editor`" $arguments"; exit 0 }
@@ -58,7 +62,8 @@ $python = @(Select-String -LiteralPath $log -Pattern '^(\[[^\]]*\])*LogPython: (
 $failures = @($python | Where-Object { $_ -match 'LogPython: Error' })
 $engineErrors = @(Select-String -LiteralPath $log -Pattern '^(\[[^\]]*\])*Log(?!Python)\w+: Error:|Fatal error' |
     ForEach-Object { $_.Line -replace '^(\[[^\]]*\])+', '' })
-$passed = $process.ExitCode -eq 0 -and -not $failures.Count
+# In the editor a script that never ran leaves no error behind, only silence.
+$passed = $process.ExitCode -eq 0 -and -not $failures.Count -and (-not $InEditor -or $python.Count)
 
 Write-Output "STATUS: $(if ($passed) { 'PASS' } else { 'FAIL' }) (editor exit $($process.ExitCode))"
 if ($failures.Count) { $failures | Select-Object -First $maxLines | Write-Output }

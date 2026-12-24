@@ -134,15 +134,17 @@ USkyLookData::USkyLookData()
 		{8.f, FColor(226, 218, 204)}, {12.f, FColor(222, 216, 200)}, {16.f, FColor(228, 214, 196)},
 		{18.f, FColor(234, 178, 168)}, {19.2f, FColor(66, 62, 106)}, {24.f, FColor(34, 42, 78)}});
 	// The daytime bands are the ones D15 tuned on M_PP_Toon (shadow 173,170,206; lit 255,252,243).
+	// At night only a little blue, at the brightness of a deep one: the bands colour everything, and grey stone
+	// must stay grey. The sky, the haze and the moon keep their blue.
 	SetKeys(ShadowTint, {
-		{0.f, FColor(22, 30, 82)}, {4.8f, FColor(42, 46, 104)}, {6.f, FColor(186, 158, 200)},
+		{0.f, FColor(33, 38, 56)}, {4.8f, FColor(52, 54, 78)}, {6.f, FColor(186, 158, 200)},
 		{8.f, FColor(172, 170, 208)}, {12.f, FColor(166, 172, 212)}, {16.f, FColor(178, 166, 204)},
-		{18.f, FColor(202, 148, 174)}, {19.2f, FColor(58, 54, 118)}, {24.f, FColor(22, 30, 82)}});
+		{18.f, FColor(202, 148, 174)}, {19.2f, FColor(66, 60, 88)}, {24.f, FColor(33, 38, 56)}});
 	SetKeys(LitTint, {
-		{0.f, FColor(44, 54, 96)}, {4.8f, FColor(52, 58, 102)}, {6.f, FColor(255, 206, 180)},
+		{0.f, FColor(52, 57, 80)}, {4.8f, FColor(58, 61, 86)}, {6.f, FColor(255, 206, 180)},
 		{7.5f, FColor(255, 238, 220)}, {12.f, FColor(255, 252, 243)}, {16.5f, FColor(255, 240, 222)},
-		{17.8f, FColor(255, 204, 172)}, {18.4f, FColor(222, 150, 150)}, {19.3f, FColor(62, 68, 118)},
-		{24.f, FColor(44, 54, 96)}});
+		{17.8f, FColor(255, 204, 172)}, {18.4f, FColor(222, 150, 150)}, {19.3f, FColor(70, 72, 100)},
+		{24.f, FColor(52, 57, 80)}});
 
 	// Morning mist, a clear afternoon, a thin night haze.
 	SetKeys(FogDensity, {

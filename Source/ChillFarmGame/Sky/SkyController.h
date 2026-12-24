@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SkyMath.h"
+#include "SkyMood.h"
 #include "WeatherRules.h"
 #include "WindRules.h"
 #include "SkyController.generated.h"
@@ -11,6 +12,8 @@ class ADirectionalLight;
 class AExponentialHeightFog;
 class ASkyLight;
 class UDirectionalLightComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UMaterialParameterCollection;
 class UMaterialParameterCollectionInstance;
 class UPostProcessComponent;
@@ -20,6 +23,7 @@ struct FWeatherLook;
 class UStaticMeshComponent;
 class USkyLookData;
 class UWindGustComponent;
+class USkyMoodComponent;
 class USnowTrailComponent;
 struct FSkyLookSample;
 
@@ -110,7 +114,23 @@ namespace WorldParameters
 	// SnowTrailWindow: xy the centre in cm, z the inverse size, w whether the trail is active.
 	inline const FName SnowTrailWindow(TEXT("SnowTrailWindow"));
 
+	// What the season makes of the green (SeasonColors): rgb a colour of luminance 1, w how much of it shows.
+	inline const FName SeasonGrass(TEXT("SeasonGrass"));
+	inline const FName SeasonLeaves(TEXT("SeasonLeaves"));
+
 	inline const TCHAR* CollectionPath = TEXT("/Game/ChillFarmGame/Rendering/MPC_World.MPC_World");
+}
+
+
+// The vector parameters of M_SkyLights, the northern lights and the rainbow.
+namespace SkyLightParameters
+{
+	// x strength 0..1, y seconds.
+	inline const FName Aurora(TEXT("Aurora"));
+	// xyz towards the sun, w strength 0..1.
+	inline const FName Rainbow(TEXT("Rainbow"));
+
+	inline const TCHAR* MaterialPath = TEXT("/Game/ChillFarmGame/Rendering/M_SkyLights.M_SkyLights");
 }
 
 
@@ -140,6 +160,10 @@ public:
 
 	// The moment the sky shows now: the day cycle's in play, the preview's otherwise.
 	FSkyTime GetSkyTime() const;
+
+public:
+	// The northern lights and the rainbow as shown now, for CFG.Mood.Report.
+	FString DescribeLights() const;
 
 public:
 	// Empty uses the built-in palette (the class default object).
@@ -174,12 +198,24 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
 	TObjectPtr<UStaticMeshComponent> Dome;
 
+	// A second dome just inside the first, for the northern lights and the rainbow, in play. A material of its own
+	// (-run=MoodSetup), so M_SkyDome stays as it is. Hidden while there is nothing to show.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
+	TObjectPtr<UStaticMeshComponent> Lights;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	TSoftObjectPtr<UMaterialInterface> LightsMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(SkyLightParameters::MaterialPath));
+
 	// The painted wind lines around the farmer, in play.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
 	TObjectPtr<UWindGustComponent> Gusts;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
 	TObjectPtr<USnowTrailComponent> SnowTrail;
+
+	// Fog, fireflies, leaves, butterflies and chimney smoke, in play.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")
+	TObjectPtr<USkyMoodComponent> Mood;
 
 	// Must stay beyond everything drawn, the haze end included (M_PP_Toon HazeEnd, 16,000).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "20000"))
@@ -252,12 +288,13 @@ private:
 
 	const USkyLookData& GetLook() const;
 	FSkyWeather GetSkyWeather(float InClockHour) const;
+	FSkyMood GetMood(const FSkyTime& InTime, const FSkyWeather& InWeather) const;
 	void FindLevelActors();
 	void Apply(float InDeltaSeconds);
 	void ApplyLights(const FSkyTime& InTime, const FSkyLookSample& InLook);
 	void ApplyParameters(const FSkyTime& InTime, const FSkyLookSample& InLook, const FSkyWeather& InWeather, const FWeatherLook& InWeatherLook) const;
 	void ApplyWindParameters() const;
-	void ApplyGroundParameters(const FSkyWeather& InWeather, float InDeltaSeconds) const;
+	void ApplyGroundParameters(const FSkyTime& InTime, const FSkyWeather& InWeather, float InDeltaSeconds) const;
 	void UpdateLightning(float InDeltaSeconds, float InStrikesPerMinute);
 	float GetRainSlant(const FWindState& InWind) const;
 
@@ -265,6 +302,16 @@ private:
 	const FWindState& GetWind() const;
 	void AdvancePreviewWind(float InDeltaSeconds);
 	void UpdateDome();
+	void ShowLights(const FSkyTime& InTime, const FSkyMood& InMood, float InDeltaSeconds);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LightsInstance;
+
+	// As shown now, eased towards the mood's: the rules change from one hour to the next.
+	float ShownAurora = 0.f;
+	float ShownRainbow = 0.f;
+	float LightsSeconds = 0.f;
+	int32 LightsDay = 0;
 
 	// Lightning: the flash now (1 at a strike), seconds to the next strike, seconds to the pending
 	// thunder (negative when none).

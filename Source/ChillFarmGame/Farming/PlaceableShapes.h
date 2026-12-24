@@ -5,17 +5,26 @@
 class UPlaceableType;
 
 
-// One engine shape of a placeholder look. Engine shapes are 100 units wide with the pivot in the middle.
+// One piece of a thing's look: a finished model (FarmModels), or an engine shape while there is none. Engine shapes are 100
+// units wide with the pivot in the middle.
 struct FPlaceableShape
 {
 	const TCHAR* Mesh = nullptr;
 	FVector Location = FVector::ZeroVector;
 	FVector Scale = FVector::OneVector;
 	FColor Color = FColor::White;
+	// Shines on its own while the thing is lit by the night (a lamp post's lantern).
+	bool bGlows = false;
+	// Turned around itself.
+	double Yaw = 0.0;
+	// A model with a painted material of its own: Color is not used.
+	bool bPainted = false;
+	// Always shines, in its Color (a campfire's flame).
+	bool bBurns = false;
 };
 
 
-// What placed things look like until there is art: a few engine shapes on a tile of 100 units, Z up from its top.
+// What placed things look like: a few pieces on a tile of 100 units, Z up from its top.
 // The things on the ground and the ghost in the player's hand both use it.
 namespace PlaceableShapes
 {

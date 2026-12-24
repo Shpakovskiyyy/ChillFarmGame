@@ -10,11 +10,11 @@
 class UCropType;
 
 
-// The crops of the game until there are crop assets: at least two for every season, so fields can be rotated.
+// The crops of the game: at least two for every season, so fields can be rotated.
 //
-// Only the class default object exists. The crops are its subobjects, drawn with tinted engine shapes, and saves
-// point at them by path like at any asset (UCraftBook does the same). A seed stall with its own list of
-// seeds, or a farmer with their own starting seeds, does not use it.
+// Only the class default object exists. The crops are its subobjects, drawn with the models in
+// Content/ChillFarmGame/Crops, and saves point at them by path like at any asset (UCraftBook does the same). A seed
+// stall with its own list of seeds, or a farmer with their own starting seeds, does not use it.
 UCLASS(Abstract)
 class CHILLFARMGAME_API UCropBook : public UDataAsset
 {

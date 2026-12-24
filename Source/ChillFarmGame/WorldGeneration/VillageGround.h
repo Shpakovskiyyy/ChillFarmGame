@@ -16,4 +16,9 @@ namespace VillageGround
 	// The door tile of every building but the well, and the 8 tiles around it: a tree's trunk reaches into the
 	// next tile, so one beside the door would still block it. Tiles outside the map are left out.
 	CHILLFARMGAME_API TSet<FIntPoint> GetDoorways(TConstArrayView<FVillageBuilding> InBuildings, const FIntPoint& InMapSize);
+
+	// Every tile up to InTiles from a footprint, the footprints included. No trees stand here: a crown is several
+	// tiles wide and would hide a stall or noticeboard. Tiles outside the map are left out.
+	inline constexpr int32 ClearingTiles = 3;
+	CHILLFARMGAME_API TSet<FIntPoint> GetClearing(TConstArrayView<FVillageBuilding> InBuildings, const FIntPoint& InMapSize, int32 InTiles = ClearingTiles);
 }

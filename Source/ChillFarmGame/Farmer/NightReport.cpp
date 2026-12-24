@@ -14,6 +14,7 @@ TArray<FText> FNightReport::GetLines() const
 		Lines.Add(FText::Format(LOCTEXT("SoldLine", "Sold {0} x {1}: {2}g"), FText::AsNumber(Sold.Count), ItemRules::GetName(Sold.Item), FText::AsNumber(Sold.Gold)));
 	}
 	if (Payout.StreakBonus > 0) Lines.Add(FText::Format(LOCTEXT("Streak", "Shipping every day: +{0}g"), FText::AsNumber(Payout.StreakBonus)));
+	if (Payout.StallBonus > 0) Lines.Add(FText::Format(LOCTEXT("Stall", "Your market stall: +{0}g"), FText::AsNumber(Payout.StallBonus)));
 	Lines.Add(Payout.Sold.IsEmpty() ? LOCTEXT("NothingSold", "Nothing was shipped") : FText::Format(LOCTEXT("Earned", "Earned {0}g"), FText::AsNumber(Payout.Total)));
 
 	if (Interest > 0) Lines.Add(FText::Format(LOCTEXT("Interest", "Savings earned {0}g"), FText::AsNumber(Interest)));

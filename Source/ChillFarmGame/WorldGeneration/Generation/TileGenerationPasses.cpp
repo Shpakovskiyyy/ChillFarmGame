@@ -5,6 +5,7 @@
 #include "RegionRules.h"
 #include "TileAlgorithms.h"
 #include "TileMoisture.h"
+#include "TileNoise.h"
 #include "TileReachability.h"
 #include "TileNoiseContext.h"
 #include "BiomeTypeData.h"
@@ -18,7 +19,7 @@ namespace
 {
 	float Perlin01(const FVector2D& InPoint)
 	{
-		return FMath::Clamp(FMath::PerlinNoise2D(InPoint) * 0.5f + 0.5f, 0.f, 1.f);
+		return FMath::Clamp(TileNoise::Perlin2D(InPoint) * 0.5f + 0.5f, 0.f, 1.f);
 	}
 
 	const UBiomeTypeData* FindBiome(const FTileGenerationContext& Context, EBiomeType InType)
@@ -84,8 +85,8 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 			const auto PX = X * NoiseScale + NoiseOffset.X;
 			const auto PY = Y * NoiseScale + NoiseOffset.Y;
 
-			const auto WarpX = FMath::PerlinNoise2D(FVector2D(PX + WarpOffset.X, PY + WarpOffset.Y));
-			const auto WarpY = FMath::PerlinNoise2D(FVector2D(PX - WarpOffset.Y, PY + WarpOffset.X));
+			const auto WarpX = TileNoise::Perlin2D(FVector2D(PX + WarpOffset.X, PY + WarpOffset.Y));
+			const auto WarpY = TileNoise::Perlin2D(FVector2D(PX - WarpOffset.Y, PY + WarpOffset.X));
 			const auto Warped = FVector2D(PX + WarpX * WarpStrength, PY + WarpY * WarpStrength);
 
 			const auto Height = Perlin01(Warped);
@@ -542,7 +543,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		if (!bLarge && Profile.PondDensity > 0.f)
 		{
 			const auto Point = FVector2D(Layout.ToTile(Start)) / Profile.PondClusterScale;
-			Priority = BasinStream.FRand() + Profile.PondClusterWeight * FMath::PerlinNoise2D(Point + BasinOffset);
+			Priority = BasinStream.FRand() + Profile.PondClusterWeight * TileNoise::Perlin2D(Point + BasinOffset);
 		}
 		Basins.Add({ MoveTemp(Group), Priority, bLarge });
 	}
@@ -620,8 +621,8 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			const auto InsideShore = [&](FVector2D P)
 			{
 				const auto Sample = Shore + P * ShoreFrequency;
-				P.X += ShoreRoughness * FMath::PerlinNoise2D(Sample);
-				P.Y += ShoreRoughness * FMath::PerlinNoise2D(Sample + BasinOffset);
+				P.X += ShoreRoughness * TileNoise::Perlin2D(Sample);
+				P.Y += ShoreRoughness * TileNoise::Perlin2D(Sample + BasinOffset);
 				const auto U = FVector2D::DotProduct(P, Along);
 				const auto V = FVector2D::CrossProduct(P, Along);
 				if (Kind == ELakeShape::Bays)

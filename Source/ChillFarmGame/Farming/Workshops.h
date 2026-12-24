@@ -30,9 +30,9 @@ struct FWorkshopResult
 
 
 // The placed things that turn goods into better ones (D55). Pure: how much and how long are the rules of each one
-// (Mill, BreadOven, CiderPress, SmokeHouse, DryingRack, WineCellar), this only says which one applies.
+// (Mill, BreadOven, CiderPress, SmokeHouse, DryingRack, WineCellar, ButterChurn, CheeseAging, Loom), this only says which one applies.
 //
-// The mill, the oven and the press work at once. The others hold one kind of goods and work by the clock, day and
+// The mill, the oven, the press and the churn work at once. The others hold one kind of goods and work by the clock, day and
 // night: FPlacedThing::Item is what went in, Waiting how many, MinutesWorked for how long, and Amount how many are
 // dry on a rack.
 namespace Workshops
@@ -46,7 +46,7 @@ namespace Workshops
 	// Everything it can be given.
 	CHILLFARMGAME_API TArray<FItemKey> GetInputs(EPlaceableKind InKind);
 
-	// The most the mill, the oven or the press can make now.
+	// The most the mill, the oven, the press or the churn can make now.
 	CHILLFARMGAME_API FWorkshopJob GetJob(EPlaceableKind InKind, const FFarmInventory& InCarried);
 
 	// Rain only slows a drying rack. What has dried stays dry.

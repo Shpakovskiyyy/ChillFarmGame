@@ -1,10 +1,16 @@
 // Dev console commands for checking the villages in a running game without a hand on the mouse:
 //   CFG.Village.Report         the clock, the money, and per village: its buildings, the road from the farm,
 //                              the villagers and the stall; then friends and orders
+//   CFG.Village.Routes         how far everyone walks from the square to work, and who has no way there
+//   CFG.Village.Week           what everyone in the home village plans for the seven days from today
+//   CFG.Village.Chats          how often villagers chatted and called out to the farmer, and what is being said
 //   CFG.Village.GoToStall [N]  puts the farmer at the counter of village N's stall (0 is the first)
 //   CFG.Village.GoToWell [N]   puts the farmer a few tiles from village N's well
 //   CFG.Village.Buy            taps the nearest stall, through the same checks as the player's own tap
-//   CFG.Village.Talk N         talks to villager N (0..2) of the home village, walking up to them
+//   CFG.Village.Talk N         talks to villager N (0..5) of the home village, walking up to them
+//   CFG.Village.People         who lives in the home village: names, traits, pasts, wants, secrets and ties
+//   CFG.Village.News           what each of them knows of the farmer's deeds today, and who told them
+//   CFG.Village.Story [Next N] the stories so far; Next begins one or does its step, with answer N
 //   CFG.Village.Gift N         gives them the first thing carried that makes a gift
 //   CFG.Village.Carry Id N     puts N of a goods item, a fish or a crop (Wood, Trout, Wheat) into the farmer's hands
 //   CFG.Village.Work           fells the nearest tree, then tills, plants and waters a tile beside it
@@ -31,7 +37,12 @@
 #include "TileWorldSubsystem.h"
 #include "Village.h"
 #include "VillageLifeSubsystem.h"
+#include "VillageMemory.h"
+#include "VillagePeople.h"
+#include "VillageStories.h"
 #include "VillageStation.h"
+#include "VillageWalk.h"
+#include "VillagerPosts.h"
 #include "WeatherSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
@@ -213,15 +224,88 @@ namespace VillageDebugPrivate
 				Buildings += FString::Printf(TEXT(" %s(%d,%d)"), *StaticEnum<EVillageBuildingKind>()->GetNameStringByValue(static_cast<int64>(Building.Kind)), Building.NW.X, Building.NW.Y);
 			}
 			FString Posts;
-			for (const auto& Post : Villages[Index]->GetPosts())
+			const auto Now = Villages[Index]->GetPosts();
+			for (int32 Villager = 0; Villager < Now.Num(); ++Villager)
 			{
+				const auto& Post = Now[Villager];
+				const auto Goal = Villages[Index]->GetGoal(Villager);
 				Posts += FString::Printf(TEXT(" %s(%d,%d)"), Post.bIndoors ? TEXT("in") : TEXT("out"), Post.Tile.X, Post.Tile.Y);
+				if (!(Post == Goal)) Posts += FString::Printf(TEXT("->%s(%d,%d)"), Goal.bIndoors ? TEXT("in") : TEXT("out"), Goal.Tile.X, Goal.Tile.Y);
 			}
 			const auto* Stall = Villages[Index]->GetStall();
 			UE_LOG(LogCFGVillageDebug, Display, TEXT("Village %d at (%d, %d): road from the farm %d tiles, stall %s, villagers%s, buildings%s"),
 				Index, Plan.Centre.X, Plan.Centre.Y, MeasureRoad(*InWorld, Tiles->GetGrid(), Plan.Centre),
 				!Stall ? TEXT("missing") : Stall->IsOpen() ? TEXT("open") : TEXT("closed"), *Posts, *Buildings);
 		}
+	}
+
+	// How far each villager walks from the square to work, and with how wide a search the way is found.
+	void Routes(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		if (!Tiles || !Tiles->HasTiles()) return;
+
+		constexpr int32 OpenDay = 2;
+		constexpr float WorkHour = 10.f;
+		constexpr float LunchHour = 12.5f;
+		const auto& Grid = Tiles->GetGrid();
+		const auto Villages = FindVillages(InWorld);
+		for (int32 Index = 0; Index < Villages.Num(); ++Index)
+		{
+			const auto& Plan = Villages[Index]->GetPlan();
+			const auto Square = VillagePosts::GetPosts(Plan, Grid, OpenDay, LunchHour, false);
+			const auto Work = VillagePosts::GetPosts(Plan, Grid, OpenDay, WorkHour, false);
+			FString Ways;
+			for (int32 Villager = 0; Villager < Work.Num(); ++Villager)
+			{
+				Ways += FString::Printf(TEXT(" %d:"), Villager);
+				FVillageRoute Route;
+				for (const int32 Margin : { VillageWalk::SearchMargin, VillageWalk::SearchMargin * 3 })
+				{
+					Route = VillageWalk::FindRoute(Grid, Square[Villager].Tile, Work[Villager].Tile, Margin);
+					if (!Route.bFound) continue;
+
+					Ways += FString::Printf(TEXT("%d tiles"), Route.Tiles.Num());
+					if (Margin > VillageWalk::SearchMargin) Ways += FString::Printf(TEXT(" (only within %d)"), Margin);
+					break;
+				}
+				if (!Route.bFound) Ways += TEXT("no way");
+			}
+			UE_LOG(LogCFGVillageDebug, Display, TEXT("Village %d, square to work:%s"), Index, *Ways);
+		}
+	}
+
+	void LogWeek(UWorld* InWorld)
+	{
+		const auto* Village = FindVillage({}, InWorld);
+		if (!Village) return;
+
+		constexpr const TCHAR* Names[] = { TEXT("home"), TEXT("work"), TEXT("square"), TEXT("friend"), TEXT("water"), TEXT("stroll") };
+		const auto& Folk = Village->GetFolk();
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d spots by the water, %d to stroll to"), Village->GetSpots().Water.Num(), Village->GetSpots().Stroll.Num());
+		constexpr int32 Days = 7;
+		for (int32 Step = 0; Step < Days; ++Step)
+		{
+			const auto Day = VillageDays::Make(Folk, Village->GetPlanSeed(), Village->GetToday().Day + Step);
+			for (int32 Villager = 0; Villager < Day.Outings.Num(); ++Villager)
+			{
+				FString Text;
+				for (const auto& Outing : Day.Outings[Villager])
+				{
+					Text += FString::Printf(TEXT(" %.1f-%.1f %s"), Outing.From, Outing.To, Names[static_cast<int32>(Outing.Activity)]);
+					if (Folk.People.IsValidIndex(Outing.With)) Text += FString::Printf(TEXT(" %s"), *Folk.People[Outing.With].Name.ToString());
+				}
+				UE_LOG(LogCFGVillageDebug, Display, TEXT("Day %d, %s:%s"), Day.Day, *Folk.People[Villager].Name.ToString(), Text.IsEmpty() ? TEXT(" as usual") : *Text);
+			}
+		}
+	}
+
+	void LogChats(UWorld* InWorld)
+	{
+		const auto* Village = FindVillage({}, InWorld);
+		if (!Village) return;
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d chats, %d calls"), Village->GetChatCount(), Village->GetCallCount());
+		for (const auto& Speech : Village->GetSpeeches()) UE_LOG(LogCFGVillageDebug, Display, TEXT("  %d: %s"), Speech.Villager, *Speech.Text.ToString());
 	}
 
 	// Names what keeps the farmer from standing at this spot.
@@ -421,6 +505,80 @@ namespace VillageDebugPrivate
 		LogFarmer(InWorld);
 	}
 
+	// The people after their stories.
+	FVillageCast GetFolk(const UWorld& InWorld, const UWeatherSubsystem& InWeather)
+	{
+		const auto* Village = InWorld.GetSubsystem<UVillageLifeSubsystem>();
+		return Village ? VillageStories::GetPeople(InWeather.GetSeed(), Village->GetLife().Stories) : VillagePeople::Make(InWeather.GetSeed());
+	}
+
+	// Numbers are the places in the enums of VillagePeople.h.
+	void LogPeople(UWorld* InWorld)
+	{
+		const auto* Weather = InWorld ? InWorld->GetSubsystem<UWeatherSubsystem>() : nullptr;
+		if (!Weather || !Weather->HasSeed()) return;
+		const auto Folk = GetFolk(*InWorld, *Weather);
+		for (int32 Villager = 0; Villager < Folk.People.Num(); ++Villager)
+		{
+			const auto& Person = Folk.People[Villager];
+			FString Ties;
+			for (int32 Other = 0; Other < Folk.People.Num(); ++Other)
+			{
+				if (Other != Villager) Ties += FString::Printf(TEXT(" %s=%d"), *Folk.People[Other].Name.ToString(), static_cast<int32>(Folk.GetTie(Villager, Other)));
+			}
+			UE_LOG(LogCFGVillageDebug, Display, TEXT("%d %s, %s, %d years old. %s. %s. Want %d, secret %d, ties%s"), Villager, *Person.Name.ToString(),
+				*VillageLife::GetVillagerName(Villager).ToString(), Person.Age, *VillagePeople::DescribeTraits(Person).ToString(), *VillagePeople::DescribePast(Person).ToString(),
+				static_cast<int32>(Person.Want), static_cast<int32>(Person.Secret), *Ties);
+		}
+	}
+
+	void LogNews(UWorld* InWorld)
+	{
+		const auto* Weather = InWorld ? InWorld->GetSubsystem<UWeatherSubsystem>() : nullptr;
+		const auto* Village = InWorld ? InWorld->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+		const auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+		if (!Weather || !Weather->HasSeed() || !Village || !DayCycle) return;
+
+		const auto Folk = GetFolk(*InWorld, *Weather);
+		const auto GetName = [&Folk](int32 InVillager) { return Folk.People.IsValidIndex(InVillager) ? Folk.People[InVillager].Name.ToString() : FString(TEXT("nobody")); };
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("Day %d, %d deeds remembered"), DayCycle->GetDay(), Village->GetLife().Deeds.Num());
+		for (int32 Villager = 0; Villager < Folk.People.Num(); ++Villager)
+		{
+			for (const auto& Memory : VillageMemory::GetMemories(Village->GetLife().Deeds, Folk, Villager, DayCycle->GetDay()))
+			{
+				UE_LOG(LogCFGVillageDebug, Display, TEXT("%s knows: %s for %s on day %d (%s), told by %s"), *GetName(Villager),
+					*StaticEnum<EVillageDeed>()->GetNameStringByValue(static_cast<int64>(Memory.Deed.Kind)), *GetName(Memory.Deed.About), Memory.Deed.Day,
+					*Memory.Deed.Thing.ToString(), *GetName(Memory.Teller));
+			}
+		}
+	}
+
+	// "Next" begins a story or does its step, "Next 2" with the third answer. Nothing is handed over.
+	void TellStory(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		const auto* Weather = InWorld ? InWorld->GetSubsystem<UWeatherSubsystem>() : nullptr;
+		auto* Village = InWorld ? InWorld->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+		const auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+		if (!Weather || !Weather->HasSeed() || !Village || !DayCycle) return;
+
+		auto& Life = Village->Change();
+		if (InArgs.Num() > 0 && InArgs[0] == TEXT("Next") && !VillageStories::TryStart(Life, GetFolk(*InWorld, *Weather), Weather->GetSeed(), DayCycle->GetDay(), true))
+		{
+			const auto* Step = VillageStories::GetStep(Life.Stories);
+			const int32 Answers = Step ? Step->Answers.Num() : 0;
+			VillageStories::Advance(Life, DayCycle->GetDay(), FMath::Clamp(InArgs.Num() > 1 ? FCString::Atoi(*InArgs[1]) : 0, 0, FMath::Max(0, Answers - 1)));
+		}
+
+		const auto Folk = GetFolk(*InWorld, *Weather);
+		for (const auto& Record : Life.Stories)
+		{
+			UE_LOG(LogCFGVillageDebug, Display, TEXT("%s: %s, step %d since day %d, answer %d%s"), *Record.Story.ToString(),
+				*VillageStories::FormatNames(FText::AsCultureInvariant(FString(TEXT("{First} and {Second}"))), Record, Folk).ToString(), Record.Step, Record.StepDay, Record.Choice,
+				Record.bDone ? TEXT(", done") : TEXT(""));
+		}
+		UE_LOG(LogCFGVillageDebug, Display, TEXT("Now: %s"), VillageStories::GetStep(Life.Stories) ? *VillageStories::DescribeStep(Life.Stories, Folk).ToString() : TEXT("no story"));
+	}
+
 	void SetTime(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
@@ -432,6 +590,15 @@ namespace VillageDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs ReportCommand(TEXT("CFG.Village.Report"),
 		TEXT("Logs the clock, the money and every village: buildings, road from the farm, villagers, stall."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Report));
+	FAutoConsoleCommandWithWorldAndArgs RoutesCommand(TEXT("CFG.Village.Routes"),
+		TEXT("Logs how far each villager of every village walks from the square to work, and who has no way there."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Routes));
+	FAutoConsoleCommandWithWorld WeekCommand(TEXT("CFG.Village.Week"),
+		TEXT("Logs what everyone in the home village plans for the seven days from today."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&LogWeek));
+	FAutoConsoleCommandWithWorld ChatsCommand(TEXT("CFG.Village.Chats"),
+		TEXT("Logs how often villagers of the home village chatted and called out to the farmer, and what is being said."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&LogChats));
 	FAutoConsoleCommandWithWorldAndArgs GoToStallCommand(TEXT("CFG.Village.GoToStall"),
 		TEXT("Puts the farmer at the counter of village N's seed stall."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToStall));
@@ -442,10 +609,19 @@ namespace VillageDebugPrivate
 		TEXT("Taps the nearest village stall like the player would."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Buy));
 	FAutoConsoleCommandWithWorldAndArgs TalkCommand(TEXT("CFG.Village.Talk"),
-		TEXT("Talks to villager N (0..2) of the home village, walking up to them."),
+		TEXT("Talks to villager N (0..5) of the home village, walking up to them."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Talk); }));
+	FAutoConsoleCommandWithWorld PeopleCommand(TEXT("CFG.Village.People"),
+		TEXT("Logs who lives in the home village: names, traits, pasts, wants, secrets and ties."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&LogPeople));
+	FAutoConsoleCommandWithWorld NewsCommand(TEXT("CFG.Village.News"),
+		TEXT("Logs what each villager of the home village knows of the farmer's deeds today, and who told them."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&LogNews));
+	FAutoConsoleCommandWithWorldAndArgs StoryCommand(TEXT("CFG.Village.Story"),
+		TEXT("Logs the home village's stories. Next begins one or does its step, Next N with answer N."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TellStory));
 	FAutoConsoleCommandWithWorldAndArgs GiftCommand(TEXT("CFG.Village.Gift"),
-		TEXT("Gives villager N (0..2) of the home village the first thing carried that makes a gift."),
+		TEXT("Gives villager N (0..5) of the home village the first thing carried that makes a gift."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& InArgs, UWorld* InWorld) { Meet(InArgs, InWorld, EStationVerb::Give); }));
 	FAutoConsoleCommandWithWorldAndArgs CarryCommand(TEXT("CFG.Village.Carry"),
 		TEXT("Puts N of a goods item, a fish or a crop, by its id, into the farmer's hands."),

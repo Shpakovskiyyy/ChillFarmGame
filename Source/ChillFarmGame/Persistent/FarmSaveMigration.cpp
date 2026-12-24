@@ -17,8 +17,14 @@ namespace FarmSaveMigration
 
 		OutTile = InGenerated;
 
-		// A station's tile. Nothing to carry: the station is placed again wherever home is now.
-		if (Saved.HasFlag(ETileFlags::Occupied)) return ETileCarry::Dropped;
+		// The ground under a station or a placed thing.
+		if (Saved.HasFlag(ETileFlags::Occupied))
+		{
+			if (!HasWork(InSaved)) return ETileCarry::NoWork;
+			if (!bSameGround && !ResourceRules::CanStandOn(InGenerated)) return ETileCarry::Dropped;
+			OutTile.Type = Saved.Type;
+			return bSameGround ? ETileCarry::Kept : ETileCarry::Redone;
+		}
 
 		if (bSameGround)
 		{
@@ -51,5 +57,12 @@ namespace FarmSaveMigration
 			OutTile.Water = Saved.Water;
 		}
 		return ETileCarry::Redone;
+	}
+
+	bool HasWork(const FSavedTile& InSaved)
+	{
+		if (!InSaved.Tile.HasFlag(ETileFlags::Occupied)) return true;
+		// A thing placed on a field leaves bare earth under it.
+		return InSaved.Generated.IsGenerated() && InSaved.Tile.Type != InSaved.Generated.Type;
 	}
 }

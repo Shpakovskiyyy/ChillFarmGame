@@ -25,6 +25,9 @@ void UAnimalSubsystem::Restore(const FAnimalYard& InYard)
 {
 	Yard = InYard;
 	LastNight = FYardNight();
+	// The same id can be another kind of animal in that save, and an actor gets its look only once.
+	for (const auto& Pair : Actors) if (auto* Actor = Pair.Value.Get()) Actor->Destroy();
+	Actors.Reset();
 	UpdateActors();
 	OnChanged.Broadcast();
 }
@@ -32,10 +35,10 @@ void UAnimalSubsystem::Restore(const FAnimalYard& InYard)
 void UAnimalSubsystem::RunNight(int32 InDay)
 {
 	LastNight = Yard.RunNight(InDay);
-	if (!Yard.bBuilt) return;
+	if (!Yard.bBuilt && !Yard.bBarnBuilt) return;
 
-	UE_LOG(LogFarmAnimals, Log, TEXT("Night of day %d: %d hens fed, %d hungry, %d eggs, %d hatched"),
-		InDay, LastNight.Fed, LastNight.Hungry, LastNight.Laid, LastNight.Hatched);
+	UE_LOG(LogFarmAnimals, Log, TEXT("Night of day %d: %d animals fed, %d hungry, %d eggs, %d hatched, %d litres of milk, %d wool to shear"),
+		InDay, LastNight.Fed, LastNight.Hungry, LastNight.Laid, LastNight.Hatched, LastNight.Milk, Yard.GetWool());
 	UpdateActors();
 	OnChanged.Broadcast();
 }
@@ -56,17 +59,19 @@ void UAnimalSubsystem::UpdateActors()
 {
 	if (!bActorsStarted) return;
 
-	for (auto It = HenActors.CreateIterator(); It; ++It)
+	for (auto It = Actors.CreateIterator(); It; ++It)
 	{
-		if (Yard.FindHen(It.Key()) && It.Value().IsValid()) continue;
+		if (Yard.FindAnimal(It.Key()) && It.Value().IsValid()) continue;
 		if (auto* Actor = It.Value().Get()) Actor->Destroy();
 		It.RemoveCurrent();
 	}
-	for (const auto& Hen : Yard.Hens)
+	auto Show = [this](int32 InId)
 	{
-		auto& Actor = HenActors.FindOrAdd(Hen.Id);
-		if (!Actor.IsValid()) Actor = SpawnAnimal(Hen.Id);
-	}
+		auto& Actor = Actors.FindOrAdd(InId);
+		if (!Actor.IsValid()) Actor = SpawnAnimal(InId);
+	};
+	for (const auto& Hen : Yard.Hens) Show(Hen.Id);
+	for (const auto& Animal : Yard.Herd) Show(Animal.Id);
 	if (!Dog.IsValid()) Dog = SpawnAnimal(AFarmAnimal::DogId);
 }
 

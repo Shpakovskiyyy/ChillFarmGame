@@ -56,9 +56,20 @@ public:
 	// What harvesting the tile now gives; a Count of 0 when there is nothing to harvest.
 	FCropHarvest GetHarvest(const FIntPoint& InTile) const;
 
-	// Takes the ripe crop, a rotten one too. It either goes back to its regrow stage or is removed.
+	// The middle of the giant crop the tile is part of; not set for a crop of its own.
+	TOptional<FIntPoint> FindGiant(const FIntPoint& InTile) const;
+
+	// Every tenth morning, squares of nine ripe crops of one kind on level ground grow together into giant ones
+	// (GiantCrop). Returns how many formed.
+	int32 FormGiants(int32 InDay);
+
+	// Takes the ripe crop, a rotten one too, and all nine parts of a giant one at once. It either goes back to its regrow stage or is removed.
 	// Returns the number of items it gave, 0 when there was nothing to harvest.
 	int32 Harvest(const FIntPoint& InTile);
+
+	// Removes a crop that still grows and gives nothing; a ripe or rotten one is harvested instead. The farmland stays.
+	// Returns false when there was nothing to dig up.
+	bool DigUp(const FIntPoint& InTile);
 
 	// How much the crop on the tile grows in a night with enough water, 1 being a normal night: the soil's
 	// fertility, the light tall neighbours leave it, companions beside it, the crop before it and compost.
@@ -73,8 +84,13 @@ public:
 	// A ripe crop waits, turns overripe and rotten, and falls in the end.
 	// InDay is the day the night ends: a crop only grows in the seasons its type lists, and a crop
 	// out of season keeps its state, waiting. The crops on InSkipped lose the night. Returns how many crops
-	// changed stage.
-	int32 GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped = TSet<FIntPoint>());
+	// changed stage. OutFallen gets the crops that fell and are gone, for SowFallen; one that grows back is not listed.
+	int32 GrowOvernight(int32 InDay, const TSet<FIntPoint>& InSkipped = TSet<FIntPoint>(),
+		TMap<FIntPoint, const UCropType*>* OutFallen = nullptr);
+
+	// Crops that fell seed themselves (SelfSeeding) on empty farmland with nothing on it, not among the weeds on
+	// InWeedy. Returns how many seedlings came up.
+	int32 SowFallen(int32 InSeed, int32 InDay, const TMap<FIntPoint, const UCropType*>& InFallen, const TSet<FIntPoint>& InWeedy);
 
 	// The crops this night would bring on: with any useful water, in season and not ripe yet.
 	TArray<FIntPoint> GetGrowingTonight(int32 InDay) const;
@@ -82,6 +98,16 @@ public:
 	// A storm hits some of the crops that no shelter protects and costs them health. The same seed and day hit
 	// the same tiles. Returns how many were hit.
 	int32 HitByStorm(int32 InSeed, int32 InDay, TConstArrayView<FIntPoint> InShelters);
+
+	// Pests in the night that ends InDay. They cost the crops that had them health, then spread and come to new ones:
+	// only in summer, only to crops still growing, and never near a scarecrow. Out of summer they are gone.
+	// Returns how many crops have them in the morning.
+	int32 PassPestNight(int32 InSeed, int32 InDay, TConstArrayView<FIntPoint> InScarecrows);
+
+	bool HasPests(const FIntPoint& InTile) const;
+	// Picks the pests off by hand. False when there are none.
+	bool ClearPests(const FIntPoint& InTile);
+	int32 CountPests() const;
 
 	// How many crops wait for the harvest in this state.
 	int32 CountRipe(ECropRipeness InRipeness) const;
@@ -109,6 +135,11 @@ public:
 	FOnCropHarvested OnCropHarvested;
 
 private:
+	// The nine crops around InMiddle, or nothing when one is missing, of another kind or not ripe.
+	TArray<FCropState*, TInlineAllocator<9>> FindRipeSquare(const FIntPoint& InMiddle);
+	// What is left of a giant crop that lost a part are crops of their own.
+	void BreakGiant(const FIntPoint& InMiddle);
+
 	void HandleTileChanged(const FTileChange& InChange);
 	void HandleWorldReset();
 	void UnbindFromTileWorld();

@@ -1,20 +1,30 @@
 #include "MenuPlayerController.h"
 
 #include "MainMenuWidget.h"
+#include "MenuFarm.h"
+#include "MenuGameMode.h"
 #include "MenuScene.h"
 #include "MenuSign.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMenuController, Log, Log)
+
+namespace MenuPlayerControllerPrivate
+{
+	// From black to the finished farm.
+	constexpr float FadeInSeconds = 0.8f;
+}
 
 void AMenuPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	if (!IsLocalController()) return;
 
-	const auto* Scene = AMenuScene::ShowRandom(this, this);
+	const auto* Scene = ShowFarm();
+	if (!Scene) Scene = AMenuScene::ShowRandom(this, this);
 
 	Menu = CreateWidget<UMainMenuWidget>(this, MenuClass ? MenuClass : TSubclassOf<UMainMenuWidget>(UMainMenuWidget::StaticClass()));
 	Menu->AddToViewport();
@@ -30,6 +40,33 @@ void AMenuPlayerController::BeginPlay()
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
 	bShowMouseCursor = true;
+}
+
+const AMenuScene* AMenuPlayerController::ShowFarm()
+{
+	const auto* Mode = GetWorld()->GetAuthGameMode<AMenuGameMode>();
+	Farm = Mode ? AMenuFarm::Start(*GetWorld(), Mode->GetGameMap()) : nullptr;
+	if (!Farm) return nullptr;
+
+	AMenuScene::HideAll(this);
+	auto* Scene = Farm->GetScene();
+	Scene->SetShown(true);
+	SetViewTarget(Scene);
+
+	// Black until the ground, the trees and the sky are there.
+	if (PlayerCameraManager) PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false);
+	Farm->OnFinished.BindUObject(this, &AMenuPlayerController::HandleFarmFinished);
+	return Scene;
+}
+
+void AMenuPlayerController::HandleFarmFinished(bool bInShown)
+{
+	if (!bInShown)
+	{
+		if (Sign) Sign->Destroy();
+		SpawnSign(AMenuScene::ShowRandom(this, this));
+	}
+	if (PlayerCameraManager) PlayerCameraManager->StartCameraFade(1.f, 0.f, MenuPlayerControllerPrivate::FadeInSeconds, FLinearColor::Black);
 }
 
 void AMenuPlayerController::SpawnSign(const AActor* InScene)
@@ -65,7 +102,7 @@ void AMenuPlayerController::SpawnSign(const AActor* InScene)
 	const FVector Location = Middle - FVector::UpVector * (AMenuSign::GetMiddleHeight() * Scale);
 	FActorSpawnParameters Parameters;
 	Parameters.Owner = this;
-	auto* Sign = GetWorld()->SpawnActor<AMenuSign>(SignClass ? SignClass : TSubclassOf<AMenuSign>(AMenuSign::StaticClass()),
+	Sign = GetWorld()->SpawnActor<AMenuSign>(SignClass ? SignClass : TSubclassOf<AMenuSign>(AMenuSign::StaticClass()),
 		FTransform(Facing, Location, FVector(Scale)), Parameters);
 	// So the sign ticks after this frame's input is processed.
 	if (Sign) Sign->AddTickPrerequisiteActor(this);

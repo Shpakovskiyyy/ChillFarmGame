@@ -15,8 +15,9 @@ namespace FarmTools
 		auto Action = EFarmAction::None;
 		switch (InTool)
 		{
-			case EFarmTool::Hand:        Action = InInput.bHasPick ? EFarmAction::Pick : EFarmAction::Harvest; break;
-			case EFarmTool::Hoe:         Action = EFarmAction::Till;    break;
+			case EFarmTool::Hand:        Action = InInput.bHasPick ? EFarmAction::Pick : InInput.bHasWeeds ? EFarmAction::ClearWeeds
+				: InInput.bCropHasPests && !InInput.bCropRipe ? EFarmAction::ClearPests : EFarmAction::Harvest; break;
+			case EFarmTool::Hoe:         Action = InInput.bHasWeeds && InTile.Type == ETileType::Farmland ? EFarmAction::ClearWeeds : EFarmAction::Till; break;
 			case EFarmTool::WateringCan: Action = InTile.Type == ETileType::Water ? EFarmAction::Refill : EFarmAction::Water; break;
 			case EFarmTool::Seeds:       Action = EFarmAction::Plant;   break;
 			case EFarmTool::Axe:         Action = EFarmAction::Chop;    break;
@@ -31,7 +32,8 @@ namespace FarmTools
 	{
 		switch (InAction)
 		{
-			case TileFarming::EFarmAction::Till:   return EFarmTool::Hoe;
+			case TileFarming::EFarmAction::Till:
+			case TileFarming::EFarmAction::DigUp:  return EFarmTool::Hoe;
 			case TileFarming::EFarmAction::Water:
 			case TileFarming::EFarmAction::Refill: return EFarmTool::WateringCan;
 			case TileFarming::EFarmAction::Plant:  return EFarmTool::Seeds;
@@ -65,8 +67,8 @@ namespace FarmTools
 	{
 		switch (InTool)
 		{
-			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops and picks what grows wild");
-			case EFarmTool::Hoe:         return LOCTEXT("HoeDesc", "Tills grass and dirt into farmland");
+			case EFarmTool::Hand:        return LOCTEXT("HandDesc", "Harvests ripe crops, picks what grows wild, pulls weeds and takes pests off crops");
+			case EFarmTool::Hoe:         return LOCTEXT("HoeDesc", "Tills grass and dirt into farmland and clears weeds");
 			case EFarmTool::WateringCan: return LOCTEXT("WateringCanDesc", "Waters dry farmland, once a day. Fill it at any water");
 			case EFarmTool::Seeds:       return LOCTEXT("SeedsDesc", "Plants on empty farmland");
 			case EFarmTool::Axe:         return LOCTEXT("AxeDesc", "Fells trees for wood. They grow back, but a sapling is cleared for good");

@@ -624,6 +624,23 @@ void FPlaceablesSpec::Define()
 			TestEq(*this, TEXT("One given back"), Report.ThingsReturned, 1);
 			TestTrue(TEXT("With its honey"), Report.ReturnedSeeds.Has(Goods(TEXT("Beehive"))) && Report.ReturnedSeeds.Count(Goods(UCraftBook::HoneyId)) == 3);
 		});
+
+		It("puts a thing back on a changed map where its tree was cleared, or where a tree grows now", [this]()
+		{
+			const FIntPoint Cleared(0, 0), Open(1, 0);
+			const FPlacedFarm Farm(MakeGrid({ TEXT("GGG") }), { Cleared });
+			Farm.Resources->RemoveResource(Cleared, Played());
+			TestTrue(TEXT("Placed"), Farm.Place(Cleared, TEXT("Beehive")) && Farm.Place(Open, TEXT("RainBarrel")));
+
+			const FPlacedFarm Changed(MakeGrid({ TEXT("GGW") }), { Cleared, Open });
+			FFarmLoadReport Report;
+			TestTrue(TEXT("Applied"), Changed.Save->Apply(*Farm.Capture(), nullptr, &Report));
+			TestTrue(TEXT("Another map"), Report.bMigrated);
+			TestEq(*this, TEXT("Nothing given back"), Report.ThingsReturned, 0);
+			TestTrue(TEXT("Both stand"), Changed.Things->HasThing(Cleared) && Changed.Things->HasThing(Open));
+			TestTrue(TEXT("On their tiles"), Changed.IsOccupied(Cleared) && Changed.IsOccupied(Open));
+			TestFalse(TEXT("Without the trees"), Changed.Resources->HasResource(Cleared) || Changed.Resources->HasResource(Open));
+		});
 	});
 }
 

@@ -47,7 +47,7 @@ void FItemsSpec::Define()
 			TSet<FName> Ids;
 			for (const UItemType* Item : Book.Items) Ids.Add(Item->GetItemId());
 			TestEq(*this, TEXT("Ids are unique"), Ids.Num(), Book.Items.Num());
-			TestEq(*this, TEXT("Recipes"), Book.Recipes.Num(), 23);
+			TestEq(*this, TEXT("Recipes"), Book.Recipes.Num(), 27);
 			for (const auto& Recipe : Book.Recipes) TestTrue(Recipe.Output->GetName(), Book.Items.Contains(Recipe.Output) && !Recipe.Needs.IsEmpty());
 			TestTrue(TEXT("Trees and rocks"), Book.FindGatherRule(TEXT("Oak")) && Book.FindGatherRule(TEXT("Rock")) && !Book.FindGatherRule(TEXT("Bush")));
 		});

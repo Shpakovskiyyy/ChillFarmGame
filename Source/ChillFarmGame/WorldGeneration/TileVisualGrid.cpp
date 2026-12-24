@@ -1060,7 +1060,8 @@ void ATileVisualGrid::BuildChunkWaterBlockers(const FTileGrid& InGrid, const FIn
 	{
 		for (int32 X = InFirst.X; X < InEnd.X; ++X)
 		{
-			if (InGrid.GetTile(FIntPoint(X, Y)).IsWater()) WaterTiles.Add(FIntPoint(X, Y));
+			const FIntPoint Tile(X, Y);
+			if (InGrid.GetTile(Tile).IsWater() && !OpenWater.Contains(Tile)) WaterTiles.Add(Tile);
 		}
 	}
 	if (WaterTiles.IsEmpty()) return;
@@ -1302,8 +1303,32 @@ void ATileVisualGrid::HandleTilesChanged(TConstArrayView<FIntPoint> InTiles)
 	RebuildChunks(ExistingDirtyChunks);
 }
 
+void ATileVisualGrid::SetOpenWater(TSet<FIntPoint> InTiles)
+{
+	TSet<FIntPoint> Changed;
+	for (const auto& Tile : InTiles) if (!OpenWater.Contains(Tile)) Changed.Add(Tile / ChunkSize);
+	for (const auto& Tile : OpenWater) if (!InTiles.Contains(Tile)) Changed.Add(Tile / ChunkSize);
+	OpenWater = MoveTemp(InTiles);
+
+	const auto* World = TileWorld.Get();
+	if (!World || !World->HasTiles()) return;
+	const auto& Grid = World->GetGrid();
+	for (const auto& Chunk : Changed)
+	{
+		// A chunk drawn later reads the new set by itself.
+		auto* Drawn = Chunks.Find(Chunk);
+		if (!Drawn) continue;
+		if (Drawn->WaterBlockers) Drawn->WaterBlockers->DestroyComponent();
+		Drawn->WaterBlockers = nullptr;
+		const auto [First, End] = GetChunkTiles(Grid, Chunk);
+		BuildChunkWaterBlockers(Grid, Chunk, First, End);
+		FinalizeNavigation(GetChunkBounds(Grid, Chunk));
+	}
+}
+
 void ATileVisualGrid::HandleWorldCleared()
 {
+	OpenWater.Reset();
 	ClearAllChunks();
 }
 
