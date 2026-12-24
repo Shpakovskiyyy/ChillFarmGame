@@ -7,6 +7,7 @@
 #include "TileTestUtils.h"
 #include "TileReachability.h"
 #include "TownLayout.h"
+#include "TownTestMaps.h"
 #include "VillageLayout.h"
 #include "VillagerPosts.h"
 
@@ -136,6 +137,10 @@ namespace TownLayoutSpecPrivate
 			}
 		}
 
+		if (const int32 Streetless = TownTestMaps::CountStreetless(InGrid, InPlan))
+		{
+			OutWhy = FString::Printf(TEXT("%d buildings with no street in front"), Streetless);
+		}
 		const auto Walked = InPlan.IsEmpty() ? TSet<FIntPoint>() : WalkFrom(InGrid, InPlan, InPlan.Entry);
 		for (const auto& Building : InPlan.Buildings)
 		{

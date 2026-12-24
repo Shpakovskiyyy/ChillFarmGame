@@ -285,6 +285,24 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 			Settings.BuildingCount, Plan.Streets.Num(), Levels.Num(), Plan.Green != FIntPoint::NoneValue ? TEXT("yes") : TEXT("no"),
 			Plan.GardenTiles.Num(), Plan.FenceTiles.Num(), Lost, SiteMs, LayoutMs));
 
+		const int32 Streetless = TownTestMaps::CountStreetless(Grid, Plan);
+		TileTestUtils::TestEq(*this, *FString::Printf(TEXT("Seed %d buildings with no street in front"), Seed), Streetless, 0);
+		Line(FString::Printf(TEXT("seed %d: %d buildings with no street in front"), Seed, Streetless));
+
+		// The smallest and largest town asked for, on the same map and site.
+		for (const int32 Count : { 40, 60 })
+		{
+			FTownSettings Sized;
+			Sized.BuildingCount = Count;
+			const auto Other = TownLayout::Build(Grid, Input, Sized);
+			const int32 OtherLost = CountLostDoors(Grid, Other, Input.Farm, Reach);
+			const int32 OtherStreetless = TownTestMaps::CountStreetless(Grid, Other);
+			TileTestUtils::TestEq(*this, *FString::Printf(TEXT("Seed %d, %d asked: doors lost"), Seed, Count), OtherLost, 0);
+			TileTestUtils::TestEq(*this, *FString::Printf(TEXT("Seed %d, %d asked: no street"), Seed, Count), OtherStreetless, 0);
+			Line(FString::Printf(TEXT("seed %d: asked %d, built %d, %d doors lost, %d with no street"),
+				Seed, Count, Other.CountBuildings(), OtherLost, OtherStreetless));
+		}
+
 		// The farm road as wiring would lay it: to the main street's end instead of the village's middle.
 		Context.Villages = { Plan.Entry };
 		NewObject<UVillageRoadPass>()->Execute(Context);
