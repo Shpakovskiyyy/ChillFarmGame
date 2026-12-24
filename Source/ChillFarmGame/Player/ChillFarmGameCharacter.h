@@ -5,11 +5,14 @@
 #include "GameFramework/Character.h"
 
 #include "CameraRigRules.h"
+#include "FarmerLook.h"
 
 #include "ChillFarmGameCharacter.generated.h"
 
 class UAnimInstance;
 class UCameraComponent;
+class UFarmerBodyComponent;
+class UHeldToolComponent;
 class UNavigationInvokerComponent;
 class USkeletalMeshComponent;
 class USpringArmComponent;
@@ -67,6 +70,16 @@ public:
 	float GetCameraYaw() const { return CurrentYaw; }
 
 	UCameraComponent* GetCameraComponent() const { return CameraComponent; }
+	UHeldToolComponent* GetHeldTool() const { return HeldTool; }
+
+	// Puts the farmer's parts together; what the player cannot wear is replaced (FarmerLooks::Resolve). The one
+	// way to change how the player looks: the selection screen and the save use it too.
+	void ApplyLook(const FFarmerLook& InLook);
+	// Any look as given, villagers' parts included, for checks.
+	void WearUnchecked(const FFarmerLook& InLook);
+	// The one-piece farmer the game had before (it has no hand sockets, so it shows no tool).
+	void ShowOriginalFarmer();
+	const FFarmerLook& GetLook() const { return Look; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -100,6 +113,21 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Appearance)
 	USkeletalMeshComponent* BackpackMesh;
 
+	// The pack BP_CFG_Character wears, kept for bodies without straps.
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMesh> OwnPack;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Appearance)
+	TObjectPtr<UFarmerBodyComponent> FarmerBody;
+
+	// What the farmer wears when play starts.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Appearance)
+	FFarmerLook Look;
+
+	// The tool in the farmer's hand, on the body mesh's hand sockets.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Appearance)
+	TObjectPtr<UHeldToolComponent> HeldTool;
+
 	// The animation set the farmer starts with.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Animation)
 	EFarmerAnimStyle AnimStyle = EFarmerAnimStyle::Stylized;
@@ -109,6 +137,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = Animation)
 	TSubclassOf<UAnimInstance> ClassicAnimClass;
+
+private:
+	// The pack and the tool hang from sockets of the body mesh: take them again after it changes.
+	void HandleBodyChanged();
 
 private:
 	// Taken from the movement component when the pawn is first possessed.

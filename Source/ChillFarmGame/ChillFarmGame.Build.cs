@@ -23,6 +23,7 @@ public class ChillFarmGame : ModuleRules
 	        "Core",
 	        "CoreUObject",
 	        "Engine",
+	        "AnimationCore",
 	        "InputCore",
 	        "NavigationSystem",
 	        "AIModule",
