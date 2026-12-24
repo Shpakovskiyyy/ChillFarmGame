@@ -20,6 +20,7 @@ public class ChillFarmGame : ModuleRules
 			"ChillFarmGame/Resources",
 			"ChillFarmGame/Sky",
 			"ChillFarmGame/UI",
+			"ChillFarmGame/Wildlife",
 			"ChillFarmGame/WorldGeneration",
 			"ChillFarmGame/WorldFill"
 		});
@@ -42,5 +43,7 @@ public class ChillFarmGame : ModuleRules
 	        "GameplayTags",
 	        "GameplayTasks",
         });
+		// Thread and GPU frame times for CFG.Wildlife.Perf.
+		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "RHI" });
     }
 }
