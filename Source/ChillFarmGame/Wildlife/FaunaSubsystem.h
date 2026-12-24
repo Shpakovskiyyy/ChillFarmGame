@@ -51,6 +51,8 @@ public:
 
 	int32 NumGroups() const { return Groups.Num(); }
 	int32 NumAnimals() const;
+	// How many of them the camera looks at.
+	int32 NumAnimalsInView() const;
 	// Game-thread time of the last tick, in milliseconds.
 	float GetLastTickMs() const { return LastTickMs; }
 	// The costliest tick since this was last asked.

@@ -105,6 +105,21 @@ TStatId UFaunaSubsystem::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UFaunaSubsystem, STATGROUP_Tickables);
 }
 
+int32 UFaunaSubsystem::NumAnimalsInView() const
+{
+	const auto Frame = MakeFrame();
+	int32 Count = 0;
+	if (!Frame) return Count;
+	for (const auto& Group : Groups)
+	{
+		for (const auto& Member : Group->Sim.GetMembers())
+		{
+			Count += FaunaView::IsInView(Frame->View, FVector(Member.Position, Frame->FarmerAt.Z), 0.f) ? 1 : 0;
+		}
+	}
+	return Count;
+}
+
 int32 UFaunaSubsystem::NumAnimals() const
 {
 	int32 Count = 0;
@@ -416,22 +431,35 @@ bool UFaunaSubsystem::MakeRoom(const FFrame& InFrame, double InDistance, int32 I
 {
 	using namespace FaunaSubsystemPrivate;
 
-	while (Groups.Num() >= MaxGroups || NumAnimals() + InCount > MaxAnimals)
+	int32 NumLeft = NumAnimals();
+	if (Groups.Num() < MaxGroups && NumLeft + InCount <= MaxAnimals) return true;
+
+	// Those that could make way: unseen, and much farther than the new one. The farthest go first.
+	TArray<TPair<double, int32>> Farther;
+	for (int32 Index = 0; Index < Groups.Num(); ++Index)
 	{
-		int32 Farthest = INDEX_NONE;
-		auto FarthestDistance = InDistance + MakeWayMargin;
-		for (int32 Index = 0; Index < Groups.Num(); ++Index)
-		{
-			if (Groups[Index]->bBrought) continue;
-			const auto Centre = Groups[Index]->Sim.GetCentre();
-			const auto Distance = FVector2D::Distance(Centre, FVector2D(InFrame.FarmerAt));
-			if (Distance <= FarthestDistance || FaunaView::IsInView(InFrame.View, FVector(Centre, InFrame.FarmerAt.Z), ShownRadius)) continue;
-			Farthest = Index;
-			FarthestDistance = Distance;
-		}
-		if (Farthest == INDEX_NONE) return false;
-		RemoveAt(Farthest);
+		if (Groups[Index]->bBrought) continue;
+		const auto Centre = Groups[Index]->Sim.GetCentre();
+		const auto Distance = FVector2D::Distance(Centre, FVector2D(InFrame.FarmerAt));
+		if (Distance <= InDistance + MakeWayMargin) continue;
+		if (FaunaView::IsInView(InFrame.View, FVector(Centre, InFrame.FarmerAt.Z), ShownRadius)) continue;
+		Farther.Emplace(Distance, Index);
 	}
+	Farther.Sort([](const auto& A, const auto& B) { return A.Key > B.Key; });
+
+	// Nobody leaves unless that is enough for the new one.
+	TArray<int32> Leaving;
+	for (const auto& [Distance, Index] : Farther)
+	{
+		Leaving.Add(Index);
+		NumLeft -= Groups[Index]->Sim.GetMembers().Num();
+		if (Groups.Num() - Leaving.Num() < MaxGroups && NumLeft + InCount <= MaxAnimals) break;
+	}
+	if (Groups.Num() - Leaving.Num() >= MaxGroups || NumLeft + InCount > MaxAnimals) return false;
+
+	// From the end, so that the other indices stay right.
+	Leaving.Sort([](int32 A, int32 B) { return A > B; });
+	for (const int32 Index : Leaving) RemoveAt(Index);
 	return true;
 }
 

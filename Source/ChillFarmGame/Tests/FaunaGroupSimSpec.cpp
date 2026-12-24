@@ -132,6 +132,29 @@ void FFaunaGroupSimSpec::Define()
 			TestEqual(TEXT("One fright"), Herd.GetScares(), 1);
 		});
 
+		It("sets every one of them off, also when their moments fall in one step", [this]()
+		{
+			const auto Grid = MakeMap();
+			const FFaunaGround Ground{ Grid, Nothing };
+			auto Herd = MakeGroup(Ground, TEXT("Deer"), 6, FIntPoint(48, 48));
+			const auto Threat = ThreatWestOf(Herd, 300.0, EFarmerPace::Walking);
+
+			// Steps longer than the alarm takes to pass through the herd, so all six are due at once.
+			TArray<int32> SetOff;
+			SetOff.Init(INDEX_NONE, 6);
+			for (int32 Step = 0; Step < 8; ++Step)
+			{
+				Herd.Advance(Ground, 2.f, Threat);
+				for (int32 Index = 0; Index < 6; ++Index)
+				{
+					if (SetOff[Index] == INDEX_NONE && Herd.GetMembers()[Index].State == EFaunaState::Flee) SetOff[Index] = Step;
+				}
+			}
+			TestFalse(TEXT("None is left standing"), SetOff.Contains(INDEX_NONE));
+			TSet<int32> Steps(SetOff);
+			TestEqual(TEXT("One way out is searched for in a step"), Steps.Num(), 6);
+		});
+
 		It("drives them off, never into trees, water or a field", [this]()
 		{
 			auto Grid = MakeMap();

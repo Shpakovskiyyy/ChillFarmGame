@@ -68,6 +68,7 @@ namespace FaunaDebugPrivate
 		double Fauna = 0.0;
 		double WorstFauna = 0.0;
 		double Animals = 0.0;
+		double InView = 0.0;
 		int32 Frames = 0;
 
 		void Add(const FCost& InOther)
@@ -79,14 +80,16 @@ namespace FaunaDebugPrivate
 			Fauna += InOther.Fauna;
 			WorstFauna = FMath::Max(WorstFauna, InOther.WorstFauna);
 			Animals += InOther.Animals;
+			InView += InOther.InView;
 			Frames += InOther.Frames;
 		}
 
 		FString Text() const
 		{
 			const double Count = FMath::Max(1, Frames);
-			return FString::Printf(TEXT("%d frames, frame %.2f ms, game thread %.2f, render thread %.2f, GPU %.2f, wildlife tick %.3f (worst %.3f), %.0f animals"),
-				Frames, Frame / Count, Game / Count, Render / Count, Gpu / Count, Fauna / Count, WorstFauna, Animals / Count);
+			return FString::Printf(TEXT("%d frames, frame %.2f ms, game thread %.2f, render thread %.2f, GPU %.2f, wildlife tick %.3f (worst %.3f), %.0f animals (%.0f in view)"),
+				Frames, Frame / Count, Game / Count, Render / Count, Gpu / Count, Fauna / Count, WorstFauna, Animals / Count,
+				InView / Count);
 		}
 	};
 
@@ -126,6 +129,7 @@ namespace FaunaDebugPrivate
 				Run->Now.Fauna += bOn ? Fauna->GetLastTickMs() : 0.0;
 				Run->Now.WorstFauna = FMath::Max(Run->Now.WorstFauna, bOn ? static_cast<double>(Fauna->GetLastTickMs()) : 0.0);
 				Run->Now.Animals += Fauna->NumAnimals();
+				Run->Now.InView += Fauna->NumAnimalsInView();
 				++Run->Now.Frames;
 			}
 			Run->Left -= InDelta;
