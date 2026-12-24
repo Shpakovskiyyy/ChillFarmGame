@@ -17,5 +17,6 @@ namespace TileGeneration
 	// 2: big lakes with varied outlines and graded banks.
 	// 3: roads to the villages.
 	// 4: the packaged game makes the same map as the editor (D106). Maps made in the editor did not change.
-	inline constexpr int32 WorldVersion = 4;
+	// 5: wide rivers without dry teeth in their banks.
+	inline constexpr int32 WorldVersion = 5;
 }
