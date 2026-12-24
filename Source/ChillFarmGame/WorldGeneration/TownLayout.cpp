@@ -1212,7 +1212,7 @@ namespace TownLayout
 			auto Wanted = MakeShoppingList(Count);
 			PlaceBuildings(Wanted);
 			// Short of room: more lanes, and another try.
-			constexpr int32 MoreRounds = 4;
+			constexpr int32 MoreRounds = 8;
 			for (int32 Round = 0; Round < MoreRounds && !Wanted.IsEmpty(); ++Round)
 			{
 				const int32 Before = Streets.Num();
