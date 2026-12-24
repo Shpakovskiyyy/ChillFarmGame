@@ -13,7 +13,7 @@
 namespace
 {
 	// cm: farther than this from the thing's box, a triangle is not looked at.
-	constexpr double Reach = 8.0;
+	constexpr double MeasureReach = 8.0;
 	// Deeper than this a point on the back of a triangle is past an open edge, not inside the body.
 	constexpr double Deepest = 5.0;
 
@@ -35,7 +35,7 @@ namespace
 	};
 
 	// Points of the thing closer together than this count as one, cm.
-	constexpr double Spacing = 1.2;
+	constexpr double SampleSpacing = 1.2;
 
 	void AddTriangles(USkeletalMeshComponent& InPart, const FBox& InNear, const FString& InHolding, TArray<FBodyTriangle>& OutTriangles)
 	{
@@ -114,19 +114,19 @@ namespace FarmerClearance
 			const auto Point = InThing.GetComponentTransform().TransformPosition(FVector(Buffer.VertexPosition(Index)));
 			Near += Point;
 			auto bTaken = false;
-			Taken.Add(FIntVector(FMath::FloorToInt(Point.X / Spacing), FMath::FloorToInt(Point.Y / Spacing),
-				FMath::FloorToInt(Point.Z / Spacing)), &bTaken);
+			Taken.Add(FIntVector(FMath::FloorToInt(Point.X / SampleSpacing), FMath::FloorToInt(Point.Y / SampleSpacing),
+				FMath::FloorToInt(Point.Z / SampleSpacing)), &bTaken);
 			if (!bTaken) Points.Add(Point);
 		}
 
 		TArray<FBodyTriangle> Triangles;
-		for (auto* Part : InBody) if (Part) AddTriangles(*Part, Near.ExpandBy(Reach), InHolding, Triangles);
+		for (auto* Part : InBody) if (Part) AddTriangles(*Part, Near.ExpandBy(MeasureReach), InHolding, Triangles);
 
 		auto Nearest = TNumericLimits<double>::Max();
 		auto Inside = 0.0;
 		for (const auto& Point : Points)
 		{
-			auto Best = FMath::Square(Reach);
+			auto Best = FMath::Square(MeasureReach);
 			auto Side = 1.0;
 			for (const auto& Triangle : Triangles)
 			{
@@ -141,7 +141,7 @@ namespace FarmerClearance
 				const auto Normal = FVector::CrossProduct(Triangle.V[2] - Triangle.V[0], Triangle.V[1] - Triangle.V[0]);
 				Side = FVector::DotProduct(Point - On, Normal) < 0.0 ? -1.0 : 1.0;
 			}
-			if (Best >= FMath::Square(Reach)) continue;
+			if (Best >= FMath::Square(MeasureReach)) continue;
 
 			const auto Distance = FMath::Sqrt(Best);
 			if (Side < 0.0 && Distance < Deepest) Inside = FMath::Max(Inside, Distance);
