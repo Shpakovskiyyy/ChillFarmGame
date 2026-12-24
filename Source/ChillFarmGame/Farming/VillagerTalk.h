@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "FarmCalendar.h"
+#include "HappeningMemory.h"
 #include "VillageMemory.h"
 #include "VillageStories.h"
 #include "VillagePeople.h"
@@ -66,6 +67,8 @@ struct CHILLFARMGAME_API FVillagerMoment
 	TArray<FVillagerMemory> Memories;
 	// Their part in the village's stories, the newest first.
 	TArray<FVillagerStoryPart> Stories;
+	// The small scenes of the last days, the newest first.
+	TArray<FHappeningMemory> Happenings;
 
 	// What the events are about.
 	FText Festival;
@@ -82,6 +85,8 @@ struct CHILLFARMGAME_API FVillagerMoment
 //
 // A line about a deed is about the newest one that fits. There {Other} is whom it was done for, {Thing} is what they
 // got and {Teller}, in Relayed lines only, is who passed it on. Donations and prizes have none of the three.
+//
+// In a line about a happening {First} and {Second} are the ones who played these roles.
 //
 // In a line of a story {Other} is the other one of the two. For a witness it is the first, and {Second} the second.
 struct CHILLFARMGAME_API FVillagerLine
@@ -113,6 +118,8 @@ struct CHILLFARMGAME_API FVillagerLine
 	EVillageStoryRole StoryRole = EVillageStoryRole::First;
 	// Only after this answer of the farmer, INDEX_NONE is any.
 	int32 Choice = INDEX_NONE;
+	// A small scene in the village that is over.
+	FHappeningTopic Topic;
 	int32 MinHearts = 0;
 
 	// Not said again for so many days.
