@@ -35,29 +35,28 @@ namespace TownLayout
 		{
 			{ ETownBuildingKind::Well,         2, 2, ETownZone::Middle },
 			{ ETownBuildingKind::Noticeboard,  2, 1, ETownZone::Middle },
-			{ ETownBuildingKind::GeneralStore, 5, 4, ETownZone::Square },
-			{ ETownBuildingKind::Smithy,       3, 3, ETownZone::Craft },
+			{ ETownBuildingKind::GeneralStore, 5, 5, ETownZone::Square },
+			{ ETownBuildingKind::Smithy,       4, 4, ETownZone::Craft },
 			{ ETownBuildingKind::SeedStall,    2, 2, ETownZone::Stall },
-			{ ETownBuildingKind::FeedStore,    3, 3, ETownZone::Craft },
-			{ ETownBuildingKind::House,        3, 3, ETownZone::Home },
-			{ ETownBuildingKind::Inn,          5, 4, ETownZone::Square },
-			{ ETownBuildingKind::Bakery,       3, 3, ETownZone::Square },
-			{ ETownBuildingKind::TownHall,     5, 5, ETownZone::Square },
-			{ ETownBuildingKind::Chapel,       4, 6, ETownZone::Square },
-			{ ETownBuildingKind::Carpenter,    3, 3, ETownZone::Craft },
-			{ ETownBuildingKind::Weaver,       3, 3, ETownZone::Craft },
-			{ ETownBuildingKind::Clinic,       3, 3, ETownZone::Craft },
+			{ ETownBuildingKind::FeedStore,    4, 4, ETownZone::Craft },
+			{ ETownBuildingKind::House,        6, 6, ETownZone::Home },
+			{ ETownBuildingKind::Inn,          7, 6, ETownZone::Square },
+			{ ETownBuildingKind::Bakery,       5, 5, ETownZone::Square },
+			{ ETownBuildingKind::TownHall,     7, 7, ETownZone::Square },
+			{ ETownBuildingKind::Chapel,       6, 8, ETownZone::Square },
+			{ ETownBuildingKind::Carpenter,    5, 5, ETownZone::Craft },
+			{ ETownBuildingKind::Weaver,       5, 5, ETownZone::Craft },
+			{ ETownBuildingKind::Clinic,       5, 5, ETownZone::Craft },
 			{ ETownBuildingKind::MarketStall,  2, 2, ETownZone::Stall },
 			{ ETownBuildingKind::Barn,         4, 4, ETownZone::Edge },
 			{ ETownBuildingKind::Henhouse,     2, 2, ETownZone::Edge },
 		};
 		static_assert(UE_ARRAY_COUNT(KindShapes) == static_cast<int32>(ETownBuildingKind::Num), "A kind has no shape");
 
-		// Cottage (ForestryShed), house (Farmhouse) and lodge (LodgeStilt), and how often each is wanted.
-		const FIntPoint HouseShapes[] = { FIntPoint(3, 3), FIntPoint(4, 4), FIntPoint(5, 5) };
-		static_assert(UE_ARRAY_COUNT(HouseShapes) == HouseSizes, "A house size has no shape");
-		constexpr float CottageShare = 0.45f;
-		constexpr float LodgeShare = 0.12f;
+		// Houses are the farmhouse, a few of them the lodge, which is a tile bigger.
+		constexpr float LodgeShare = 0.2f;
+		constexpr int32 MinHouseSide = 3;
+		constexpr int32 MaxHouseSide = 10;
 
 		// The order buildings with walls are added as a town gets bigger. Past its end every one is a house.
 		constexpr ETownBuildingKind ShoppingOrder[] =
@@ -78,8 +77,8 @@ namespace TownLayout
 
 		// The square: half its sides along and across the main street, smaller for a small town, and the
 		// smallest one worth having.
-		const FIntPoint LargeSquareHalf(7, 5);
-		const FIntPoint SmallSquareHalf(5, 4);
+		const FIntPoint LargeSquareHalf(8, 6);
+		const FIntPoint SmallSquareHalf(6, 5);
 		const FIntPoint LeastSquareHalf(3, 3);
 		constexpr int32 SmallTownCount = 18;
 		constexpr int32 MaxCornerCut = 3;
@@ -93,12 +92,15 @@ namespace TownLayout
 		constexpr int32 TangentReach = 4;
 		// How near another street one may run, and how far past that it has to be from where it branches
 		// before that is measured: until then it is still leaving the street it came from.
-		constexpr int32 ApartSide = 9;
-		constexpr int32 ApartLane = 8;
+		constexpr int32 ApartSide = 14;
+		constexpr int32 ApartLane = 12;
 		constexpr int32 LeaveSlack = 3;
 		constexpr int32 MaxLoops = 4;
-		constexpr int32 LoopNear = 5;
-		constexpr int32 LoopFar = 16;
+		constexpr int32 LoopNear = 8;
+		constexpr int32 LoopFar = 22;
+		// Along the main street from one turning to the next, at least and at most.
+		constexpr float TurningStep = 15.f;
+		constexpr float TurningStepMost = 21.f;
 		constexpr int32 CurveSamples = 24;
 		constexpr float CurveWeight = 0.9f;
 		constexpr float SlopeCost = 3.f;
@@ -109,7 +111,7 @@ namespace TownLayout
 		// The green.
 		const FIntPoint LargeGreen(9, 7);
 		const FIntPoint SmallGreen(6, 5);
-		constexpr int32 GreenNotNearer = 16;
+		constexpr int32 GreenNotNearer = 18;
 		// How far out of the middle the green is wanted, as a share of the town's reach: houses go round it.
 		constexpr float GreenPlace = 0.4f;
 		constexpr int32 GreenWaterReach = 8;
@@ -118,7 +120,7 @@ namespace TownLayout
 		constexpr int32 MaxFrontYard = 2;
 		constexpr int32 MaxGarden = 3;
 		constexpr float FenceChance = 0.7f;
-		constexpr float WideGapChance = 0.45f;
+		constexpr float WideGapChance = 0.3f;
 		constexpr float ScoreJitter = 9.f;
 
 		enum class ETownUse : uint8 { Free, Road, Street, Square, Green, Path, Garden, Fence, Building };
@@ -193,6 +195,7 @@ namespace TownLayout
 				, Input(InInput)
 				, Count(FMath::Clamp(InSettings.BuildingCount, 0, MaxBuildingCount))
 				, Radius(FMath::Clamp(InSettings.Radius, MinTownRadius, MaxTownRadius))
+				, HouseSide(FMath::Clamp(InSettings.HouseSide, MinHouseSide, MaxHouseSide))
 				, Salt(LayoutSalt ^ static_cast<uint32>(InInput.Seed))
 				, Stream(static_cast<int32>(Salt))
 				, Origin(InInput.Centre - FIntPoint(Radius + SquareSearch, Radius + SquareSearch))
@@ -282,6 +285,7 @@ namespace TownLayout
 			const FTownInput& Input;
 			const int32 Count;
 			const int32 Radius;
+			const int32 HouseSide;
 			const uint32 Salt;
 			FRandomStream Stream;
 			const FIntPoint Origin;
@@ -568,7 +572,7 @@ namespace TownLayout
 			for (const int32 Direction : { -1, 1 })
 			{
 				int32 Turn = Stream.RandRange(0, 1) * 2 - 1;
-				for (float Step = FirstTurn + Stream.FRandRange(0.f, 3.f); ; Step += Stream.FRandRange(10.f, 15.f))
+				for (float Step = FirstTurn + Stream.FRandRange(0.f, 3.f); ; Step += Stream.FRandRange(TurningStep, TurningStepMost))
 				{
 					const int32 At = Middle + Direction * FMath::RoundToInt32(Step);
 					if (At < 2 || At > Main.Num() - 3) break;
@@ -591,7 +595,7 @@ namespace TownLayout
 				const float Heading = HeadingAt(Streets[0].Street.Path, Branch.At)
 					+ Branch.Turn * (UE_HALF_PI + Stream.FRandRange(-0.5f, 0.5f));
 				const float Reach = 1.f - 0.3f * Branch.FromCentre / Radius;
-				const float Length = Stream.FRandRange(0.4f, 0.8f) * Radius * Reach;
+				const float Length = Stream.FRandRange(0.5f, 0.9f) * Radius * Reach;
 				FStreetDraft Draft;
 				Draft.Parent = 0;
 				Draft.ParentIndex = Branch.At;
@@ -868,7 +872,7 @@ namespace TownLayout
 
 		bool FTownBuilder::PlaceOnFrontage(ETownBuildingKind InKind, int32 InVariant)
 		{
-			const auto Shape = FootprintOf(InKind, InVariant);
+			const auto Shape = FootprintOf(InKind, InVariant, HouseSide);
 			const auto Zone = KindShapes[static_cast<int32>(InKind)].Zone;
 			const uint32 KindSalt = Salt ^ (static_cast<uint32>(InKind) * 0x9E3779B9u);
 			FCandidate Best;
@@ -970,7 +974,7 @@ namespace TownLayout
 				if (Kind == ETownBuildingKind::House)
 				{
 					const float Draw = Stream.FRand();
-					Variant = Draw < CottageShare ? 0 : Draw < 1.f - LodgeShare ? 1 : 2;
+					Variant = Draw < 1.f - LodgeShare ? 0 : 1;
 				}
 				// A house with no room for its size is built smaller.
 				if (!Try(Kind, Variant) && !(Variant > 0 && Try(Kind, 0))) Left.Add(Kind);
@@ -1158,7 +1162,7 @@ namespace TownLayout
 			auto Wanted = MakeShoppingList(Count);
 			PlaceBuildings(Wanted);
 			// Short of room: more lanes, and another try.
-			constexpr int32 MoreRounds = 2;
+			constexpr int32 MoreRounds = 4;
 			for (int32 Round = 0; Round < MoreRounds && !Wanted.IsEmpty(); ++Round)
 			{
 				const int32 Before = Streets.Num();
@@ -1172,9 +1176,13 @@ namespace TownLayout
 		}
 	}
 
-	FIntPoint FootprintOf(ETownBuildingKind InKind, int32 InVariant)
+	FIntPoint FootprintOf(ETownBuildingKind InKind, int32 InVariant, int32 InHouseSide)
 	{
-		if (InKind == ETownBuildingKind::House) return HouseShapes[FMath::Clamp(InVariant, 0, HouseSizes - 1)];
+		if (InKind == ETownBuildingKind::House)
+		{
+			const int32 Side = InHouseSide + FMath::Clamp(InVariant, 0, HouseSizes - 1);
+			return FIntPoint(Side, Side);
+		}
 		const auto& Shape = KindShapes[static_cast<int32>(InKind)];
 		return FIntPoint(Shape.Width, Shape.Depth);
 	}

@@ -7,17 +7,17 @@
 struct FTownSiteSettings
 {
 	// The square's middle stands this far from the farm, in tiles, in a straight line.
-	int32 Near = 80;
-	int32 Far = 144;
+	int32 Near = 88;
+	int32 Far = 152;
 
 	// Centres are tried every this many tiles.
 	int32 Step = 4;
 
 	// The disk whose room is counted.
-	int32 Radius = 44;
+	int32 Radius = 64;
 
 	// Room for this many lots is plenty: of the places with that much, the nearest to the farm wins.
-	int32 EnoughLots = 70;
+	int32 EnoughLots = 90;
 };
 
 // Where the town near the farm goes: a pure rule over the tile grid, like the village sites. See
@@ -25,7 +25,7 @@ struct FTownSiteSettings
 namespace TownSite
 {
 	// A lot is a building with its share of yard and lane, this many tiles a side.
-	inline constexpr int32 LotSide = 6;
+	inline constexpr int32 LotSide = 8;
 
 	// Fewest lots that are worth a town. A place with less is left to the old village rule.
 	inline constexpr int32 LeastLots = 8;
