@@ -273,7 +273,7 @@ namespace
 	// Adding water is safe when all the remaining land touching that tile can still
 	// walk around it. Count runs on the eight-neighbour ring, including the map edge.
 	bool CanFlood(const FTileGridLayout& Layout, const TArray<bool>& Wet, int32 Index,
-		const FRegionSettings& Profile, const TBitArray<>& OpenLake, bool bLarge = false)
+		const FRegionSettings& Profile, const TBitArray<>& OpenLake, bool bAllowLongRuns = false)
 	{
 		if (Profile.RiverAmount <= 0.f) return false;
 		const auto Tile = Layout.ToTile(Index);
@@ -295,9 +295,9 @@ namespace
 			if (Runs > 1) return false;
 		}
 
-		// Check the full channel and pond footprint up to the shore. Cutting dry
-		// strips across the open water of a broad lake would split its interior.
-		if (bLarge || Profile.MaxStraightRun <= 0) return true;
+		// Check river paths and ponds up to the shore. A broad lake and the width of a
+		// river are exempt: refusing a tile there leaves a dry tooth in open water.
+		if (bAllowLongRuns || Profile.MaxStraightRun <= 0) return true;
 		constexpr int32 WaterFootprintAxisCount = 4;
 		constexpr int32 WaterFootprintDirectionCount = UE_ARRAY_COUNT(Ring);
 		for (int32 Axis = 0; Axis < WaterFootprintAxisCount; ++Axis)
@@ -953,7 +953,9 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 				if (Side > 1 && !Wet[Layout.ToIndex(Tile + (Bank - Tile) / Side)]) continue;
 				const auto& Profile = Map.At(BankIndex);
 				if (Flow[BankIndex] && Profile.bKeepLandConnected) continue;
-				if (!CanFlood(Layout, Wet, BankIndex, Profile, OpenLake)) continue;
+				// The path already bends often enough, so its banks may run on.
+				constexpr auto bAllowLongRuns = true;
+				if (!CanFlood(Layout, Wet, BankIndex, Profile, OpenLake, bAllowLongRuns)) continue;
 				Wet[BankIndex] = true;
 				// Never above the widened tile's own banks: with a flush river there is no level to spare.
 				const int32 BankLevel = FMath::Min3(static_cast<int32>(Level), LandLevel[BankIndex] - Drop,

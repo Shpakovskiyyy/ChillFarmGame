@@ -1188,6 +1188,50 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Not covered:** `FMath::Sin` and the like come from the C runtime, which may round differently on another processor. The migration is there for that.
 - **Check:** run both builds with `-CFGPassHashes` and compare the `Pass hash` lines. They hold a hash of the tiles, fields and resources after every pass, so the first line that differs names the pass.
 
+### D120. Wild animals are worked out, not saved
+
+The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the code is in `Source/ChillFarmGame/Wildlife/`.
+
+- The map is cut into cells of 32 tiles. A species has a territory in a cell or not, for good (world seed, cell, species). In a territory the day decides where the group lives (a tile that suits the species), how many it counts and whether it is there at all (absent 15% of days). Through the day it moves on every 1.5 to 3.5 clock hours to a place it can walk or swim to.
+- Nothing is saved: the same seed, map, day and hour give the same groups (`FaunaPlaces`). What a group does once the farmer is near is simulated live and is not reproduced.
+
+### D121. A species is an entry in a table
+
+`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the placeholder's parts. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
+
+### D122. Behaviour is a pure simulation over the tiles
+
+- `FFaunaGroupSim` knows the tile grid, what people have put on it, and the farmer's position and pace. No actor, mesh, navmesh or AI controller.
+- Its own passability (`FaunaGround`): ramps yes, cliffs no, no corner cutting, never farmland, trees, rocks, buildings or fences. Water only for swimmers, on one level.
+- A walker is noticed (head up), then fled from; a running farmer is fled from further off, one standing still can come closer. Deer, rabbits and foxes are faster than the farmer sprints (960 cm/s), so they cannot be run down. The alarm passes through a group: each member reacts after its own delay.
+- Ways out come from a bounded search over the tiles around the animal; a cornered one freezes.
+- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals move beside a tree or rock and ducks to the bank.
+
+### D123. Only what is near exists, and never appears in view
+
+`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' shapes one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
+
+### D124. The shapes are placeholders
+
+Engine spheres, cylinders and cones with shared materials, no collision, so nothing blocks the farmer or takes a tap. Heads turn down to feed and up on alert, legs swing, wings unfold. The small ones are drawn larger than life (`DrawScale`: rabbit 1.7, frog 2.2), since at true size they are a few pixels from the game's camera. Models come after the concept sheets are approved.
+
+### D125. It starts itself
+
+A tickable world subsystem in game and play-in-editor worlds, idle until there is a map, a world seed and the farmer. No game mode, save or generation file changed.
+
+### D126. Regions are told apart by biome and height only
+
+Which region a tile is in is not kept after generation. Animals therefore go by the tile's biome and level: the badlands (desert) have rabbits and foxes, the mountain heights deer and foxes, and the autumn hills look like meadow to them, since both are plains and forest.
+
+### D127. What it costs
+
+Measured 2026-12-24 in an editor `-game` run at 1920x1080 off screen, not a packaged build, while other sessions ran games and builds on the same PC. `CFG.Wildlife.Perf 8 14`: 14 rounds without and with animals in turn, 36 of them held, 7 in view on average.
+
+- The subsystem's tick: 0.14 ms on average, 2.9 ms at worst.
+- Game thread: 0.2 ms more on average.
+- GPU and render thread, which limit the frame here: the median round was 1 ms dearer with animals, but single rounds ranged from 15 ms cheaper to 14 ms dearer with the load from others. So the cost is small, but how small is not settled: measure again on an idle PC, with more of them in view.
+- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 17 to 22 ms in these runs.
+
 ### D130. Small scenes in the village
 
 - **What:** events that come to the farmer, from a note on the back to a race to the well. `Docs/VillageHappenings.md` lists them and says how to add one. They are not stories (D71): no goal, no reward to work for, nothing on the noticeboard.
