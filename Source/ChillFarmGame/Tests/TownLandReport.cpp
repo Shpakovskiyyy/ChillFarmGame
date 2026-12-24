@@ -7,6 +7,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TileTestUtils.h"
+#include "TownSite.h"
 #include "TownTestMaps.h"
 #include "RegionRules.h"
 #include "TileReachability.h"
@@ -19,15 +20,14 @@
 
 namespace TownLandReportPrivate
 {
-	// A building with its share of yard and lane: a 3 x 3 house with a tile in front, a garden behind
-	// and a side gap.
-	constexpr int32 LotSide = 6;
+	// A building with its share of yard and lane, as the site rule counts it: a 6 x 6 house with its gaps.
+	constexpr int32 LotSide = TownSite::LotSide;
 	constexpr int32 CentreStep = 4;
 	constexpr int32 MaxLevelling = 2;
 	constexpr int32 WalkSlack = 8;
 	constexpr int32 PlotMargin = 4;
-	constexpr int32 LotGoal = 60;
-	constexpr int32 Radii[] = { 40, 56 };
+	constexpr int32 LotGoal = 48;
+	constexpr int32 Radii[] = { 48, 64 };
 	constexpr uint8 NoLot = MAX_uint8;
 
 	enum class ERule : uint8 { OneHeight, OwnHeight, Levelled, Num };
