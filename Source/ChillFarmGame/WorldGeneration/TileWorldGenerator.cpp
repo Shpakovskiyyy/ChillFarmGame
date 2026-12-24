@@ -37,10 +37,22 @@ namespace TileWorldGeneratorPrivate
 
 namespace
 {
+#if !UE_BUILD_SHIPPING
+	// Every game world has regions. Off is only a development tool, to compare with the maps from before them.
 	TAutoConsoleVariable<int32> CVarWorldRegions(
 		TEXT("CFG.World.Regions"),
-		0,
-		TEXT("Use the built-in regions on the next generation."));
+		1,
+		TEXT("Development only: 0 generates the next map without regions, for comparisons."));
+#endif
+
+	bool UseRegions()
+	{
+#if UE_BUILD_SHIPPING
+		return true;
+#else
+		return CVarWorldRegions.GetValueOnGameThread() != 0;
+#endif
+	}
 
 	// LoadOnStart refuses a different map, but the next morning would still replace that save.
 	// Protect the default slot even for New Game. Leave other worlds and manual saves alone.
@@ -185,7 +197,7 @@ void ATileWorldGenerator::GenerateWorld()
 	TileWorld->ClearWorld();
 
 	RegionalFarm.Reset();
-	const auto PassList = MakePassList(CVarWorldRegions.GetValueOnGameThread() != 0);
+	const auto PassList = MakePassList(UseRegions());
 #if !UE_BUILD_SHIPPING
 	// Try another map size in a standalone game without resaving the level.
 	int32 WantedSize = 0;
@@ -193,8 +205,8 @@ void ATileWorldGenerator::GenerateWorld()
 	{
 		GridSizeX = GridSizeY = FMath::Clamp(WantedSize, 64, 2048);
 	}
-	// Reproduce a regional map in a standalone game without resaving the level.
-	if (World->IsGameWorld() && CVarWorldRegions.GetValueOnGameThread() != 0)
+	// Reproduce a map in a standalone game without resaving the level.
+	if (World->IsGameWorld())
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("CFGWorldSeed="), WorldSeed);
 	}

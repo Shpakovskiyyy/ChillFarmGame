@@ -44,6 +44,11 @@ class CHILLFARMGAME_API ATileVisualGrid : public AActor
 public:
 	ATileVisualGrid();
 
+	static FTileTerrainPalette ReadTerrainPalette(const UTilesVisualDataSet& InVisuals);
+
+	// The drawn map's regions, null without them. Immutable, so it may be read on any thread.
+	TSharedPtr<const RegionRules::FLayout> GetRegionLayout() const { return RegionLayout; }
+
 	virtual void BeginDestroy() override;
 
 public:
@@ -222,6 +227,7 @@ private:
 
 	TSet<FIntPoint> DirtyFarPatches;
 	bool bRegions = false;
+	TSharedPtr<const RegionRules::FLayout> RegionLayout;
 
 	// Meshes being computed, of chunks not drawn yet and of drawn ones whose tiles changed. Each task
 	// owns its input, so forgetting one is all it takes to cancel it.

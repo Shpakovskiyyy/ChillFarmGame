@@ -101,6 +101,24 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 			const auto Tilt = Map.Blend(Index, &FRegionSettings::Tilt) * Grade;
 			const auto Grain = Map.Blend(Index, &FRegionSettings::DetailAmount) * (Detail - 0.5f);
 			Context.HeightField[Index] = Height + Grain + Tilt + Range;
+			const auto Hills = Map.Blend(Index, &FRegionSettings::HillAmount);
+			if (Hills > 0.f)
+			{
+				const auto Point = FVector2D(X, Y) / Map.Blend(Index, &FRegionSettings::HillScale) + NoiseOffset;
+				const auto Levels = RegionRules::HillLevels(Point, Map.Blend(Index, &FRegionSettings::HillHeight),
+					Map.Blend(Index, &FRegionSettings::ShelfHeight), Height + Grain);
+				Context.HeightField[Index] = FMath::Lerp(Context.HeightField[Index],
+					WaterLevel + Levels * RegionRules::LandformNoisePerLevel + Tilt, Hills);
+			}
+			const auto Mesas = Map.MesaWeight(Index);
+			if (Mesas > 0.f)
+			{
+				const auto Levels = RegionRules::MesaLevels(FVector2f(X, Y), Context.Seed,
+					Map.Blend(Index, &FRegionSettings::MesaSpacing), Map.Blend(Index, &FRegionSettings::CanyonWidth),
+					Map.Blend(Index, &FRegionSettings::MesaHeight), Detail);
+				Context.HeightField[Index] = FMath::Lerp(Context.HeightField[Index],
+					WaterLevel + Levels * RegionRules::LandformNoisePerLevel, Mesas);
+			}
 			Context.MoistureField[Index] = Moisture;
 			Context.DetailField[Index] = Detail;
 		}
@@ -536,9 +554,11 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 	});
 	constexpr double TilesPerMillion = 1.e6;
 	TArray<int32> LakesLeft, PondsLeft, Shores;
+	auto bValleyReserved = false;
 	for (int32 I = 0; I < Catchment.Num(); ++I)
 	{
 		LakesLeft.Add(FMath::RoundToInt32(Catchment[I] * Map.Profiles[I].LargeLakeDensity / TilesPerMillion));
+		bValleyReserved |= LakesLeft.Last() > 0 && Map.Profiles[I].HillAmount > 0.5f;
 		const auto Density = Map.Profiles[I].PondDensity;
 		PondsLeft.Add(Density > 0.f ? FMath::RoundToInt32(Catchment[I] * Density / TilesPerMillion) : MAX_int32);
 	}
@@ -573,7 +593,18 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			const auto Along = FVector2D(FMath::Cos(Angle), FMath::Sin(Angle));
 			const auto Radius = FMath::Clamp(FMath::Sqrt(Group.Num() / UE_PI), MinLakeRadius, MaxLakeRadius);
 			const auto Origin = Layout.ToTile(Start);
-			const auto Kind = PickLakeShape(Context.Seed, LargeLakes.Num());
+			// Follow the long axis of a hill valley. Leave the rounder lake
+			// shapes to open ground when both kinds of basin are available.
+			auto Kind = PickLakeShape(Context.Seed, LargeLakes.Num());
+			const auto Hills = Map.Blend(Start, &FRegionSettings::HillAmount);
+			if (Hills > 0.5f)
+			{
+				Kind = ELakeShape::Valley;
+			}
+			else if (bValleyReserved && Kind == ELakeShape::Valley)
+			{
+				Kind = PickLakeShape(Context.Seed, LargeLakes.Num() + 1);
+			}
 			constexpr uint32 LakeShapeSalt = 0x3764B513u;
 			auto Shape = Context.MakeStream(LakeShapeSalt ^ static_cast<uint32>(Start));
 			const auto Phase = Shape.FRandRange(-UE_PI, UE_PI);
@@ -582,6 +613,9 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			const auto bValley = Kind == ELakeShape::Valley;
 			const auto Stretch = bValley ? ValleyLakeStretch : LakeStretch;
 			const auto Bends = bValley ? ValleyLakeBends : 1.f;
+			// Stretch narrows the lake to keep its area. Ease that compression
+			// on the centre line so inlets can still turn around a hillside.
+			const auto Swing = LakeBend * FMath::Lerp(1.f, FMath::Sqrt(Stretch), Hills);
 			const auto Waist = bValley ? 0.f : LakeWaist;
 			const auto InsideShore = [&](FVector2D P)
 			{
@@ -606,7 +640,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 				// Over a unit disc the mean of X squared is 1/4 and the odd sine averages to zero.
 				const auto X = U / Stretch;
 				if (FMath::Abs(X) > 1.0) return false;
-				const auto Bend = LakeBend * FMath::Cos(UE_DOUBLE_PI * Bends * X + Phase);
+				const auto Bend = Swing * FMath::Cos(UE_DOUBLE_PI * Bends * X + Phase);
 				const auto Width = 1.0 + Waist * (4.0 * X * X - 1.0)
 					+ Bias * FMath::Sin(2.0 * UE_DOUBLE_PI * X);
 				return X * X + FMath::Square((V * Stretch - Bend) / Width) <= 1.0;
@@ -614,21 +648,34 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			Group.Reset();
 			Group.Add(Start);
 			OpenLake[Start] = true;
+			auto bClipped = false;
 			for (int32 Head = 0; Head < Group.Num(); ++Head)
 			{
 				const auto Tile = Layout.ToTile(Group[Head]);
 				for (const auto& Step : FTileGrid::GetCardinalOffsets())
 				{
 					const auto Next = Tile + Step;
-					if (!Layout.Contains(Next)) continue;
+					if (!Layout.Contains(Next))
+					{
+						bClipped |= InsideShore(FVector2D(Next - Origin) / Radius);
+						continue;
+					}
 					const int32 Index = Layout.ToIndex(Next);
-					if (OpenLake[Index] || Wet[Index] || Map.Primary(Index) != Map.Primary(Start)) continue;
+					if (OpenLake[Index]) continue;
 					if (!InsideShore(FVector2D(Next - Origin) / Radius)) continue;
+					if (Wet[Index] || Map.Primary(Index) != Map.Primary(Start))
+					{
+						bClipped = true;
+						continue;
+					}
 					Group.Add(Index);
 					OpenLake[Index] = true;
 				}
 			}
 			for (const int32 Index : Group) OpenLake[Index] = false;
+			// A long inlet cut off by a divide leaves a straight wall across
+			// the lake. Try the next basin before committing any water.
+			if (bClipped && Hills > 0.f) continue;
 		}
 		const int32 Spacing = Map.At(Start).PondSpacing;
 		if (Spacing > 0 && Shores.ContainsByPredicate([&](int32 Other)
@@ -1047,6 +1094,15 @@ void UTileTypePass::Execute(FTileGenerationContext& Context) const
 		const auto& Data = Context.Grid.GetTiles()[Index];
 		if (Data.IsWater()) return nullptr;
 
+		const auto Wash = Context.Regions.MesaWeight(Index);
+		const auto Above = Context.HeightField[Index] - Context.WaterLevel;
+		if (Wash > 0.f && Above >= 0.f && Above < Wash * RegionRules::LandformNoisePerLevel)
+		{
+			const auto Sand = Above < Wash * RegionRules::WashDepthLevels * RegionRules::LandformNoisePerLevel;
+			OutMutation.SetType(Sand ? ETileType::Sand : ETileType::Dirt);
+			return TEXT("Dry channel and banks");
+		}
+
 		const auto* Biome = FindBiome(Context, Data.Biome);
 		const UTilesGenerationRuleSet* RuleSet = Biome && Biome->TilesGenerationRuleSet ? Biome->TilesGenerationRuleSet : Context.DefaultRuleSet;
 
@@ -1098,6 +1154,34 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 		const int32 Step = Override > 0 ? Override : MaxStep;
 		Steps[Index] = static_cast<uint8>(FMath::Clamp(Step, 0, MaxLedgeStepLevels));
 	});
+	// A graded shore must also meet low ground behind it. Keep tall flights
+	// outside the bank and leave a tile of approach between successive rises.
+	const auto HillShore = [&](const FTileGenerationContext::FLakeBank& Bank)
+	{
+		return Context.Regions.Blend(Bank.Body, &FRegionSettings::HillAmount) > 0.f;
+	};
+	for (const auto& Bank : Context.LakeBanks)
+	{
+		if (HillShore(Bank)) Steps[Bank.Index] = FMath::Min<uint8>(Steps[Bank.Index], 1);
+	}
+	const auto BankLimit = [&](const FTileGenerationContext::FLakeBank& Bank)
+	{
+		int32 Limit = Levels[Bank.Body] + Bank.MaxRise;
+		if (!Bank.MaxRise || !HillShore(Bank)) return Limit;
+		constexpr int32 ApproachTiles = 2;
+		const auto Tile = Layout.ToTile(Bank.Index);
+		for (int32 Y = -ApproachTiles; Y <= ApproachTiles; ++Y)
+		{
+			for (int32 X = -ApproachTiles; X <= ApproachTiles; ++X)
+			{
+				const auto Near = Tile + FIntPoint(X, Y);
+				if (!Layout.Contains(Near)) continue;
+				const int32 I = Layout.ToIndex(Near);
+				if (!IsWater[I]) Limit = FMath::Min(Limit, Levels[I] + 1);
+			}
+		}
+		return Limit;
+	};
 	uint8 Largest = 0, Smallest = MaxLedgeStepLevels;
 	for (const uint8 Step : Steps)
 	{
@@ -1114,7 +1198,7 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 			for (const auto& Bank : Context.LakeBanks)
 			{
 				if (IsWater[Bank.Index]) continue;
-				const int32 Limit = Levels[Bank.Body] + Bank.MaxRise;
+				const int32 Limit = BankLimit(Bank);
 				if (Levels[Bank.Index] <= Limit) continue;
 				Levels[Bank.Index] = static_cast<uint8>(Limit);
 				++Changed;
@@ -1122,7 +1206,7 @@ void ULevelConstraintPass::Execute(FTileGenerationContext& Context) const
 			Changed += TileAlgorithms::ClampLevelsWithWater(Levels, Layout.Size, Largest, WaterRules);
 			if (Context.LakeBanks.ContainsByPredicate([&](const auto& Bank)
 			{
-				return !IsWater[Bank.Index] && Levels[Bank.Index] > Levels[Bank.Body] + Bank.MaxRise;
+				return !IsWater[Bank.Index] && Levels[Bank.Index] > BankLimit(Bank);
 			})) continue;
 			if (Smallest == Largest) return Changed;
 

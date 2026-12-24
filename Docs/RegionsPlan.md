@@ -1,7 +1,7 @@
 # Plan: large regions (meadow valley and pine mountains)
 
-Status 2026-12-16: meadow valley and pine mountains are built, on a 2048 x 2048 map (regions off by default,
-not yet accepted in the editor). Badlands and Autumn Hills are planned below.
+Status 2026-12-16: meadow valley and pine mountains are built, on a 2048 x 2048 map (every game world has regions since D86,
+not yet accepted in the editor). Badlands and Autumn Hills are built too, see the state at the end.
 
 ## Goal
 
@@ -98,3 +98,18 @@ Later, not in this round: waterfalls, stepping stones, balancing rocks.
 - No change to `FTileData` or the save format; the region map is rebuilt from the seed.
 - Summit counts on seeds 1, 2 and 5 are measured again after step A, since the layout moves.
 
+## State of steps A to E (2026-12-23)
+
+| Step | State |
+|---|---|
+| A | Built. Borders are warped and curved on the top-down maps of seeds 1 to 6, checked before the last hill change. |
+| B | Built. Ground, rock, tree line and snow come from the region profile. |
+| C | Built: rounded hills with shelves (D81), orange, yellow and red foliage, ferns, grass and rounded rocks in muted tones (D85). |
+| D | Built: mesas, canyons, dry floors, banded red rock, red rocks, straw bushes, thinner golden tufts (D80). |
+| E | Not started. New plants need the plant list approved first. |
+
+Regions-off maps are tile for tile as before (CRC at 2048, seeds 1, 2 and 5: `d9629211`, `92faaf3c`, `8adc5ded`).
+
+**Checked 2026-12-24:** both targets build; seeds 1 to 6 generate with regions in the game at 2048. **Unverified:** the pictures await review and the editor; a packaged build.
+
+**Known limits:** far cliffs look angular and lose their bands, near ones smear (needs the material change in D82); the autumn ground is olive-ochre, not the concept's moss green, because the specs hold its hue to 15 to 40 degrees; water has one colour in every region; far patches build about as slowly as after step B (D82); a few soft dark patches on autumn hills where ledges stack; mountain rock is very dark in the range's own shadow; autumn streams are as narrow as before (streams are capped at 2 tiles, which the specs check).

@@ -2,6 +2,9 @@
 
 #include "CFGCollision.h"
 #include "FarTerrain.h"
+#include "Generation/TileGenerationContext.h"
+#include "Generation/TileGenerationPasses.h"
+#include "TileWorldGenerator.h"
 #include "TileGrid.h"
 #include "TileChunkMesh.h"
 #include "TileCliffs.h"
@@ -38,6 +41,26 @@ namespace TileVisualGridPrivate
 	constexpr int32 MaxMeshesInPlay = 3;
 
 	double MsSince(double InStart) { return (FPlatformTime::Seconds() - InStart) * MillisecondsPerSecond; }
+
+	// Only the regions flag crosses publication. Rebuild the small field once from the same
+	// seed stream and profile overrides. Workers keep it alive even across a regeneration.
+	TSharedPtr<const RegionRules::FLayout> MakeRegionLayout(const UWorld* World, const FTileGridLayout& Grid)
+	{
+		const auto* Generator = Cast<ATileWorldGenerator>(
+			UGameplayStatics::GetActorOfClass(World, ATileWorldGenerator::StaticClass()));
+		if (!Generator) return nullptr;
+
+		const auto Passes = Generator->MakePassList(true);
+		const auto* Pass = CastChecked<URegionLayoutPass>(Passes[0]);
+		auto Layout = MakeShared<RegionRules::FLayout>();
+		Layout->Profiles = Pass->Profiles;
+		// MakeStream needs only the seed. Avoid allocating any generation fields.
+		FTileGrid Empty;
+		const auto Context = FTileGenerationContext(Empty, Generator->GetWorldSeed());
+		const auto Stream = Context.MakeStream(RegionRules::LayoutSalt);
+		Layout->Field = RegionRules::MakeField(Grid, Stream, Layout->Profiles);
+		return Layout;
+	}
 
 	// A body exists before its ground is cooked, so look for the triangles themselves.
 	bool HasCollision(UProceduralMeshComponent& InTerrain)
@@ -94,6 +117,7 @@ void ATileVisualGrid::BeginRebuild(UTileWorldSubsystem& InTileWorld, int32 InChu
 	}
 
 	auto& Work = Rebuild.Emplace();
+	if (bRegions) RegionLayout = TileVisualGridPrivate::MakeRegionLayout(GetWorld(), Grid.GetLayout());
 	Work.Start = FPlatformTime::Seconds();
 	FitNavigationBounds(Grid);
 	Work.Focus = GetFocus();
@@ -680,6 +704,7 @@ void ATileVisualGrid::ClearAllChunks()
 	FarPatches.Empty();
 	DirtyFarPatches.Empty();
 	bRegions = false;
+	RegionLayout.Reset();
 	MeshesInWork.Empty();
 	Rebuild.Reset();
 	StartFocus.Reset();
@@ -905,6 +930,14 @@ void ATileVisualGrid::BuildChunk(const FTileGrid& InGrid, const FIntPoint& InChu
 
 FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
 {
+	auto Palette = ReadTerrainPalette(*TilesVisualSet);
+	Palette.bRegions = bRegions;
+	Palette.Regions = RegionLayout;
+	return Palette;
+}
+
+FTileTerrainPalette ATileVisualGrid::ReadTerrainPalette(const UTilesVisualDataSet& InVisuals)
+{
 	const FName Parameter = GetDefault<UTerrainSettings>()->ColorParameter;
 	const auto ReadColor = [Parameter](const UMaterialInterface* InMaterial, FLinearColor& OutColor)
 	{
@@ -918,25 +951,24 @@ FTileTerrainPalette ATileVisualGrid::MakeTerrainPalette() const
 	};
 
 	FTileTerrainPalette Palette;
-	Palette.bRegions = bRegions;
 	for (const auto Type : TEnumRange<ETileType>())
 	{
 		const int32 Index = static_cast<int32>(Type);
-		const UTileTypeVisualData* const* VisualsPtr = TilesVisualSet->TileTypeVisuals.Find(Type);
+		const UTileTypeVisualData* const* VisualsPtr = InVisuals.TileTypeVisuals.Find(Type);
 		FTileVisualKey Key;
 		Key.TileType = Type;
 		const auto* Variant = VisualsPtr && *VisualsPtr ? (*VisualsPtr)->FindVisualVariantOrFallback(Key) : nullptr;
 		if (!Variant || !ReadColor(Variant->GetMaterial(false), Palette.Types[Index]))
 		{
 			UE_LOG(LogTileVisualGrid, Warning, TEXT("'%s' No '%s' colour for tile type %s, the terrain paints it grey"),
-				*GetNameSafe(TilesVisualSet), *Parameter.ToString(), *UEnum::GetValueAsString(Type));
+				*GetNameSafe(&InVisuals), *Parameter.ToString(), *UEnum::GetValueAsString(Type));
 		}
 		if (!Variant || !ReadColor(Variant->GetMaterial(true), Palette.WateredTypes[Index]))
 		{
 			Palette.WateredTypes[Index] = Palette.Types[Index];
 		}
 	}
-	ReadColor(TilesVisualSet->GetCliffMaterial(), Palette.Cliff);
+	ReadColor(InVisuals.GetCliffMaterial(), Palette.Cliff);
 
 	// Only the shore's slope under the water shows: wet, darker sand.
 	constexpr float WaterBedSandTintScale = 0.7f;

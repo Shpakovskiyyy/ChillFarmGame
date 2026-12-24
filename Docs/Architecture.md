@@ -685,9 +685,9 @@ Each entry: what it was, what it is now, why, and what it costs.
 
 **Problem:** a mixed world (meadow, mountains, autumn, badlands) needs different height, water, trees and biomes in different places. A separate set of regional steps grew its own water, terrain and tree rules, so every change had to be made twice.
 
-**Decision:** one pass list. With regions on, a Regions pass goes first and writes only the region field: the two strongest regions and their weights per tile, plus one `FRegionSettings` profile per region. The ordinary passes read the values they need, blended across borders. Terrain Noise adds mountain relief to the same height field, Lakes and Rivers is the only source of water, Farm Sites prefers the meadow and Resources thins trees by region.
+**Decision:** one pass list. A Regions pass (every game world since D86) goes first and writes only the region field: the two strongest regions and their weights per tile, plus one `FRegionSettings` profile per region. The ordinary passes read the values they need, blended across borders. Terrain Noise adds mountain relief to the same height field, Lakes and Rivers is the only source of water, Farm Sites prefers the meadow and Resources thins trees by region.
 
-With regions off the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). `CFG.World.Regions 1` turns on the built-in profiles for the next generation. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
+With regions off (a development switch, D86) the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). The built-in profiles are used unless a generator overrides them. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
 
 ### D43. The ground is painted with brush dabs in its material
 
@@ -911,6 +911,72 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Cost:** prints are dented by light, not geometry (a vertex every 25 cm is too coarse). Sky clouds and ground shadows still match in kind, not cloud for cloud.
 - **Check:** `ChillFarmGame.Weather` (sunny share, cover and names), `ChillFarmGame.Weather.Snow`; in play `CFG.Weather.Force 1..6`, `CFG.Snow.Force 1`, `CFG.Player.LookAt Sun|Moon` and `CFG.Player.GoToWater`. Looked at in GenerationTest on 2026-12-23: noon, sunset, two moon phases, rain, snow. GPU time at 1280 x 720 (no timing from before to compare with): with the camera on the sky, the sky pass 0.12 ms on a sunny day and 0.35 in rain; from the farm camera at noon, the sky pass 0.08 and the toon pass 0.08; looking down in snowfall, the toon pass 0.31. Keeping the ground's cached shadows from redrawing for the snow's vertex offset changed nothing measurable, so it is not set.
 
+### D80. A region dresses the things standing on it, by weight, in copies of their materials
+
+**Problem:** with regions on, autumn hills had green trees and the badlands pale limestone and green tufts. Meshes and resource types are shared by all regions, and `M_ToonProp` has no tint parameter (only `RimStyle` and `BaseColor`).
+
+**Decision:** recoloured copies of the textures with material instances of `M_ToonProp` in `World/Regions` (always cooked). `FRegionSettings` lists them as swaps (`Materials`: from one material to any of several) and has `GroundCover`, the share of decoration that grows. `RegionLooks` draws one profile per instance in proportion to the region weights at its tile, so a border mixes both looks instead of switching along a line, and the world fill writes the swap into the point's `Material` attribute. The draw is seeded by the resource's seed or the tuft's spot, so it does not change when a cell is scattered again. Looks only: the resource and decoration maps and `FTileData` are untouched, and without regions no swap or thinning happens. No branch on a region id. No new plant species.
+
+**Cost:** 86 small assets (43 textures and their instances; the tree and rock textures are 512 x 512, the rest 64 x 64). The swaps are soft paths in `BuiltInProfiles`, so a renamed asset silently keeps the original look; a `URegionData` override replaces the list. Rocks are swapped as meshes, not tinted (D85).
+
+### D81. Autumn hills: grass on low ledges, broken outcrops, no moving of shelf edges
+
+**Problem:** the hills read as dark regular staircases.
+
+**Decision:** the terraced height stays, since the tile grid makes every level an edge. `HillLevels` warps the outlines and lets rock break out in patches. `FRegionTerrainSettings::GrassyLedgeLevels` keeps grass on a bank where the ground around it rises less than that, so only taller faces show rock; near and far terrain share the paint. Rock tiles keep the default warm brown: a darker slate came too close to the range's rock colour, which the specs keep apart.
+
+**Taken out:** noise that moved the shelf edges up and down, and taller shelves (3.5 levels). Both went while chasing a lost main river on seed 1. The suspicion is that the edge noise's slope dams the treads, but it was not isolated, and the looks of the two shelf heights with grassy ledges were not compared.
+
+**The dark dashed lines:** diagnostic pictures (unlit, shadows off, toon pass off) showed them to be light: the faces of one-level ledges turn from the sun and the toon bands make each a hard dash; thin wavy seams from `M_Terrain`'s wall strata sit on the same faces. So on low ledges (by the profile's `GrassyLedgeLevels`, 2.5 in autumn) the vertex normal is tilted to the hill's broad slope, after the colours are worked out. Drops over 3 levels are ignored in that slope, so a cliff does not tilt the ground beside it. Geometry, collision and tiles are unchanged. A few soft dark patches remain where ledges stack higher.
+
+**Softer patches:** `PatchContrast` draws dirt and sand closer to the grass and `PatchSoftness` widens their borders (not at water, roads, fields or wet soil). Meadow and badlands profiles set both, autumn only the softness; without regions nothing changes.
+
+**State (2026-12-23):** 88 of 88 specs passed with regions-off CRCs unchanged. 2026-12-24, after D84 to D86: 190 of 190 related specs pass.
+
+### D82. Far terrain keeps the near mesh's colour sampling
+
+Since T-069 a far patch takes about 2.3 to 2.9 times as long (measured then, 0.34 to 0.98 ms), two thirds or more of it the colour at banks (`ComputeLevels` once per bank point). Two cheaper ways were measured and rejected. Sampling banks at half the subdivisions is 1.36 times faster per patch, but the far colour no longer matches the near one (0.16 to 0.25 against a limit of 0.08). An extra sample on tall edges, to keep cliff outlines, costs 1.75 times more and showed little difference. Far patches exist only with regions on.
+
+**Cliff colour bands** are vertex colour, one value per 25 cm sample and per 8 tiles far off, so steep faces smear and far ones lose their bands. Drawing them per pixel is a change to `M_Terrain`, not made (another branch owns it):
+
+- `TileTerrain` and `FarTerrain` give the ground colour without `BandedRock`, and add per vertex: `UV2 = (band weight, rock share)`, `UV3 = (period in levels, band R)`, `UV4 = (band G, band B)`. Band weight is the summed region weight of the profiles that band; rock share is how much of the vertex is painted rock or cliff.
+- They stay separate because a far triangle often spans a whole wall from a flat floor vertex to a flat top vertex, both with no rock, so the shader must find the wall itself.
+- In `M_Terrain`'s `CFG Ground Paint` node add inputs `Band` (TexCoord 2), `BandPR` (TexCoord 3) and `BandGB` (TexCoord 4). Put this **above** `if (Detail <= 0.0) return Base * Tint;`, or distant pixels never reach it:
+
+```hlsl
+float WallHere = 1.0 - smoothstep(0.55, 0.8, abs(normalize(cross(ddx(P), ddy(P))).z));
+float Period = max(BandPR.x, 0.001);
+float Stripe = 0.5 - 0.5 * cos(6.2831853 * P.z / 100.0 / Period);
+// Settle on the average once a pixel covers a good part of a band, so it doesn't shimmer.
+Stripe = lerp(Stripe, 0.5, smoothstep(0.2, 0.5, fwidth(P.z) / 100.0 / Period));
+Base = lerp(Base, float3(BandPR.y, BandGB), Band.x * max(Band.y, WallHere) * Stripe);
+```
+
+- 100 is the level height in cm: check it against `FTileGridLayout::LevelHeight`, and measure `P.z` from the grid's origin.
+- A mesh without these channels has band weight 0 and looks as before. Run `-run=TerrainSetup`, then `-run=SnowSetup`.
+- Near/far specs that compare vertex colours then need the band data compared as well.
+
+**Waiting (2026-12-23):** not to be made until the other branch's `M_Terrain` is merged; its changes are uncommitted in the `field-batch` worktree. What it would and would not mend:
+
+| Flaw | Mended by the change |
+|---|---|
+| Far walls lose their bands | Yes |
+| Badlands band colour smears on near cliffs | Yes, the colour |
+| Badlands regular wavy stripes | No: `M_Terrain`'s own wall strata (`GroundPaintShader.h`) |
+| Badlands pale flecks | No: probably sand colour on small lips, not diagnosed |
+| Autumn grey vertical smears | No: autumn has no bands; not diagnosed |
+
+### D83. Water keeps one colour in every region, for now
+
+**Problem:** autumn streams read over-bright. The colours are constants in `M_WaterSurface` (`WaterCode` in `TerrainSetupCommandlet.cpp`), and the deep colour starts 1.5 tiles from a bank, so a stream of one or two tiles is shallow turquoise all over. Streams stay 2 tiles wide.
+
+**Change needed, not made** (an existing asset, which another branch may own):
+
+- `FRegionTerrainSettings::WaterTint`, white by default, about `(0.6, 0.72, 0.8)` for autumn (a guess to tune on screen).
+- `TileTerrain` and `FarTerrain::AddWater` write the tint, blended by region weight, into the water sheet's vertex colour, which is white and unused today.
+- In `WaterCode` add a vertex colour input `Tint` and multiply the two water colours only, so the foam stays white: `float3 Color = (Bank < DeepStart + 0.25 * N ? Shallow : Deep) * Tint;`. Connect it in `BuildWaterGraph`.
+- Run `-run=TerrainSetup`, then `-run=SnowSetup`.
+
 ## 5. What I deliberately did not change
 
 - **Rendering technology.** HISM stays. Whether to move to one generated mesh per chunk depends on cliffs and map size, which are not decided yet. The visual grid is the only class that would change.
@@ -993,3 +1059,29 @@ Ordered so each step is visible and testable on its own, and nothing already wor
 - Cliffs from modular art (the Fab environment pack, if it has rock pieces) or generated geometry?
 - Should the player's farm site be flattened to one level when chosen, or must the generator guarantee flat areas? For now the generator changes no land for sites; the farm site check shows every seed has plenty of flat sites (D19).
 - Does water ever change at runtime (irrigation, digging ponds)? That affects whether water stays a tile type or becomes its own layer.
+
+### D84. A stream that steps down runs over the ground
+
+This is a change of its own: it touches every world, with or without regions.
+
+**Problem:** on a slope a river showed as separate flat rectangles. The water quads between two levels were left out, and the ground of the next tile up rose over much of each flat sheet.
+
+**Decision:** `TileTerrain::WaterSurfaceAt`, shared by the near and the far mesh. The surface is the ground's own terracing (`Softness`, `BankRoundness`, the edge wobble) worked out over the water tiles' heights alone, less `WaterSurfaceDrop`; so it runs a bed's depth above the bed down every step, a stream keeps its width, and water all on one level lies exactly flat. `M_Water` gets the real depth. On a run of steps (water tiles with water both higher and lower beside them) the ground's treads pinched a narrow channel at every step, so there the sheet also lies over the ground well inside the water's blurred outline, never above the water further up. Far vertices with no water near stay under lower ground, so a coarse cell does not spread water over a slope. Two levels are joined only in cells on or against a water tile. River paths step only along the four sides, so no diagonal join is made. Tiles, the map and saves are untouched; water blockers are not changed.
+
+**Rejected:** raising the sheet just over the ground under a cap near higher water. It showed as one inverted triangle per step.
+
+**Limits:** down a one-tile channel between high banks the banks lift the bed above the water at the foot of a single tall drop (the specs for that case use two tiles).
+
+**State:** built; `ChillFarmGame.WorldGeneration.Terrain` passes; seen on seed 1.
+
+### D85. Each region draws its own rocks in place of the limestone
+
+**Problem:** the limestone meshes are boxy and pale in every region. Four rounded rocks were already in the project, unused.
+
+**Decision:** looks only, in the world fill. `FRegionSettings` lists the meshes it replaces (`ReplacedRocks`, the limestone) and the rocks it draws (`Rocks`: mesh, optional material, weight away from water and within 3 tiles of it, above the snow line only). Meadow: mostly moss, some granite. Mountains: granite; the snow-capped erratic only at or above the snow line. By water: mostly the river boulder. Badlands: river and granite in red, no moss or snow. Autumn: moss and granite in muted tones. `RegionLooks::Rock` draws from the resource's seed, so a loaded farm looks the same. Scale matches the footprint of the limestone variant it replaces, 0.85 to 1.15 of it, and the rock is sunk to the lowest ground under it. Tiles, the resource map, mining, drops and saves are unchanged. The limestone meshes and `DA_Resource_Rock` stay. `World/Rocks` is in `DirectoriesToAlwaysCook`, since only code names the rounded meshes.
+
+### D86. Every game world has regions
+
+**Problem:** regions were an option, off by default, so a normal game never showed them. They are now the game: worlds are meant to be vast and varied.
+
+**Decision:** generation uses regions everywhere, packaged builds included, with nothing to set. `CFG.World.Regions 0` remains outside shipping as a development tool for specs and comparisons. `WorldVersion` is 4: an existing seed gives another map, so an older farm is migrated as in D44 and its save kept in `<Slot>_Gen<version>_<hash>`.

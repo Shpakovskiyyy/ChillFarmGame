@@ -252,6 +252,158 @@ void FTileTerrainSpec::Define()
 			TestTrue(TEXT("The sheet covers the water out to its tiles' edges"), Water.Bounds.Min.X <= 2.0 * Layout.TileSize + 1e-6 && Water.Bounds.Max.X >= 5.0 * Layout.TileSize - 1e-6);
 		});
 
+		It("keeps a stream that steps down in one piece and still water flat", [this]()
+		{
+			// A stream one tile wide, level on 7 for three tiles, then down two levels and on down by one.
+			auto Grid = MakeGrid({ TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG"), TEXT("WWWWWWWWWW"), TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG") });
+			SetHeights(Grid, { TEXT("7775432222"), TEXT("7775432222"), TEXT("7775432222"), TEXT("7775432222"), TEXT("7775432222") });
+			const auto Shape = MakeShape(0.1f);
+			const auto& Layout = Grid.GetLayout();
+			FTileTerrainMesh Ground, Water;
+			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), Layout.Size, Ground, Water);
+
+			const int32 Side = Shape.Subdivisions;
+			const double Cell = Layout.TileSize / Side;
+			TSet<FIntPoint> Covered;
+			for (int32 I = 0; I + 2 < Water.Triangles.Num(); I += 3)
+			{
+				const FVector Middle = (Water.Positions[Water.Triangles[I]] + Water.Positions[Water.Triangles[I + 1]]
+					+ Water.Positions[Water.Triangles[I + 2]]) / 3.0;
+				Covered.Add(FIntPoint(FMath::FloorToInt32((Middle.X - Layout.Origin.X) / Cell),
+					FMath::FloorToInt32((Middle.Y - Layout.Origin.Y) / Cell)));
+			}
+			int32 Missing = 0;
+			for (int32 Y = 2 * Side; Y < 3 * Side; ++Y)
+			{
+				for (int32 X = 0; X < Layout.Size.X * Side; ++X) Missing += Covered.Contains(FIntPoint(X, Y)) ? 0 : 1;
+			}
+			TestEq(*this, TEXT("Cells of the stream without water"), Missing, 0);
+
+			// The first two tiles are clear of every step: their surface is the flat sheet.
+			const double FlatZ = Layout.LevelToZ(7) - Shape.WaterSurfaceDrop * Layout.LevelHeight;
+			int32 Still = 0;
+			for (const FVector& Vertex : Water.Positions)
+			{
+				if (Vertex.X > Layout.Origin.X + 1.5 * Layout.TileSize) continue;
+				++Still;
+				TestEqual(TEXT("Still water lies flat"), Vertex.Z, FlatZ, 1e-6);
+			}
+			TestTrue(TEXT("There is still water"), Still > 0);
+		});
+
+		It("covers a tall drop between high banks without lifting the sides of the stream", [this]()
+		{
+			// A stream two tiles wide, like the narrowest the generator lays, drops four levels; its banks stand
+			// two above it.
+			auto Grid = MakeGrid({ TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG"), TEXT("WWWWWWWWWW"), TEXT("WWWWWWWWWW"), TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG") });
+			SetHeights(Grid, { TEXT("9995555555"), TEXT("9995555555"), TEXT("7773333333"), TEXT("7773333333"), TEXT("9995555555"), TEXT("9995555555") });
+			const auto Shape = MakeShape();
+			const auto& Layout = Grid.GetLayout();
+			FTileTerrainMesh Ground, Water;
+			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), Layout.Size, Ground, Water);
+
+			const double Drop = Shape.WaterSurfaceDrop * Layout.LevelHeight;
+			const double Middle = Layout.Origin.Y + 3.0 * Layout.TileSize;
+			const double Step = Layout.Origin.X + 3.0 * Layout.TileSize;
+			int32 OnMiddle = 0;
+			for (const FVector& Vertex : Water.Positions)
+			{
+				if (FMath::IsNearlyEqual(Vertex.Y, Middle, 1e-6))
+				{
+					++OnMiddle;
+					TestTrue(*FString::Printf(TEXT("Water over the ground at x %.0f"), Vertex.X),
+						Vertex.Z >= TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(Vertex)) - 1e-6);
+				}
+				// The surface rolls over the lip as the ground does, within the same reach on both sides.
+				if (Vertex.X < Step - 0.7 * Layout.TileSize) TestEqual(TEXT("Flat above the drop"), Vertex.Z, Layout.LevelToZ(7) - Drop, 1e-6);
+				if (Vertex.X > Step + 0.7 * Layout.TileSize) TestEqual(TEXT("Flat below the drop"), Vertex.Z, Layout.LevelToZ(3) - Drop, 1e-6);
+			}
+			TestTrue(TEXT("There is water along the middle"), OnMiddle > 0);
+		});
+
+		It("keeps a stream as wide and as deep down its steps as on the flat", [this]()
+		{
+			// A stream two tiles wide with banks two levels over it, down by two levels and then by one.
+			auto Grid = MakeGrid({ TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG"), TEXT("WWWWWWWWWW"), TEXT("WWWWWWWWWW"), TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG") });
+			SetHeights(Grid, { TEXT("9997654444"), TEXT("9997654444"), TEXT("7775432222"), TEXT("7775432222"), TEXT("9997654444"), TEXT("9997654444") });
+			const auto Shape = MakeShape();
+			const auto& Layout = Grid.GetLayout();
+			FTileTerrainMesh Ground, Water;
+			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), Layout.Size, Ground, Water);
+
+			const double Cell = Layout.TileSize / Shape.Subdivisions;
+			const int32 Columns = Layout.Size.X * Shape.Subdivisions;
+			TArray<int32> Wet;
+			Wet.SetNumZeroed(Columns + 1);
+			// M_Water draws foam under about this depth, in levels.
+			constexpr double FoamDepthLevels = 0.42;
+			int32 OnMiddle = 0;
+			for (int32 I = 0; I < Water.Positions.Num(); ++I)
+			{
+				const FVector& Vertex = Water.Positions[I];
+				const int32 Column = FMath::RoundToInt32((Vertex.X - Layout.Origin.X) / Cell);
+				if (!Wet.IsValidIndex(Column)) continue;
+				Wet[Column] += Vertex.Z > TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(Vertex)) ? 1 : 0;
+				if (FMath::IsNearlyEqual(Vertex.Y, Layout.Origin.Y + 3.0 * Layout.TileSize, 1e-6))
+				{
+					++OnMiddle;
+					TestTrue(*FString::Printf(TEXT("Deep water down the middle at x %.0f"), Vertex.X), Water.UV1[I].X > FoamDepthLevels);
+				}
+			}
+			TestTrue(TEXT("There is water along the middle"), OnMiddle > 0);
+
+			// Clear of the ends of the grid.
+			int32 Narrowest = MAX_int32, Widest = 0;
+			for (int32 Column = Shape.Subdivisions; Column <= Columns - Shape.Subdivisions; ++Column)
+			{
+				Narrowest = FMath::Min(Narrowest, Wet[Column]);
+				Widest = FMath::Max(Widest, Wet[Column]);
+			}
+			TestTrue(*FString::Printf(TEXT("Wet across between %d and %d samples"), Narrowest, Widest), Widest - Narrowest <= 2);
+		});
+
+		It("keeps a narrow fall from pinching at its steps", [this]()
+		{
+			// One tile wide, a level down every tile, its banks one level over it.
+			auto Grid = MakeGrid({ TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG"), TEXT("WWWWWWWWWW"), TEXT("GGGGGGGGGG"), TEXT("GGGGGGGGGG") });
+			SetHeights(Grid, { TEXT("9987654322"), TEXT("9987654322"), TEXT("8876543211"), TEXT("9987654322"), TEXT("9987654322") });
+			const auto Shape = MakeShape();
+			const auto& Layout = Grid.GetLayout();
+			FTileTerrainMesh Ground, Water;
+			TileTerrain::BuildChunk(Grid, Shape, MakePalette(), FIntPoint(0, 0), Layout.Size, Ground, Water);
+
+			const double Cell = Layout.TileSize / Shape.Subdivisions;
+			TArray<int32> Wet;
+			Wet.SetNumZeroed(Layout.Size.X * Shape.Subdivisions + 1);
+			for (const FVector& Vertex : Water.Positions)
+			{
+				const int32 Column = FMath::RoundToInt32((Vertex.X - Layout.Origin.X) / Cell);
+				if (Wet.IsValidIndex(Column)) Wet[Column] += Vertex.Z > TileTerrain::GetSurfaceZ(Grid, Shape, FVector2D(Vertex)) ? 1 : 0;
+			}
+			// Clear of the ends of the grid.
+			int32 Narrowest = MAX_int32, Widest = 0;
+			for (int32 Column = 2 * Shape.Subdivisions; Column <= (Layout.Size.X - 2) * Shape.Subdivisions; ++Column)
+			{
+				Narrowest = FMath::Min(Narrowest, Wet[Column]);
+				Widest = FMath::Max(Widest, Wet[Column]);
+			}
+			TestTrue(*FString::Printf(TEXT("Wet across between %d and %d samples"), Narrowest, Widest), Narrowest >= 3 && Widest - Narrowest <= 2);
+		});
+
+		It("does not join water on two levels across land", [this]()
+		{
+			auto Grid = MakeGrid({ TEXT("WWGWW"), TEXT("WWGWW"), TEXT("WWGWW") });
+			SetHeights(Grid, { TEXT("55522"), TEXT("55522"), TEXT("55522") });
+			FTileTerrainMesh Ground, Water;
+			TileTerrain::BuildChunk(Grid, MakeShape(0.1f), MakePalette(), FIntPoint(0, 0), Grid.GetSize(), Ground, Water);
+			for (int32 I = 0; I + 2 < Water.Triangles.Num(); I += 3)
+			{
+				const double Z = Water.Positions[Water.Triangles[I]].Z;
+				TestTrue(TEXT("Every triangle is level"), FMath::IsNearlyEqual(Water.Positions[Water.Triangles[I + 1]].Z, Z, 1e-6)
+					&& FMath::IsNearlyEqual(Water.Positions[Water.Triangles[I + 2]].Z, Z, 1e-6));
+			}
+		});
+
 		It("builds no water where there is none", [this]()
 		{
 			const auto Grid = MakePlateau();
