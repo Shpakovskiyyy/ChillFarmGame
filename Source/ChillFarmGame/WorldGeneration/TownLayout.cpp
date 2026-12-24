@@ -160,6 +160,19 @@ namespace TownLayout
 			bool bLoop = false;
 			int32 Target = INDEX_NONE;
 			int32 TargetIndex = 0;
+
+			// The first and last offset from the middle that the paving covers, both ways.
+			int32 LowSide() const { return Width > 2 ? -1 : 0; }
+			int32 HighSide() const { return Width > 1 ? 1 : 0; }
+
+			bool Paves(const FIntPoint& InTile) const
+			{
+				return Street.Path.ContainsByPredicate([this, &InTile](const FIntPoint& InMiddle)
+				{
+					const auto Offset = InTile - InMiddle;
+					return Offset.X >= LowSide() && Offset.X <= HighSide() && Offset.Y >= LowSide() && Offset.Y <= HighSide();
+				});
+			}
 		};
 
 		struct FCandidate
@@ -473,8 +486,8 @@ namespace TownLayout
 
 		void FTownBuilder::Pave(const FStreetDraft& InDraft, int32 InFrom)
 		{
-			const int32 Low = InDraft.Width > 2 ? -1 : 0;
-			const int32 High = InDraft.Width > 1 ? 1 : 0;
+			const int32 Low = InDraft.LowSide();
+			const int32 High = InDraft.HighSide();
 			for (int32 At = InFrom; At < InDraft.Street.Path.Num(); ++At)
 			{
 				const auto Middle = InDraft.Street.Path[At];
@@ -930,6 +943,8 @@ namespace TownLayout
 			Best.Building.Variant = static_cast<uint8>(InVariant);
 			Claim(Best.Building);
 			Fronts.Add({ Best.Frontage, Best.Out });
+			// On the square a stall could still be set down on the tile the building faces.
+			Spaced[Index(Best.Frontage)] = true;
 			for (int32 Step = 1; Step <= Best.Yard; ++Step) SetUse(Best.Frontage + Best.Out * Step, ETownUse::Path);
 			return true;
 		}
@@ -967,8 +982,6 @@ namespace TownLayout
 		void FTownBuilder::TrimStreets()
 		{
 			constexpr int32 Tail = 2;
-			// A branch's first tiles lie on the paving it leaves, where what stands belongs to that street.
-			constexpr int32 Junction = 3;
 			// A frontage lies on a street's paving, which is at most a tile off its middle.
 			const auto IsFaced = [this](const FIntPoint& InTile)
 			{
@@ -989,11 +1002,15 @@ namespace TownLayout
 			for (auto& Draft : Streets)
 			{
 				if (!Draft.bLoop) continue;
-				const auto& Path = Draft.Street.Path;
-				auto bUsed = Draft.Needed > 0;
-				for (int32 At = Junction; At < Path.Num() - Junction && !bUsed; ++At) bUsed = IsFaced(Path[At]);
+				// Faced means a building's street tile is this way's paving and no other street's.
+				const auto bUsed = Draft.Needed > 0 || Fronts.ContainsByPredicate([this, &Draft](const FFront& InFront)
+				{
+					const auto Tile = InFront.Tile;
+					if (Tile == FIntPoint::NoneValue || UseAt(Tile) != ETownUse::Street || !Draft.Paves(Tile)) return false;
+					return !Streets.ContainsByPredicate([&Tile](const FStreetDraft& InOther) { return !InOther.bLoop && InOther.Paves(Tile); });
+				});
 				if (!bUsed) continue;
-				Draft.Needed = Path.Num() - 1;
+				Draft.Needed = Draft.Street.Path.Num() - 1;
 				Reach(Draft.Parent, Draft.ParentIndex);
 				Reach(Draft.Target, Draft.TargetIndex);
 			}
@@ -1004,8 +1021,7 @@ namespace TownLayout
 				auto& Draft = Streets[Street];
 				if (Draft.bLoop) continue;
 				const auto& Path = Draft.Street.Path;
-				const int32 First = Draft.Parent == INDEX_NONE ? 0 : Junction;
-				for (int32 At = Path.Num() - 1; At > Draft.Needed && At >= First; --At)
+				for (int32 At = Path.Num() - 1; At > Draft.Needed; --At)
 				{
 					if (!IsFaced(Path[At])) continue;
 					Draft.Needed = FMath::Min(At + Tail, Path.Num() - 1);
