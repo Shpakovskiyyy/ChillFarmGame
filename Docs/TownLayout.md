@@ -37,16 +37,16 @@ side by side in a disk, at the best centre, with the farm kept free. Measured on
 `ChillFarmGame.Reports.TownPictures` draws the town on seeds 1 to 8 as `Saved/Reports/Town_Seed*.png`, on maps without
 the village roads (the town comes before them), then lays the farm's road to the main street. On all eight: 48 of 48
 buildings, every door walkable from the farm with a street or the square in front of it, a green, two levels built on,
-84 to 93 tiles from the farm. Asked for 40, all eight build 40. Asked for 60, five build 60 and the others 45, 52 and
-55. Site and layout together take under a second. They are top-down drawings, not the game: how the town reads from the
-ground has not been seen. Where a main road already crosses the site (seeds 2 and 6), it runs through the town; on seed
-2 along the edge of the square.
+86 to 93 tiles from the farm. Asked for 40, all eight build 40. Asked for 60, five build 60 and the others 45, 52 and
+55; seed 7 builds fewer for 60 asked (45) than for 48 (48), which is not understood. Site and layout together take under a second. They are top-down drawings, not the game: how the town reads from the
+ground has not been seen. Where a main road already crosses the site (seeds 2, 4 and 6), it runs through the town; on
+seed 2 along the edge of the square.
 
 ## Building models
 
 Sizes from the meshes in `Content/ChillFarmGame/World/Structures`, in tiles (1 tile = 1 m). Today's village footprints
 are smaller than the meshes: house 3 x 3, shops 3 x 3, well and noticeboard 1 x 1. **The town's plots are bigger than
-the meshes**, so that houses can be entered (the user, 2026-12-24): each model is to be scaled up to its plot.
+the meshes**: the user wants houses that can be visited (2026-12-24): each model is to be scaled up to its plot.
 
 | Town kind | Mesh | Mesh size as modelled (w x d x h) | Town plot | Verdict |
 |---|---|---|---|---|
@@ -104,8 +104,8 @@ village buildings (`VillageGround::GetClearing`); the town needs the same.
 3. **`TileVillageSites::FindVillages`** takes the town's centre: no home village of its own, the others keep
    `MinSpacing` from the town, and there is one fewer of them.
 4. **`UVillageRoadPass`** takes the town's `Entry` as the first target instead of a village centre, and closes the town's
-   building, garden, fence and green tiles to roads. In the pictures the farm's road alone lands on none of them; a
-   road to another village has not been tried.
+   building, garden, fence and green tiles to roads. In the pictures the farm's road alone lands on none of them (on
+   seed 2 the square takes in 13 tiles of the main road that was there); a road to another village has not been tried.
 5. **No town** (no site, or an empty plan): the old home village, unchanged.
 6. **`WorldGenerationVersion`** goes to 5, in the same commit as the regions change, so a farm is restarted once.
 
