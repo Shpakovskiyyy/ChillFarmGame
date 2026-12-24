@@ -48,7 +48,7 @@ namespace FaunaSpeciesTable
 		Species.Biomes = Meadows | Woods | Heights;
 		Species.Seasons = AllYear;
 		Species.MaxLevel = 32;
-		Species.Chance = 0.16f;
+		Species.Chance = 0.09f;
 		Species.MinCount = 3;
 		Species.MaxCount = 6;
 		Species.YoungShare = 0.35f;
@@ -63,7 +63,7 @@ namespace FaunaSpeciesTable
 		Species.WalkScare = 650.f;
 		Species.RunScare = 1050.f;
 		Species.WalkSpeed = 90.f;
-		Species.FleeSpeed = 820.f;
+		Species.FleeSpeed = 1100.f;
 		Species.Neck = FVector(42.0, 0.0, 98.0);
 		Species.RestDrop = 52.f;
 		Species.Parts = {
@@ -91,7 +91,7 @@ namespace FaunaSpeciesTable
 		Species.Biomes = Meadows | Woods | DryCountry;
 		Species.Seasons = AllYear;
 		Species.MaxLevel = 20;
-		Species.Chance = 0.24f;
+		Species.Chance = 0.16f;
 		Species.MinCount = 1;
 		Species.MaxCount = 4;
 		Species.YoungShare = 0.25f;
@@ -106,7 +106,7 @@ namespace FaunaSpeciesTable
 		Species.WalkScare = 320.f;
 		Species.RunScare = 620.f;
 		Species.WalkSpeed = 110.f;
-		Species.FleeSpeed = 660.f;
+		Species.FleeSpeed = 1050.f;
 		Species.Neck = FVector(13.0, 0.0, 20.0);
 		Species.RestDrop = 5.f;
 		Species.DrawScale = 1.7f;
@@ -131,7 +131,7 @@ namespace FaunaSpeciesTable
 		Species.Biomes = Meadows | Woods | Heights | DryCountry;
 		Species.Seasons = AllYear;
 		Species.MaxLevel = 32;
-		Species.Chance = 0.08f;
+		Species.Chance = 0.05f;
 		Species.Out[0] = { 6.f, 9.f };
 		Species.Out[1] = { 16.f, 26.f };
 		Species.Feeding[0] = Species.Out[0];
@@ -144,7 +144,7 @@ namespace FaunaSpeciesTable
 		Species.WalkScare = 520.f;
 		Species.RunScare = 900.f;
 		Species.WalkSpeed = 150.f;
-		Species.FleeSpeed = 720.f;
+		Species.FleeSpeed = 1100.f;
 		Species.Neck = FVector(28.0, 0.0, 40.0);
 		Species.RestDrop = 22.f;
 		Species.DrawScale = 1.3f;
@@ -173,7 +173,7 @@ namespace FaunaSpeciesTable
 		Species.Water = EFaunaWater::OnWater;
 		Species.Biomes = Meadows | Woods | Heights | DryCountry | Waters;
 		Species.Seasons = NotInWinter;
-		Species.Chance = 0.55f;
+		Species.Chance = 0.4f;
 		Species.MinCount = 2;
 		Species.MaxCount = 5;
 		Species.Out[0] = { 6.f, 22.f };
@@ -213,7 +213,7 @@ namespace FaunaSpeciesTable
 		Species.Biomes = Meadows | Woods;
 		Species.Seasons = NotInWinter;
 		Species.MaxLevel = 29;
-		Species.Chance = 0.26f;
+		Species.Chance = 0.16f;
 		Species.MinCount = 4;
 		Species.MaxCount = 8;
 		Species.SharedHours = ECreature::Bird;
@@ -251,7 +251,7 @@ namespace FaunaSpeciesTable
 		Species.Biomes = Meadows | Woods | Waters;
 		Species.Seasons = NotInWinter;
 		Species.MaxLevel = 12;
-		Species.Chance = 0.6f;
+		Species.Chance = 0.45f;
 		Species.MinCount = 2;
 		Species.MaxCount = 5;
 		Species.SharedHours = ECreature::Frog;

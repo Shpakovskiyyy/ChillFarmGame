@@ -21,8 +21,9 @@ class CHILLFARMGAME_API AFaunaGroupActor : public AActor
 public:
 	AFaunaGroupActor();
 
-	// Builds the members' shapes. Called once, before the first Show.
-	void Build(const FFaunaSpecies& InSpecies, int32 InCount, TFunctionRef<UMaterialInstanceDynamic*(const FLinearColor&)> InMaterial);
+	// Builds the next member's shapes. One at a time, so that no frame has to pay for a whole herd.
+	void BuildNext(const FFaunaSpecies& InSpecies, TFunctionRef<UMaterialInstanceDynamic*(const FLinearColor&)> InMaterial);
+	int32 NumBodies() const { return Bodies.Num(); }
 
 	// Poses every member where the simulation has it. InGroundZ gives the height under a point.
 	void Show(const FFaunaGroupSim& InSim, TFunctionRef<double(const FVector2D&)> InGroundZ, float InDeltaSeconds);

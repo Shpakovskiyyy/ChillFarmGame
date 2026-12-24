@@ -87,43 +87,39 @@ void AFaunaGroupActor::AddShape(USceneComponent* InParent, UStaticMesh* InMesh, 
 	Part->RegisterComponent();
 }
 
-void AFaunaGroupActor::Build(const FFaunaSpecies& InSpecies, int32 InCount,
-	TFunctionRef<UMaterialInstanceDynamic*(const FLinearColor&)> InMaterial)
+void AFaunaGroupActor::BuildNext(const FFaunaSpecies& InSpecies, TFunctionRef<UMaterialInstanceDynamic*(const FLinearColor&)> InMaterial)
 {
 	auto* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	auto* Rod = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	auto* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 
-	Bodies.SetNum(InCount);
-	for (int32 Index = 0; Index < InCount; ++Index)
+	const int32 Index = Bodies.Num();
+	auto& Body = Bodies.AddDefaulted_GetRef();
+	Body.Root = AddJoint(RootComponent, FVector::ZeroVector);
+	Body.Neck = AddJoint(Body.Root, InSpecies.Neck);
+	for (const auto& Part : InSpecies.Parts)
 	{
-		auto& Body = Bodies[Index];
-		Body.Root = AddJoint(RootComponent, FVector::ZeroVector);
-		Body.Neck = AddJoint(Body.Root, InSpecies.Neck);
-		for (const auto& Part : InSpecies.Parts)
-		{
-			if (Part.Who == EFaunaWho::First && Index != 0) continue;
-			if (Part.Who == EFaunaWho::Even && Index % 2 != 0) continue;
-			if (Part.Who == EFaunaWho::Odd && Index % 2 == 0) continue;
+		if (Part.Who == EFaunaWho::First && Index != 0) continue;
+		if (Part.Who == EFaunaWho::Even && Index % 2 != 0) continue;
+		if (Part.Who == EFaunaWho::Odd && Index % 2 == 0) continue;
 
-			auto* Mesh = Part.Shape == EFaunaShape::Ball ? Ball : Part.Shape == EFaunaShape::Rod ? Rod : Cone;
-			auto* Material = InMaterial(Part.Color);
-			auto* Parent = Part.Joint == EFaunaJoint::Head ? Body.Neck : Body.Root;
-			auto Location = Part.Offset;
-			if (Part.Joint == EFaunaJoint::Leg)
-			{
-				Parent = AddJoint(Body.Root, Part.Offset);
-				Body.Legs.Add(Parent);
-				Location = FVector(0.0, 0.0, -Part.Size.Z * 0.5);
-			}
-			else if (Part.Joint == EFaunaJoint::Wing)
-			{
-				Parent = AddJoint(Body.Root, Part.Offset);
-				Body.Wings.Add(Parent);
-				Location = FVector(0.0, FMath::Sign(Part.Offset.Y) * Part.Size.Y * 0.5, 0.0);
-			}
-			AddShape(Parent, Mesh, Location, Part.Size, Part.Pitch, Material);
+		auto* Mesh = Part.Shape == EFaunaShape::Ball ? Ball : Part.Shape == EFaunaShape::Rod ? Rod : Cone;
+		auto* Material = InMaterial(Part.Color);
+		auto* Parent = Part.Joint == EFaunaJoint::Head ? Body.Neck : Body.Root;
+		auto Location = Part.Offset;
+		if (Part.Joint == EFaunaJoint::Leg)
+		{
+			Parent = AddJoint(Body.Root, Part.Offset);
+			Body.Legs.Add(Parent);
+			Location = FVector(0.0, 0.0, -Part.Size.Z * 0.5);
 		}
+		else if (Part.Joint == EFaunaJoint::Wing)
+		{
+			Parent = AddJoint(Body.Root, Part.Offset);
+			Body.Wings.Add(Parent);
+			Location = FVector(0.0, FMath::Sign(Part.Offset.Y) * Part.Size.Y * 0.5, 0.0);
+		}
+		AddShape(Parent, Mesh, Location, Part.Size, Part.Pitch, Material);
 	}
 }
 

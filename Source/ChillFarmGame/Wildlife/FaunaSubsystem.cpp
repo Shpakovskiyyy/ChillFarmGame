@@ -44,10 +44,16 @@ namespace FaunaSubsystemPrivate
 	constexpr float StillSpeed = 30.f;
 	// Room round a group for the view test, beyond its members.
 	constexpr double GroupMargin = 120.0;
+	// With the budget full, a group makes way for one at least this much nearer.
+	constexpr double MakeWayMargin = 1500.0;
 	// Nothing is put down nearer the farmer than this share of what would scare it.
 	constexpr float KeepOffShare = 1.2f;
-	// A group's height patch reaches this far around its members, in tiles.
-	constexpr int32 PatchMargin = 8;
+	// The side of a square of ground heights, in tiles, and how many are kept.
+	constexpr int32 GroundBlockTiles = 4;
+	constexpr int32 MaxGroundBlocks = 512;
+	// Trees and rocks within this many tiles of a spot, at most, for the debug commands to call it open.
+	constexpr int32 OpenRadius = 5;
+	constexpr int32 OpenAtMost = 6;
 
 	// Where a brought group goes: this far ahead of the farmer, in centimetres, inside the picture.
 	constexpr float BringDistance = 600.f;
@@ -55,6 +61,22 @@ namespace FaunaSubsystemPrivate
 	// GoTo stops this many tiles from the group's home, looking for cells this far out.
 	constexpr int32 GoToAwayTiles = 7;
 	constexpr int32 GoToCells = 64;
+
+	// Whether the camera can see an animal here, not only the tree tops.
+	bool IsOpen(const FFaunaGround& InGround, const FIntPoint& InTile)
+	{
+		int32 Standing = 0;
+		for (int32 Y = -OpenRadius; Y <= OpenRadius; ++Y)
+		{
+			for (int32 X = -OpenRadius; X <= OpenRadius; ++X)
+			{
+				const auto Near = InTile + FIntPoint(X, Y);
+				const auto* Tile = InGround.Grid.FindTile(Near);
+				Standing += Tile && Tile->HasFlag(ETileFlags::Occupied) && !InGround.IsManMade(Near) ? 1 : 0;
+			}
+		}
+		return Standing <= OpenAtMost;
+	}
 
 	uint32 ColorKey(const FLinearColor& InColor)
 	{
@@ -72,6 +94,8 @@ void UFaunaSubsystem::Deinitialize()
 {
 	Groups.Reset();
 	Plans.Reset();
+	Spots.Reset();
+	GroundBlocks.Reset();
 	Shy.Reset();
 	Super::Deinitialize();
 }
@@ -93,6 +117,13 @@ void UFaunaSubsystem::Clear()
 	for (int32 Index = Groups.Num() - 1; Index >= 0; --Index) RemoveAt(Index);
 	Shy.Reset();
 	bFirstSight = true;
+}
+
+float UFaunaSubsystem::TakeWorstTickMs()
+{
+	const float Worst = WorstTickMs;
+	WorstTickMs = 0.f;
+	return Worst;
 }
 
 bool UFaunaSubsystem::IsManMade(const FIntPoint& InTile) const
@@ -152,7 +183,11 @@ void UFaunaSubsystem::Tick(float DeltaTime)
 	using namespace FaunaSubsystemPrivate;
 
 	const double Started = FPlatformTime::Seconds();
-	ON_SCOPE_EXIT { LastTickMs = static_cast<float>((FPlatformTime::Seconds() - Started) * 1000.0); };
+	ON_SCOPE_EXIT
+	{
+		LastTickMs = static_cast<float>((FPlatformTime::Seconds() - Started) * 1000.0);
+		WorstTickMs = FMath::Max(WorstTickMs, LastTickMs);
+	};
 
 	const auto Frame = CVarEnabled.GetValueOnGameThread() != 0 ? MakeFrame() : TOptional<FFrame>();
 	if (!Frame)
@@ -167,6 +202,8 @@ void UFaunaSubsystem::Tick(float DeltaTime)
 	{
 		Clear();
 		Plans.Reset();
+		Spots.Reset();
+		GroundBlocks.Reset();
 		MapVersion = Tiles->GetMapVersion();
 		SettleSeconds = NewMapSettleSeconds;
 	}
@@ -176,12 +213,18 @@ void UFaunaSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
-	// A new day, or a clock someone set: the world is seen afresh.
-	if (Frame->Moment.Day != Day || FMath::Abs(Frame->Moment.Hour - Hour) > ClockJumpHours)
+	// The night can pass while the player looks: the new day's groups arrive as any others do, and those
+	// already here stay until they leave. Only a clock someone set shows the world afresh.
+	if (Frame->Moment.Day != Day)
 	{
-		if (Frame->Moment.Day != Day) Plans.Reset();
-		Clear();
+		Plans.Reset();
+		Spots.Reset();
+		Shy.Reset();
 		Day = Frame->Moment.Day;
+	}
+	else if (FMath::Abs(Frame->Moment.Hour - Hour) > ClockJumpHours)
+	{
+		Clear();
 	}
 	Hour = Frame->Moment.Hour;
 
@@ -200,6 +243,9 @@ void UFaunaSubsystem::Tick(float DeltaTime)
 	const auto ManMade = [Self](const FIntPoint& InTile) { return Self->IsManMade(InTile); };
 	const FFaunaGround Ground{ Frame->Grid, ManMade };
 	const FFaunaThreat Threat{ FVector2D(Frame->FarmerAt), Frame->Pace };
+	// One new member's shapes a frame.
+	for (auto& Group : Groups) if (BuildBody(*Frame, *Group)) break;
+
 	for (auto& Group : Groups)
 	{
 		const auto Centre = Group->Sim.GetCentre();
@@ -320,8 +366,6 @@ void UFaunaSubsystem::AddNearest(const FFrame& InFrame)
 {
 	using namespace FaunaSubsystemPrivate;
 
-	if (Groups.Num() >= MaxGroups || NumAnimals() >= MaxAnimals) return;
-
 	const auto ManMade = [this](const FIntPoint& InTile) { return IsManMade(InTile); };
 	const FFaunaGround Ground{ InFrame.Grid, ManMade };
 	const auto& Layout = InFrame.Grid.GetLayout();
@@ -344,11 +388,9 @@ void UFaunaSubsystem::AddNearest(const FFrame& InFrame)
 
 	for (const auto& [Distance, Plan] : Candidates)
 	{
-		if (Groups.Num() >= MaxGroups) return;
-		if (NumAnimals() + Plan->Count > MaxAnimals) continue;
 		const auto& Species = FaunaSpecies::GetAll()[Plan->Key.Species];
 		const int32 Leg = FaunaPlaces::GetLeg(Plan->Seed, InFrame.Moment.Day, InFrame.Moment.Hour);
-		auto Spot = FaunaPlaces::GetSpot(Ground, *Plan, InFrame.Moment.Day, Leg);
+		auto Spot = FindSpot(Ground, *Plan, InFrame.Moment.Day, Leg);
 		if (InFrame.Moment.bStorm) Spot = FaunaPlaces::GetCover(Ground, Species, Spot);
 		// Something may have been built or tilled beside it since this morning.
 		if (!FaunaGround::IsClearOfPeople(Ground, Spot, Species.KeepAwayTiles)) continue;
@@ -356,8 +398,41 @@ void UFaunaSubsystem::AddNearest(const FFrame& InFrame)
 		const auto Point = Layout.TileCenter(Spot, InFrame.Grid.GetTile(Spot).Height);
 		const auto Radius = (Species.SpreadTiles + 1) * Layout.TileSize;
 		if (!FaunaView::CanAppear(InFrame.View, InFrame.FarmerAt, Point, Radius, Species.RunScare * KeepOffShare, bFirstSight)) continue;
-		Add(InFrame, *Plan, Spot, Leg, false);
+		if (!MakeRoom(InFrame, FVector::Dist2D(InFrame.FarmerAt, Point), Plan->Count)) continue;
+		// One at a time, so that no frame pays for several.
+		if (Add(InFrame, *Plan, Spot, Leg, false) && !bFirstSight) return;
 	}
+}
+
+FIntPoint UFaunaSubsystem::FindSpot(const FFaunaGround& InGround, const FFaunaGroupPlan& InPlan, int32 InDay, int32 InLeg)
+{
+	if (const auto* Found = Spots.Find(InPlan.Key); Found && Found->Key == InLeg) return Found->Value;
+	const auto Spot = FaunaPlaces::GetSpot(InGround, InPlan, InDay, InLeg);
+	Spots.Add(InPlan.Key, { InLeg, Spot });
+	return Spot;
+}
+
+bool UFaunaSubsystem::MakeRoom(const FFrame& InFrame, double InDistance, int32 InCount)
+{
+	using namespace FaunaSubsystemPrivate;
+
+	while (Groups.Num() >= MaxGroups || NumAnimals() + InCount > MaxAnimals)
+	{
+		int32 Farthest = INDEX_NONE;
+		auto FarthestDistance = InDistance + MakeWayMargin;
+		for (int32 Index = 0; Index < Groups.Num(); ++Index)
+		{
+			if (Groups[Index]->bBrought) continue;
+			const auto Centre = Groups[Index]->Sim.GetCentre();
+			const auto Distance = FVector2D::Distance(Centre, FVector2D(InFrame.FarmerAt));
+			if (Distance <= FarthestDistance || FaunaView::IsInView(InFrame.View, FVector(Centre, InFrame.FarmerAt.Z), ShownRadius)) continue;
+			Farthest = Index;
+			FarthestDistance = Distance;
+		}
+		if (Farthest == INDEX_NONE) return false;
+		RemoveAt(Farthest);
+	}
+	return true;
 }
 
 bool UFaunaSubsystem::Add(const FFrame& InFrame, const FFaunaGroupPlan& InPlan, const FIntPoint& InSpot, int32 InLeg, bool bInBrought)
@@ -368,7 +443,6 @@ bool UFaunaSubsystem::Add(const FFrame& InFrame, const FFaunaGroupPlan& InPlan, 
 
 	auto* Actor = GetWorld()->SpawnActor<AFaunaGroupActor>();
 	if (!Actor) return false;
-	Actor->Build(Species, InPlan.Count, [this](const FLinearColor& InColor) { return GetMaterial(InColor); });
 
 	auto Group = MakeUnique<FGroup>();
 	Group->Plan = InPlan;
@@ -377,7 +451,8 @@ bool UFaunaSubsystem::Add(const FFrame& InFrame, const FFaunaGroupPlan& InPlan, 
 	Group->bBrought = bInBrought;
 	const auto Activity = bInBrought ? EFaunaActivity::Busy : FaunaPlaces::GetActivity(Species, InPlan.Seed, InFrame.Moment);
 	Group->Sim.Start(Ground, InPlan.Key.Species, InPlan.Count, InSpot, InPlan.Seed ^ static_cast<uint32>(InLeg * 92821), Activity);
-	ShowGroup(InFrame, *Group, 0.f);
+	// Seen at once, it has to be whole at once; otherwise the members follow frame by frame.
+	while ((bFirstSight || bInBrought) && BuildBody(InFrame, *Group)) {}
 	Groups.Add(MoveTemp(Group));
 	return true;
 }
@@ -390,30 +465,25 @@ void UFaunaSubsystem::RemoveAt(int32 InIndex)
 
 void UFaunaSubsystem::ShowGroup(const FFrame& InFrame, FGroup& InOutGroup, float InDeltaSeconds)
 {
-	auto* Actor = InOutGroup.Actor.Get();
-	if (!Actor) return;
-
-	const auto& Layout = InFrame.Grid.GetLayout();
-	FIntRect Needed(TNumericLimits<int32>::Max(), TNumericLimits<int32>::Max(), TNumericLimits<int32>::Min(), TNumericLimits<int32>::Min());
-	for (const auto& Member : InOutGroup.Sim.GetMembers())
+	if (auto* Actor = InOutGroup.Actor.Get())
 	{
-		const auto Tile = Layout.WorldToTile(FVector(Member.Position, 0.0));
-		Needed.Min = Needed.Min.ComponentMin(Tile);
-		Needed.Max = Needed.Max.ComponentMax(Tile + FIntPoint(1, 1));
+		Actor->Show(InOutGroup.Sim, [&](const FVector2D& InPosition) { return GetGroundZ(InFrame, InPosition); }, InDeltaSeconds);
 	}
-
-	if (UTerrainSettings::UseSmoothTerrain()
-		&& (!InOutGroup.Ground.Contains(Needed.Min) || !InOutGroup.Ground.Contains(Needed.Max - FIntPoint(1, 1))))
-	{
-		const auto Margin = FIntPoint(FaunaSubsystemPrivate::PatchMargin, FaunaSubsystemPrivate::PatchMargin);
-		const auto Tiles = FIntRect((Needed.Min - Margin).ComponentMax(FIntPoint::ZeroValue), (Needed.Max + Margin).ComponentMin(Layout.Size));
-		InOutGroup.Ground = TileTerrain::FSurfacePatch(InFrame.Grid, GetDefault<UTerrainSettings>()->Shape, Tiles);
-	}
-	Actor->Show(InOutGroup.Sim, [&](const FVector2D& InPosition) { return GetGroundZ(InFrame, InOutGroup.Ground, InPosition); }, InDeltaSeconds);
 }
 
-double UFaunaSubsystem::GetGroundZ(const FFrame& InFrame, const TileTerrain::FSurfacePatch& InPatch, const FVector2D& InPosition) const
+bool UFaunaSubsystem::BuildBody(const FFrame& InFrame, FGroup& InOutGroup)
 {
+	auto* Actor = InOutGroup.Actor.Get();
+	if (!Actor || Actor->NumBodies() >= InOutGroup.Sim.GetMembers().Num()) return false;
+	Actor->BuildNext(InOutGroup.Sim.GetKind(), [this](const FLinearColor& InColor) { return GetMaterial(InColor); });
+	ShowGroup(InFrame, InOutGroup, 0.f);
+	return true;
+}
+
+double UFaunaSubsystem::GetGroundZ(const FFrame& InFrame, const FVector2D& InPosition)
+{
+	using namespace FaunaSubsystemPrivate;
+
 	const auto& Layout = InFrame.Grid.GetLayout();
 	const auto Tile = Layout.WorldToTile(FVector(InPosition, 0.0));
 	const auto* Data = InFrame.Grid.FindTile(Tile);
@@ -426,7 +496,19 @@ double UFaunaSubsystem::GetGroundZ(const FFrame& InFrame, const TileTerrain::FSu
 		const float Drop = bSmooth ? GetDefault<UTerrainSettings>()->Shape.WaterSurfaceDrop * Layout.LevelHeight : 0.f;
 		return Layout.LevelToZ(Data->Height) - Drop;
 	}
-	return bSmooth && InPatch.Contains(Tile) ? InPatch.GetZ(InPosition) : Layout.LevelToZ(Data->Height);
+	if (!bSmooth) return Layout.LevelToZ(Data->Height);
+
+	const auto Block = FIntPoint(Tile.X / GroundBlockTiles, Tile.Y / GroundBlockTiles);
+	const auto* Patch = GroundBlocks.Find(Block);
+	if (!Patch)
+	{
+		if (GroundBlocks.Num() >= MaxGroundBlocks) GroundBlocks.Reset();
+		const auto First = Block * GroundBlockTiles;
+		const auto End = (First + FIntPoint(GroundBlockTiles, GroundBlockTiles)).ComponentMin(Layout.Size);
+		Patch = &GroundBlocks.Add(Block,
+			TileTerrain::FSurfacePatch(InFrame.Grid, GetDefault<UTerrainSettings>()->Shape, FIntRect(First, End)));
+	}
+	return Patch->GetZ(InPosition);
 }
 
 UMaterialInstanceDynamic* UFaunaSubsystem::GetMaterial(const FLinearColor& InColor)
@@ -492,8 +574,10 @@ bool UFaunaSubsystem::Bring(int32 InSpecies)
 
 	// Ground that suits it if there is any near, otherwise any it can stand on.
 	auto Spot = FIntPoint::NoneValue;
-	for (const auto bStrict : { true, false })
+	// In the open first: under the trees it could not be seen.
+	for (int32 Pass = 0; Pass < 3; ++Pass)
 	{
+		const bool bStrict = Pass < 2;
 		for (int32 Ring = 0; Ring <= BringRadiusTiles && Spot == FIntPoint::NoneValue; ++Ring)
 		{
 			auto Best = TNumericLimits<double>::Max();
@@ -505,7 +589,7 @@ bool UFaunaSubsystem::Bring(int32 InSpecies)
 					const auto Tile = Middle + FIntPoint(X, Y);
 					const auto bGood = bStrict ? FaunaPlaces::Suits(Ground, Species, Tile)
 						: FaunaGround::CanStand(Ground, Tile, FaunaPlaces::GetFooting(Species));
-					if (!bGood) continue;
+					if (!bGood || (Pass == 0 && !IsOpen(Ground, Tile))) continue;
 					const auto Distance = FVector2D::DistSquared(FVector2D(Layout.TileCenter(Tile)), Wanted);
 					if (Distance >= Best) continue;
 					Best = Distance;
@@ -551,6 +635,8 @@ bool UFaunaSubsystem::GoTo(int32 InSpecies)
 	const auto Here = Layout.WorldToTile(Frame->FarmerAt);
 	const auto Cell = FIntPoint(Here.X / FaunaPlaces::CellTiles, Here.Y / FaunaPlaces::CellTiles);
 
+	// A group in the open if there is one, any that is out otherwise.
+	for (int32 Pass = 0; Pass < 2; ++Pass)
 	for (int32 Ring = 0; Ring <= GoToCells; ++Ring)
 	{
 		for (int32 Y = -Ring; Y <= Ring; ++Y)
@@ -565,6 +651,7 @@ bool UFaunaSubsystem::GoTo(int32 InSpecies)
 				// Stand a little way off, down the screen from where they are at this hour.
 				const int32 Leg = FaunaPlaces::GetLeg(Plan->Seed, Frame->Moment.Day, Frame->Moment.Hour);
 				const auto Spot = FaunaPlaces::GetSpot(Ground, *Plan, Frame->Moment.Day, Leg);
+				if (Pass == 0 && !IsOpen(Ground, Spot)) continue;
 				const auto Behind = -FVector2D(Frame->View.Rotation.Vector()).GetSafeNormal();
 				const auto Wanted = FVector2D(Layout.TileCenter(Spot)) + Behind * GoToAwayTiles * Layout.TileSize;
 				const auto Middle = Layout.WorldToTile(FVector(Wanted, 0.0));

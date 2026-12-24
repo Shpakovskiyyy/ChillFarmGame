@@ -100,6 +100,7 @@ void FFaunaGroupSim::Start(const FFaunaGround& InGround, int32 InSpecies, int32 
 
 void FFaunaGroupSim::Advance(const FFaunaGround& InGround, float InSeconds, const TOptional<FFaunaThreat>& InThreat)
 {
+	bSearched = false;
 	if (InThreat) Notice(InGround, *InThreat);
 	for (auto& Member : Members) AdvanceMember(InGround, Member, InSeconds, InThreat);
 
@@ -181,9 +182,11 @@ void FFaunaGroupSim::AdvanceMember(const FFaunaGround& InGround, FFaunaMember& I
 
 	if (InOutMember.Startle >= 0.f)
 	{
-		InOutMember.Startle -= InSeconds;
-		if (InOutMember.Startle <= 0.f)
+		InOutMember.Startle = FMath::Max(0.f, InOutMember.Startle - InSeconds);
+		// One way out is searched for in a step: the search is the costly part, and the next step is soon.
+		if (InOutMember.Startle <= 0.f && !bSearched)
 		{
+			bSearched = true;
 			InOutMember.Startle = -1.f;
 			InOutMember.Stir = -1.f;
 			BeginEscape(InGround, InOutMember);

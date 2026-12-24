@@ -40,8 +40,9 @@ namespace FaunaDebugPrivate
 
 	void List(UFaunaSubsystem& InFauna)
 	{
-		UE_LOG(LogCFGWildlife, Display, TEXT("%d groups, %d animals (at most %d and %d), last tick %.2f ms"),
-			InFauna.NumGroups(), InFauna.NumAnimals(), UFaunaSubsystem::MaxGroups, UFaunaSubsystem::MaxAnimals, InFauna.GetLastTickMs());
+		UE_LOG(LogCFGWildlife, Display, TEXT("%d groups, %d animals (at most %d and %d), last tick %.2f ms, worst since asked %.2f"),
+			InFauna.NumGroups(), InFauna.NumAnimals(), UFaunaSubsystem::MaxGroups, UFaunaSubsystem::MaxAnimals, InFauna.GetLastTickMs(),
+			InFauna.TakeWorstTickMs());
 		for (const auto& Line : InFauna.Describe()) UE_LOG(LogCFGWildlife, Display, TEXT("  %s"), *Line);
 	}
 
@@ -65,6 +66,7 @@ namespace FaunaDebugPrivate
 		double Render = 0.0;
 		double Gpu = 0.0;
 		double Fauna = 0.0;
+		double WorstFauna = 0.0;
 		double Animals = 0.0;
 		int32 Frames = 0;
 
@@ -75,6 +77,7 @@ namespace FaunaDebugPrivate
 			Render += InOther.Render;
 			Gpu += InOther.Gpu;
 			Fauna += InOther.Fauna;
+			WorstFauna = FMath::Max(WorstFauna, InOther.WorstFauna);
 			Animals += InOther.Animals;
 			Frames += InOther.Frames;
 		}
@@ -82,8 +85,8 @@ namespace FaunaDebugPrivate
 		FString Text() const
 		{
 			const double Count = FMath::Max(1, Frames);
-			return FString::Printf(TEXT("%d frames, frame %.2f ms, game thread %.2f, render thread %.2f, GPU %.2f, wildlife tick %.3f, %.0f animals"),
-				Frames, Frame / Count, Game / Count, Render / Count, Gpu / Count, Fauna / Count, Animals / Count);
+			return FString::Printf(TEXT("%d frames, frame %.2f ms, game thread %.2f, render thread %.2f, GPU %.2f, wildlife tick %.3f (worst %.3f), %.0f animals"),
+				Frames, Frame / Count, Game / Count, Render / Count, Gpu / Count, Fauna / Count, WorstFauna, Animals / Count);
 		}
 	};
 
@@ -121,6 +124,7 @@ namespace FaunaDebugPrivate
 				Run->Now.Render += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 				Run->Now.Gpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0));
 				Run->Now.Fauna += bOn ? Fauna->GetLastTickMs() : 0.0;
+				Run->Now.WorstFauna = FMath::Max(Run->Now.WorstFauna, bOn ? static_cast<double>(Fauna->GetLastTickMs()) : 0.0);
 				Run->Now.Animals += Fauna->NumAnimals();
 				++Run->Now.Frames;
 			}

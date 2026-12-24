@@ -17,8 +17,9 @@ class UMaterialInstanceDynamic;
 // The wild animals around the farmer. It needs nothing from the game mode or the save: it starts with the
 // world and does nothing until there is a generated map, a world seed and a farmer.
 //
-// Only groups near the farmer exist, within a budget. They appear and leave where the camera does not look,
-// except on a world seen for the first time (a load, a night slept through, a clock set by hand). Which
+// Only groups near the farmer exist, within a budget: the nearest first, and unseen farther ones make way.
+// They appear and leave where the camera does not look, except on a world seen for the first time (a load,
+// a clock set by hand). A night passing changes nothing that is in front of the player. Which
 // groups there are comes from FaunaPlaces; what they do from FFaunaGroupSim; the shapes are AFaunaGroupActor.
 // "CFG.Wildlife.*" are its debug commands (FaunaDebug.cpp).
 UCLASS()
@@ -52,6 +53,8 @@ public:
 	int32 NumAnimals() const;
 	// Game-thread time of the last tick, in milliseconds.
 	float GetLastTickMs() const { return LastTickMs; }
+	// The costliest tick since this was last asked.
+	float TakeWorstTickMs();
 
 private:
 	struct FGroup
@@ -59,7 +62,6 @@ private:
 		FFaunaGroupPlan Plan;
 		FFaunaGroupSim Sim;
 		TWeakObjectPtr<AFaunaGroupActor> Actor;
-		TileTerrain::FSurfacePatch Ground;
 		int32 Leg = 0;
 		// Seconds the far ones have waited for their next step.
 		float Waiting = 0.f;
@@ -85,10 +87,14 @@ private:
 	void RemoveUnseen(const FFrame& InFrame);
 	void FindPlans(const FFrame& InFrame);
 	void AddNearest(const FFrame& InFrame);
+	FIntPoint FindSpot(const FFaunaGround& InGround, const FFaunaGroupPlan& InPlan, int32 InDay, int32 InLeg);
+	bool MakeRoom(const FFrame& InFrame, double InDistance, int32 InCount);
 	bool Add(const FFrame& InFrame, const FFaunaGroupPlan& InPlan, const FIntPoint& InSpot, int32 InLeg, bool bInBrought);
 	void RemoveAt(int32 InIndex);
 	void ShowGroup(const FFrame& InFrame, FGroup& InOutGroup, float InDeltaSeconds);
-	double GetGroundZ(const FFrame& InFrame, const TileTerrain::FSurfacePatch& InPatch, const FVector2D& InPosition) const;
+	double GetGroundZ(const FFrame& InFrame, const FVector2D& InPosition);
+	// Adds the shapes of one more member, if any is still without.
+	bool BuildBody(const FFrame& InFrame, FGroup& InOutGroup);
 	UMaterialInstanceDynamic* GetMaterial(const FLinearColor& InColor);
 
 private:
@@ -97,8 +103,12 @@ private:
 	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Materials;
 
 	TArray<TUniquePtr<FGroup>> Groups;
+	// The ground's height under the animals, worked out a small square of tiles at a time and kept.
+	TMap<FIntPoint, TileTerrain::FSurfacePatch> GroundBlocks;
 	// Today's groups of the cells that have been looked at; unset where there is none.
 	TMap<FFaunaKey, TOptional<FFaunaGroupPlan>> Plans;
+	// Where a planned group is on a stretch of the day: the stretch and the tile, searched for once.
+	TMap<FFaunaKey, TPair<int32, FIntPoint>> Spots;
 	// A frightened group that was taken away stays away until this world time.
 	TMap<FFaunaKey, double> Shy;
 
@@ -108,6 +118,7 @@ private:
 	float SettleSeconds = 0.f;
 	float SinceStreaming = 0.f;
 	float LastTickMs = 0.f;
+	float WorstTickMs = 0.f;
 	int32 NextBroughtId = 0;
 	bool bFirstSight = true;
 };

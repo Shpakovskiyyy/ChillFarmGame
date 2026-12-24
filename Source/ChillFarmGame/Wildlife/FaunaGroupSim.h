@@ -137,6 +137,8 @@ private:
 	int32 Species = INDEX_NONE;
 	TArray<FFaunaMember> Members;
 	FRandomStream Random;
+	// A way out has been searched for in this step.
+	bool bSearched = false;
 	FIntPoint Spot = FIntPoint::NoneValue;
 	EFaunaActivity Activity = EFaunaActivity::Busy;
 	bool bSheltering = false;
