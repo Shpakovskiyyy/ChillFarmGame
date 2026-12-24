@@ -303,13 +303,16 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 				Seed, Count, Other.CountBuildings(), OtherLost, OtherStreetless));
 		}
 
-		// What houses big enough to walk straight into would need, to decide on: not the settings the town uses.
-		FTownSettings Roomy;
-		Roomy.HouseSide = 8;
-		const auto Large = TownLayout::Build(Grid, Input, Roomy);
-		Line(FString::Printf(TEXT("seed %d: houses 8 x 8, asked %d, built %d, %d doors lost, %d with no street"), Seed,
-			Roomy.BuildingCount, Large.CountBuildings(), CountLostDoors(Grid, Large, Input.Farm, Reach),
-			TownTestMaps::CountStreetless(Grid, Large)));
+		// What houses big enough to walk straight into would take, to decide on: not the settings the town uses.
+		for (const int32 Side : { 7, 8 })
+		{
+			FTownSettings Roomy;
+			Roomy.HouseSide = Side;
+			const auto Large = TownLayout::Build(Grid, Input, Roomy);
+			Line(FString::Printf(TEXT("seed %d: houses %d x %d, asked %d, built %d, %d doors lost, %d with no street"), Seed, Side,
+				Side, Roomy.BuildingCount, Large.CountBuildings(), CountLostDoors(Grid, Large, Input.Farm, Reach),
+				TownTestMaps::CountStreetless(Grid, Large)));
+		}
 
 		// The farm road as wiring would lay it: to the main street's end instead of the village's middle.
 		Context.Villages = { Plan.Entry };
