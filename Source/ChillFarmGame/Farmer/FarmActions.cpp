@@ -94,6 +94,7 @@ namespace FarmActions
 		TileFarming::FFarmActionInput Input;
 		Input.bHasCrop = Crops && Crops->HasCrop(InTile);
 		Input.bCropRipe = Crops && Crops->CanHarvest(InTile);
+		Input.bCropHasPests = Crops && Crops->HasPests(InTile);
 		Input.bHasSeed = Crops && InSlot.Tool == EFarmTool::Seeds && CropGrowth::IsPlantable(InSlot.Seed)
 			&& InFarmer.GetInventory().Has(EItemKind::Seed, InSlot.Seed);
 		const auto* Fields = World ? World->GetSubsystem<UFarmlandRevertSubsystem>() : nullptr;
@@ -195,6 +196,11 @@ namespace FarmActions
 				FTileMutation Mutation;
 				if (TileFarming::MakeActionMutation(InAction, *Tile, Mutation, Context.Step)) TileWorld->MutateTile(InTile, Mutation, Context);
 				Crops->Fertilize(InTile);
+				break;
+			}
+			case TileFarming::EFarmAction::ClearPests:
+			{
+				if (!Crops->ClearPests(InTile)) return Result;
 				break;
 			}
 			case TileFarming::EFarmAction::ClearWeeds:

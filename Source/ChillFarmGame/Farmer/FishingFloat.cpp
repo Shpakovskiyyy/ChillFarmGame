@@ -1,5 +1,8 @@
 #include "FishingFloat.h"
 
+#include "TerrainSettings.h"
+#include "TileGrid.h"
+
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -11,8 +14,6 @@ namespace FishingFloatPrivate
 	constexpr double LineScale = 0.008;
 	// The engine's shapes are this long.
 	constexpr double ShapeSize = 100.0;
-	// Where the line leaves the rod, above the farmer's middle.
-	constexpr double RodHeight = 70.0;
 
 	constexpr float IdleBobHeight = 1.5f;
 	constexpr float IdleBobSpeed = 2.f;
@@ -51,17 +52,37 @@ void AFishingFloat::BeginPlay()
 	Line->SetMaterial(0, ShapeMaterial);
 }
 
-void AFishingFloat::Place(const FVector& InFrom, const FVector& InWater)
+FVector AFishingFloat::GetWaterPlace(const FTileGrid& InGrid, const FIntPoint& InTile)
+{
+	const auto& Layout = InGrid.GetLayout();
+	auto Place = Layout.TileCenter(InTile, InGrid.GetTile(InTile).Height);
+	if (UTerrainSettings::UseSmoothTerrain()) Place.Z -= GetDefault<UTerrainSettings>()->Shape.WaterSurfaceDrop * Layout.LevelHeight;
+	return Place;
+}
+
+void AFishingFloat::Place(const FVector& InRodTip, const FVector& InWater)
 {
 	using namespace FishingFloatPrivate;
 
 	SetActorLocation(InWater);
 	Ball->SetRelativeScale3D(FVector(BallScale));
+	StretchLine(InRodTip);
+}
+
+void AFishingFloat::Follow(const USceneComponent& InRod, const FVector& InTip)
+{
+	Rod = &InRod;
+	Tip = InTip;
+}
+
+void AFishingFloat::StretchLine(const FVector& InRodTip)
+{
+	using namespace FishingFloatPrivate;
 
 	// The cylinder stands along Z: turn it into the line's direction.
-	const auto Rod = InFrom + FVector(0.0, 0.0, RodHeight) - InWater;
-	Line->SetRelativeLocationAndRotation(Rod * 0.5, FRotationMatrix::MakeFromZ(Rod).ToQuat());
-	Line->SetRelativeScale3D(FVector(LineScale, LineScale, Rod.Size() / ShapeSize));
+	const auto Way = InRodTip - GetActorLocation();
+	Line->SetRelativeLocationAndRotation(Way * 0.5, FRotationMatrix::MakeFromZ(Way).ToQuat());
+	Line->SetRelativeScale3D(FVector(LineScale, LineScale, Way.Size() / ShapeSize));
 }
 
 void AFishingFloat::Tick(float DeltaSeconds)
@@ -72,4 +93,5 @@ void AFishingFloat::Tick(float DeltaSeconds)
 	Seconds += DeltaSeconds;
 	const auto Height = bBiting ? -BiteBobHeight * FMath::Abs(FMath::Sin(Seconds * BiteBobSpeed)) : IdleBobHeight * FMath::Sin(Seconds * IdleBobSpeed);
 	Ball->SetRelativeLocation(FVector(0.0, 0.0, Height));
+	if (Rod.IsValid()) StretchLine(Rod->GetComponentTransform().TransformPosition(Tip));
 }

@@ -9,6 +9,7 @@
 #include "FarmSaveSubsystem.generated.h"
 
 class UCropSubsystem;
+class UCropType;
 class UDayCycleSubsystem;
 class UFarmSaveGame;
 class UFarmlandRevertSubsystem;
@@ -18,6 +19,7 @@ class UPlaceableSubsystem;
 class UResourceSubsystem;
 class UTileWorldSubsystem;
 class UVillageSubsystem;
+struct FSavedCrop;
 struct FTileChange;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFarmSave, Log, All);
@@ -29,7 +31,7 @@ struct FFarmLoadReport
 	// The same seed and size, but generation now makes another map. Nothing below is counted otherwise.
 	bool bMigrated = false;
 
-	// Saved tiles by what became of them (see ETileCarry).
+	// Saved tiles by what became of them (see ETileCarry). The tiles of stations and placed things are not counted.
 	int32 TilesKept = 0;
 	int32 TilesRedone = 0;
 	int32 TilesDropped = 0;
@@ -55,8 +57,8 @@ struct FFarmLoadReport
 // of it, and the visuals follow through the usual tile and crop events.
 //
 // When the generator changed since the save, the same seed gives another map. The farm is then moved
-// onto it tile by tile (FarmSaveMigration), the player starts at home, the crops that lost their field
-// come back as seeds, and the old save is kept in a slot of its own (Farm_Gen0_1a2b3c4d).
+// onto it tile by tile (FarmSaveMigration). The crops that lost their field come back as seeds, the player
+// starts at home when their place is gone, and the old save is kept in a slot of its own (Farm_Gen0_1a2b3c4d).
 //
 // Console: CFG.Save.Save [Slot], CFG.Save.Load [Slot], CFG.Save.Delete [Slot]. The game saves itself
 // every morning (CFG.Save.Autosave) and loads the default slot when play starts (CFG.Save.LoadOnStart).
@@ -101,26 +103,43 @@ public:
 	// Captures the world, the seed and the player's pawn and writes them to a slot.
 	bool SaveToSlot(const FString& InSlot = DefaultSlot);
 
-	// Reads a slot and applies it, moving the player's pawn to where it was saved (not when generation
-	// changed since: that place may be under water or inside a hill now).
+	// Reads a slot and applies it, moving the player's pawn to where it was saved, if that place is still there
+	// (FindPlayerPlace).
 	bool LoadFromSlot(const FString& InSlot = DefaultSlot);
 
 	bool DeleteSlot(const FString& InSlot = DefaultSlot);
 
 	// Called by the game mode once the map is generated, before the player spawns. Loads the default
-	// slot when one exists and CFG.Save.LoadOnStart is on. True when the save holds a player transform
-	// for this map, which is then where the player should spawn.
+	// slot when one exists and CFG.Save.LoadOnStart is on. True when the player should spawn where they were
+	// saved (FindPlayerPlace).
 	bool LoadOnStart(FTransform& OutPlayerTransform);
+
+	// Where the save puts the player, after Apply. On a changed map (bInMigrated) that is the middle of the saved tile
+	// on its new ground, and unset when it is under water now or something stands there.
+	TOptional<FTransform> FindPlayerPlace(const UFarmSaveGame& InSave, bool bInMigrated) const;
+
+	// Null when the slot is empty or holds something else.
+	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
 
 	static uint32 HashTiles(TConstArrayView<FTileData> InTiles);
 
+public:
+	// Refuses every save from now on. The menu's world holds only a piece of the farm, and must never write it
+	// over the real one.
+	void SetReadOnly() { bReadOnly = true; }
+
+	// Puts the land the save carries into this world as a picture, with what stands and grows on it, and holds
+	// the clock at the saved moment. Only in a read-only world. False, with the world untouched, when the save
+	// carries none.
+	bool ShowLand(const UFarmSaveGame& InSave);
+
 private:
+	void CaptureLand(const FVector& InPlayer, UFarmSaveGame& OutSave) const;
+	void RestoreCrops(const UFarmSaveGame& InSave, TFunctionRef<void(const FSavedCrop&, const UCropType&)> InOnRefused);
 	void HandleTileChanged(const FTileChange& InChange);
 	void HandleWorldRebuilt();
 	void HandleWorldCleared();
 	void HandleDayStarted(int32 InDay);
-
-	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
 
 	// Logs a load, and after a migration keeps the save as it was in a slot of its own: the next autosave
 	// writes over the one it came from.
@@ -145,4 +164,5 @@ private:
 	TMap<FIntPoint, FTileData> GeneratedTiles;
 
 	uint32 GeneratedMapHash = 0;
+	bool bReadOnly = false;
 };

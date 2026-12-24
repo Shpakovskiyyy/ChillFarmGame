@@ -62,6 +62,7 @@ namespace VillagePrivate
 	}
 
 	const FLinearColor DoorColor(0.16f, 0.09f, 0.05f);
+	const FLinearColor ChimneyColor(0.35f, 0.16f, 0.12f);
 
 	FLinearColor GetColor(EVillageBuildingKind InKind)
 	{
@@ -242,6 +243,7 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 		const auto Placed = VillageBoxes::Place(Building, Grid.GetLayout(), Grid.GetTile(Building.NW).Height);
 		AddBox(Placed.Body, VillagePrivate::GetColor(Building.Kind));
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
+		if (Placed.Chimney.IsSet()) AddBox(Placed.Chimney.GetValue(), VillagePrivate::ChimneyColor);
 	}
 	if (bHome) SpawnPeople();
 	Spots = VillagePosts::FindSpots(Plan, Grid);
@@ -448,7 +450,8 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 
 		const auto bWalking = State.Walk.IsWalking();
 		if (!bWalking) State.Post = State.Goal;
-		const auto bShown = !State.Post.bIndoors || (bWalking && !State.Walk.IsWaiting());
+		const auto bOutside = !State.Post.bIndoors || (bWalking && !State.Walk.IsWaiting());
+		const auto bShown = bOutside && !(IsKeptFree && IsKeptFree(State.Walk.GetLocation()));
 		const auto bStepping = bWalking && !bChatting && !State.Walk.IsWaiting() && !State.Walk.IsMeeting();
 		ShowVillager(Villager, bShown, bStepping);
 

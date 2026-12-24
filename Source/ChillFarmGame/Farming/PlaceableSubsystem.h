@@ -92,9 +92,9 @@ public:
 	// Takes every thing off its tile, for a load.
 	void RemoveAll(const FTileChangeContext& InContext);
 
-	// Puts saved things back, after the tiles and resources. On the map they were saved on they win over a
-	// resource that stands there: it was cleared before something was placed. On a changed map a thing without
-	// a place goes into OutReturned with what was in it, as does one under a building on any map. Returns how many did.
+	// Puts saved things back, after the tiles and resources. They win over a resource that stands there: it was
+	// cleared before something was placed. On a changed map a thing whose ground does not allow it any more goes
+	// into OutReturned with what was in it, as does one under a building on any map. Returns how many did.
 	int32 Restore(TConstArrayView<FSavedPlaceable> InSaved, bool bInSameMap, TFunctionRef<bool(const FIntPoint&)> InIsUnderBuilding,
 		const FTileChangeContext& InContext, FFarmInventory& OutReturned);
 
@@ -116,6 +116,8 @@ private:
 	void HandleWorldReset();
 	void UnbindFromTileWorld();
 
+	// CanPlace for a saved thing on a changed map: a tree or rock on the tile does not count, as Restore clears it.
+	bool CanPutBack(const FIntPoint& InTile, const UPlaceableType& InType) const;
 	void SetThing(const FIntPoint& InTile, const FPlacedThing& InThing, const FTileChangeContext& InContext);
 	void SetOccupied(const FIntPoint& InTile, bool bInOccupied, const FTileChangeContext& InContext);
 	void Notify(const FIntPoint& InTile) const;

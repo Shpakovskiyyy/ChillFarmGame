@@ -287,3 +287,4 @@ Qwen tasks (`/qwen-task`) are `QWEN-NNN`, worker `qwen`, described in `.claude/h
 | QWEN-211 | [!] | Daily purchase limits at a shop | qwen | https://trello.com/c/Z63aLwYc | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
 | QWEN-212 | [!] | When a villager must leave to arrive on time | qwen | https://trello.com/c/GdDEHElY | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
 | QWEN-213 | [!] | Which village buildings open at which rank | qwen | https://trello.com/c/htBhpw9k | On hold 2026-12-22: Claude builds the village slice. Undo: rename TASK.held.md to TASK.md. |
+| T-120 | [!] | Wild animal concepts: deer, rabbit, fox, duck, songbird, frog | codex:gpt-6.2-sol/medium | https://trello.com/c/zVVZzQzC | Sheets ready for your verdict: Art/Generated/T-120/sheets/ (overview, sizes). PNGs are not in git. |

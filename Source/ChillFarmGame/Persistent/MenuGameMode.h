@@ -14,6 +14,8 @@ class CHILLFARMGAME_API AMenuGameMode : public AGameModeBase
 public:
 	AMenuGameMode();
 
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+
 	const TSoftObjectPtr<UWorld>& GetGameMap() const { return GameMap; }
 
 	// Opens the game map with the given URL options.
@@ -25,7 +27,7 @@ protected:
 	// The menu has no pawn and no player start.
 	virtual void RestartPlayer(AController* NewPlayer) override {}
 
-	// The map New Game and Continue open.
+	// The map New Game and Continue open, and whose sky and ground the menu shows the saved farm with.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu")
 	TSoftObjectPtr<UWorld> GameMap;
 };

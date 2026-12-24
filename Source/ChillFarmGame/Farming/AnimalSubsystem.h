@@ -10,7 +10,7 @@
 class AFarmAnimal;
 
 
-// The animals of a world: holds its FAnimalYard, runs its night and keeps one actor per hen and one for the dog.
+// The animals of a world: holds its FAnimalYard, runs its night and keeps one actor per animal and one for the dog.
 //
 // The state is the yard alone. The actors only show it and are made again from it when needed.
 UCLASS()
@@ -37,7 +37,7 @@ public:
 	// The day it is now, 1 in a world without a day cycle.
 	int32 GetDay() const;
 
-	// Lets the animals walk around: called once the henhouse's place on the map is known.
+	// Lets the animals walk around: called once the places of the henhouse and the barn on the map are known.
 	void StartActors();
 
 public:
@@ -54,6 +54,7 @@ private:
 	FYardNight LastNight;
 
 	bool bActorsStarted = false;
-	TMap<int32, TWeakObjectPtr<AFarmAnimal>> HenActors;
+	// The hens, cows and sheep by their id.
+	TMap<int32, TWeakObjectPtr<AFarmAnimal>> Actors;
 	TWeakObjectPtr<AFarmAnimal> Dog;
 };

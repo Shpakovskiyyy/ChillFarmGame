@@ -34,11 +34,19 @@ protected:
 
 private:
 	void HandleCropsChanged(TConstArrayView<FIntPoint> InTiles);
+
+	// Loads a stage's or giant crop's own model the first time. nullptr when it has none or it was not imported.
+	UStaticMesh* FindModel(const TSoftObjectPtr<UStaticMesh>& InModel);
+
 	UMaterialInterface* GetMaterial(const FCropStage& InStage);
 	UHierarchicalInstancedStaticMeshComponent* GetComponent(UStaticMesh* InMesh, UMaterialInterface* InMaterial);
 
 private:
 	TWeakObjectPtr<UCropSubsystem> Crops;
+
+	// The models looked for so far, with nullptr for the missing ones, so that they are only looked for once.
+	UPROPERTY(Transient)
+	TMap<FSoftObjectPath, TObjectPtr<UStaticMesh>> Models;
 
 	// Tinted copies of the engine shapes' material, by color.
 	UPROPERTY(Transient)

@@ -7,7 +7,10 @@
 
 class UAnimationAsset;
 class UCameraComponent;
+class USkeletalMesh;
 class USkeletalMeshComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 // One background of the main menu: a camera, a farmer playing a looping animation, and whatever else the
 // level designer attaches to this actor (props, lights, a patch of ground).
@@ -25,6 +28,16 @@ public:
 
 	// Picks a scene at random, shows it and looks through its camera. Null when the map has no scene.
 	static AMenuScene* ShowRandom(const UObject* InWorldContext, APlayerController* InController);
+
+	// Hides every scene of the map.
+	static void HideAll(const UObject* InWorldContext);
+
+	// For a scene made while the menu runs: who stands there, what they do, which way they face, and the camera,
+	// both against the scene.
+	void SetUp(USkeletalMesh* InMesh, UAnimationAsset* InAnimation, double InFarmerYaw, const FTransform& InCamera);
+
+	// Puts a tool into the farmer's hand, against the bone. Null without a mesh.
+	UStaticMeshComponent* GiveTool(UStaticMesh* InMesh, FName InBone, const FTransform& InHold);
 
 	// Shows or hides the scene with everything attached to it. A hidden farmer stops animating.
 	void SetShown(bool bInShown);

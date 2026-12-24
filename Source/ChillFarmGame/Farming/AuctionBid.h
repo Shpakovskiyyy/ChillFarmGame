@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 // The next bid at an auction, given the current bid. Pure arithmetic, so it is the same everywhere
-// and is not saved; the game does not use it yet.
+// and is not saved. MarketDay runs the auction with it.
 namespace AuctionBid
 {
 	// The next bid adds the larger of 10 and one twentieth of the current bid, rounded down.

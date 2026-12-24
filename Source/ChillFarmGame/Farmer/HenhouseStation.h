@@ -4,6 +4,8 @@
 
 #include "FarmStation.h"
 
+struct FAnimalYard;
+
 
 // The henhouse's choices, apart from the other stations because it has many. FarmStations calls them.
 namespace HenhouseStation
@@ -24,4 +26,15 @@ namespace HenhouseStation
 
 	// What to tell the player after Do.
 	FText GetMessage(const FStationOption& InOption);
+
+	// The rest is shared with the barn (BarnStation).
+
+	// A choice that costs money. InWhyNot is why it cannot be done now, empty when it can.
+	FStationOption MakePaid(const UFarmerComponent& InFarmer, EStationVerb InVerb, int32 InPrice, const FText& InLabel, const FText& InDescription, const FText& InWhyNot);
+
+	// Does the change and takes the money, or neither.
+	bool Pay(const FStationContext& InContext, int32 InPrice, TFunctionRef<bool(FAnimalYard&)> InChange);
+
+	FStationOption MakeFeed(const UFarmerComponent& InFarmer);
+	FText DescribeFeed(const FAnimalYard& InYard);
 }

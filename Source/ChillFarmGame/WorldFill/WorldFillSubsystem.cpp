@@ -189,6 +189,7 @@ void UWorldFillSubsystem::HandleWorldRebuilt()
 
 void UWorldFillSubsystem::HandleWorldCleared()
 {
+	CoverCeiling = nullptr;
 	DecorationKeys.Reset();
 }
 

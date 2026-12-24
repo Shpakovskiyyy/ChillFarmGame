@@ -6,6 +6,8 @@ namespace PestSpread
 	{
 		// Keeps the pest roll apart from the storm roll on the same tile and day.
 		constexpr uint32 PestSaltTag = 0x50455354u;
+		// And the first pests of a field apart from those that spread.
+		constexpr uint32 PestStartSaltTag = 0x53544152u;
 
 		// Two different large odd multipliers, so (X, Y) and (Y, X) roll different numbers.
 		uint32 TileSalt(const FIntPoint& InTile)
@@ -16,6 +18,13 @@ namespace PestSpread
 		const FIntPoint NeighbourOffsets[4] = {
 			FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1)
 		};
+	}
+
+	bool Starts(int32 InSeed, int32 InDay, const FIntPoint& InTile, int32 InChancePercent)
+	{
+		using namespace PestSpreadPrivate;
+		const float Threshold = static_cast<float>(FMath::Clamp(InChancePercent, 0, 100)) / 100.f;
+		return WeatherRules::Roll01(InSeed, InDay, TileSalt(InTile) ^ PestStartSaltTag) < Threshold;
 	}
 
 	TSet<FIntPoint> Spread(const TMap<FIntPoint, FName>& InCrops, const TSet<FIntPoint>& InInfested, int32 InSeed, int32 InDay, int32 InChancePercent)

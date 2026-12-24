@@ -343,6 +343,7 @@ namespace TileFarming
 			case EFarmAction::Fertilize: return TEXT("Fertilize");
 			case EFarmAction::DigUp: return TEXT("DigUp");
 			case EFarmAction::Pick:    return TEXT("Pick");
+			case EFarmAction::ClearPests: return TEXT("ClearPests");
 			default:                   return TEXT("None");
 		}
 	}

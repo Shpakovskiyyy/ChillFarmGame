@@ -4,6 +4,7 @@
 #include "ChillFarmGamePlayerController.h"
 
 #include "FarmerComponent.h"
+#include "MineSubsystem.h"
 #include "PathWearSubsystem.h"
 #include "PlaceableSubsystem.h"
 #include "PlaceableVisuals.h"
@@ -145,6 +146,14 @@ void AChillFarmGamePlayerController::UpdatePathSteps()
 {
 	auto* PathWear = GetWorld() ? GetWorld()->GetSubsystem<UPathWearSubsystem>() : nullptr;
 	if (!PathWear || !Farmer) return;
+
+	if (const auto* Mine = GetWorld()->GetSubsystem<UMineSubsystem>(); Mine && Mine->IsInside())
+	{
+		LastSteppedTile.Reset();
+		Farmer->SetOnPath(false);
+		Farmer->SetInSnow(0.f, false);
+		return;
+	}
 
 	FIntPoint Standing;
 	if (!FindStandingTile(Standing))

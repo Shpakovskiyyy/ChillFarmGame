@@ -4,6 +4,8 @@
 #include "Birds.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
+#include "FarmCalendar.h"
+#include "FarmerRules.h"
 #include "FarmlandRevert.h"
 #include "Heatwave.h"
 #include "PathWearSubsystem.h"
@@ -103,13 +105,27 @@ void UDayCycleSubsystem::RestoreTime(int32 InDay, float InSecondsIntoDay)
 	RestoredTimeOfDay01 = GetTimeOfDay01();
 }
 
+float UDayCycleSubsystem::GetHoursLeft() const
+{
+	const auto Length = GetDayLengthSeconds();
+	return Length > 0.f ? FarmerRules::SecondsToHours(Length - SecondsIntoDay, Length) : 0.f;
+}
+
+bool UDayCycleSubsystem::PassHours(float InHours)
+{
+	if (InHours <= 0.f || InHours >= GetHoursLeft()) return false;
+
+	SecondsIntoDay += FarmerRules::HoursToSeconds(InHours, GetDayLengthSeconds());
+	return true;
+}
+
 void UDayCycleSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
 	const auto* World = GetWorld();
 	const auto Length = GetDayLengthSeconds();
-	if (!World || !World->HasBegunPlay() || World->IsPaused() || Length <= 0.f) return;
+	if (!World || !World->HasBegunPlay() || World->IsPaused() || bStopped || Length <= 0.f) return;
 
 	SecondsIntoDay += DeltaTime;
 	if (SecondsIntoDay >= Length) StartNextDay();
@@ -152,10 +168,14 @@ void UDayCycleSubsystem::StartNextDay()
 	TMap<FIntPoint, const UCropType*> Fallen;
 	const int32 Grown = Crops.IsValid() ? Crops->GrowOvernight(Day, Visited, &Fallen) : 0;
 	StormHits = 0;
+	NewGiants = 0;
 	if (Crops.IsValid() && bHasWeather && Weather->GetToday().Type == EWeatherType::Storm)
 	{
 		StormHits = Crops->HitByStorm(Weather->GetSeed(), Day, Placeables.IsValid() ? Placeables->GetTilesOf(EPlaceableKind::Fence) : TArray<FIntPoint>());
 	}
+	// After growth: a watered crop heals first, then the pests eat. Before the seedlings below, so that none comes up infested.
+	const int32 Pests = Crops.IsValid() && bHasWeather
+		? Crops->PassPestNight(Weather->GetSeed(), Day, Placeables.IsValid() ? Placeables->GetTilesOf(EPlaceableKind::Scarecrow) : TArray<FIntPoint>()) : 0;
 	// Before the neglected land: a field where a seedling came up is not empty tonight.
 	int32 Sown = 0;
 	if (!Fallen.IsEmpty() && bHasWeather)
@@ -215,8 +235,10 @@ void UDayCycleSubsystem::StartNextDay()
 	++Day;
 	SecondsIntoDay = 0.f;
 	RestoredTimeOfDay01 = 0.f;
-	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d fell and %d seeded themselves, %d froze, %d hit by the storm, %d tiles reverted, %d fields dried or changed soil"),
-		Day, Grown, Fallen.Num(), Sown, FrostKills, StormHits, Reverted, FieldsChanged);
+	// After the frost and the pests, and before the morning's autosave.
+	NewGiants = Crops.IsValid() ? Crops->FormGiants(Day) : 0;
+	UE_LOG(LogCFGDayCycle, Log, TEXT("Day %d: %d crops grew, %d fell and %d seeded themselves, %d froze, %d hit by the storm, %d with pests, %d tiles reverted, %d fields dried or changed soil"),
+		Day, Grown, Fallen.Num(), Sown, FrostKills, StormHits, Pests, Reverted, FieldsChanged);
 
 	// Before the morning's autosave.
 	if (auto* Wild = GetWorld() ? GetWorld()->GetSubsystem<UWildSubsystem>() : nullptr)

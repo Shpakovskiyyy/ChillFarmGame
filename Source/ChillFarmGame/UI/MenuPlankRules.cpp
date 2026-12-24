@@ -86,6 +86,44 @@ TArray<FPlankPose> MenuPlankRules::StepLadder(TConstArrayView<FPlankPose> InOwn,
 	return Result;
 }
 
+FPlankLook MenuPlankRules::GetTargetLook(EPlankState InState)
+{
+	switch (InState)
+	{
+	case EPlankState::Hover: return { HoverTint, 0.f, HoverGlow, 0.f };
+	case EPlankState::Pressed: return { PressedTint, 0.f, 0.f, PressedPitch };
+	case EPlankState::Disabled: return { DisabledTint, DisabledGrey, 0.f, 0.f };
+	default: return {};
+	}
+}
+
+FPlankLook MenuPlankRules::FadeLook(const FPlankLook& InLook, const FPlankLook& InTarget, float InDeltaSeconds)
+{
+	if (InDeltaSeconds <= 0.f) return InLook;
+
+	const auto Share = 1.f - FMath::Exp(-LookRate * InDeltaSeconds);
+	return {
+		FMath::Lerp(InLook.Tint, InTarget.Tint, Share),
+		FMath::Lerp(InLook.Grey, InTarget.Grey, Share),
+		FMath::Lerp(InLook.Glow, InTarget.Glow, Share),
+		FMath::Lerp(InLook.Pitch, InTarget.Pitch, Share),
+	};
+}
+
+EPlankSound MenuPlankRules::GetSound(EPlankState InFrom, EPlankState InTo, bool bInPressedOnIt,
+	float InSecondsSinceCreak)
+{
+	if (bInPressedOnIt) return InTo == EPlankState::Disabled ? EPlankSound::Thud : EPlankSound::Knock;
+
+	const auto bArrived = InFrom == EPlankState::Normal && InTo == EPlankState::Hover;
+	return bArrived && InSecondsSinceCreak >= CreakInterval ? EPlankSound::Creak : EPlankSound::None;
+}
+
+float MenuPlankRules::GetSoundPitch(float InRandom)
+{
+	return 1.f + SoundPitchSpread * InRandom;
+}
+
 bool MenuPlankRules::ShouldActivate(int32 InPressedIndex, int32 InReleasedIndex, bool bInEnabled)
 {
 	return bInEnabled && InPressedIndex != INDEX_NONE && InPressedIndex == InReleasedIndex;

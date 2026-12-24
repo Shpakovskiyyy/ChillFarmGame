@@ -28,6 +28,13 @@ void FLampRulesSpec::Define()
 			TestTrue(TEXT("7 AM"), FMath::IsNearlyEqual(LampRules::GetBrightness(7.f), 0.f));
 		});
 
+		It("follows the dark when that comes first", [this]()
+		{
+			TestTrue(TEXT("A dark winter afternoon"), FMath::IsNearlyEqual(LampRules::GetBrightness(17.f, 0.8f), 0.8f));
+			TestTrue(TEXT("A light summer evening"), FMath::IsNearlyEqual(LampRules::GetBrightness(19.f, 0.f), 1.f));
+			TestTrue(TEXT("Noon"), FMath::IsNearlyEqual(LampRules::GetBrightness(12.f, 0.f), 0.f));
+		});
+
 		It("is dark through the day", [this]()
 		{
 			TestTrue(TEXT("Noon"), FMath::IsNearlyEqual(LampRules::GetBrightness(12.f), 0.f));

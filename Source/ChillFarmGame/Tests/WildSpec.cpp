@@ -167,6 +167,20 @@ void FWildSpec::Define()
 			TestTrue(TEXT("Not on the field"), Land.Size(Field) == 0.f && !Land.Wild->GetFelled().Contains(Field));
 		});
 
+		It("does not come back close to a building", [this]()
+		{
+			const FIntPoint Away(3, 3);
+			const FWildLand Land(MakeMeadow(5), { MakeResource(TreeTile, TEXT("Oak")), MakeResource(Away, TEXT("Oak")) });
+			Land.Resources->AddTreeless({ TreeTile });
+			Land.Morning(1);
+			Land.Fell(TreeTile);
+			Land.Fell(Away);
+			Land.Morning(22);
+			TestEqual(TEXT("Beside the building"), Land.Size(TreeTile), 0.f);
+			TestFalse(TEXT("It is forgotten"), Land.Wild->GetFelled().Contains(TreeTile));
+			TestEqual(TEXT("Further away"), Land.Size(Away), 1.f);
+		});
+
 		It("is the same after a save and a load", [this]()
 		{
 			const TArray<FTileResource> Placed = { MakeResource(TreeTile, TEXT("Oak")), MakeResource(FIntPoint(3, 3), TEXT("Oak")) };
@@ -190,6 +204,34 @@ void FWildSpec::Define()
 			TestEqual(TEXT("Still a stump"), Fresh.Size(FIntPoint(3, 3)), 0.f);
 			Fresh.Morning(7);
 			TestTrue(TEXT("Which goes on growing"), Fresh.Size(FIntPoint(3, 3)) > 0.f);
+		});
+
+		It("goes on growing back on a changed map, unless something else is there now", [this]()
+		{
+			const FIntPoint Stump(3, 3), Rock(2, 0);
+			const auto Tree = MakeResource(TreeTile, TEXT("Oak")), Other = MakeResource(Stump, TEXT("Oak"));
+			const FWildLand Land(MakeMeadow(5), { Tree, Other, MakeResource(Rock, TEXT("Oak")) });
+			Land.Morning(1);
+			Land.Fell(TreeTile);
+			Land.Fell(Rock);
+			Land.Morning(4);
+			Land.Fell(Stump);
+			Land.Days->RestoreTime(4, 0.f);
+			auto* Captured = NewObject<UFarmSaveGame>();
+			Land.Save->Capture(*Captured);
+
+			// Far from the farm a tile is water now, and one of the trees is a rock.
+			auto Changed = MakeMeadow(5);
+			Changed.ApplyMutation(FIntPoint(4, 4), FTileMutation().SetType(ETileType::Water));
+			const FWildLand Fresh(MoveTemp(Changed), { Tree, Other, MakeResource(Rock, TEXT("Rock")) });
+			FFarmLoadReport Report;
+			TestTrue(TEXT("Applied"), Fresh.Save->Apply(*Captured, nullptr, &Report));
+			TestTrue(TEXT("Another map"), Report.bMigrated);
+			TestEqual(TEXT("Still a sapling"), Fresh.Size(TreeTile), Land.Size(TreeTile));
+			TestEqual(TEXT("Still a stump"), Fresh.Size(Stump), 0.f);
+			TestEqual(TEXT("A whole rock"), Fresh.Size(Rock), 1.f);
+			Fresh.Morning(7);
+			TestTrue(TEXT("The stump comes up"), Fresh.Size(Stump) > 0.f);
 		});
 
 		It("gives wood by its size", [this]()

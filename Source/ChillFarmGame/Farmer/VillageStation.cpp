@@ -1,15 +1,20 @@
 #include "VillageStation.h"
 
 #include "Birthdays.h"
+#include "CountdownText.h"
 #include "CraftBook.h"
 #include "CropType.h"
+#include "DateText.h"
 #include "DayCycleSubsystem.h"
 #include "DeliveryRequest.h"
 #include "FarmSaveGame.h"
 #include "FarmerComponent.h"
 #include "Festivals.h"
 #include "ItemRules.h"
+#include "ListText.h"
 #include "Lottery.h"
+#include "TimeAgoText.h"
+#include "VillageCollections.h"
 #include "VillageLifeSubsystem.h"
 #include "VillageMemory.h"
 #include "VillagePeople.h"
@@ -56,6 +61,11 @@ namespace VillageStationPrivate
 			if (Taken > 0 && InFarmer.RemoveItem(Item, Taken)) Left -= Taken;
 		}
 		return Left == 0;
+	}
+
+	FVillageCollection GetCollection(const FStationContext& InContext)
+	{
+		return VillageCollections::Get(FarmCalendar::GetSeason(GetDay(InContext)));
 	}
 
 	FText Money(int32 InAmount)
@@ -262,11 +272,37 @@ namespace VillageStation
 			const auto bFilled = Life.IsFilled(Order.Slot, Day);
 			Option.bEnabled = !bFilled && DeliveryRequest::CanDeliver(Carried, Order.Count);
 			Option.Description = bFilled ? LOCTEXT("OrderFilled", "Order filled: new ones next week")
-				: FText::Format(LOCTEXT("OrderDesc", "{0} wants {1} x{2} until day {3}. You carry {4}"), VillageLife::GetVillagerName(Order.Slot),
-					ItemRules::GetName(Order.Item), FText::AsNumber(Order.Count), FText::AsNumber(Order.LastDay), FText::AsNumber(Carried));
+				: FText::Format(LOCTEXT("OrderDesc", "{0} wants {1} x{2} until {3}. You carry {4}"), VillageLife::GetVillagerName(Order.Slot),
+					ItemRules::GetName(Order.Item), FText::AsNumber(Order.Count), FText::FromString(DateText::Format(Order.LastDay)), FText::AsNumber(Carried));
 		}
 		// A tap does the first: what can be filled now, then what is still wanted.
 		Algo::StableSortBy(Options, [&Life, Day](const FStationOption& InOption) { return InOption.bEnabled ? 0 : Life.IsFilled(InOption.Slot, Day) ? 2 : 1; });
+
+		// After the orders, so a tap never gives to it by surprise.
+		if (const auto Collection = GetCollection(InContext); !Life.IsCollectionDone(Collection.Season))
+		{
+			const auto Bundle = VillageCollections::MakeBundle(Collection, Life);
+			auto& Collect = Options.AddDefaulted_GetRef();
+			Collect.Verb = EStationVerb::Collect;
+			Collect.Slot = static_cast<int32>(Collection.Season);
+			Collect.Money = Collection.Reward;
+			Collect.Label = Collection.Name;
+			Collect.Detail = Money(Collection.Reward);
+			TArray<FString> Missing;
+			for (int32 Index = 0; Index < Collection.Parts.Num(); ++Index)
+			{
+				const int32 Wanted = Bundle.Missing(Index);
+				if (Wanted <= 0) continue;
+				const auto& Item = Collection.Parts[Index].Item;
+				Collect.Count += FMath::Min(Wanted, CountCarried(Farmer, Item));
+				Missing.Add(FText::Format(LOCTEXT("CollectPart", "{0} x{1}"), ItemRules::GetName(Item), FText::AsNumber(Wanted)).ToString());
+			}
+			// Nothing missing and not done: what was still wanted is no longer asked for.
+			const auto bComplete = Bundle.IsComplete();
+			Collect.bEnabled = Collect.Count > 0 || bComplete;
+			Collect.Description = bComplete ? LOCTEXT("CollectReady", "Everything is there") : FText::Format(Collect.bEnabled ? LOCTEXT("CollectDesc", "Gives what you carry of it. Still wanted: {0}")
+				: LOCTEXT("CollectNone", "You carry nothing it needs. Still wanted: {0}"), FText::FromString(ListText::Join(Missing)));
+		}
 
 		auto& Donate = Options.AddDefaulted_GetRef();
 		Donate.Verb = EStationVerb::Donate;
@@ -335,10 +371,15 @@ namespace VillageStation
 			: FText::Format(LOCTEXT("TopRank", "Village rank {0}"), FText::AsNumber(Life.GetRank())));
 		if (Life.Donated > 0) InOutDescription.Lines.Add(FText::Format(LOCTEXT("Donated", "Donated: {0}"), Money(Life.Donated)));
 
+		const auto Collection = GetCollection(InContext);
+		int32 Given = 0;
+		for (const auto& Part : Collection.Parts) Given += FMath::Min(Part.Count, Life.GetCollected(Collection.Season, Part.Id));
+		InOutDescription.Lines.Add(Life.IsCollectionDone(Collection.Season) ? FText::Format(LOCTEXT("CollectionDone", "{0}: complete"), Collection.Name)
+			: FText::Format(LOCTEXT("CollectionGiven", "{0}: {1} of {2} given"), Collection.Name, FText::AsNumber(Given), FText::AsNumber(Collection.GetTotal())));
+
 		const int32 ToFestival = Festivals::GetDaysUntilNext(Day);
 		const auto Festival = FText::FromString(Festivals::GetName(Day + ToFestival));
-		InOutDescription.Lines.Add(ToFestival == 0 ? FText::Format(LOCTEXT("FestivalNow", "{0} today"), Festival)
-			: FText::Format(LOCTEXT("FestivalIn", "{0} in {1} {1}|plural(one=day,other=days)"), Festival, ToFestival));
+		InOutDescription.Lines.Add(FText::Format(LOCTEXT("FestivalIn", "{0}: {1}"), Festival, FText::FromString(CountdownText::Make(ToFestival).ToLower())));
 	}
 
 	void DescribeVillager(const FStationContext& InContext, FTileDescription& InOutDescription)
@@ -361,6 +402,10 @@ namespace VillageStation
 		if (Step && VillageStories::IsAt(Stories, Step->Goal, InContext.Villager)) InOutDescription.Lines.Add(VillageStories::DescribeStep(Stories, Folk));
 		InOutDescription.Lines.Add(FText::Format(LOCTEXT("Hearts", "Hearts {0} / {1}"), FText::AsNumber(InContext.Village->GetLife().GetHearts(InContext.Villager)),
 			FText::AsNumber(static_cast<int32>(Friendship::MaxHearts))));
+		// 0 until the first talk.
+		const int32 LastTalk = InContext.Village->GetLife().GetFriend(InContext.Villager).LastTalkDay;
+		InOutDescription.Lines.Add(LastTalk > 0 ? FText::Format(LOCTEXT("LastTalk", "Last talk: {0}"), FText::FromString(TimeAgoText::Format(GetDay(InContext) - LastTalk)))
+			: LOCTEXT("NeverTalked", "You have not talked yet"));
 	}
 
 	bool IsVillageVerb(EStationVerb InVerb)
@@ -372,7 +417,8 @@ namespace VillageStation
 			case EStationVerb::Story:
 			case EStationVerb::FillOrder:
 			case EStationVerb::Donate:
-			case EStationVerb::BuyTicket: return true;
+			case EStationVerb::BuyTicket:
+			case EStationVerb::Collect:   return true;
 			default:                      return false;
 		}
 	}
@@ -449,6 +495,28 @@ namespace VillageStation
 				Farmer.AddMoney(Lottery::Prize(VillageLife::GetMatches(GetSeed(InContext), Day)));
 				return true;
 
+			case EStationVerb::Collect:
+			{
+				// The wheel may have been open while the season ended.
+				const auto Collection = GetCollection(InContext);
+				if (InOption.Slot != static_cast<int32>(Collection.Season) || Life.IsCollectionDone(Collection.Season)) return false;
+
+				auto Bundle = VillageCollections::MakeBundle(Collection, Life);
+				int32 Given = 0;
+				for (int32 Index = 0; Index < Collection.Parts.Num(); ++Index)
+				{
+					const auto& Part = Collection.Parts[Index];
+					const int32 Count = FMath::Min(Bundle.Missing(Index), CountCarried(Farmer, Part.Item));
+					if (Count <= 0 || !TakeWorst(Farmer, Part.Item, Count)) continue;
+					Bundle.Deposit(Index, Count);
+					Life.AddCollected(Collection.Season, Part.Id, Count);
+					Given += Count;
+				}
+				if (Given == 0 && !Bundle.IsComplete()) return false;
+				if (Bundle.IsComplete() && Life.CompleteCollection(Collection.Season)) Farmer.AddMoney(Collection.Reward);
+				return true;
+			}
+
 			default: return false;
 		}
 	}
@@ -469,6 +537,11 @@ namespace VillageStation
 					default:                   return LOCTEXT("Neutral", "They say thank you");
 				}
 			case EStationVerb::FillOrder: return FText::Format(LOCTEXT("Filled", "Order filled: +{0}g"), FText::AsNumber(InOption.Money));
+			case EStationVerb::Collect:
+				// Asked after Do. A complete collection is not offered, so this gift completed it.
+				return InContext.Village && InContext.Village->GetLife().IsCollectionDone(static_cast<EFarmSeason>(InOption.Slot))
+					? FText::Format(LOCTEXT("Collected", "{0} complete: +{1}g, and the village loves you for it"), InOption.Label, FText::AsNumber(InOption.Money))
+					: FText::Format(LOCTEXT("CollectedSome", "{0} given to the {1}"), FText::AsNumber(InOption.Count), InOption.Label);
 			case EStationVerb::Donate:    return LOCTEXT("DonatedNow", "The village thanks you");
 			case EStationVerb::BuyTicket:
 			{

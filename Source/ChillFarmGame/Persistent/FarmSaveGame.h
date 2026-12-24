@@ -7,9 +7,13 @@
 #include "AnimalYard.h"
 #include "CropGrowth.h"
 #include "FarmInventory.h"
+#include "FarmStation.h"
 #include "FarmlandRevert.h"
 #include "FarmTool.h"
 #include "FishLog.h"
+#include "MarketDay.h"
+#include "MineFloor.h"
+#include "SavedLand.h"
 #include "TileData.h"
 #include "VillageLife.h"
 #include "WildSubsystem.h"
@@ -382,4 +386,25 @@ public:
 	// Days in a row something was shipped.
 	UPROPERTY()
 	int32 ShippingStreak = 0;
+
+	// The land around the player, for the main menu only. Loading does not read it.
+	UPROPERTY()
+	FSavedLand Land;
+
+	// The first bank of every repaired bridge. Empty in saves made before there were bridges.
+	UPROPERTY()
+	TArray<FIntPoint> RepairedBridges;
+
+	// Never visited in saves made before there was a mine.
+	UPROPERTY()
+	FSavedMine Mine;
+
+	// Nothing rented in saves made before there was a market.
+	UPROPERTY()
+	FSavedMarket Market;
+
+	// The lots of the bed, the bin, the stall, the workbench and the bank (UStationPlaces). Empty in saves made before
+	// they were kept.
+	UPROPERTY()
+	TMap<EFarmStationKind, FIntPoint> Stations;
 };

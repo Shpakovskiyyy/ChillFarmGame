@@ -5,6 +5,7 @@
 #include "RegionRules.h"
 #include "TileAlgorithms.h"
 #include "TileMoisture.h"
+#include "TileNoise.h"
 #include "TileReachability.h"
 #include "TileNoiseContext.h"
 #include "BiomeTypeData.h"
@@ -18,7 +19,7 @@ namespace
 {
 	float Perlin01(const FVector2D& InPoint)
 	{
-		return FMath::Clamp(FMath::PerlinNoise2D(InPoint) * 0.5f + 0.5f, 0.f, 1.f);
+		return FMath::Clamp(TileNoise::Perlin2D(InPoint) * 0.5f + 0.5f, 0.f, 1.f);
 	}
 
 	const UBiomeTypeData* FindBiome(const FTileGenerationContext& Context, EBiomeType InType)
@@ -84,8 +85,8 @@ void UTerrainNoisePass::Execute(FTileGenerationContext& Context) const
 			const auto PX = X * NoiseScale + NoiseOffset.X;
 			const auto PY = Y * NoiseScale + NoiseOffset.Y;
 
-			const auto WarpX = FMath::PerlinNoise2D(FVector2D(PX + WarpOffset.X, PY + WarpOffset.Y));
-			const auto WarpY = FMath::PerlinNoise2D(FVector2D(PX - WarpOffset.Y, PY + WarpOffset.X));
+			const auto WarpX = TileNoise::Perlin2D(FVector2D(PX + WarpOffset.X, PY + WarpOffset.Y));
+			const auto WarpY = TileNoise::Perlin2D(FVector2D(PX - WarpOffset.Y, PY + WarpOffset.X));
 			const auto Warped = FVector2D(PX + WarpX * WarpStrength, PY + WarpY * WarpStrength);
 
 			const auto Height = Perlin01(Warped);
@@ -272,7 +273,7 @@ namespace
 	// Adding water is safe when all the remaining land touching that tile can still
 	// walk around it. Count runs on the eight-neighbour ring, including the map edge.
 	bool CanFlood(const FTileGridLayout& Layout, const TArray<bool>& Wet, int32 Index,
-		const FRegionSettings& Profile, const TBitArray<>& OpenLake, bool bLarge = false)
+		const FRegionSettings& Profile, const TBitArray<>& OpenLake, bool bAllowLongRuns = false)
 	{
 		if (Profile.RiverAmount <= 0.f) return false;
 		const auto Tile = Layout.ToTile(Index);
@@ -294,9 +295,9 @@ namespace
 			if (Runs > 1) return false;
 		}
 
-		// Check the full channel and pond footprint up to the shore. Cutting dry
-		// strips across the open water of a broad lake would split its interior.
-		if (bLarge || Profile.MaxStraightRun <= 0) return true;
+		// Check river paths and ponds up to the shore. A broad lake and the width of a
+		// river are exempt: refusing a tile there leaves a dry tooth in open water.
+		if (bAllowLongRuns || Profile.MaxStraightRun <= 0) return true;
 		constexpr int32 WaterFootprintAxisCount = 4;
 		constexpr int32 WaterFootprintDirectionCount = UE_ARRAY_COUNT(Ring);
 		for (int32 Axis = 0; Axis < WaterFootprintAxisCount; ++Axis)
@@ -524,7 +525,7 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 		if (!bLarge && Profile.PondDensity > 0.f)
 		{
 			const auto Point = FVector2D(Layout.ToTile(Start)) / Profile.PondClusterScale;
-			Priority = BasinStream.FRand() + Profile.PondClusterWeight * FMath::PerlinNoise2D(Point + BasinOffset);
+			Priority = BasinStream.FRand() + Profile.PondClusterWeight * TileNoise::Perlin2D(Point + BasinOffset);
 		}
 		Basins.Add({ MoveTemp(Group), Priority, bLarge });
 	}
@@ -586,8 +587,8 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 			const auto InsideShore = [&](FVector2D P)
 			{
 				const auto Sample = Shore + P * ShoreFrequency;
-				P.X += ShoreRoughness * FMath::PerlinNoise2D(Sample);
-				P.Y += ShoreRoughness * FMath::PerlinNoise2D(Sample + BasinOffset);
+				P.X += ShoreRoughness * TileNoise::Perlin2D(Sample);
+				P.Y += ShoreRoughness * TileNoise::Perlin2D(Sample + BasinOffset);
 				const auto U = FVector2D::DotProduct(P, Along);
 				const auto V = FVector2D::CrossProduct(P, Along);
 				if (Kind == ELakeShape::Bays)
@@ -952,7 +953,9 @@ void ULakesAndRiversPass::Execute(FTileGenerationContext& Context) const
 				if (Side > 1 && !Wet[Layout.ToIndex(Tile + (Bank - Tile) / Side)]) continue;
 				const auto& Profile = Map.At(BankIndex);
 				if (Flow[BankIndex] && Profile.bKeepLandConnected) continue;
-				if (!CanFlood(Layout, Wet, BankIndex, Profile, OpenLake)) continue;
+				// The path already bends often enough, so its banks may run on.
+				constexpr auto bAllowLongRuns = true;
+				if (!CanFlood(Layout, Wet, BankIndex, Profile, OpenLake, bAllowLongRuns)) continue;
 				Wet[BankIndex] = true;
 				// Never above the widened tile's own banks: with a flush river there is no level to spare.
 				const int32 BankLevel = FMath::Min3(static_cast<int32>(Level), LandLevel[BankIndex] - Drop,

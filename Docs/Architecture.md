@@ -116,9 +116,9 @@ Draws the subsystem's grid by chunk: the ground and water as one smooth procedur
 - `TileFarming` (pure rules) says which actions a tile allows now (`IsActionAllowed`: harvest a ripe crop, till grass or dirt, plant on empty farmland, water dry farmland). Tilling and watering are tile mutations; planting and harvesting change crops, not tiles. `GetAllowedActions` lists all of them in loop order for the tile wheel (`ChooseAction` is the first one, but never spreading compost).
 - `UCropType` (data asset) is a crop's stages (watered nights per stage, mesh, material, scale), its harvest yield, an optional regrow stage and the seasons it grows in (empty means all year). Its class defaults are a placeholder crop of engine shapes that older saves may hold. The game's crops are in `UCropBook` (D52): ten in code, used by the seed stall and for the starting seeds unless those have crops of their own.
 - `UCropSubsystem` (world subsystem) holds the planted crops as `TMap<FIntPoint, FPlantedCrop>`, next to the tile map, not inside it. It listens to `UTileWorldSubsystem`: a tile that stops being farmland loses its crop, a cleared or rebuilt map loses them all. `CropGrowth` holds the growth rules (D52): a night is worth more or less depending on water, soil, light, neighbours, rotation and compost; health decides the harvest's size and quality; a ripe crop turns overripe, then rotten, then falls. Out of its seasons a crop waits too: `UCropSubsystem` judges the season by the day that is ending.
-- **Rules not wired up yet** (pure functions with specs; the game does not call them): `PestSpread` (pests move to neighbours of the same crop overnight; the infested set must be saved). Also unwired: `CropSway` (sway from wind) and `ShoulderCamera` (blend to an over the shoulder view). Likewise `MoonPhaseName`, and `WildlifeRules` (which creatures are out). Also `LampRules` (lamp brightness by hour), `Rainbow`, `StarRules` and `CompassName`.
-- `ACropVisuals` is spawned by the crop subsystem when play begins and draws the crops with one HISM per stage look, rebuilt on `OnCropsChanged`.
-- `UDayCycleSubsystem` (game and PIE worlds only) counts days. A day lasts `CFG.Farming.DayLengthSeconds` (600 by default, 0 stops the clock); `CFG.Farming.NextDay` skips the night. The night is one ordered step: birds pick the crops they visit (D49), the other crops grow from today's water and ripe ones age, then a storm batters the unsheltered ones (D52), then neglected farmland reverts (`UFarmlandRevertSubsystem`: empty, dry farmland turns to dirt after `CFG.Farming.NeglectedNightsToDirt` nights and that dirt to grass after `CFG.Farming.NeglectedNightsToGrass` more; the farm save keeps the counts; `HasWeeds` reads the same counts, from `CFG.Farming.NeglectedNightsToWeeds` neglected nights until the tile is grass; `AWeedVisuals` draws them, D73), then every field dries and takes the fertility change of the crop that grew on it and what weeds beside it take (D73), in one `MutateTiles` call (`Simulation` / `Overnight`), then the placed things work, worn paths heal and the sprinklers water for the new day (D49), then the animals eat, lay and hatch (D50), then `OnNight` (the shipping payout, energy), then the day number goes up, the wild grows (`UWildSubsystem`, D53) and `OnDayStarted` runs (the autosave, the morning summary).
+- **Rules not wired up yet** (pure functions with specs; the game does not call them): `CropSway` (sway from wind) and `ShoulderCamera` (blend to an over the shoulder view). Likewise `MoonPhaseName`, and `WildlifeRules` (which creatures are out). Also `StarRules` and `CompassName`.
+- `ACropVisuals` is spawned by the crop subsystem when play begins and draws the crops with one HISM per stage look, rebuilt on `OnCropsChanged`. A stage's `Model` is its art; its `Mesh`, `Scale` and `Color` stand in while the model is not imported (D94).
+- `UDayCycleSubsystem` (game and PIE worlds only) counts days. A day lasts `CFG.Farming.DayLengthSeconds` (600 by default, 0 stops the clock); `CFG.Farming.NextDay` skips the night. The night is one ordered step: birds pick the crops they visit (D49), the other crops grow from today's water and ripe ones age, then a storm batters the unsheltered ones (D52), pests eat and spread in summer (D61), then fallen crops seed themselves (D74), then neglected farmland reverts (`UFarmlandRevertSubsystem`: empty, dry farmland turns to dirt after `CFG.Farming.NeglectedNightsToDirt` nights and that dirt to grass after `CFG.Farming.NeglectedNightsToGrass` more; the farm save keeps the counts; `HasWeeds` reads the same counts, from `CFG.Farming.NeglectedNightsToWeeds` neglected nights until the tile is grass; `AWeedVisuals` draws them, D73), then every field dries and takes the fertility change of the crop that grew on it and what weeds beside it take (D73), in one `MutateTiles` call (`Simulation` / `Overnight`), then the placed things work, worn paths heal and the sprinklers water for the new day (D49), then the animals eat, lay and hatch (D50), then `OnNight` (the shipping payout, energy), then the day number goes up, giant crops form (D64), the wild grows (`UWildSubsystem`, D53) and `OnDayStarted` runs (the autosave, the morning summary).
 - `UFarmerComponent` (on the player controller, which outlives pawns) is the farmer (D21): an `FFarmInventory` of seeds and produce per crop, the tool in hand (`FFarmToolSlot`: hand, hoe, watering can, or one crop's seeds), money, and the way to the farmer's ability system, which holds energy, effects and farm actions (D45). `FarmTools::ActionFor` gives each tool its one action (hand harvests, hoe tills, can waters, seeds plant). The controller's use action (right mouse) does the held tool's action through `PerformFarmAction`, which checks reach, the rule and the energy, then starts the action's ability: it harvests into the inventory, plants a carried seed, tills, waters or fills the can. It also holds the state of the tools and the experience, and sets the walking speed from sprinting and the carried load (D46). A new farm starts with 15 carrot seeds and 100g; every night the shipping bin pays out and energy comes back, less of it after a late bedtime.
 - `URadialMenuWidget` is a wheel of choices drawn in `NativePaint` (no widget blueprint), aimed by the mouse direction from the screen centre or by the right stick. Holding Tab (or the left shoulder) opens it as the tool wheel at 0.2x game speed; releasing takes the highlighted slot. `UFarmerHudWidget` draws the held tool, energy and day in the bottom-left corner. Its input is `IA_ToolWheel` and `IA_WheelAim` in `IMC_Default`; actions left unassigned on the controller are made at runtime with the same keys.
 - The **tile wheel** (D22) is the same widget opened over a tile: holding the use button (right mouse) for `TileWheelHoldSeconds` (0.25 s) opens it centred on the cursor, with one slice per allowed action (harvest, till, water, and plant once per carried seed), greyed out with the reason when the tile is out of reach or the farmer too tired. An info panel above it describes the tile (`TileInfo::Describe`: surface, crop stage and watered days left, watered or dry, fertility and moisture). Releasing on a slice does it through `PerformFarmAction`; releasing in the middle cancels. A tap still uses the held tool.
@@ -152,6 +152,8 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 | `WaterBanks` | Bank corners (land touches, the map edge is water), distances along and across tiles, the cap, chunks agreeing on their shared corners, the land neighbour mask (both banks of a narrow river, the map edge), the water instances' custom data layout |
 | `TerrainStats` | The terrain numbers: flat and raised land, cliff edges, flat areas, farm sites and non-overlapping farm plots, largest flat square, distance to the edge of a terrace |
 
+`ChillFarmGame.UI.MenuFarm` covers the farm behind the menu (D75): the window around the player, the land's round trip and refusal of broken data, a shown farm never being saved, and where the farmer and the camera go.
+
 `ChillFarmGame.Farming.Crops` covers the farming loop: growth rules (stage days, dry nights, regrow), planting and harvesting through `UCropSubsystem` (farmland only, once per tile, crops dropped with their farmland or the map), and the day cycle (watered crops grow before the land dries, one visual update per night, the placeholder crop ripens in its days to ripe).
 
 `ChillFarmGame.Farming.Farmer` covers the farmer (D21): inventory counts, order and removal, each tool doing only its own action, the tool slots and the fallback to the hand when seeds run out, the farmer's save round trip and dropping items of missing crops, and the radial menu's direction-to-slice math, plus the tile wheel's parts (D22): the allowed actions in loop order, watered days until ripe, and the tile description (surface and slopes, crop stage or ripe, watered or dry, soil only where things grow); and money and stations (D23): only produce ships, the night pays the bin out, spending refuses when short, the bin's, stall's and bed's choices and what they do, money in the save (older saves keep the starting money). `ChillFarmGame.Farming.FarmerRules` covers energy costs and clock hours as seconds. `ChillFarmGame.Farming.FarmerAbility` covers what needs the ability system (D45), each test in its own small game world (`FFarmerTestWorld`): energy and its limits, farm actions and their cost, refusing when tired, effects running out, the night, effects in the save, and the rules of D46: bedtime energy, sprinting, the carried load, upgraded tools, the can's water and a broken hoe.
@@ -160,9 +162,18 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.Field` covers the field in the game (D52): the crop book, growth and soil, neglect and storms, waiting harvests, quality on the market, compost and seeds, and the save. The rules under it have specs of their own (`Crops.Shade`, `Crops.Companions`, `Farming.CompostBin`, `Farming.CropRotation`, `Farming.StormShelter`, `Crops.HarvestQuality` and so on).
 
-`ChillFarmGame.Crops.Pests`, `Crops.Perennials`, `ChillFarmGame.World.RoadWidth` and `ChillFarmGame.Farming.Friendship` cover the rules of the same names (§2.5), which the game does not call yet. So do `ChillFarmGame.Crops.Sway`, `Player.ShoulderCamera` and `World.VillageSites`. The same for `Sky.MoonPhaseName`, `Sky.Wildlife`, `Farming.DeliveryRequest`, `Farming.FenceShape` and `Farming.PreserveJar`. The same for `Sky.LampRules`, `Farming.Birthdays`, `Farming.Gifts`, `Resources.ChopHits`, `Farming.PathWear`, `Sky.Rainbow`, `Sky.Stars` and `Sky.Compass`.
+`ChillFarmGame.Farming.BedNap` covers the nap (D63): energy, the clock, shorter effects and when it is not offered.
+
+`ChillFarmGame.Farming.GiantField` covers giant crops on the field (D64) and `ChillFarmGame.Sky.SeasonColors` the season colours (D66).
+`ChillFarmGame.TileWorld.BridgePlan` covers where bridges stand (D91), `ChillFarmGame.Farming.MineFloor` what lies in the mine (D92), `ChillFarmGame.Farming.MarketDay` the rent and the auction (D93), and `ChillFarmGame.Farming.MineAndMarket` both in a world.
+`ChillFarmGame.UI.Journal` covers the journal (D67): its pages, layout, map and that every item has a drawing.
+`ChillFarmGame.Farming.PestNight` covers pests in the game (D61) and `ChillFarmGame.Crops.Pests` how they spread.
+
+`ChillFarmGame.Crops.Perennials`, `ChillFarmGame.World.RoadWidth` and `ChillFarmGame.Farming.Friendship` cover the rules of the same names (§2.5), which the game does not call yet. So do `ChillFarmGame.Crops.Sway`, `Player.ShoulderCamera` and `World.VillageSites`. The same for `Farming.FenceShape` and `Farming.PreserveJar`. The same for `Farming.Birthdays`, `Farming.Gifts`, `Resources.ChopHits`, `Farming.PathWear`, `Sky.Rainbow`, `Sky.Stars` and `Sky.Compass`.
 
 `ChillFarmGame.Farmer.Upgrades` covers upgrades, gems and clay (D57).
+
+`ChillFarmGame.Sky.Mood` covers when the fog, dew, fireflies, leaves, butterflies and smoke show (D58).
 
 `ChillFarmGame.WorldGeneration.VillageWalk` covers how villagers walk (D68): the way, the steps and when they set out.
 
@@ -176,7 +187,9 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.VillageLife` covers the village as neighbours (D54): talk, gifts, orders, donations, tickets, news, the shipping bonus and their save.
 
-`ChillFarmGame.Farming.Workshops` covers the workshops (D55): prices, what each takes and makes, the night, and a load that goes on after a save.
+`ChillFarmGame.Farming.Herd` covers cows and sheep (D59): the barn, shared feed, milk, wool, the barn's choices and their save.
+
+`ChillFarmGame.Farming.Workshops` covers the workshops (D55, D59): prices, what each takes and makes, the night, and a load that goes on after a save.
 
 `ChillFarmGame.Farming.Economy` covers the economy in the game (D47): earnings and milestones through the night and a save, the value shown being the gold paid, the market recovering also across a load, the stall's seasons, sale days, hints and hours, the bank, and the season's last night worked out in full. The rules under it have specs of their own (`Farmer.FarmAccounts`, `Farming.MarketPrice`, `Farming.ShopHours`, `Farming.ShopStock`, `Farming.Milestones` and so on).
 
@@ -188,7 +201,9 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.Items` covers goods and crafting (D49): carrying and weight, what "Ship all" takes, the save, recipes that take all or nothing, the workbench, and paying for a building. `ChillFarmGame.Farming.Placeables` covers placed things: where they fit, the night of each, what the farmer does with them, felling a tree, worn paths, and every save trap of `Docs/CraftingPlan.md`. `Birds`, `PathWearMap` and `FenceShape` have their own.
 
-`ChillFarmGame.Farming.SaveMigration` covers loading after generation changed (D44): tiles kept on the same ground and redone on changed ground, crops returned as seeds, trees on fields and cleared trees, stations' tiles, saving the moved farm again, refusing a newer generator, and a save without a generator version.
+`ChillFarmGame.World.TileNoise` covers the noise generation uses being the engine's, bit for bit, in the editor (D106).
+
+`ChillFarmGame.Farming.SaveMigration` covers loading after generation changed (D44): tiles kept on the same ground and redone on changed ground, crops returned as seeds, trees on fields and cleared trees, stations' tiles, land where only a few tiles differ (D106), the player's place, saving the moved farm again, refusing a newer generator, and a save without a generator version.
 
 `ChillFarmGame.Weather` covers the weather (D27): the same seed and day give the same weather and another seed other weather, the weights' share over 8,000 days, picking by weight (never a weather with none), rain starting at dawn or between its earliest and latest start and cloudy until then, the transition blend, the sky's weather look blending, the forecast equal to the next day's weather, rain watering dry farmland and no other tile, farmland tilled during rain watered on the next update, a clear day leaving the farm dry, and the same weather after a load mid-rain; and the weather's looks (D28): wetness soaking up once the rain begins and drying the morning after, rain on screen only once it has begun, lightning only in storms, rainy light dimmer, flatter and greyer with denser fog; and showing it (D29): a day's weather as text with its rain time rounded to the minute, the word for the sky now, and tomorrow's forecast on the bed (none without weather).
 
@@ -347,7 +362,6 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **Atmosphere (GenerationTest):** a warm sun (colour 255,238,214, 8 lux, pitch -42, drives the sky atmosphere), a real-time sky light, and height fog in the haze colour (sRGB 222,216,200; density 0.02, height falloff 0.4, max opacity 0.7) with a warm glow towards the sun. The falloff keeps the fog near the ground, so the sky stays blue above a hazy horizon. A dim sun (3 lux, as before) made the sky render overcast grey.
 - **Art direction (planned):** the landscape stays simple: flat-coloured tiles, plain cliffs and slopes, no detail texture, so the map reads at a glance. Everything placed on it (characters, crops, trees, rocks, buildings, props) is toon-styled with more shape and character, so objects stand out against the calm ground.
 
-
 ### D16. Elevation is assigned per biome, after the biomes
 
 - **Before:** the Terrain pass cut the height noise into levels with one global `MaxLevel` (default 0, so new maps were flat) and `LevelStep`, before biomes existed. Plains and mountains got the same elevation.
@@ -377,7 +391,6 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **After:** crops are entries in `UCropSubsystem` keyed by tile, pointing at a `UCropType` asset; one HISM actor draws them all. `UDayCycleSubsystem` runs the night: grow, dry, next day. `ACropBase` is removed. The default map is 1024 × 1024 (`GridSizeX/Y`), the size tests and reports use from now on.
 - **Why:** a crop has state a tile does not (type, age) and most tiles never hold one, so keeping it out of the 7-byte `FTileData` keeps the grid cheap and copyable. One actor per crop would cost a tick, a scene component and a draw call each; data plus instancing costs almost nothing. The night is explicit rather than a set of listeners to `OnDayStarted` because its order matters: if the land dried first, no crop would ever grow.
 - **Cost:** crop visuals rebuild every instance on any change, which is fine for hundreds of crops and must become per-instance updates for very large fields. Crops hold a pointer to their type, so the save stores the asset path (D20). Harvests only log and show a message until there is an inventory. Drying scans the whole grid once per night (about a million tiles at 1024 × 1024, a few milliseconds).
-
 
 ### D19. Farm sites are derived, scored and checked; roads join the best ones
 
@@ -445,7 +458,7 @@ Each entry: what it was, what it is now, why, and what it costs.
 - **After:**
   - The day runs from 6:00 to 2:00 on the clock. Sunrise and sunset move with the season (`FarmCalendar`, `SkyMath`): about 5:20 to 21:10 at midsummer, 9:10 to 17:20 at midwinter, so winter mornings start in the dark. Seasons and the moon come from the day number, so a load shows the same sky and nothing new is saved.
   - Every colour and intensity is a curve in `USkyLookData`, keyed on the solar hour, so one set of curves fits every season. `ASkyController` applies them each frame to the sun, its own moon light, the sky light, the fog and a manual exposure, and writes them to `MPC_Sky`, which the toon material reads. Any later material (sky dome, clouds, tiles, crops) reads the same collection.
-  - The toon image is base colour times a band colour, not the scene's light, so the night only gets dark because the band colours do: the look got a lit band curve next to the shadow tint (warm white by day, rose at dusk, dark moonlit blue at night). The toon material's cast shadow test is divided by the current sun and moon light (`LitTint.w`, a share of the 8 lux noon sun), so the same threshold works at noon and under the moon.
+  - The toon image is base colour times a band colour, not the scene's light, so the night only gets dark because the band colours do: the look got a lit band curve next to the shadow tint (warm white by day, rose at dusk, dark moonlit blue at night; much greyer since 2026-12-24, because a deep blue band turned grey stone blue. The sky, haze and moon kept their blue). The toon material's cast shadow test is divided by the current sun and moon light (`LitTint.w`, a share of the 8 lux noon sun), so the same threshold works at noon and under the moon.
   - Night is dark but readable, and its brightness follows the moon: moonlight scales with the lit share of the disk and only falls while the moon is up (it trails the sun by its phase); at new moon the ambient and the toon bands drop to `NewMoonAmbient` (55%).
   - The level's exposure is now manual; `ExposureOffset` -0.26 on the controller matches the old fixed EV100 0, so the noon look is unchanged. The noon sun keeps the old sun's yaw (`NoonYaw` 145).
 - **Why:** a cozy game reads time through colour, not physics: picking colours per hour gives full control and keeps everything on screen in step through one parameter collection. Keying on the solar hour instead of the clock keeps dawn colours at dawn in every season. Pure calendar and sun math is tested without a world, and the controller stays thin.
@@ -718,8 +731,10 @@ With regions off the field is empty, a neutral profile answers, and the map matc
 - **Changed ground:** what the player did is done again on the new tile if the rules allow it: tilled, watered, gone back to dirt or grass, resource cleared. Height, biome, fertility and moisture come from the new map. Where it cannot be done (water, road, slope, rock or sand under a field) the tile stays as generated.
 - **Crops** go back with their field and their growth. A crop whose field is gone comes back as one seed in the inventory.
 - **Resources** come from the new map. A field wins over a tree that now grows on it, and a cleared tile stays clear.
-- **Stations:** their saved `Occupied` flags are dropped, because home can move; the game mode places the stations again. Stations already standing during a load keep their tiles.
-- **Player:** starts at home, or stays put when loading during play; the saved spot may be under water now. Day, money, items and the shipping bin load as usual.
+- **What grew back:** felled trees go on growing, and picked bushes, forage, taps and pots are kept, wherever the new map still has what they belong to (`UWildSubsystem::Restore`). A rock where a tree was stays a rock.
+- **Placed things** go back on their tile when its ground still allows them, also when the new map has a tree or rock there. The others come back as items.
+- **Stations:** their saved `Occupied` flags are not carried, because home can move; the game mode places the stations again. The log does not count those tiles as dropped (`ETileCarry::NoWork`): nothing of the player's is lost with them. Stations already standing during a load keep their tiles. The henhouse stays on its saved lot while the ground there allows it.
+- **Player:** back on the saved tile, in its middle and on its new height (`UFarmSaveSubsystem::FindPlayerPlace`). Starts at home, or stays put when loading during play, when that tile is under water or taken now. Day, money, items and the shipping bin load as usual.
 - **Old save kept:** after a migration the save is copied to `<Slot>_Gen<version>_<hash>` (for example `Farm_Gen0_1a2b3c4d`), because the next morning's autosave replaces the original.
 - **Saves from before this:** they lack the generated values, so every tile takes the changed-ground path. Play only changes a tile's surface and flags, so the result on the same ground is the same, except that a field gone back to dirt takes the new map's surface.
 
@@ -809,7 +824,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - **With soil water:** sprinklers fill a field up to what its crop wants (`WaterRange.Min`), less tomorrow's rain, and never add to one that has enough, because too much water stops growth. A wet day's night begins with one more top-up, for a farmer who slept before the rain came.
   - **With villages (D48):** nothing is placed on the tiles villages keep clear. A saved thing that would stand in a building comes back as items.
 - **Why a book and not one asset per recipe:** the whole system can be played and tested before any asset exists, and the first numbers are read in one place.
-- **Cost:** everything is drawn with engine shapes. Blocking things cut the navmesh, which is rebuilt around the farmer.
+- **Cost:** Blocking things cut the navmesh, which is rebuilt around the farmer.
 
 ---
 
@@ -824,7 +839,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - Placed things close a tile to hens, so fences keep them in (D49). Eggs and fish go through the same market as crops (D47).
   - Eggs and fish are goods: `UItemType` assets (`UFishType` adds shore biomes and lengths) in `/Game/ChillFarmGame/Items`, made by `.claude/scripts/make_farm_items.py`.
   - Affection is stored as the level at the last petting and its day, because `PetAffection::Neglect` counts all the days at once.
-- **Cost:** hens step from tile to tile without a navigation mesh, and the dog walks straight at the farmer, through trees and over water. The animals, the henhouse and the float are engine shapes until there is art. Prices and reasons: `Docs/AnimalsFishingPlan.md`.
+- **Cost:** hens step from tile to tile without a navigation mesh, and the dog walks straight at the farmer, through trees and over water. The animals and the float are engine shapes until there is art (D96 has the henhouse). Prices and reasons: `Docs/AnimalsFishingPlan.md`.
 
 ### D51. Frost kills what does not grow in winter, and the seasons have their own weather
 
@@ -855,7 +870,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - The compost bin and the seed maker are placeables. Compost is spread from the tile wheel only, so a tap never spends it.
   - Three hot days in a row are a heatwave (about one a summer): the soil dries faster. The morning summary says so, and counts battered, overripe and rotten crops.
   - Saved: the new fields of `FCropState`, quality on item stacks, what each field was planted with last, and what is in a bin. Older saves read as healthy, normal and never planted.
-- **Cost:** a tended harvest is Good and sells for 25% more than before. `WorldFill` ignores the fertility of farmland, or every field would redraw its surroundings each night. `PestSpread` and `GiantCrop` are left out: nothing says how pests start or end, and a giant crop needs art and crops that cover several tiles.
+- **Cost:** a tended harvest is Good and sells for 25% more than before. `WorldFill` ignores the fertility of farmland, or every field would redraw its surroundings each night. Pests came later (D61). `GiantCrop` is left out: a giant crop needs art and crops that cover several tiles.
 
 ### D53. The wild recovers by itself
 
@@ -875,7 +890,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **The noticeboard** has one to three orders a week, by village rank. They ask only for crops that ripen within the week or things found in the season, pay 150% and take the worst quality first. It also takes donations and, on a festival, sells one ticket. If the village has no room for a board, it stands in place of the well.
 - **Hearts** with the seed seller lower the prices at their own stall only.
 - **Shipping** something every night adds 2% a night, up to 20% (`FShippingPayout::StreakBonus`). It is part of the value shown on the bin.
-- **Cost:** money from orders is not in the ledger, so it is neither taxed nor a milestone. `Bundle` waits for things to collect.
+- **Cost:** money from orders is not in the ledger, so it is neither taxed nor a milestone. `Bundle` came later (D62).
 
 ### D55. Workshops turn goods into better ones
 
@@ -902,12 +917,10 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Gems:** one rock in forty holds a gem, decided by the rock's seed (`GemRocks`), so nothing is saved and a reload changes nothing. It gives the gem instead of stone, and `OreHits` says how many hits it takes. One item is one carat, so a stack sells for `GemValue`. Crystals around the rock show it.
 - **Clay:** three spots beside water each morning are a third kind of forage. Unlike the others it lies on sand, which is what shores are. A better hoe digs out more. Clay pots are its use.
 - **The workbench wheel** offers a better sprinkler only while its base is carried, to stay readable.
-- **Not wired:** a mine level, bridges and insurance (see `QwenWiringPlan.md`).
+- **Not wired:** insurance (see `QwenWiringPlan.md`). Bridges and the mine came later (D91, D92).
 - **Check:** `CFG.Upgrade.Give`, `.All`, `.MineGem`, `.PickClay` and `.Report`.
 
 ### D60. A painted sky, sunny days, and weather with body
-
-(D58 and D59 are taken by the field batch.)
 
 - **Before:** a clear day always had a cloud cover of 0.2, so there was no cloudless sky. Clouds were cut noise, rain left thin single rings, snow never fell, and snow on the ground was a flat colour.
 - **Sunny days:** a clear day also rolls its `Cloudiness` (`WeatherRules`): 45% have none, the others 0.5 to 1.4 times the usual cover. A sunny day has no clouds and no cloud shadows, and is called "Sunny". It is still `Clear` to every rule, so the odds, frost and saves do not change. `CFG.Weather.Force 6` makes one, and the controller's `PreviewCloudiness` shows it in the editor.
@@ -918,6 +931,76 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Set-up:** the sky and toon code live in `SkyShader.h`, put into the assets by `-run=SkySetup`. The ripples come with `-run=TerrainSetup` and the snow with `-run=SnowSetup`, in that order, all with `-AllowCommandletRendering`.
 - **Cost:** prints are dented by light, not geometry (a vertex every 25 cm is too coarse). Sky clouds and ground shadows still match in kind, not cloud for cloud.
 - **Check:** `ChillFarmGame.Weather` (sunny share, cover and names), `ChillFarmGame.Weather.Snow`; in play `CFG.Weather.Force 1..6`, `CFG.Snow.Force 1`, `CFG.Player.LookAt Sun|Moon` and `CFG.Player.GoToWater`. Looked at in GenerationTest on 2026-12-23: noon, sunset, two moon phases, rain, snow. GPU time at 1280 x 720 (no timing from before to compare with): with the camera on the sky, the sky pass 0.12 ms on a sunny day and 0.35 in rain; from the farm camera at noon, the sky pass 0.08 and the toon pass 0.08; looking down in snowfall, the toon pass 0.31. Keeping the ground's cached shadows from redrawing for the snow's vertex offset changed nothing measurable, so it is not set.
+
+### D58. The sky has moods
+
+- **One rule in front of the others:** `SkyMood::Get` combines `MorningFog`, `Dew`, `LeafFall` and `WildlifeRules` with the farm's real sunset, rain, snow and frost. Fireflies wait for the dark and stay all night (`WildlifeRules`). The `Fireflies` rule ends at 23:00, and midsummer is light until nine, which would leave less than a minute of play.
+- **Fog:** the toon post process draws the ground's haze and ignores the height fog, so `USkyMoodComponent` moves `HazeStart`, `HazeEnd` and `HazeMax` on a runtime copy of the level's `MI_PP_Toon`. No asset changes.
+- **In the air:** fireflies, leaves and butterflies are instanced engine shapes around the farmer. They grow and shrink instead of fading. Fireflies use `M_MoodGlow` (unlit, `-run=MoodSetup`), because the toon bands darken any base colour at night.
+- **Chimney smoke:** houses have a chimney (`VillageBoxes`), and it smokes while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
+- **Thunder** follows its flash by the distance of the strike (`ThunderDelay`).
+- **Left for later:** aurora and rainbow need the sky dome's material, and the farming camera looks 50 to 60 degrees down.
+- **Check:** `CFG.Mood.Force 1` shows everything at once, `CFG.Mood.Report` says what is shown.
+
+### D59. Cows and sheep share the yard with the hens
+
+- **One yard, two houses:** `FAnimalYard` also holds the barn (`bBarnBuilt`, `BarnTile`) and its `Herd`. Ids, feed and petting are shared: the least happy animal eats first, whatever it is. Neither house needs the other. Hens stay in their own array, because places and hatching count them.
+- **Milk:** `MilkYield` after every fed night. A heart is ten points of happiness, and petting a cow counts as brushing it.
+- **Wool:** `WoolRegrowth` asks whether a sheep was fed. The answer is "on more nights than not since it was shorn", so one meal at the end does not make a fleece. Grown wool stays until it is shorn.
+- **The lot:** the barn takes 5x4 tiles on the other side of the home tile (D96), placed after the henhouse and with a tile between them. It is reserved from the first day, also on older farms.
+- **Workshops:** the butter churn works at once. The cheese shelf takes milk one for one, and `CheeseAging` gives three cheeses. The loom gives a load back as a whole: cloth when all of it is woven, wool before that.
+- **Left out:** `ButterChurn::Seconds`, because no other workshop makes the farmer stand and wait. The barn has one size.
+
+### D61. Pests cost health, not the crop
+
+- **When:** in a summer night each growing crop has a 1% chance to catch pests. From there `PestSpread` takes them to neighbours of the same crop, 25% a night each. On the first morning of autumn they are gone.
+- **What they cost:** 20 health a night (`CropGrowth::PestDamage`), of which a watered crop gets 10 back. So a field left alone gives a smaller, poorer harvest and never dies (D52). New pests cost nothing in their first night: the farmer has the day to see them.
+- **What helps:** the bare hand picks them off (`EFarmAction::ClearPests`), and nothing comes or spreads within a scarecrow's reach. A scarecrow does not drive off pests that are there already. A ripe crop is simply harvested.
+- **How:** `UCropSubsystem::PassPestNight` runs after growth and storm, and before fallen crops seed themselves (D74), so no seedling comes up with pests. `FCropState::bPests` is saved with the crop; older saves have none. `ACropVisuals` draws four dark bugs on the crop until there is art.
+
+### D62. The village gathers a basket each season
+
+- **What:** four sets, one a season (`VillageCollections`), of crops, fish and finds that can all be had in that season. The noticeboard asks for the current season's. One choice hands over everything carried that is still missing, the worst quality first.
+- **Reward:** 150% of the normal price, like an order, and a heart with each of the village's three people. Each set is completed once. It is friendship on top: it neither needs nor uses up the day's gift.
+- **Fish:** only chub, which lives in every biome's water. A part whose asset is missing is left out, so the set can still be completed.
+- **Saved:** what was given, by season and id, and which sets are done, in `FVillageLife`. What was given stays, so an unfinished basket goes on next year. `FBundle` is built from it when needed.
+
+### D63. A nap, and the text rules that needed no screen
+
+- **Nap:** the bed's second choice, an hour and a half (`Nap::Minutes`, after which more sleep gives nothing) for 30% of the maximum energy. It is off for a rested farmer and when the day would end first. A tap on the bed still sleeps.
+- **Time:** `UDayCycleSubsystem::PassHours` only moves today's clock on. The sky, shops, village and weather read the clock, rain that has begun waters the farm at the weather's next tick, and the placed things work through the minutes that passed. The farmer's effects run on their own timers, so `UFarmerComponent::TakeNap` shortens them. Crops grow only in the night, so a nap never ripens anything.
+- **Text:** the HUD names the part of the day (`DayPhase`), the bed tonight's moon (`MoonPhaseName`), a villager when you last talked (`TimeAgoText`), and the noticeboard counts down to the festival (`CountdownText`) and lists what the basket lacks (`ListText`).
+- **The rest** of the text rules are in the farmer's journal (D67).
+
+### D64. Nine ripe crops grow into a giant one
+
+- **When:** on every tenth morning (`GiantCrop::CanForm`), a 3x3 square of ripe crops of one kind on level ground grows together. Overripe crops are too late. Only one crop for each season can: carrot, tomato, pumpkin and kale (`UCropType::bCanBeGiant`).
+- **What it gives:** one harvest from any side takes all nine and gives twice what they would have given (`GiantCrop::YieldFactor`, chosen by hand: no rule sets it), at their average quality. Tomatoes grow again as nine plants.
+- **How:** still nine crops, each with its place in the square (`FCropState::GiantPart`), so saving, frost, storms and rotting needed nothing new. `UCropSubsystem::FindGiant` checks the whole square every time, so a square that lost a part is plain crops again. `FormGiants` goes row by row, so a load gives the same squares, and runs after the night's frost and before the autosave.
+- **Drawn** by `ACropVisuals` as one large model in the middle (D94). Without the model the ripe crop's shape stands in, at most 150 cm high. The farmer walks through it, like through every crop.
+
+### D65. Northern lights and rainbows have a dome of their own
+
+- `Aurora` and `Rainbow` decide when: clear winter nights from 20:00, and clear mornings from 6 to 11 after a wet day. `SkyMood` adds the real sky (no aurora before dark, no rainbow in rain) and `ASkyController` fades both over 20 seconds, because the rules jump at the hour.
+- **Drawn** on a second dome just inside the first with `M_SkyLights`, an additive material made by `-run=MoodSetup`, so `M_SkyDome` and `MPC_Sky` stay untouched. The aurora hangs in the north (-Y); the bow stands 42 degrees around the point opposite the sun, so it sinks as the sun climbs.
+- The farming camera looks down: both are mostly seen in the shoulder view. `CFG.Mood.Force 1` turns both on, but the bow stays below the horizon once the sun is above 42 degrees. For a picture: about 7:00, facing away from the sun, 20 seconds after forcing. `CFG.Mood.Report` says how strong they are.
+
+### D66. The seasons colour the grass and the leaves
+
+- `SeasonColors` gives a colour and an amount for grass and for leaves; spring is how the land was painted and changes nothing. Over a season's last four days they move to the next one's (`SeasonBlend`). The colours come from the T-074 drawings and wait for the user's verdict.
+- **In the materials** (`-run=SeasonSetup`, node "CFG Season Colour" under the snow): the green parts take the season's colour at the brightness they already have. A plain multiplication does not work, because the painted greens have almost no blue. `M_Terrain` uses the grass colour. On `M_ToonProp` only what sways in the wind turns, and material instances choose with `SeasonTint`: grass like the ground, evergreens not at all.
+- `-run=TerrainSetup` rebuilds `M_Terrain`: run SnowSetup and then SeasonSetup after it.
+- Bare winter trees and spring blossom need models of their own.
+
+### D67. The farmer's journal
+
+- **J** (or Back on a gamepad) pauses the game and opens a field notebook with five pages: backpack, calendar, village, farm book and map. Q and E or the tabs turn them, the wheel scrolls a full backpack, the D-pad or left stick picks an item in it, J or Escape closes it. It does not open over a wheel. In the editor Escape ends the play session instead.
+- **What a page says** is made by `JournalPages` when it is opened, as plain text and numbers read from the game: nothing changes in a pause, so nothing is updated. This is where the last text rules are used. The village page has all six villagers by name and work (D69, D72), each with something from that work (`JournalIcons::GetWork`). Drawn portraits were tried in six styles and turned down; pictures of the real models may take their place.
+- **Drawn** by `UJournalWidget` in the pixels of the notebook drawing, 1536 x 1024 (`JournalLayout`), and scaled to the screen. There is no widget blueprint. The widget takes no input: the controller passes it on, and the widget looks where the cursor is.
+- **Input in a pause:** the journal's actions are made in code with `bTriggerWhenPaused` and do not consume their keys, so E still turns the camera when the journal is closed. Opening clears held keys, because the pause swallows their release.
+- **Drawings** are textures named after what they show (`JournalIcons`). The sources are in `Art/Journal`, imported by `.claude/scripts/make_journal_assets.py`. A missing one shows its first letter. Seeds and preserves are one bag and one jar with the crop on top; the moon is a full moon with a shadow drawn over it.
+- **The map** is painted from the tiles when its page opens (`JournalMap`): washes, ink where the ground changes, small trees, peaks and ripples. It shows the part with the farm, the nearest village and the farmer, moved to stay on the map: farms often lie near its edge.
+- The look is the T-077 design. T-003 and T-075, with wooden frames, were turned down as childish.
 
 ### D68. Villagers walk
 
@@ -1004,6 +1087,23 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - A seedling can come up in an empty bed beside the fallen crop. So the tile wheel has "Dig up" (`EFarmAction::DigUp`) for every crop that still grows: with the hoe, for the energy and wear of tilling. The seed is lost and the field stays.
   - Digging up is never a tap or the hoe's own action, like spreading compost: a stray click must not destroy a crop. Ripe and rotten crops are harvested instead.
 
+### D75. The menu shows the land around the last save
+
+- **The save carries the picture.** `FSavedLand` holds the tiles, resources, stations, villages and bridges of the player's chunk and four chunks around it, compressed. Loading the farm never reads it, the map still comes from the seed. The menu puts it into a grid of the full map size with the rest not generated, so every saved coordinate stays valid and no world is generated.
+- **The game's own map is streamed in behind the menu** for its sky, light, fog, toon look and tile grid (`AMenuFarm`). Its generator is only started by the game mode, so it stays idle. The menu map's sun and sky go when it appears.
+- **The menu can never save.** Its world holds a piece of the farm, so `AMenuGameMode::InitGame` makes `UFarmSaveSubsystem` read-only before anything is shown, and the clock stands still.
+- **A save from before sunrise is shown a little after it** on the same morning. The game saves itself at 6:00, in the dark, and nothing could be made out. Point lights do not show under the toon look, so a lantern was no way out.
+- **The farmer** stands within six tiles of the player: at a ripe crop, else a growing one (not in the rain), else by the water, else resting (`MenuFarmRules`). The camera looks from the clear side that shows most of the farm. By the water they fish: `A_Farmer_Fish` is the idle clip with the right arm solved to hold a rod (`.claude/scripts/ue_create_farmer_fish_clip.py`), and the line follows the rod's tip. The float goes to the nearest water the camera sees over the near bank, up to 12 tiles out, and the farmer turns a little to it, with the rod still in the picture, and by water too narrow for that they rest instead (`FindSeenCast`). Plants that would cover the float are left out like those before the signpost.
+- **Nothing growing hides the signpost.** Ground cover taller than the line of sight to the planks, the lens or the farmer's legs is left out (`MenuFarmRules::GetCoverLimit`, given to the fill as a ceiling), so grass stays and reeds go.
+- **Villagers keep clear of the farmer.** One who would stand beside them or before the camera is not shown (`AVillage::SetKeptFree`). Weeds count against a view too, and are saved land like the crops.
+- **The land goes on to the horizon.** The menu draws 80 m of detailed ground. `MenuHorizon` lays a coarse sheet beyond it that repeats whatever is at the saved land's border, so a farm at the map's edge has land or sea behind it. A view with real land in it is still preferred.
+- **Cooking:** the farmer's clips and the rod are loaded by path, so their folders are in `DirectoriesToAlwaysCook`. So are `World/Materials` and `Rendering` since the first packaged run of the menu (2026-12-23): the ground, the water, the wind lines and the snow trail were missing from every packaged game.
+- **Check:** `ChillFarmGame.UI.MenuFarm`; `CFG.Menu.Continue` opens the saved farm without a mouse.
+- **Giant crops** are taller than the farmer, so no view has one in the picture before them, unless there is no other view, not even up to 14 tiles from the player.
+- **Bridges** near the player are saved whole, with whether they are repaired, and built by `ABridge` as in the game (`UBridgeSubsystem::Show`). Their signs are not among the saved stations. The farmer neither stands on their banks nor fishes under them.
+- **Without a picture** (no save, an older save, no clear view) the menu shows the placed scenes as before.
+- **New Game and Continue open `GenerationTest`.** They used to open `CFG_TestMap`, which has no generator.
+
 ### D76. Days that differ, and villagers who meet
 
 - **Why:** villagers walked the same way every day and ignored each other. What makes a village look alive is seen from afar, before any talk.
@@ -1032,6 +1132,117 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
   - Not verified, or known to be wrong: the pack is rigid on the middle spine, so in deep bends it can still stand a little off the back, the straps hang slack off the chest and shirt faces stretch flat; while running the pack's flap swings open and shows slits, as `SK_Farmer`'s does; the watering can's spout points sideways in the watering clip; the Beekeeper's and Carpenter's free hand does not reach a long tool's shaft (villagers hold no tools in the game).
   - The folders of the selectable farmers, the tools and the clips are always cooked: a soft path in C++ cooks nothing by itself.
 - **Why:** the selection screen and the save only need to hand over a struct. Closing the fingers in C++ keeps one binary asset (the AnimBP) out of the change.
+
+### D90. The menu signpost is built by script, with its own material, lettering and sounds
+
+- **Before:** the signpost was engine basic shapes with `UTextRender` names and no sound.
+- **After:** `AssetTools/menu_sign` builds everything: `make_menu_sign.py` (Blender: post, beam, four planks, rope loop, rope, knot, the four names as raised letters, and one painted atlas), `make_menu_sounds.py` (synthesised creak, knock and dull thud) and `ue_import_menu_sign.py` (into `Content/ChillFarmGame/UI/MenuSign`). Ropes are spline meshes from the beam loop, or from a hole in the plank above, to the knot on the plank below, so they stay tied in every pose. They are always straight: each one carries a plank.
+- **Material:** `M_MenuSign`, not `M_ToonProp`: the sign needs a tint, a grey and a glow per plank, unlit lettering and none of the wind, snow or see-through. The painted highlight is in the vertex colour. A toon post-process repaints every surface that has a base colour and drops its glow. The lettering therefore has none (`Look.B` = 1) and only shines, so it reads at night with or without the toon pass; wood and rope go dark with the world.
+- **Lettering:** meshes made from M PLUS Rounded 1c ExtraBold (SIL OFL, licence beside the font; the font itself is not shipped). They are English only; a plank without a letter mesh shows its `FText` in a text component.
+- **References are hard**, unlike D41's rule for art: the menu needs the sign in its first frame, and a cook takes what the class refers to without a config entry.
+- **Check:** `ChillFarmGame.UI.MenuPlank`; outside shipping, `CFG.MenuSign.Hover 0..3` and `CFG.MenuSign.Hold 1` stand in for the mouse.
+
+### D91. Bridges to repair
+
+- **Where:** `BridgePlan` looks for straight water of at most six tiles between two flat banks on one level, two tiles wide, where walking around takes more than 60 steps. At most 24 on a map and at least 40 tiles apart. It is worked out from the finished map and the seed when the world is made (`UBridgeSubsystem::BuildPlan`), so the generated map and its hash do not change.
+- **Broken at first.** A sign on either bank tells the price in wood and stone (`BridgeRepair`). Repairing opens the deck: the water blockers under it go and the navmesh is built again there.
+- **Saved** as the first tile of every repaired bridge. Roads do not use bridges yet.
+
+### D92. The mine
+
+- **A room in the same world,** 6000 units below its entrance near the farm, spawned when the farmer climbs down and gone when they climb up. No level is loaded, so nothing else has to know about the mine except what works on the land: the tile under the cursor and the worn paths ask `UMineSubsystem::IsInside` first.
+- **What is in it** follows from the seed and the day (`MineFloor`): 14 rocks, one in six with a gem, and one dig of clay. `FMineRun` counts hits and clay. The rocks of the last visit are saved. A hit costs the energy of mining on the map.
+- **The night brings the farmer up,** before the morning's autosave. A save made below stores the place on the surface.
+- **No navmesh** below, so clicking far away does not walk there; keys and holding the button do.
+
+### D93. The market
+
+- **One stall** in the first village, on free ground near its middle, for both things (`MarketStation`, `UMarketSubsystem`, rules in `MarketDay`).
+- **Rent** by the day or the week (`StallRent`). While it is rented the shipping bin brings 15% more; there is no second place to sell.
+- **Auction** on every seventh day: one lot, one other bidder, whose limit is 100 to 150% of what the lot sells for, starting at 75%. So nothing is won to sell it again, and money is only taken on a win. `AuctionBid` sets the steps.
+- **Saved:** the last rented day, today's bids and where the stall stands. It and the mine's entrance are looked for once and then kept, like the henhouse's lot.
+
+### D94. The crops have models
+
+- **Which:** `CropBook` names a model for every stage (`SM_Seeds`, `SM_<Crop>_Sprout`, `SM_<Crop>_Young`, `SM_<Crop>`) and a giant one for the four crops that can be (`UCropType::GiantModel`). They are drawn at their real size with their own material. How they are made and imported: `Docs/AssetPipeline.md`, Crops.
+- **Without the import** the engine shapes stand in as before. `ACropVisuals` looks for each model once, so models imported while a game runs show up in the next one. The cook includes the folder by name, because only code mentions it.
+- **Giants** stand 1.9 to 2.5 m high, more than the 150 cm the stand-in is kept to, so they can hide the field behind them from the farming camera. They are shrunk only as far as needed to stay within their nine fields.
+- **Wind:** `M_ToonProp` already bends plants by the wind, so all a crop needs is its `WindResponse`: 1 for wheat, 0.7 for corn, little for staked and heavy plants. Seeds and giants do not move. The values are chosen by hand and have not been seen in the game. Crops stop moving at `ResourceSwayDistance`, because the farming camera zooms out past the grass's distance.
+
+### D95. Lamp posts and calendar dates
+
+- **Lamp post:** a placed thing from the workbench (10 wood, 5 stone). `LampRules` takes the brighter of its own clock (on by 19:00, out at 7:00) and how dark the sky is, because winter is dark before six. Nothing is saved.
+- **Lighting it:** `APlaceableVisuals` ticks four times a second and sets the lamps' lights. A lit lantern wears `M_MoodGlow`, because the toon bands darken any other colour at night. `CFG.Lights.Scale` tries other strengths. `M_PP_Toon` draws the warm light a surface gets beyond what sun, moon and sky can give as two flat pools, so lamps, campfires and the mine's lamps show at night (`SkyShader::ToonCode`; run SkySetup after changing it). It uses the default sun path, not the one in the sky's look asset.
+- **Dates:** the HUD, the morning summary, the bed, closed shops and orders say "Spring 5, Year 1" (`DateText`) instead of a day number.
+
+### D96. The farm's things have models
+
+- **Which:** `FarmModels` finds `SM_<Name>` by name in `World/Farm` (the small things, `Docs/AssetPipeline.md`), `World/Structures`, `World/Props` and `World/Trees`. `PlaceableShapes` builds placed things from them, `AFarmStation::BuildLook` the stations and `ABridge` the bridges.
+- **Without a model** the engine shapes stand in as before, one thing at a time.
+- **Sizes:** buildings stand at the full size of their models, next to a farmer of 1.9 m. `FarmStations::GetLotSize` gives each kind its tiles (bed 1x2, stall and henhouse 3x2, mine entrance 3x3, barn 5x4) and `StationLot` places them; the actor stands on the middle of the front row. Reach counts from the nearest side of the lot. The village's stall and noticeboard keep the footprint their village gave them (D96 only changes their model's scale); the board is at 85%, because its roof would reach into where villagers walk.
+- **Places:** `UStationPlaces` keeps the lots of the small stations and the save holds them, so clearing a tree never moves a station; the henhouse, barn and mine keep their own. Every lot that was chosen before is reserved before a new one is looked for. On a changed map (D44) they are kept as well, and the game mode looks for another place only where the ground no longer allows it.
+- **Room between them:** `FStationLots` knows the lots of all stations, the saved ones too. Two big ones keep a free tile between them, because roofs reach over the edge of a lot, and nothing stands on the tile in front of a station. This holds when a place is chosen; a saved place is kept as it is. When nothing near has that much room, a tighter spot is taken. The mine is looked for up to 24 tiles away, from a point inside the map.
+- **Trees near villages:** `VillageGround::GetClearing` keeps trees three tiles away from every village building, so no crown hides the stall or the noticeboard. `SpawnStations` does the same around the farm's big stations. Felled trees do not grow back there (`UResourceSubsystem::IsTreeless`). Bushes, rocks and what the farmer planted stay.
+- **Older farms:** the first load gives the stations their full size where they stood, and trees behind them make way. One without room there moves and gives its old tile back: in the usual row the stall moves one tile away from the bed, and the bank makes way for it. After that nothing moves again. A saved farmer who stood on what is now a station's lot continues on the nearest open tile, and so does a farmer who buys the barn while standing on its ground.
+- **Colours:** the generated textures were brighter than everything else, so `AssetTools/tools/mute_textures.py` tones them down to the palette of the handmade things (the mine's bluish stone, which moonlight turned pure blue, becomes grey) and `ue_import_muted_textures.py` imports them. `ue_import_props.py` brings the bright ones back, so run both again after it.
+- **Parts that change** are models of their own: a fence post and one rail per joined side, the lantern that glows, the flame that shows only while the fire burns, a bridge's sound and broken planks. A fruit tree is the wild apple tree at the size of its age, with engine spheres for its fruit. It is drawn as an instance, because only instances take the season's colours.
+- **Cost:** the folders are cooked by name, because only code mentions them. The animals, the villagers' houses and the walls of the mine are still simple shapes.
+
+### D106. The same seed gives the same land in the editor and the packaged game
+
+- **Before:** seed 5 at 2048 x 2048 had 255559 resources in the editor and 255561 in the packaged game. The map hashes differed, so a save from one was migrated (D44) in the other.
+- **Cause:** float rounding, from the first pass on. The Terrain pass already gave other height, moisture and detail fields; the Biomes pass was the first to turn that into other tiles. Unreal compiles a project's module with exact float maths (`/fp:precise`) for the editor and with fast maths (`/fp:fast`) for the game. `FMath::PerlinNoise2D` sits in the engine's prebuilt Core, and a hash of a million of its values differs between the two as well.
+- **After:**
+  - `ChillFarmGame.Build.cs` sets `FPSemantics` to `Precise` for every target.
+  - Generation uses `TileNoise::Perlin2D`, compiled in this module, and never the engine's noise. It gives the engine's editor values bit for bit (`ChillFarmGame.World.TileNoise`). It reads its gradients off the engine's noise once and rounds them to whole numbers, so the small differences between builds drop out.
+  - Maps made in the editor stayed as they were. Maps made by the packaged game changed slightly (`WorldVersion` 4), and their saves are carried over by D44.
+- **Rules for new passes:** use `TileNoise` and never `FMath::PerlinNoise2D`. Drawing (`TileTerrain`, `WorldFill`) may use the engine's, as it decides nothing a save depends on.
+- **Not covered:** `FMath::Sin` and the like come from the C runtime, which may round differently on another processor. The migration is there for that.
+- **Check:** run both builds with `-CFGPassHashes` and compare the `Pass hash` lines. They hold a hash of the tiles, fields and resources after every pass, so the first line that differs names the pass.
+
+### D120. Wild animals are worked out, not saved
+
+The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the code is in `Source/ChillFarmGame/Wildlife/`.
+
+- The map is cut into cells of 32 tiles. A species has a territory in a cell or not, for good (world seed, cell, species). In a territory the day decides where the group lives (a tile that suits the species), how many it counts and whether it is there at all (absent 15% of days). Through the day it moves on every 1.5 to 3.5 clock hours to a place it can walk or swim to.
+- Nothing is saved: the same seed, map, day and hour give the same groups (`FaunaPlaces`). What a group does once the farmer is near is simulated live and is not reproduced.
+
+### D121. A species is an entry in a table
+
+`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the placeholder's parts. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
+
+### D122. Behaviour is a pure simulation over the tiles
+
+- `FFaunaGroupSim` knows the tile grid, what people have put on it, and the farmer's position and pace. No actor, mesh, navmesh or AI controller.
+- Its own passability (`FaunaGround`): ramps yes, cliffs no, no corner cutting, never farmland, trees, rocks, buildings or fences. Water only for swimmers, on one level.
+- A walker is noticed (head up), then fled from; a running farmer is fled from further off, one standing still can come closer. Deer, rabbits and foxes are faster than the farmer sprints (960 cm/s), so they cannot be run down. The alarm passes through a group: each member reacts after its own delay.
+- Ways out come from a bounded search over the tiles around the animal; a cornered one freezes.
+- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals move beside a tree or rock and ducks to the bank.
+
+### D123. Only what is near exists, and never appears in view
+
+`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' shapes one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
+
+### D124. The shapes are placeholders
+
+Engine spheres, cylinders and cones with shared materials, no collision, so nothing blocks the farmer or takes a tap. Heads turn down to feed and up on alert, legs swing, wings unfold. The small ones are drawn larger than life (`DrawScale`: rabbit 1.7, frog 2.2), since at true size they are a few pixels from the game's camera. Models come after the concept sheets are approved.
+
+### D125. It starts itself
+
+A tickable world subsystem in game and play-in-editor worlds, idle until there is a map, a world seed and the farmer. No game mode, save or generation file changed.
+
+### D126. Regions are told apart by biome and height only
+
+Which region a tile is in is not kept after generation. Animals therefore go by the tile's biome and level: the badlands (desert) have rabbits and foxes, the mountain heights deer and foxes, and the autumn hills look like meadow to them, since both are plains and forest.
+
+### D127. What it costs
+
+Measured 2026-12-24 in an editor `-game` run at 1920x1080 off screen, not a packaged build, while other sessions ran games and builds on the same PC. `CFG.Wildlife.Perf 8 14`: 14 rounds without and with animals in turn, 36 of them held, 7 in view on average.
+
+- The subsystem's tick: 0.14 ms on average, 2.9 ms at worst.
+- Game thread: 0.2 ms more on average.
+- GPU and render thread, which limit the frame here: the median round was 1 ms dearer with animals, but single rounds ranged from 15 ms cheaper to 14 ms dearer with the load from others. So the cost is small, but how small is not settled: measure again on an idle PC, with more of them in view.
+- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 17 to 22 ms in these runs.
 
 ## 5. What I deliberately did not change
 
@@ -1073,7 +1284,7 @@ Ordered so each step is visible and testable on its own, and nothing already wor
 
 1. **Cliffs and slopes.** Replaced by the smooth terrain (D38), which rounds banks, slopes and type borders; the pieces below remain for `CFG.Terrain.Smooth 0`. First versions done (D12, D14): stretched walls per edge, corner-based slopes mixed in by noise. Missing: outer and inner corner meshes (D14 says what they must look like). Still to evaluate for the final look: Evaluate the dual grid: the visual grid is offset by half a tile and each visual tile reads its four corners (marching squares), which needs about six shapes instead of the current 8-neighbour piece set and handles both surface transitions and cliffs. The neighbour mask must also treat a same-type neighbour at another level as different.
 2. **Ramps and reachability.** Done (D13, D14): slopes join much of the land, and the Ramps pass joins every remaining terrace to the rest of its island. Once roads exist, start the flood fill from the road instead of the largest area.
-3. **Water and valleys.** First version done (D17): base level 2, lakes in basins at any height, rivers downhill one level below their banks. Each body of water is now level with its shore or one level below it (D31). Still to do: valleys and canyons as their own feature (carved below the base, not only around rivers), and bridges.
+3. **Water and valleys.** First version done (D17): base level 2, lakes in basins at any height, rivers downhill one level below their banks. Each body of water is now level with its shore or one level below it (D31). Still to do: valleys and canyons as their own feature (carved below the base, not only around rivers). Bridges to repair are in (D91).
    - **Water look (Trello card "Stylised water"; steps 1 to 3 done, D30).** Flat and calm like the ground, with the character drawn on: outlines and slow motion, no realistic waves or reflections.
      1. **Bank distance per water tile.** Done (D30), kept at the tile's four corners rather than once per tile, so the field is smooth and has no seams, plus the tile's land neighbours for exact foam. While building a water chunk, find the distance to the nearest non-water tile (in tiles, capped at about 4; read past the chunk border from the grid) and hand it to the instance as per-instance custom data (`NumCustomDataFloats`). Water instances get their own components so other tiles carry no extra data. No change to `FTileData`.
      2. **`M_Water` material, opaque.** Two-tone colour with a hard step: shallow turquoise near banks, deep teal in the middle, from the bank distance. Opaque, not translucent, so the toon post-process (which reads the surface normal of opaque surfaces) bands and hazes it like everything else, and it stays cheap. Effects use world position, so they run across tile borders without repeating. `MI_Water` becomes an instance of it.
