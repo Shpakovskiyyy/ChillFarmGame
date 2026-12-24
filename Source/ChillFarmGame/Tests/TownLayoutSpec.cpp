@@ -156,6 +156,19 @@ namespace TownLayoutSpecPrivate
 			Same.Facing = Building.Facing;
 			if (VillagePosts::GetDoorTile(Same) != Building.Door) OutWhy = TEXT("a door not in front of its building at ") + ToTestString(Building.Door);
 		}
+		// No two buildings touch: there is a way between any two.
+		for (const auto& First : InPlan.Buildings)
+		{
+			for (const auto& Second : InPlan.Buildings)
+			{
+				if (&First == &Second) continue;
+				if (First.NW.X <= Second.GetMax().X + 1 && Second.NW.X <= First.GetMax().X + 1
+					&& First.NW.Y <= Second.GetMax().Y + 1 && Second.NW.Y <= First.GetMax().Y + 1)
+				{
+					OutWhy = TEXT("two buildings touching at ") + ToTestString(First.NW);
+				}
+			}
+		}
 		return OutWhy.IsEmpty();
 	}
 
@@ -224,6 +237,32 @@ void FTownLayoutSpec::Define()
 				TestTrue(TEXT("Keeps its promises"), CheckPlan(Grid, Plan, Input, Why));
 				if (!Why.IsEmpty()) AddError(FString::Printf(TEXT("seed %d: %s"), Seed, *Why));
 			}
+		});
+
+		It("builds houses bigger where there is room, without moving a door or losing a building", [this]()
+		{
+			const auto Grid = MakeTownMeadow();
+			FTownSettings Small;
+			Small.MaxHouseSide = Small.MinHouseSide;
+			TSet<int32> Sides;
+			for (int32 Seed = 1; Seed <= Seeds; ++Seed)
+			{
+				const auto Input = MakeInput(Seed);
+				const auto Least = TownLayout::Build(Grid, Input, Small);
+				const auto Mixed = TownLayout::Build(Grid, Input, {});
+				TestTrue(TEXT("The same streets"), Mixed.StreetTiles == Least.StreetTiles);
+				if (!TestTrue(TEXT("The same buildings"), Mixed.Buildings.Num() == Least.Buildings.Num())) continue;
+				for (int32 At = 0; At < Mixed.Buildings.Num(); ++At)
+				{
+					const auto& Building = Mixed.Buildings[At];
+					TestTrue(TEXT("The same door"), Building.Door == Least.Buildings[At].Door);
+					if (Building.Kind != ETownBuildingKind::House) continue;
+					TestTrue(TEXT("Square"), Building.Size.X == Building.Size.Y);
+					TestTrue(TEXT("The smallest without room to grow"), Least.Buildings[At].Size.X == Small.MinHouseSide);
+					Sides.Add(Building.Size.X);
+				}
+			}
+			TestTrue(TEXT("Three sizes"), Sides.Num() == 3 && Sides.Contains(6) && Sides.Contains(7) && Sides.Contains(8));
 		});
 
 		It("builds as many as the setting says", [this]()

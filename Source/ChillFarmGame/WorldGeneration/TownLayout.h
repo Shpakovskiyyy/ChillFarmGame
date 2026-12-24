@@ -50,7 +50,7 @@ struct CHILLFARMGAME_API FTownBuilding
 	// have none of their own: it is a tile they are used from.
 	FIntPoint Door = FIntPoint::ZeroValue;
 
-	// Which of a kind's looks. Houses come in two sizes: house and lodge.
+	// Which of a kind's looks. For a house, how many tiles a side it is over the smallest one.
 	uint8 Variant = 0;
 
 	FIntPoint GetMax() const { return NW + Size - FIntPoint(1, 1); }
@@ -110,8 +110,10 @@ struct FTownSettings
 	// Nothing of the town is further than this from the middle of its square, in tiles.
 	int32 Radius = 64;
 
-	// A house's plot, tiles a side; a lodge's is one more. Big enough for a room inside.
-	int32 HouseSide = 6;
+	// A house's plot, tiles a side. Every house is placed at the smallest, which is big enough for a room inside,
+	// and built bigger, up to the largest, where the ground round it has room.
+	int32 MinHouseSide = 6;
+	int32 MaxHouseSide = 8;
 };
 
 struct FTownInput
@@ -137,10 +139,9 @@ namespace TownLayout
 {
 	inline constexpr uint32 LayoutSalt = 0x544F574Eu;
 
-	inline constexpr int32 HouseSizes = 2;
-
 	// Width across the front and depth behind it, in tiles: the meshes in World/Structures scaled up to their
-	// doors. InVariant and InHouseSide matter for houses only.
+	// doors. InVariant and InHouseSide, the smallest house's side, matter
+	// for houses only.
 	CHILLFARMGAME_API FIntPoint FootprintOf(ETownBuildingKind InKind, int32 InVariant = 0, int32 InHouseSide = 6);
 
 	// The lots to build with walls, in the order they are placed, for a town of InCount buildings.

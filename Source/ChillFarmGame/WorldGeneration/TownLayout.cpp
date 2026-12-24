@@ -53,10 +53,10 @@ namespace TownLayout
 		};
 		static_assert(UE_ARRAY_COUNT(KindShapes) == static_cast<int32>(ETownBuildingKind::Num), "A kind has no shape");
 
-		// Houses are the farmhouse, a few of them the lodge, which is a tile bigger.
-		constexpr float LodgeShare = 0.2f;
-		constexpr int32 MinHouseSide = 3;
-		constexpr int32 MaxHouseSide = 10;
+		// The sides a house may be set to have.
+		constexpr int32 LeastHouseSide = 3;
+		constexpr int32 MostHouseSide = 10;
+		constexpr uint32 HouseSizeSalt = 0x53495A45u;
 
 		// The order buildings with walls are added as a town gets bigger. Past its end every one is a house.
 		constexpr ETownBuildingKind ShoppingOrder[] =
@@ -140,6 +140,16 @@ namespace TownLayout
 			return static_cast<float>((Value ^ (Value >> 15)) & 0xFFFFFF) / 16777216.f;
 		}
 
+		// Where a footprint of InSize lies with its door at InDoor, InOut leading from the street to it: the inverse
+		// of VillagePosts::GetDoorTile.
+		FIntPoint NorthWestBehind(const FIntPoint& InDoor, const FIntPoint& InOut, const FIntPoint& InSize)
+		{
+			if (InOut.Y > 0) return FIntPoint(InDoor.X - InSize.X / 2, InDoor.Y + 1);
+			if (InOut.Y < 0) return FIntPoint(InDoor.X - InSize.X / 2, InDoor.Y - InSize.Y);
+			if (InOut.X > 0) return FIntPoint(InDoor.X + 1, InDoor.Y - InSize.Y / 2);
+			return FIntPoint(InDoor.X - InSize.X, InDoor.Y - InSize.Y / 2);
+		}
+
 		// The street tile a building was laid out from and the way from it to the building. Nothing of the
 		// kind for what stands on the square.
 		struct FFront
@@ -195,7 +205,8 @@ namespace TownLayout
 				, Input(InInput)
 				, Count(FMath::Clamp(InSettings.BuildingCount, 0, MaxBuildingCount))
 				, Radius(FMath::Clamp(InSettings.Radius, MinTownRadius, MaxTownRadius))
-				, HouseSide(FMath::Clamp(InSettings.HouseSide, MinHouseSide, MaxHouseSide))
+				, MinHouseSide(FMath::Clamp(InSettings.MinHouseSide, LeastHouseSide, MostHouseSide))
+				, MaxHouseSide(FMath::Clamp(InSettings.MaxHouseSide, MinHouseSide, MostHouseSide))
 				, Salt(LayoutSalt ^ static_cast<uint32>(InInput.Seed))
 				, Stream(static_cast<int32>(Salt))
 				, Origin(InInput.Centre - FIntPoint(Radius + SquareSearch, Radius + SquareSearch))
@@ -261,8 +272,12 @@ namespace TownLayout
 			void PlaceWellAndBoard();
 			void PlaceBuildings(TArray<ETownBuildingKind>& InOutWanted);
 			bool PlaceStall(ETownBuildingKind InKind);
-			bool PlaceOnFrontage(ETownBuildingKind InKind, int32 InVariant);
+			bool PlaceOnFrontage(ETownBuildingKind InKind);
 			void TrimStreets();
+			void GrowHouses();
+			// Whether a house may take the bigger footprint: its new ground free and level with it, and still a tile
+			// clear of every other building.
+			bool CanGrow(const FTownBuilding& InFrom, const FTownBuilding& InTo) const;
 			void PlaceGardens();
 			FTownPlan Collect() const;
 
@@ -285,7 +300,8 @@ namespace TownLayout
 			const FTownInput& Input;
 			const int32 Count;
 			const int32 Radius;
-			const int32 HouseSide;
+			const int32 MinHouseSide;
+			const int32 MaxHouseSide;
 			const uint32 Salt;
 			FRandomStream Stream;
 			const FIntPoint Origin;
@@ -870,9 +886,9 @@ namespace TownLayout
 			return true;
 		}
 
-		bool FTownBuilder::PlaceOnFrontage(ETownBuildingKind InKind, int32 InVariant)
+		bool FTownBuilder::PlaceOnFrontage(ETownBuildingKind InKind)
 		{
-			const auto Shape = FootprintOf(InKind, InVariant, HouseSide);
+			const auto Shape = FootprintOf(InKind, 0, MinHouseSide);
 			const auto Zone = KindShapes[static_cast<int32>(InKind)].Zone;
 			const uint32 KindSalt = Salt ^ (static_cast<uint32>(InKind) * 0x9E3779B9u);
 			FCandidate Best;
@@ -898,11 +914,7 @@ namespace TownLayout
 						Building.Facing = Out.Y > 0 ? ETileDirection::North : Out.Y < 0 ? ETileDirection::South
 							: Out.X > 0 ? ETileDirection::West : ETileDirection::East;
 						Building.Size = Out.X == 0 ? Shape : FIntPoint(Shape.Y, Shape.X);
-						// The inverse of VillagePosts::GetDoorTile.
-						Building.NW = Out.Y > 0 ? FIntPoint(Door.X - Building.Size.X / 2, Door.Y + 1)
-							: Out.Y < 0 ? FIntPoint(Door.X - Building.Size.X / 2, Door.Y - Building.Size.Y)
-							: Out.X > 0 ? FIntPoint(Door.X + 1, Door.Y - Building.Size.Y / 2)
-							: FIntPoint(Door.X - Building.Size.X, Door.Y - Building.Size.Y / 2);
+						Building.NW = NorthWestBehind(Door, Out, Building.Size);
 
 						const float FromCentre = Dist(Door, Centre);
 						float Score = FromCentre;
@@ -944,7 +956,6 @@ namespace TownLayout
 			}
 			if (Best.Score == MAX_flt) return false;
 
-			Best.Building.Variant = static_cast<uint8>(InVariant);
 			Claim(Best.Building);
 			Fronts.Add({ Best.Frontage, Best.Out });
 			// On the square a stall could still be set down on the tile the building faces.
@@ -957,27 +968,17 @@ namespace TownLayout
 		void FTownBuilder::PlaceBuildings(TArray<ETownBuildingKind>& InOutWanted)
 		{
 			TArray<ETownBuildingKind> Left;
-			// Sizes that found no room this round, by kind and variant.
-			TSet<int32> Hopeless;
-			const auto Try = [this, &Hopeless](ETownBuildingKind InKind, int32 InVariant)
-			{
-				const int32 Key = static_cast<int32>(InKind) * HouseSizes + InVariant;
-				if (Hopeless.Contains(Key)) return false;
-				const auto bStall = KindShapes[static_cast<int32>(InKind)].Zone == ETownZone::Stall;
-				if ((bStall && PlaceStall(InKind)) || PlaceOnFrontage(InKind, InVariant)) return true;
-				Hopeless.Add(Key);
-				return false;
-			};
+			// Kinds that found no room this round.
+			TSet<ETownBuildingKind> Hopeless;
 			for (const auto Kind : InOutWanted)
 			{
-				int32 Variant = 0;
-				if (Kind == ETownBuildingKind::House)
+				if (!Hopeless.Contains(Kind))
 				{
-					const float Draw = Stream.FRand();
-					Variant = Draw < 1.f - LodgeShare ? 0 : 1;
+					const auto bStall = KindShapes[static_cast<int32>(Kind)].Zone == ETownZone::Stall;
+					if ((bStall && PlaceStall(Kind)) || PlaceOnFrontage(Kind)) continue;
+					Hopeless.Add(Kind);
 				}
-				// A house with no room for its size is built smaller.
-				if (!Try(Kind, Variant) && !(Variant > 0 && Try(Kind, 0))) Left.Add(Kind);
+				Left.Add(Kind);
 			}
 			InOutWanted = MoveTemp(Left);
 		}
@@ -1062,6 +1063,55 @@ namespace TownLayout
 			for (const auto& Building : Buildings)
 			{
 				if (InWindow(Building.Door) && UseAt(Building.Door) == ETownUse::Free) SetUse(Building.Door, ETownUse::Path);
+			}
+		}
+
+		bool FTownBuilder::CanGrow(const FTownBuilding& InFrom, const FTownBuilding& InTo) const
+		{
+			const int32 Level = Grid.GetTile(InFrom.NW).Height;
+			for (int32 Y = InTo.NW.Y - 1; Y <= InTo.GetMax().Y + 1; ++Y)
+			{
+				for (int32 X = InTo.NW.X - 1; X <= InTo.GetMax().X + 1; ++X)
+				{
+					const auto Tile = FIntPoint(X, Y);
+					if (InFrom.Contains(Tile)) continue;
+					if (InTo.Contains(Tile))
+					{
+						if (!IsBareAt(Tile, Level)) return false;
+					}
+					else if (InWindow(Tile) && UseAt(Tile) == ETownUse::Building) return false;
+				}
+			}
+			return true;
+		}
+
+		// After the streets are cut to length, so that their ground counts as free, and before the gardens, which
+		// take what is left behind. The door stays where it is.
+		void FTownBuilder::GrowHouses()
+		{
+			for (int32 Which = 0; Which < Buildings.Num(); ++Which)
+			{
+				auto& Building = Buildings[Which];
+				if (Building.Kind != ETownBuildingKind::House) continue;
+
+				// The size it would like, so that open ground does not make every house the largest.
+				const int32 Sizes = MaxHouseSide - MinHouseSide + 1;
+				const int32 Wanted = FMath::FloorToInt32(Hash01(Building.Door, Salt ^ HouseSizeSalt) * Sizes);
+				for (int32 Extra = Wanted; Extra > 0; --Extra)
+				{
+					auto Bigger = Building;
+					Bigger.Size = FootprintOf(Building.Kind, Extra, MinHouseSide);
+					Bigger.NW = NorthWestBehind(Building.Door, Fronts[Which].Out, Bigger.Size);
+					Bigger.Variant = static_cast<uint8>(Extra);
+					if (!CanGrow(Building, Bigger)) continue;
+
+					Building = Bigger;
+					for (int32 Y = Building.NW.Y; Y <= Building.GetMax().Y; ++Y)
+					{
+						for (int32 X = Building.NW.X; X <= Building.GetMax().X; ++X) SetUse(FIntPoint(X, Y), ETownUse::Building);
+					}
+					break;
+				}
 			}
 		}
 
@@ -1172,6 +1222,7 @@ namespace TownLayout
 				PlaceBuildings(Wanted);
 			}
 			TrimStreets();
+			GrowHouses();
 			PlaceGardens();
 			return Collect();
 		}
@@ -1181,7 +1232,7 @@ namespace TownLayout
 	{
 		if (InKind == ETownBuildingKind::House)
 		{
-			const int32 Side = InHouseSide + FMath::Clamp(InVariant, 0, HouseSizes - 1);
+			const int32 Side = InHouseSide + FMath::Max(InVariant, 0);
 			return FIntPoint(Side, Side);
 		}
 		const auto& Shape = KindShapes[static_cast<int32>(InKind)];

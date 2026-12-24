@@ -91,12 +91,7 @@ namespace TownPicturePrivate
 			case ETownBuildingKind::Clinic: return FColor(120, 176, 168);
 			case ETownBuildingKind::Barn: return FColor(132, 52, 40);
 			case ETownBuildingKind::Henhouse: return FColor(170, 116, 74);
-			default:
-			{
-				// House and lodge: the farmhouse's red roof and the lodge's green one.
-				const FColor Houses[] = { FColor(176, 80, 54), FColor(78, 104, 52) };
-				return Houses[InBuilding.Variant % UE_ARRAY_COUNT(Houses)];
-			}
+			default: return FColor(176, 80, 54);
 		}
 	}
 
@@ -303,16 +298,13 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 				Seed, Count, Other.CountBuildings(), OtherLost, OtherStreetless));
 		}
 
-		// What houses big enough to walk straight into would take, to decide on: not the settings the town uses.
-		for (const int32 Side : { 7, 8 })
+		TMap<int32, int32> Houses;
+		for (const auto& Building : Plan.Buildings)
 		{
-			FTownSettings Roomy;
-			Roomy.HouseSide = Side;
-			const auto Large = TownLayout::Build(Grid, Input, Roomy);
-			Line(FString::Printf(TEXT("seed %d: houses %d x %d, asked %d, built %d, %d doors lost, %d with no street"), Seed, Side,
-				Side, Roomy.BuildingCount, Large.CountBuildings(), CountLostDoors(Grid, Large, Input.Farm, Reach),
-				TownTestMaps::CountStreetless(Grid, Large)));
+			if (Building.Kind == ETownBuildingKind::House) ++Houses.FindOrAdd(Building.Size.X);
 		}
+		Line(FString::Printf(TEXT("seed %d: houses of 6, 7 and 8 tiles: %d, %d, %d"), Seed, Houses.FindRef(6), Houses.FindRef(7),
+			Houses.FindRef(8)));
 
 		// The farm road as wiring would lay it: to the main street's end instead of the village's middle.
 		Context.Villages = { Plan.Entry };
