@@ -16,6 +16,7 @@ namespace FarmerTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Fertilize, "Ability.Farm.Fertilize", "Working compost into a field");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_DigUp, "Ability.Farm.DigUp", "Digging up a crop");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_Pick, "Ability.Farm.Pick", "Picking berries, herbs and mushrooms");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Farm_ClearPests, "Ability.Farm.ClearPests", "Picking pests off a crop");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Energy, "Data.Energy", "Energy an effect adds, filled in by code");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_MoveSpeed, "Data.MoveSpeed", "Walking speed factor of an effect, filled in by code");
 }

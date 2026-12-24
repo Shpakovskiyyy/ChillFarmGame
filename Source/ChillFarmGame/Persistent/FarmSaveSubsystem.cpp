@@ -1,6 +1,9 @@
 #include "FarmSaveSubsystem.h"
 
 #include "AnimalSubsystem.h"
+#include "BridgeSubsystem.h"
+#include "MarketSubsystem.h"
+#include "MineSubsystem.h"
 #include "CropSubsystem.h"
 #include "CropType.h"
 #include "DayCycleSubsystem.h"
@@ -11,6 +14,7 @@
 #include "PlaceableSubsystem.h"
 #include "ResourceSubsystem.h"
 #include "ShippingSubsystem.h"
+#include "StationPlaces.h"
 #include "FarmSaveGame.h"
 #include "FarmSaveMigration.h"
 #include "SavedLand.h"
@@ -278,6 +282,10 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 
 	if (const auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr) OutSave.Yard = Animals->GetYard();
 	if (const auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) OutSave.Village = Village->GetLife();
+	if (const auto* Bridges = GetWorld() ? GetWorld()->GetSubsystem<UBridgeSubsystem>() : nullptr) OutSave.RepairedBridges = Bridges->GetRepaired();
+	if (const auto* Mine = GetWorld() ? GetWorld()->GetSubsystem<UMineSubsystem>() : nullptr) OutSave.Mine = Mine->GetSaved();
+	if (const auto* Market = GetWorld() ? GetWorld()->GetSubsystem<UMarketSubsystem>() : nullptr) OutSave.Market = Market->GetMarket();
+	if (const auto* Places = GetWorld() ? GetWorld()->GetSubsystem<UStationPlaces>() : nullptr) OutSave.Stations = Places->GetAll();
 	OutSave.Wild = FSavedWild();
 	if (const auto* WildWorld = Wild.Get()) WildWorld->CaptureTo(OutSave.Wild);
 
@@ -435,14 +443,33 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 
 	// Also on a changed map: friends are not tied to a place.
 	if (auto* Village = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr) Village->Restore(InSave.Village);
+	// Before the player appears, who may have saved on one.
+	if (auto* Bridges = GetWorld() ? GetWorld()->GetSubsystem<UBridgeSubsystem>() : nullptr) Bridges->Restore(InSave.RepairedBridges);
+	if (auto* Mine = GetWorld() ? GetWorld()->GetSubsystem<UMineSubsystem>() : nullptr)
+	{
+		// Kept on a changed map too: the game mode checks the ground, as for every station.
+		auto Saved = InSave.Mine;
+		const auto Standing = Mine->GetSaved().Entrance;
+		if (Standing != FIntPoint::NoneValue) Saved.Entrance = Standing;
+		Mine->Restore(Saved);
+	}
+	if (auto* Market = GetWorld() ? GetWorld()->GetSubsystem<UMarketSubsystem>() : nullptr)
+	{
+		auto Saved = InSave.Market;
+		if (!bSameMap) Saved.Tile = FIntPoint::NoneValue;
+		Market->Restore(Saved);
+	}
+	auto* Places = GetWorld() ? GetWorld()->GetSubsystem<UStationPlaces>() : nullptr;
+	if (Places) Places->Restore(InSave.Stations);
 
 	if (auto* Animals = GetWorld() ? GetWorld()->GetSubsystem<UAnimalSubsystem>() : nullptr)
 	{
 		auto Yard = InSave.Yard;
-		// The henhouse that stands now (a load in the middle of play) stays where it is. At the start of play the
-		// game mode builds it at the saved place, or finds another when the ground there does not allow it any more.
-		const auto Standing = Animals->GetYard().HouseTile;
-		if (Standing != FIntPoint::NoneValue) Yard.HouseTile = Standing;
+		// The henhouse and barn that stand now (a load in the middle of play) stay where they are. At the start of play
+		// the game mode builds them at the saved places, or finds others when the ground does not allow it any more.
+		const auto& Standing = Animals->GetYard();
+		if (Standing.HouseTile != FIntPoint::NoneValue) Yard.HouseTile = Standing.HouseTile;
+		if (Standing.BarnTile != FIntPoint::NoneValue) Yard.BarnTile = Standing.BarnTile;
 		Animals->Restore(Yard);
 	}
 
@@ -485,7 +512,23 @@ void UFarmSaveSubsystem::CaptureLand(const FVector& InPlayer, UFarmSaveGame& Out
 	{
 		// The village puts up its own.
 		if (Cast<AVillage>(It->GetOwner()) || !Land.Contains(Grid.GetLayout().WorldToTile(It->GetActorLocation()))) continue;
-		Land.Stations.Add({ It->GetKind(), It->GetActorTransform() });
+		const auto Kind = It->GetKind();
+		// A bridge puts up its own signs.
+		if (Kind == EFarmStationKind::Bridge) continue;
+		// Down in the mine, under the land.
+		if (Kind == EFarmStationKind::MineLadder || Kind == EFarmStationKind::MineRock || Kind == EFarmStationKind::MineClay) continue;
+		Land.Stations.Add({ Kind, It->GetActorTransform() });
+	}
+
+	if (const auto* BridgeWorld = World->GetSubsystem<UBridgeSubsystem>())
+	{
+		const auto& Sites = BridgeWorld->GetBridges();
+		for (int32 Index = 0; Index < Sites.Num(); ++Index)
+		{
+			const auto& Site = Sites[Index];
+			const auto bCut = Site.GetBankTiles().ContainsByPredicate([&Land](const FIntPoint& InTile) { return !Land.Contains(InTile); });
+			if (!bCut) Land.Bridges.Add({ Site.First, Site.Along, Site.Length, BridgeWorld->IsRepaired(Index) });
+		}
 	}
 
 	const auto* VillageWorld = Villages.Get();
@@ -588,8 +631,9 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 	if (const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr)
 	{
 		Save->bHasPlayer = true;
-		Save->PlayerTransform = Pawn->GetActorTransform();
-		CaptureLand(Pawn->GetActorLocation(), *Save);
+		const auto* Mine = GetWorld()->GetSubsystem<UMineSubsystem>();
+		Save->PlayerTransform = Mine ? Mine->GetSurfaceTransform(*Pawn) : Pawn->GetActorTransform();
+		CaptureLand(Save->PlayerTransform.GetLocation(), *Save);
 	}
 	if (const auto* Farmer = Controller ? Controller->FindComponentByClass<UFarmerComponent>() : nullptr)
 	{

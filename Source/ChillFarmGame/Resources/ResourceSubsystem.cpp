@@ -159,4 +159,5 @@ void UResourceSubsystem::HandleWorldReset()
 	RemoveAll();
 	// The tiles come from the village plan again once the new map is laid out.
 	KeepClear.Reset();
+	Treeless.Reset();
 }

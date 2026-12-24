@@ -1,5 +1,6 @@
 #include "PlaceableShapes.h"
 
+#include "FarmModels.h"
 #include "FenceShape.h"
 #include "PlaceableType.h"
 
@@ -42,6 +43,109 @@ namespace PlaceableShapesPrivate
 		}
 	}
 
+	const TPair<uint8, FVector> SideDirections[] = {
+		{ FenceShape::MaskBitNorth, FVector(0.0, -1.0, 0.0) }, { FenceShape::MaskBitEast, FVector(1.0, 0.0, 0.0) },
+		{ FenceShape::MaskBitSouth, FVector(0.0, 1.0, 0.0) }, { FenceShape::MaskBitWest, FVector(-1.0, 0.0, 0.0) } };
+
+	// Adds the finished model. False without one.
+	bool AddModel(const TCHAR* InName, TArray<FPlaceableShape>& OutShapes, double InScale = 1.0, const FVector& InLocation = FVector::ZeroVector, double InYaw = 0.0)
+	{
+		const auto* Path = FarmModels::FindPath(InName);
+		if (!Path) return false;
+		auto& Shape = OutShapes.AddDefaulted_GetRef();
+		Shape.Mesh = Path;
+		Shape.Location = InLocation;
+		Shape.Scale = FVector(InScale);
+		Shape.Yaw = InYaw;
+		Shape.bPainted = true;
+		return true;
+	}
+
+	// The things that are one model, with the scale that fits it on its tile.
+	struct FSingleModel
+	{
+		const TCHAR* Name = nullptr;
+		double Scale = 1.0;
+	};
+
+	FSingleModel GetSingleModel(const UPlaceableType& InType)
+	{
+		switch (InType.Kind)
+		{
+			case EPlaceableKind::Sprinkler:   return { InType.Tier <= 1 ? TEXT("Sprinkler1") : InType.Tier == 2 ? TEXT("Sprinkler2") : TEXT("Sprinkler3") };
+			case EPlaceableKind::RainBarrel:  return { TEXT("RainBarrel") };
+			case EPlaceableKind::Beehive:     return { TEXT("Beehive") };
+			case EPlaceableKind::PreserveJar: return { TEXT("PreserveBench") };
+			case EPlaceableKind::Scarecrow:   return { TEXT("Scarecrow"), 0.85 };
+			case EPlaceableKind::CompostBin:  return { TEXT("CompostBin"), 0.9 };
+			case EPlaceableKind::SeedMaker:   return { TEXT("SeedMaker") };
+			case EPlaceableKind::SapTap:      return { TEXT("SapTap") };
+			case EPlaceableKind::CrabPot:     return { TEXT("CrabPot") };
+			case EPlaceableKind::Mill:        return { TEXT("Mill") };
+			case EPlaceableKind::BreadOven:   return { TEXT("BreadOven") };
+			case EPlaceableKind::CiderPress:  return { TEXT("CiderPress") };
+			case EPlaceableKind::SmokeHouse:  return { TEXT("SmokeHouse") };
+			case EPlaceableKind::DryingRack:  return { TEXT("DryingRack") };
+			case EPlaceableKind::CiderCask:   return { TEXT("CiderCask") };
+			case EPlaceableKind::ButterChurn: return { TEXT("ButterChurn") };
+			case EPlaceableKind::CheeseShelf: return { TEXT("CheeseShelf") };
+			case EPlaceableKind::Loom:        return { TEXT("Loom") };
+			default:                          return {};
+		}
+	}
+
+	TArray<FPlaceableShape> GetTreeModel(uint8 InStage)
+	{
+		TArray<FPlaceableShape> Shapes;
+		// Only the trunk of these models is solid, so the crown may reach over the tiles beside it.
+		const auto bGrown = InStage >= 2;
+		if (!AddModel(bGrown ? TEXT("AppleTree") : TEXT("AppleSapling"), Shapes, bGrown ? 0.62 : InStage == 0 ? 0.55 : 0.95)) return Shapes;
+		if (InStage < 3) return Shapes;
+		for (const auto& Spot : { FVector(-52.0, 52.0, 142.0), FVector(8.0, 70.0, 128.0), FVector(58.0, 48.0, 160.0), FVector(-12.0, 55.0, 190.0), FVector(75.0, -20.0, 135.0), FVector(-80.0, -8.0, 150.0) })
+		{
+			Shapes.Add({ Sphere, Spot, FVector(0.14), Fruit });
+		}
+		return Shapes;
+	}
+
+	TArray<FPlaceableShape> GetFenceModel(bool bInGate, uint8 InSides)
+	{
+		TArray<FPlaceableShape> Shapes;
+		if (!AddModel(bInGate ? TEXT("GatePost") : TEXT("FencePost"), Shapes)) return Shapes;
+		for (const auto& Side : SideDirections)
+		{
+			if (InSides & Side.Key) AddModel(bInGate ? TEXT("GateRail") : TEXT("FenceRail"), Shapes, 1.0, FVector::ZeroVector, Side.Value.Rotation().Yaw);
+		}
+		return Shapes;
+	}
+
+	// The finished look, or nothing while a model is missing.
+	TArray<FPlaceableShape> GetModels(const UPlaceableType& InType, uint8 InFenceMask, bool bInLit, uint8 InTreeStage)
+	{
+		TArray<FPlaceableShape> Shapes;
+		switch (InType.Kind)
+		{
+			case EPlaceableKind::Fence:
+			case EPlaceableKind::Gate:
+				return GetFenceModel(InType.Kind == EPlaceableKind::Gate, GetSidesAtYaw0(FenceShape::GetShape(InFenceMask)));
+			case EPlaceableKind::FruitTree:
+				return GetTreeModel(InTreeStage);
+			case EPlaceableKind::LampPost:
+				if (AddModel(TEXT("LampPost"), Shapes) && AddModel(TEXT("Lantern"), Shapes, 1.0, FVector(0.0, 0.0, 197.0))) Shapes.Last().bGlows = true;
+				return Shapes;
+			case EPlaceableKind::Campfire:
+				if (AddModel(TEXT("Campfire"), Shapes) && bInLit && AddModel(TEXT("Flame"), Shapes, 1.0, FVector(0.0, 0.0, 12.0)))
+				{
+					Shapes.Last().Color = Flame;
+					Shapes.Last().bBurns = true;
+				}
+				return Shapes;
+			default:
+				if (const auto Single = GetSingleModel(InType); Single.Name) AddModel(Single.Name, Shapes, Single.Scale);
+				return Shapes;
+		}
+	}
+
 	// A rail from the middle of the tile to one edge.
 	void AddRail(const FVector& InDirection, double InZ, const FColor& InColor, TArray<FPlaceableShape>& OutShapes)
 	{
@@ -56,10 +160,7 @@ namespace PlaceableShapesPrivate
 		TArray<FPlaceableShape> Shapes = { { Cube, FVector(0.0, 0.0, 40.0), FVector(0.16, 0.16, 0.8), bInGate ? Color : DarkWood } };
 
 		const auto Sides = GetSidesAtYaw0(FenceShape::GetShape(InMask));
-		const TPair<uint8, FVector> Directions[] = {
-			{ FenceShape::MaskBitNorth, FVector(0.0, -1.0, 0.0) }, { FenceShape::MaskBitEast, FVector(1.0, 0.0, 0.0) },
-			{ FenceShape::MaskBitSouth, FVector(0.0, 1.0, 0.0) }, { FenceShape::MaskBitWest, FVector(-1.0, 0.0, 0.0) } };
-		for (const auto& Side : Directions)
+		for (const auto& Side : SideDirections)
 		{
 			if (!(Sides & Side.Key)) continue;
 			AddRail(Side.Value, 30.0, Color, Shapes);
@@ -76,6 +177,7 @@ namespace PlaceableShapes
 	{
 		using namespace PlaceableShapesPrivate;
 
+		if (auto Models = GetModels(InType, InFenceMask, bInLit, InTreeStage); !Models.IsEmpty()) return Models;
 		switch (InType.Kind)
 		{
 			case EPlaceableKind::Fence: return GetFence(false, InFenceMask);
@@ -135,6 +237,20 @@ namespace PlaceableShapes
 			case EPlaceableKind::CiderCask:
 				return { { Cube, FVector(0.0, 0.0, 10.0), FVector(0.7, 0.5, 0.2), DarkWood }, { Sphere, FVector(0.0, 0.0, 50.0), FVector(0.85, 0.7, 0.7), Wood },
 					{ Cylinder, FVector(0.0, 36.0, 40.0), FVector(0.08, 0.08, 0.12), Stone } };
+			case EPlaceableKind::ButterChurn:
+				return { { Cylinder, FVector(0.0, 0.0, 30.0), FVector(0.4, 0.4, 0.6), Wood }, { Cylinder, FVector(0.0, 0.0, 62.0), FVector(0.44, 0.44, 0.06), DarkWood },
+					{ Cylinder, FVector(0.0, 0.0, 88.0), FVector(0.06, 0.06, 0.5), DarkWood } };
+			case EPlaceableKind::CheeseShelf:
+				return { { Cube, FVector(-38.0, 0.0, 60.0), FVector(0.08, 0.5, 1.2), DarkWood }, { Cube, FVector(38.0, 0.0, 60.0), FVector(0.08, 0.5, 1.2), DarkWood },
+					{ Cube, FVector(0.0, 0.0, 35.0), FVector(0.8, 0.5, 0.06), Wood }, { Cube, FVector(0.0, 0.0, 85.0), FVector(0.8, 0.5, 0.06), Wood },
+					{ Cylinder, FVector(-15.0, 0.0, 46.0), FVector(0.34, 0.34, 0.16), Straw }, { Cylinder, FVector(15.0, 0.0, 96.0), FVector(0.34, 0.34, 0.16), Straw } };
+			case EPlaceableKind::Loom:
+				return { { Cube, FVector(-38.0, 0.0, 60.0), FVector(0.1, 0.4, 1.2), DarkWood }, { Cube, FVector(38.0, 0.0, 60.0), FVector(0.1, 0.4, 1.2), DarkWood },
+					{ Cube, FVector(0.0, 0.0, 115.0), FVector(0.85, 0.1, 0.1), Wood }, { Cube, FVector(0.0, 0.0, 30.0), FVector(0.85, 0.1, 0.1), Wood },
+					{ Cube, FVector(0.0, 0.0, 72.0), FVector(0.6, 0.03, 0.75), Glass } };
+			case EPlaceableKind::LampPost:
+				return { { Cylinder, FVector(0.0, 0.0, 90.0), FVector(0.1, 0.1, 1.8), DarkWood }, { Cube, FVector(0.0, 0.0, 195.0), FVector(0.26, 0.26, 0.3), Straw, true },
+					{ Cone, FVector(0.0, 0.0, 222.0), FVector(0.4, 0.4, 0.24), DarkWood } };
 			case EPlaceableKind::Campfire:
 			{
 				TArray<FPlaceableShape> Shapes = { { Cylinder, FVector(0.0, 0.0, 5.0), FVector(0.7, 0.7, 0.1), Stone }, { Cone, FVector(0.0, 0.0, 22.0), FVector(0.45, 0.45, 0.3), DarkWood } };

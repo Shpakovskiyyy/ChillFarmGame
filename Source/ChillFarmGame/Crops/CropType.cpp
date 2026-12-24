@@ -2,6 +2,7 @@
 
 #include "Engine/StaticMesh.h"
 #include "Misc/DataValidation.h"
+#include "Misc/PackageName.h"
 
 #define LOCTEXT_NAMESPACE "CropType"
 
@@ -29,13 +30,24 @@ UCropType::UCropType()
 	AddStage(1, Sphere, FVector(0.45, 0.45, 0.45));
 }
 
+bool UCropType::HasModel(const TSoftObjectPtr<UStaticMesh>& InModel)
+{
+	return !InModel.IsNull() && FPackageName::DoesPackageExist(InModel.GetLongPackageName());
+}
+
 void UCropType::GetAssetPaths(TArray<FSoftObjectPath>& OutPaths) const
 {
 	for (const auto& Stage : Stages)
 	{
+		if (HasModel(Stage.Model))
+		{
+			OutPaths.AddUnique(Stage.Model.ToSoftObjectPath());
+			continue;
+		}
 		if (!Stage.Mesh.IsNull()) OutPaths.AddUnique(Stage.Mesh.ToSoftObjectPath());
 		if (!Stage.Material.IsNull()) OutPaths.AddUnique(Stage.Material.ToSoftObjectPath());
 	}
+	if (HasModel(GiantModel)) OutPaths.AddUnique(GiantModel.ToSoftObjectPath());
 }
 
 bool UCropType::GrowsIn(EFarmSeason InSeason) const
@@ -77,7 +89,7 @@ EDataValidationResult UCropType::IsDataValid(FDataValidationContext& Context) co
 	}
 	for (int32 Index = 0; Index < Stages.Num(); ++Index)
 	{
-		if (Stages[Index].Mesh.IsNull())
+		if (Stages[Index].Mesh.IsNull() && Stages[Index].Model.IsNull())
 		{
 			Context.AddWarning(FText::Format(LOCTEXT("NoMesh", "Stage {0} has no mesh: the crop is invisible in it."), FText::AsNumber(Index)));
 		}

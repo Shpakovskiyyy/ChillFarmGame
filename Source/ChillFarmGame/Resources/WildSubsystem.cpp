@@ -172,7 +172,8 @@ bool UWildSubsystem::GrowTree(const FIntPoint& InTile, int32 InFelledDay, bool b
 		return Stage != ETreeGrowth::Grown;
 	}
 
-	// The farmer uses the ground for something else now.
+	// The farmer uses the ground for something else now, or a building came close to it.
+	if (ResourceWorld->IsTreeless(InTile)) return false;
 	if (!ResourceRules::CanStandOn(*Tile) || Tile->HasFlag(ETileFlags::Occupied) || ResourceWorld->GetKeepClear().Contains(InTile)) return false;
 	if (Stage == ETreeGrowth::Stump || !bInMayComeUp) return true;
 

@@ -1,6 +1,8 @@
 #include "Workshops.h"
 
 #include "BreadOven.h"
+#include "ButterChurn.h"
+#include "CheeseAging.h"
 #include "CiderPress.h"
 #include "CraftBook.h"
 #include "CropBook.h"
@@ -8,6 +10,7 @@
 #include "DryingRack.h"
 #include "FarmItems.h"
 #include "FishType.h"
+#include "Loom.h"
 #include "Mill.h"
 #include "PlaceableRules.h"
 #include "PlaceableType.h"
@@ -49,12 +52,13 @@ namespace Workshops
 {
 	bool WorksAtOnce(EPlaceableKind InKind)
 	{
-		return InKind == EPlaceableKind::Mill || InKind == EPlaceableKind::BreadOven || InKind == EPlaceableKind::CiderPress;
+		return InKind == EPlaceableKind::Mill || InKind == EPlaceableKind::BreadOven || InKind == EPlaceableKind::CiderPress || InKind == EPlaceableKind::ButterChurn;
 	}
 
 	bool TakesTime(EPlaceableKind InKind)
 	{
-		return InKind == EPlaceableKind::SmokeHouse || InKind == EPlaceableKind::DryingRack || InKind == EPlaceableKind::CiderCask;
+		return InKind == EPlaceableKind::SmokeHouse || InKind == EPlaceableKind::DryingRack || InKind == EPlaceableKind::CiderCask || InKind == EPlaceableKind::CheeseShelf
+			|| InKind == EPlaceableKind::Loom;
 	}
 
 	TArray<FItemKey> GetInputs(EPlaceableKind InKind)
@@ -89,6 +93,13 @@ namespace Workshops
 				break;
 			case EPlaceableKind::CiderCask:
 				AddGoods(FindGoods(UCraftBook::GetCiderId(0)), Inputs);
+				break;
+			case EPlaceableKind::ButterChurn:
+			case EPlaceableKind::CheeseShelf:
+				AddGoods(FindGoods(UCraftBook::MilkId), Inputs);
+				break;
+			case EPlaceableKind::Loom:
+				AddGoods(FindGoods(UCraftBook::WoolId), Inputs);
 				break;
 			default:
 				break;
@@ -125,6 +136,13 @@ namespace Workshops
 			Job.OutputCount = BreadOven::Loaves(InCarried.Count(Job.Input), Wood);
 			Job.InputCount = Job.OutputCount * BreadOven::FlourPerLoaf;
 			Job.Wood = Job.OutputCount * BreadOven::WoodPerLoaf;
+		}
+		else if (InKind == EPlaceableKind::ButterChurn)
+		{
+			const int32 Carried = InCarried.Count(Job.Input);
+			Job.Output = FItemKey::OfGoods(FindGoods(UCraftBook::ButterId));
+			Job.OutputCount = ButterChurn::Butter(Carried);
+			Job.InputCount = Carried - ButterChurn::Leftover(Carried);
 		}
 		else
 		{
@@ -166,6 +184,18 @@ namespace Workshops
 				Result.bFinished = InThing.Amount > 0;
 				if (Result.bFinished) Id = UCraftBook::GetDriedId(RawId);
 				break;
+			case EPlaceableKind::CheeseShelf:
+			{
+				const int32 Grade = CheeseAging::Grade(Hours / 24);
+				Result.bFinished = Grade >= CheeseAging::NumGradeFirstDays;
+				if (Grade > 0) Id = UCraftBook::GetCheeseId(Grade);
+				break;
+			}
+			case EPlaceableKind::Loom:
+				// The whole load or nothing, so a result is always one kind of goods.
+				Result.bFinished = Loom::Ready(InThing.Waiting, Hours) >= InThing.Waiting;
+				if (Result.bFinished) Id = UCraftBook::ClothId;
+				break;
 			default:
 			{
 				const int32 Steps = GetCellarSteps(InThing.MinutesWorked);
@@ -194,6 +224,10 @@ namespace Workshops
 				return GetHoursUntil(Minutes, Minutes < SmokeHouse::HalfBonusHours * MinutesPerHour ? SmokeHouse::HalfBonusHours : SmokeHouse::DoubleBonusHours);
 			case EPlaceableKind::DryingRack:
 				return GetHoursUntil(Minutes, DryingRack::HoursNeeded(bInRain));
+			case EPlaceableKind::CheeseShelf:
+				return GetHoursUntil(Minutes, CheeseAging::GradeFirstDays[CheeseAging::Grade(Minutes / MinutesPerDay)] * 24);
+			case EPlaceableKind::Loom:
+				return GetHoursUntil(Minutes, InThing.Waiting * Loom::HoursPerCloth);
 			default:
 				return GetHoursUntil(Minutes, (GetCellarSteps(Minutes) + 1) * WineCellar::DaysPerStep * 24);
 		}

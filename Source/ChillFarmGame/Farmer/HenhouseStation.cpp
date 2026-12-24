@@ -14,20 +14,6 @@
 
 namespace HenhouseStationPrivate
 {
-	// A choice that costs money. InWhyNot is why it cannot be done now, empty when it can.
-	FStationOption MakePaid(const UFarmerComponent& InFarmer, EStationVerb InVerb, int32 InPrice, const FText& InLabel, const FText& InDescription, const FText& InWhyNot)
-	{
-		FStationOption Option;
-		Option.Verb = InVerb;
-		Option.Money = InPrice;
-		Option.Label = InLabel;
-		Option.Detail = FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(InPrice));
-		const auto bRich = InFarmer.GetMoney() >= InPrice;
-		Option.bEnabled = bRich && InWhyNot.IsEmpty();
-		Option.Description = !InWhyNot.IsEmpty() ? InWhyNot : bRich ? InDescription : LOCTEXT("TooPoor", "Not enough money");
-		return Option;
-	}
-
 	// A bigger house costs wood as well as gold.
 	FStationOption MakeUpgrade(const UFarmerComponent& InFarmer, int32 InTier)
 	{
@@ -42,18 +28,45 @@ namespace HenhouseStationPrivate
 			: FText::Format(LOCTEXT("UpgradeMissing", "Room for {0} hens. Not enough: {1}"), FText::AsNumber(Option.Count), Option.Detail);
 		return Option;
 	}
-
-	// Does the change and takes the money, or neither.
-	bool Pay(const FStationContext& InContext, int32 InPrice, TFunctionRef<bool(FAnimalYard&)> InChange)
-	{
-		if (InContext.Farmer->GetMoney() < InPrice || !InContext.Animals->Change(InChange)) return false;
-		return InContext.Farmer->TrySpend(InPrice);
-	}
 }
 
 
 namespace HenhouseStation
 {
+	FStationOption MakePaid(const UFarmerComponent& InFarmer, EStationVerb InVerb, int32 InPrice, const FText& InLabel, const FText& InDescription, const FText& InWhyNot)
+	{
+		FStationOption Option;
+		Option.Verb = InVerb;
+		Option.Money = InPrice;
+		Option.Label = InLabel;
+		Option.Detail = FText::Format(LOCTEXT("Money", "{0}g"), FText::AsNumber(InPrice));
+		const auto bRich = InFarmer.GetMoney() >= InPrice;
+		Option.bEnabled = bRich && InWhyNot.IsEmpty();
+		Option.Description = !InWhyNot.IsEmpty() ? InWhyNot : bRich ? InDescription : LOCTEXT("TooPoor", "Not enough money");
+		return Option;
+	}
+
+	bool Pay(const FStationContext& InContext, int32 InPrice, TFunctionRef<bool(FAnimalYard&)> InChange)
+	{
+		if (InContext.Farmer->GetMoney() < InPrice || !InContext.Animals->Change(InChange)) return false;
+		return InContext.Farmer->TrySpend(InPrice);
+	}
+
+	FStationOption MakeFeed(const UFarmerComponent& InFarmer)
+	{
+		auto Option = MakePaid(InFarmer, EStationVerb::BuyFeed, FeedPrice * FeedPack, FText::Format(LOCTEXT("BuyFeed", "Feed x{0}"), FText::AsNumber(FeedPack)),
+			LOCTEXT("BuyFeedDesc", "Every animal but the dog eats one a night"), FText::GetEmpty());
+		Option.Count = FeedPack;
+		return Option;
+	}
+
+	FText DescribeFeed(const FAnimalYard& InYard)
+	{
+		if (InYard.GetEaters() < 1) return FText::Format(LOCTEXT("Feed", "Feed {0}"), FText::AsNumber(InYard.Feed));
+		return FText::Format(LOCTEXT("FeedDays", "Feed {0}, enough for {1} nights"), FText::AsNumber(InYard.Feed),
+			FText::AsNumber(FeedStore::GetDaysLeft(InYard.Feed, InYard.GetEaters())));
+	}
+
 	TArray<FStationOption> GetOptions(const FStationContext& InContext)
 	{
 		using namespace HenhouseStationPrivate;
@@ -78,10 +91,7 @@ namespace HenhouseStation
 		Eggs.Description = Eggs.bEnabled ? LOCTEXT("TakeEggsDesc", "Take the eggs from the nest") : LOCTEXT("NoEggs", "No eggs in the nest");
 		Options.Add(Eggs);
 
-		auto Feed = MakePaid(Farmer, EStationVerb::BuyFeed, FeedPrice * FeedPack, FText::Format(LOCTEXT("BuyFeed", "Feed x{0}"), FText::AsNumber(FeedPack)),
-			LOCTEXT("BuyFeedDesc", "Each hen and chick eats one a night"), FText::GetEmpty());
-		Feed.Count = FeedPack;
-		Options.Add(Feed);
+		Options.Add(MakeFeed(Farmer));
 
 		const auto WhyNoHen = Yard.HasRoom() ? FText::GetEmpty() : LOCTEXT("HouseFull", "The henhouse is full");
 		Options.Add(MakePaid(Farmer, EStationVerb::BuyHen, HenPrice, LOCTEXT("BuyHen", "Buy a hen"), LOCTEXT("BuyHenDesc", "Fed every night, it soon lays an egg a day"), WhyNoHen));
@@ -121,10 +131,7 @@ namespace HenhouseStation
 
 		const int32 Places = Yard.GetPlaces();
 		Lines.Add(FText::Format(LOCTEXT("Hens", "Hens {0} / {1}"), FText::AsNumber(Yard.Hens.Num()), FText::AsNumber(Places)));
-		Lines.Add(Yard.Hens.IsEmpty()
-			? FText::Format(LOCTEXT("Feed", "Feed {0}"), FText::AsNumber(Yard.Feed))
-			: FText::Format(LOCTEXT("FeedDays", "Feed {0}, enough for {1} nights"), FText::AsNumber(Yard.Feed),
-				FText::AsNumber(FeedStore::GetDaysLeft(Yard.Feed, Yard.Hens.Num()))));
+		Lines.Add(DescribeFeed(Yard));
 		Lines.Add(FText::Format(LOCTEXT("Eggs", "Eggs {0}"), FText::AsNumber(Yard.Eggs)));
 		if (!Yard.bEggInIncubator) return;
 

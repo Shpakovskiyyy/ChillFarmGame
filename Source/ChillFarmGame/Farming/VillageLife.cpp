@@ -10,6 +10,7 @@
 #include "Festivals.h"
 #include "ItemRules.h"
 #include "PlaceableType.h"
+#include "VillageCollections.h"
 #include "VillageLetters.h"
 #include "VillageRank.h"
 #include "VillageSchedule.h"
@@ -145,6 +146,49 @@ bool FVillageLife::Fill(int32 InSlot, int32 InDay)
 	FilledWeek = Week;
 	FilledSlots |= 1 << InSlot;
 	OrderReputation += VillageLife::OrderReputation;
+	return true;
+}
+
+int32 FVillageLife::GetCollected(EFarmSeason InSeason, FName InId) const
+{
+	for (const auto& Entry : Collected) if (Entry.Season == static_cast<uint8>(InSeason) && Entry.Id == InId) return Entry.Count;
+	return 0;
+}
+
+void FVillageLife::AddCollected(EFarmSeason InSeason, FName InId, int32 InCount)
+{
+	for (auto& Entry : Collected)
+	{
+		if (Entry.Season != static_cast<uint8>(InSeason) || Entry.Id != InId) continue;
+		Entry.Count += InCount;
+		return;
+	}
+	auto& Entry = Collected.AddDefaulted_GetRef();
+	Entry.Season = static_cast<uint8>(InSeason);
+	Entry.Id = InId;
+	Entry.Count = InCount;
+}
+
+bool FVillageLife::IsCollectionDone(EFarmSeason InSeason) const
+{
+	return (CollectionsDone & (1 << static_cast<int32>(InSeason))) != 0;
+}
+
+bool FVillageLife::CompleteCollection(EFarmSeason InSeason)
+{
+	if (IsCollectionDone(InSeason)) return false;
+	CollectionsDone |= 1 << static_cast<int32>(InSeason);
+
+	FVillageFriends All;
+	Friends.Load(All);
+	TArray<FFriendState> States;
+	for (int32 Villager = 0; Villager < VillageFriends::VillagerCount; ++Villager)
+	{
+		auto& State = States.Add_GetRef(All.GetState(Villager));
+		if (Villager < VillageSchedule::VillagerCount) State.Points = FMath::Min(State.Points + VillageCollections::FriendPoints, VillageFriends::MaxPoints);
+	}
+	All.SetStates(States);
+	Friends.Save(All);
 	return true;
 }
 

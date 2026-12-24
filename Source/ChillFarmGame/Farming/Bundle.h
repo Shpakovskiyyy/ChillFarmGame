@@ -3,7 +3,8 @@
 #include "CoreMinimal.h"
 
 // A delivery bundle: how many of each item are required, and how many are already given.
-// A pure rule: it holds its own state and never touches the world. Nothing is saved yet.
+// A pure rule: it holds its own state and never touches the world. VillageCollections
+// builds it from what FVillageLife has saved.
 struct CHILLFARMGAME_API FBundle
 {
 	// Item id to how many of it the bundle requires. An item with no entry here is not wanted.

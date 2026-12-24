@@ -11,4 +11,7 @@ namespace MoonPhaseNames
 	// The name of the phase: the input is wrapped into 0..1 (0 is new, 0.5 is full), so phases
 	// outside the cycle and negative phases wrap onto it.
 	CHILLFARMGAME_API EMoonPhaseName Get(float InPhase01);
+
+	// As the player reads it, inside a sentence: "waxing crescent".
+	CHILLFARMGAME_API FText GetText(EMoonPhaseName InPhase);
 }

@@ -254,6 +254,63 @@ void FWorkshopSpec::Define()
 		});
 	});
 
+	Describe("Churn, shelf and loom", [this]()
+	{
+		It("sells for more than the milk and wool", [this]()
+		{
+			const auto Price = [](FName InId) { return ItemRules::GetSellPrice(WorkshopGoods(InId)); };
+			TestTrue(TEXT("Butter"), Price(UCraftBook::ButterId) > Price(UCraftBook::MilkId) * 3);
+			TestTrue(TEXT("Cloth"), Price(UCraftBook::ClothId) > Price(UCraftBook::WoolId));
+			TestTrue(TEXT("Cheese"), Price(UCraftBook::GetCheeseId(1)) > Price(UCraftBook::MilkId) && Price(UCraftBook::GetCheeseId(2)) > Price(UCraftBook::GetCheeseId(1))
+				&& Price(UCraftBook::GetCheeseId(3)) > Price(UCraftBook::GetCheeseId(2)));
+		});
+
+		It("churns whole sets of three", [this]()
+		{
+			const FWorkshopFarm Farm;
+			Farm.Place(TEXT("ButterChurn"));
+			Farm.Farmer->AddItem(WorkshopGoods(UCraftBook::MilkId), 10);
+			TestTrue(TEXT("Churned"), Farm.Do(EThingVerb::MakeGoods));
+			TestTrue(TEXT("3 butter, 1 milk"), Farm.Carried(UCraftBook::ButterId) == 3 && Farm.Carried(UCraftBook::MilkId) == 1);
+		});
+
+		It("ripens cheese for four weeks", [this]()
+		{
+			constexpr int32 DayMinutes = 24 * HourMinutes;
+			auto Thing = MakeLoaded(TEXT("CheeseShelf"), UCraftBook::MilkId, 4);
+			TestEq(*this, TEXT("A week to go"), Workshops::GetHoursLeft(Thing, false), 7 * 24);
+			Workshops::PassMinutes(Thing, 7 * DayMinutes - 1, false);
+			TestTrue(TEXT("Still milk"), Workshops::GetResult(Thing).Item == WorkshopGoods(UCraftBook::MilkId));
+			Workshops::PassMinutes(Thing, 1, false);
+			TestTrue(TEXT("Young"), Workshops::GetResult(Thing).Item == WorkshopGoods(UCraftBook::GetCheeseId(1)));
+			Workshops::PassMinutes(Thing, 7 * DayMinutes, false);
+			TestTrue(TEXT("Ripe"), Workshops::GetResult(Thing).Item == WorkshopGoods(UCraftBook::GetCheeseId(2)));
+			TestEq(*this, TEXT("Two weeks more"), Workshops::GetHoursLeft(Thing, false), 14 * 24);
+			Workshops::PassMinutes(Thing, 14 * DayMinutes, false);
+			const auto Made = Workshops::GetResult(Thing);
+			TestTrue(TEXT("Old, all four"), Made.bFinished && Made.Count == 4 && Made.Item == WorkshopGoods(UCraftBook::GetCheeseId(3)));
+			TestEq(*this, TEXT("Nothing to wait for"), Workshops::GetHoursLeft(Thing, false), 0);
+		});
+
+		It("weaves the whole load, and gives the wool back before", [this]()
+		{
+			const FWorkshopFarm Farm;
+			Farm.Place(TEXT("Loom"));
+			Farm.Farmer->AddItem(WorkshopGoods(UCraftBook::WoolId), 3);
+			TestTrue(TEXT("Loaded"), Farm.Do(EThingVerb::LoadGoods));
+			Farm.Work(11);
+			TestEq(*this, TEXT("One hour to go"), Workshops::GetHoursLeft(*Farm.Things->FindThing(ShopTile), false), 1);
+			TestTrue(TEXT("Picked up too early"), Farm.Do(EThingVerb::PickUp));
+			TestTrue(TEXT("All the wool"), Farm.Carried(UCraftBook::WoolId) == 3 && Farm.Carried(UCraftBook::ClothId) == 0);
+
+			Farm.Place(TEXT("Loom"));
+			Farm.Do(EThingVerb::LoadGoods);
+			Farm.Work(12);
+			TestTrue(TEXT("Taken"), Farm.Do(EThingVerb::EmptyWorkshop));
+			TestTrue(TEXT("Three cloth"), Farm.Carried(UCraftBook::ClothId) == 3 && Farm.Carried(UCraftBook::WoolId) == 0);
+		});
+	});
+
 	Describe("The clock", [this]()
 	{
 		It("works through the night, and a whole day from morning to morning", [this]()

@@ -118,6 +118,8 @@ namespace CropGrowth
 		InOutState.Progress = 0;
 		InOutState.Fertilizer = 0;
 		InOutState.NightsRipe = 0;
+		InOutState.bPests = false;
+		InOutState.GiantPart = 0;
 		return true;
 	}
 }

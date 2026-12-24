@@ -13,6 +13,9 @@ namespace Nap
 	// The most a single nap can restore.
 	inline constexpr int32 MaxGain = 30;
 
+	// How long the farmer naps: until more sleep would give nothing.
+	inline constexpr int32 Minutes = MinutesPerStamina * MaxGain;
+
 	// Stamina after napping InMinutes: 1 per full 3 minutes, at most MaxGain, never above
 	// Stamina::Max. Negative minutes restore nothing.
 	CHILLFARMGAME_API int32 Restore(int32 InStamina, int32 InMinutes);

@@ -2,6 +2,8 @@
 
 #include "AnimalSubsystem.h"
 #include "AnimalWalk.h"
+#include "FarmStation.h"
+#include "StationLot.h"
 #include "CropSubsystem.h"
 #include "DayCycleSubsystem.h"
 #include "FarmCalendar.h"
@@ -24,8 +26,11 @@
 namespace FarmAnimalPrivate
 {
 	constexpr float HenSpeed = 70.f;
-	constexpr float HenRestMinSeconds = 1.5f;
-	constexpr float HenRestMaxSeconds = 6.f;
+	constexpr float HerdSpeed = 50.f;
+	constexpr float RestMinSeconds = 1.5f;
+	constexpr float RestMaxSeconds = 6.f;
+	// Cows and sheep stand and graze longer.
+	constexpr float HerdRestFactor = 2.f;
 
 	constexpr float DogSpeed = 420.f;
 	// It starts to follow at the first distance and stops at the second, so it never crowds the farmer.
@@ -91,6 +96,20 @@ void AFarmAnimal::BuildLook()
 	{
 		Shape(Body, FVector(0.0, 0.0, 30.0), FVector(0.7, 0.3, 0.35), FLinearColor(0.42f, 0.25f, 0.12f));
 		Shape(Head, FVector(38.0, 0.0, 50.0), FVector(0.3, 0.25, 0.25), FLinearColor(0.5f, 0.32f, 0.17f));
+		return;
+	}
+
+	const auto* Animals = GetWorld()->GetSubsystem<UAnimalSubsystem>();
+	const auto* InHerd = Animals ? Animals->GetYard().FindInHerd(Id) : nullptr;
+	if (InHerd && InHerd->Kind == EHerdKind::Cow)
+	{
+		Shape(Body, FVector(0.0, 0.0, 65.0), FVector(1.3, 0.65, 0.75), FLinearColor(0.55f, 0.33f, 0.2f));
+		Shape(Head, FVector(72.0, 0.0, 95.0), FVector(0.45, 0.35, 0.38), FLinearColor(0.88f, 0.84f, 0.76f));
+	}
+	else if (InHerd)
+	{
+		Shape(Body, FVector(0.0, 0.0, 45.0), FVector(0.85, 0.6, 0.6), FLinearColor(0.93f, 0.91f, 0.85f));
+		Shape(Head, FVector(45.0, 0.0, 62.0), FVector(0.28, 0.22, 0.26), FLinearColor(0.12f, 0.1f, 0.1f));
 	}
 	else
 	{
@@ -113,10 +132,10 @@ FText AFarmAnimal::Pet()
 	}
 
 	const auto bPetted = Animals->Change([this, Day](FAnimalYard& InOutYard) { return InOutYard.Pet(Id, Day); });
-	const auto* Hen = Animals->GetYard().FindHen(Id);
-	if (!Hen) return FText::GetEmpty();
-	return FText::Format(bPetted ? LOCTEXT("HenPetted", "{0} likes that") : LOCTEXT("HenPettedAlready", "{0} has been petted today. Happiness {1}"),
-		FText::FromString(Hen->Name), FText::AsNumber(Hen->Happiness));
+	const auto* Animal = Animals->GetYard().FindAnimal(Id);
+	if (!Animal) return FText::GetEmpty();
+	return FText::Format(bPetted ? LOCTEXT("AnimalPetted", "{0} likes that") : LOCTEXT("AnimalPettedAlready", "{0} has been petted today. Happiness {1}"),
+		FText::FromString(Animal->Name), FText::AsNumber(Animal->Happiness));
 }
 
 void AFarmAnimal::Tick(float DeltaSeconds)
@@ -132,11 +151,11 @@ void AFarmAnimal::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		TickHen(DeltaSeconds);
+		TickGrazer(DeltaSeconds);
 	}
 }
 
-bool AFarmAnimal::IsHenIndoors() const
+bool AFarmAnimal::IsIndoors() const
 {
 	if (const auto* DayCycle = GetWorld()->GetSubsystem<UDayCycleSubsystem>())
 	{
@@ -156,7 +175,7 @@ bool AFarmAnimal::IsFreeTile(const FIntPoint& InTile) const
 	return Data && AnimalWalk::IsFree(*Data) && !(Resources && Resources->HasResource(InTile)) && !(Crops && Crops->HasCrop(InTile));
 }
 
-void AFarmAnimal::TickHen(float InDeltaSeconds)
+void AFarmAnimal::TickGrazer(float InDeltaSeconds)
 {
 	using namespace FarmAnimalPrivate;
 
@@ -164,7 +183,8 @@ void AFarmAnimal::TickHen(float InDeltaSeconds)
 	const auto* Animals = GetWorld()->GetSubsystem<UAnimalSubsystem>();
 	const auto& Yard = Animals->GetYard();
 	const auto* Hen = Yard.FindHen(Id);
-	if (!Hen || Yard.HouseTile == FIntPoint::NoneValue || IsHenIndoors())
+	const auto HomeTile = Hen ? Yard.HouseTile : Yard.FindInHerd(Id) ? Yard.BarnTile : FIntPoint::NoneValue;
+	if (HomeTile == FIntPoint::NoneValue || IsIndoors())
 	{
 		Tile = FIntPoint::NoneValue;
 		SetShown(false);
@@ -172,26 +192,28 @@ void AFarmAnimal::TickHen(float InDeltaSeconds)
 	}
 
 	RestSeconds -= InDeltaSeconds;
+	auto RollRest = [Hen]() { return FMath::FRandRange(RestMinSeconds, RestMaxSeconds) * (Hen ? 1.f : HerdRestFactor); };
 	auto IsFree = [this](const FIntPoint& InTile) { return IsFreeTile(InTile); };
 	const auto& Layout = TileWorld->GetLayout();
+	const auto Front = HomeTile + StationLot::GetFrontOffset(FarmStations::GetLotSize(Hen ? EFarmStationKind::Henhouse : EFarmStationKind::Barn));
 	if (Tile == FIntPoint::NoneValue)
 	{
 		// They come out one after the other, each when its own rest is over.
 		if (RestSeconds > 0.f) return;
-		RestSeconds = FMath::FRandRange(HenRestMinSeconds, HenRestMaxSeconds);
-		const auto Door = AnimalWalk::FindDoor(TileWorld->GetGrid(), Yard.HouseTile, IsFree);
+		RestSeconds = RollRest();
+		const auto Door = AnimalWalk::FindDoor(TileWorld->GetGrid(), Front, IsFree);
 		if (Door == FIntPoint::NoneValue) return;
 
 		Tile = Door;
-		SetActorScale3D(FVector(FAnimalYard::IsGrown(*Hen, Animals->GetDay()) ? 1.0 : ChickScale));
+		SetActorScale3D(FVector(!Hen || FAnimalYard::IsGrown(*Hen, Animals->GetDay()) ? 1.0 : ChickScale));
 		PlaceAt(FVector2D(Layout.TileCenter(Tile)));
 		SetShown(true);
 		return;
 	}
 
-	if (!WalkTo(FVector2D(Layout.TileCenter(Tile)), HenSpeed, InDeltaSeconds) || RestSeconds > 0.f) return;
-	RestSeconds = FMath::FRandRange(HenRestMinSeconds, HenRestMaxSeconds);
-	Tile = AnimalWalk::Wander(TileWorld->GetGrid(), Tile, Yard.HouseTile + HenhouseLot::GetFrontOffset(), FMath::FRand(), IsFree);
+	if (!WalkTo(FVector2D(Layout.TileCenter(Tile)), Hen ? HenSpeed : HerdSpeed, InDeltaSeconds) || RestSeconds > 0.f) return;
+	RestSeconds = RollRest();
+	Tile = AnimalWalk::Wander(TileWorld->GetGrid(), Tile, Front, FMath::FRand(), IsFree);
 }
 
 void AFarmAnimal::TickDog(float InDeltaSeconds)

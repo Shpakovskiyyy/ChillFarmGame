@@ -186,7 +186,8 @@ void FSkySpec::Define()
 			TestTrue(TEXT("night lit band much darker"), Night.LitTint.GetLuminance() < 0.2f * Noon.LitTint.GetLuminance());
 			TestTrue(TEXT("lit band brighter than the shadow"), Noon.LitTint.GetLuminance() > Noon.ShadowTint.GetLuminance());
 			TestTrue(TEXT("rose shadows at dusk"), RedShare(Dusk.ShadowTint) > RedShare(Noon.ShadowTint));
-			TestTrue(TEXT("deep blue shadows at night"), BlueShare(Night.ShadowTint) > BlueShare(Noon.ShadowTint));
+			TestTrue(TEXT("blue shadows at night"), BlueShare(Night.ShadowTint) > BlueShare(Noon.ShadowTint));
+			TestTrue(TEXT("but grey stone stays grey"), BlueShare(Night.ShadowTint) < 0.6f && BlueShare(Night.LitTint) < 0.6f);
 			TestTrue(TEXT("night wraps around"), FMath::IsNearlyEqual(Look.SampleCurves(0.f).SkyLightIntensity, Look.SampleCurves(24.f).SkyLightIntensity, 0.001f));
 
 			for (auto Hour = 0.f; Hour <= 24.f; Hour += 0.1f)

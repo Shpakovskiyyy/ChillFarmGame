@@ -17,11 +17,13 @@
 #include "FarmSaveSubsystem.h"
 #include "FarmStation.h"
 #include "Festivals.h"
+#include "ItemRules.h"
 #include "ItemType.h"
 #include "Lottery.h"
 #include "ShippingSubsystem.h"
 #include "ShopPrice.h"
 #include "TileWorldSubsystem.h"
+#include "VillageCollections.h"
 #include "VillageLifeSubsystem.h"
 #include "VillageSchedule.h"
 #include "VillageStation.h"
@@ -70,6 +72,13 @@ namespace VillageLifeSpecPrivate
 	{
 		for (const auto& Entry : InContext.Village->GetLife().Friends.Entries) if (Entry.Villager == InVillager) return Entry.Points;
 		return 0;
+	}
+
+	constexpr EFarmSeason AllSeasons[] = { EFarmSeason::Spring, EFarmSeason::Summer, EFarmSeason::Autumn, EFarmSeason::Winter };
+
+	void CarryAll(const FFarmerTestWorld& InTest, const FVillageCollection& InCollection)
+	{
+		for (const auto& Part : InCollection.Parts) InTest.Farmer->AddItem(Part.Item, Part.Count);
 	}
 
 	bool HasNews(int32 InDay, const TCHAR* InText)
@@ -247,6 +256,72 @@ void FVillageLifeSpec::Define()
 		});
 	});
 
+	Describe("The collections", [this]()
+	{
+		It("ask for things of their season and pay more than the market", [this]()
+		{
+			for (const auto Season : AllSeasons)
+			{
+				const auto Collection = VillageCollections::Get(Season);
+				TestTrue(TEXT("Several things"), Collection.Parts.Num() >= 3 && !Collection.Name.IsEmpty());
+				int32 Value = 0;
+				for (const auto& Part : Collection.Parts)
+				{
+					TestTrue(*Part.Id.ToString(), Part.Item.IsValid() && Part.Count > 0);
+					if (Part.Item.Crop) TestTrue(TEXT("Grows now"), Part.Item.Crop->GrowsIn(Season));
+					// The best the farmer could sell it for.
+					Value += ItemRules::GetSellPrice(Part.Item.Crop ? Part.Item.WithQuality(EHarvestQuality::Good) : Part.Item) * Part.Count;
+				}
+				TestTrue(TEXT("Worth it"), Collection.Reward > Value);
+			}
+		});
+
+		It("take what is carried bit by bit, worst first, and pay once", [this]()
+		{
+			FFarmerTestWorld Test;
+			const auto Context = MakeVillageContext(Test, OpenDay);
+			const auto Collection = VillageCollections::Get(EFarmSeason::Spring);
+			TestFalse(TEXT("Empty hands"), UseVillage(EFarmStationKind::Noticeboard, EStationVerb::Collect, Context));
+
+			// A gift the same day does not stand in the way.
+			Context.Village->Change().Gift(0, EGiftTaste::Loved, OpenDay);
+			const int32 Friend = GetPoints(Context, 0);
+			const int32 Before = Test.Farmer->GetMoney();
+			const auto& First = Collection.Parts[0];
+			Test.Farmer->AddItem(First.Item, First.Count - 1);
+			TestTrue(TEXT("Some"), UseVillage(EFarmStationKind::Noticeboard, EStationVerb::Collect, Context));
+			TestEq(*this, TEXT("Noted"), Context.Village->GetLife().GetCollected(EFarmSeason::Spring, First.Id), First.Count - 1);
+			TestEq(*this, TEXT("Not paid yet"), Test.Farmer->GetMoney(), Before);
+
+			CarryAll(Test, Collection);
+			Test.Farmer->AddItem(First.Item.WithQuality(EHarvestQuality::Poor), 1);
+			TestTrue(TEXT("The rest"), UseVillage(EFarmStationKind::Noticeboard, EStationVerb::Collect, Context));
+			TestEq(*this, TEXT("Paid"), Test.Farmer->GetMoney(), Before + Collection.Reward);
+			TestEq(*this, TEXT("The poor one"), Test.Farmer->GetInventory().Count(First.Item.WithQuality(EHarvestQuality::Poor)), 0);
+			TestEq(*this, TEXT("Only what was missing"), Test.Farmer->GetInventory().Count(First.Item.WithQuality(EHarvestQuality::Normal)), First.Count);
+			TestEq(*this, TEXT("A friend"), GetPoints(Context, 0), Friend + VillageCollections::FriendPoints);
+			TestEq(*this, TEXT("All of them"), GetPoints(Context, 2), VillageCollections::FriendPoints);
+			TestTrue(TEXT("The gift still counts"), Context.Village->GetLife().HasGiven(0, OpenDay) && !Context.Village->GetLife().HasGiven(1, OpenDay));
+
+			CarryAll(Test, Collection);
+			TestFalse(TEXT("Once"), UseVillage(EFarmStationKind::Noticeboard, EStationVerb::Collect, Context));
+			TestFalse(TEXT("Not next year either"), UseVillage(EFarmStationKind::Noticeboard, EStationVerb::Collect, MakeVillageContext(Test, OpenDay + FarmCalendar::DaysPerYear)));
+		});
+
+		It("are never what a tap does, and keep to their season", [this]()
+		{
+			FFarmerTestWorld Test;
+			auto Context = MakeVillageContext(Test, OpenDay);
+			CarryAll(Test, VillageCollections::Get(EFarmSeason::Spring));
+			const auto Options = FarmStations::GetOptions(EFarmStationKind::Noticeboard, {}, Context);
+			TestTrue(TEXT("The order first"), Options[0].Verb == EStationVerb::FillOrder);
+			const auto* Spring = Options.FindByPredicate([](const FStationOption& InOption) { return InOption.Verb == EStationVerb::Collect; });
+			if (!TestTrue(TEXT("Offered"), Spring && Spring->bEnabled)) return;
+			Context = MakeVillageContext(Test, OpenDay + FarmCalendar::DaysPerSeason);
+			TestFalse(TEXT("The wheel was open too long"), FarmStations::Do(*Spring, Context));
+		});
+	});
+
 	Describe("News", [this]()
 	{
 		It("brings the letters, the festivals and the new week", [this]()
@@ -292,6 +367,8 @@ void FVillageLifeSpec::Define()
 			Village->Change().Fill(0, 3);
 			Village->Change().Donated = 600;
 			Village->Change().TicketDay = 3;
+			Village->Change().AddCollected(EFarmSeason::Autumn, TEXT("Cabbage"), 2);
+			Village->Change().CompleteCollection(EFarmSeason::Spring);
 			Shipping->Restore({}, {}, 4);
 
 			auto* Save = NewObject<UFarmSaveGame>();
@@ -309,6 +386,9 @@ void FVillageLifeSpec::Define()
 			TestTrue(TEXT("The order"), Life.IsFilled(0, 3));
 			TestEq(*this, TEXT("Reputation"), Life.GetReputation(), VillageLife::OrderReputation + 2 * VillageLife::TierReputation);
 			TestEq(*this, TEXT("Ticket"), Life.TicketDay, 3);
+			TestEq(*this, TEXT("The collection"), Life.GetCollected(EFarmSeason::Autumn, TEXT("Cabbage")), 2);
+			TestEq(*this, TEXT("Of that season"), Life.GetCollected(EFarmSeason::Spring, TEXT("Cabbage")), 0);
+			TestTrue(TEXT("Done"), Life.IsCollectionDone(EFarmSeason::Spring) && !Life.IsCollectionDone(EFarmSeason::Autumn));
 			TestEq(*this, TEXT("Streak"), Fresh.World->GetSubsystem<UShippingSubsystem>()->GetStreak(), 4);
 
 			auto* Older = NewObject<UFarmSaveGame>();

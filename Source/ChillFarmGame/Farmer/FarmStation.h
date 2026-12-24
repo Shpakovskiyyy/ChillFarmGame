@@ -14,6 +14,9 @@
 struct FStreamableHandle;
 
 class UAnimalSubsystem;
+class UBridgeSubsystem;
+class UMarketSubsystem;
+class UMineSubsystem;
 class UCropType;
 class UDayCycleSubsystem;
 class UFarmerComponent;
@@ -44,6 +47,17 @@ enum class EFarmStationKind : uint8
 	Noticeboard,
 	// Someone who lives in the village: talk and gifts. Not seen itself, it only takes the clicks (AVillage).
 	Villager,
+	// Cows, sheep, their milk and wool. A sign until it is built, like the henhouse (BarnStation).
+	Barn,
+	// The sign at an old bridge (BridgeStation).
+	Bridge,
+	// The mine's (MineStation).
+	MineEntrance,
+	MineLadder,
+	MineRock,
+	MineClay,
+	// The village's market (MarketStation).
+	Market,
 };
 
 
@@ -54,6 +68,8 @@ enum class EStationVerb : uint8
 	Ship,
 	Buy,
 	Sleep,
+	// Sleeps for an hour and a half of the same day.
+	Nap,
 	Repair,
 	Upgrade,
 	UpgradeBackpack,
@@ -70,6 +86,12 @@ enum class EStationVerb : uint8
 	BuyIncubator,
 	PlaceEgg,
 	UpgradeHenhouse,
+	// The barn's. It sells feed too.
+	BuildBarn,
+	TakeMilk,
+	ShearSheep,
+	BuyCow,
+	BuySheep,
 	// The village's.
 	Talk,
 	Give,
@@ -78,6 +100,19 @@ enum class EStationVerb : uint8
 	FillOrder,
 	Donate,
 	BuyTicket,
+	// Hands over what the farmer carries of this season's collection.
+	Collect,
+	// The bridge's.
+	RepairBridge,
+	// The mine's.
+	EnterMine,
+	LeaveMine,
+	StrikeRock,
+	DigMineClay,
+	// The market's.
+	LookAtMarket,
+	RentStall,
+	BidAtAuction,
 };
 
 
@@ -93,7 +128,7 @@ struct FStationOption
 	int32 Count = 0;
 	// What Upgrade makes better.
 	EFarmTool Tool = EFarmTool::Hand;
-	// Which order FillOrder fills.
+	// Which order FillOrder fills, or which season's collection Collect gives to.
 	int32 Slot = 0;
 	// Total money it costs (Buy, Repair, Upgrade), brings (Ship, ShipAll) or moves (the bank's).
 	int32 Money = 0;
@@ -118,12 +153,25 @@ struct FStationContext
 	// When the shop is open. Unset: always.
 	TOptional<FShopHours> Hours;
 
-	// For the henhouse.
+	// For the henhouse and the barn.
 	UAnimalSubsystem* Animals = nullptr;
 
 	// For the village's noticeboard and people, and who of them.
 	UVillageLifeSubsystem* Village = nullptr;
 	int32 Villager = INDEX_NONE;
+
+	// For a bridge's sign, and which bridge.
+	UBridgeSubsystem* Bridges = nullptr;
+	int32 Bridge = INDEX_NONE;
+
+	// For the mine, and which of its rocks.
+	UMineSubsystem* Mine = nullptr;
+	int32 Rock = INDEX_NONE;
+
+	UMarketSubsystem* Market = nullptr;
+
+	// Where the station stands.
+	FVector Place = FVector::ZeroVector;
 
 	// How good a friend the seller is. 0 at the farm's own stall.
 	int32 SellerHearts = 0;
@@ -134,6 +182,9 @@ struct FStationContext
 namespace FarmStations
 {
 	CHILLFARMGAME_API FText GetName(EFarmStationKind InKind);
+
+	// The tiles a kind takes on the farm, as wide and as deep as its model at full size.
+	CHILLFARMGAME_API FIntPoint GetLotSize(EFarmStationKind InKind);
 
 	// The wheel's choices. The first one is what a tap does.
 	CHILLFARMGAME_API TArray<FStationOption> GetOptions(EFarmStationKind InKind, TConstArrayView<const UCropType*> InStallSeeds, const FStationContext& InContext);
@@ -172,7 +223,16 @@ public:
 	// Makes it the clickable shape around a villager. Before it finishes spawning.
 	void SetVillager(int32 InVillager);
 
+	// Makes it the sign of a bridge. Before it finishes spawning.
+	void SetBridge(int32 InBridge);
+
+	// Makes it a rock of the mine. Before it finishes spawning.
+	void SetMineRock(int32 InRock);
+
 	bool IsOpen() const;
+
+	// How many tiles InTile is away from the station, whose own tile is InStationTile. A big one is as near as its nearest side.
+	int32 GetTileDistance(const FIntPoint& InStationTile, const FIntPoint& InTile) const;
 
 	// What the seed stall sells over the year; the season decides what is there today. Empty: the placeholder crop.
 	TArray<const UCropType*> GetStallSeeds() const;
@@ -182,12 +242,15 @@ public:
 protected:
 	void BuildLook();
 
-	bool IsHenhouseBuilt() const;
+	// For the henhouse and the barn.
+	bool IsAnimalHouseBuilt() const;
 	int32 GetHenhouseTier() const;
-	void UpdateHenhouse();
+	void UpdateAnimalHouse();
+	// Out of the way of a house that has just been built over them.
+	void MoveFarmerOffLot() const;
 
-	// The henhouse is drawn as the house, not as the sign.
-	bool bShowsHenhouse = false;
+	// The henhouse or the barn is drawn as the house, not as the sign.
+	bool bShowsAnimalHouse = false;
 	int32 ShownHenhouseTier = 0;
 
 	// The seed stall loads the art of the crops it sells in the background, so the first crop the
@@ -211,6 +274,8 @@ protected:
 
 	bool bFriendlySeller = false;
 	int32 Villager = INDEX_NONE;
+	int32 Bridge = INDEX_NONE;
+	int32 MineRock = INDEX_NONE;
 
 	// Stands on the top of the tile; the shapes are placed relative to it.
 	UPROPERTY(VisibleAnywhere, Category = "Station")

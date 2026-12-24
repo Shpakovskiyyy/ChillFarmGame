@@ -22,22 +22,30 @@ namespace CropBookPrivate
 		}
 	}
 
-	// A seed, a sprout, a young plant and the ripe crop in its own shape and color.
+	// Made by AssetTools/tools/blender_crops.py and imported by ue_import_crops.py.
+	TSoftObjectPtr<UStaticMesh> GetModel(const FString& InName)
+	{
+		return TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(FString::Printf(TEXT("/Game/ChillFarmGame/Crops/SM_%s.SM_%s"), *InName, *InName)));
+	}
+
+	// A seed, a sprout, a young plant and the ripe crop. The shapes and colors stand in for models that are not there.
 	void SetLook(UCropType& InOutCrop, const FIntVector& InDays, EShape InShape, const FVector& InScale, const FColor& InColor)
 	{
 		InOutCrop.Stages.Reset();
-		auto AddStage = [&InOutCrop](int32 InStageDays, EShape InStageShape, const FVector& InStageScale, const FColor& InStageColor)
+		const auto Name = InOutCrop.GetName();
+		auto AddStage = [&InOutCrop](int32 InStageDays, const FString& InModel, EShape InStageShape, const FVector& InStageScale, const FColor& InStageColor)
 		{
 			auto& Stage = InOutCrop.Stages.AddDefaulted_GetRef();
 			Stage.Days = InStageDays;
+			Stage.Model = GetModel(InModel);
 			Stage.Mesh = GetMesh(InStageShape);
 			Stage.Scale = InStageScale;
 			Stage.Color = InStageColor;
 		};
-		AddStage(InDays.X, EShape::Sphere, FVector(0.12, 0.12, 0.06), Seed);
-		AddStage(InDays.Y, EShape::Cone, FVector(0.15, 0.15, 0.2), Leaf);
-		AddStage(InDays.Z, EShape::Cone, FVector(0.3, 0.3, 0.6 * InScale.Z + 0.1), Leaf);
-		AddStage(1, InShape, InScale, InColor);
+		AddStage(InDays.X, TEXT("Seeds"), EShape::Sphere, FVector(0.12, 0.12, 0.06), Seed);
+		AddStage(InDays.Y, Name + TEXT("_Sprout"), EShape::Cone, FVector(0.15, 0.15, 0.2), Leaf);
+		AddStage(InDays.Z, Name + TEXT("_Young"), EShape::Cone, FVector(0.3, 0.3, 0.6 * InScale.Z + 0.1), Leaf);
+		AddStage(1, Name, InShape, InScale, InColor);
 	}
 }
 
@@ -99,6 +107,26 @@ UCropBook::UCropBook()
 	SetLook(*Wheat, FIntVector(2, 2, 3), EShape::Cone, FVector(0.35, 0.35, 0.8), FColor(225, 190, 95, 255));
 	Wheat->HarvestYield = 3;
 	Wheat->bGrain = true;
+
+	// One for each season.
+	for (auto* Crop : { Carrot, Tomato, Pumpkin, Kale })
+	{
+		Crop->bCanBeGiant = true;
+		Crop->GiantModel = GetModel(TEXT("Giant") + Crop->GetName());
+	}
+
+	// Grain and tall leaves move most; plants tied to poles and heavy ones on the ground hardly do.
+	Carrot->WindResponse = 0.6f;
+	Potato->WindResponse = 0.4f;
+	Pea->WindResponse = 0.3f;
+	Cabbage->WindResponse = 0.15f;
+	Tomato->WindResponse = 0.3f;
+	Corn->WindResponse = 0.7f;
+	Bean->WindResponse = 0.5f;
+	Pumpkin->WindResponse = 0.25f;
+	Kale->WindResponse = 0.35f;
+	Leek->WindResponse = 0.5f;
+	Wheat->WindResponse = 1.f;
 
 	Companions = {
 		{ TEXT("Carrot"), TEXT("Pea") },

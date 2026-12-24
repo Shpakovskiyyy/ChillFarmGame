@@ -51,6 +51,9 @@ namespace VillagePosts
 	CHILLFARMGAME_API TArray<FVillagerPost> GetPosts(const FVillagePlan& InPlan, const FTileGrid& InGrid,
 		int32 InDay, float InClockHour, bool bRaining, const FShopHours& InHours = FShopHours());
 
+	// The houses somebody is in, by their NW tile. InPosts is where the villagers are (AVillage::GetPosts).
+	CHILLFARMGAME_API TSet<FIntPoint> GetHousesInUse(const FVillagePlan& InPlan, TConstArrayView<FVillagerPost> InPosts);
+
 	// At most so many steps from the well, so that nobody spends a free hour on the way.
 	inline constexpr int32 MaxSpotSteps = 26;
 	CHILLFARMGAME_API FVillageSpots FindSpots(const FVillagePlan& InPlan, const FTileGrid& InGrid);

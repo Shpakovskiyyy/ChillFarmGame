@@ -129,6 +129,8 @@ namespace MenuFarmRulesPrivate
 		const auto Cast = static_cast<double>(MenuFarmRules::GetCastLength(InGround.Grid, InTile, InLook)) / MenuFarmRules::MaxCast;
 		return Shown + 1.0 - FMath::Abs(Facing - BestFacing) + Cast * CastWorth;
 	}
+
+	TOptional<FMenuFarmView> FindViewWithin(const FMenuFarmGround& InGround, const FIntPoint& InPlayer, int32 InRadius);
 }
 
 
@@ -143,6 +145,7 @@ bool MenuFarmRules::CanStand(const FMenuFarmGround& InGround, const FIntPoint& I
 {
 	const auto* Tile = InGround.Grid.FindTile(InTile);
 	if (!Tile || !Tile->IsGenerated() || Tile->IsWater() || Tile->IsSlope()) return false;
+	if (InGround.Bridges.Contains(InTile)) return false;
 	return !Tile->HasFlag(ETileFlags::Occupied) && !InGround.Crops.Contains(InTile) && !InGround.Weeds.Contains(InTile);
 }
 
@@ -176,6 +179,21 @@ bool MenuFarmRules::IsClear(const FMenuFarmGround& InGround, const FIntPoint& In
 		{
 			const auto Tile = TileAt(FVector2D(X, Y));
 			if (!IsOpen(InGround, Tile, Level) || InGround.Weeds.Contains(Tile)) return false;
+		}
+	}
+
+	// A giant crop hides everything behind it, so none in the picture before the farmer.
+	if (!InGround.Giants.IsEmpty())
+	{
+		for (auto X = CameraOffset.X; X < 0.0; X += StripStep)
+		{
+			const auto Depth = X - CameraOffset.X;
+			const auto Left = -Depth * FMath::Tan(FMath::DegreesToRadians(ViewLeft)) - ViewMargin;
+			const auto Right = Depth * FMath::Tan(FMath::DegreesToRadians(ViewRight)) + ViewMargin;
+			for (auto Y = Left; Y <= Right; Y += StripStep)
+			{
+				if (InGround.Giants.Contains(TileAt(FVector2D(X, Y)))) return false;
+			}
 		}
 	}
 
@@ -294,13 +312,15 @@ FIntPoint MenuFarmRules::GetCastTile(const FTileGrid& InGrid, const FIntPoint& I
 	return FindSeenCast(InGrid, InTile, InLook, InYaw).Get(InTile + InLook * GetCastLength(InGrid, InTile, InLook));
 }
 
-TOptional<FMenuFarmView> MenuFarmRules::FindView(const FMenuFarmGround& InGround, const FIntPoint& InPlayer)
+TOptional<FMenuFarmView> MenuFarmRulesPrivate::FindViewWithin(const FMenuFarmGround& InGround, const FIntPoint& InPlayer, int32 InRadius)
 {
+	using namespace MenuFarmRules;
+
 	// Every place and what can be done there, nearest first within each activity.
 	TArray<FMenuFarmView> Places;
-	for (int32 Y = -SearchRadius; Y <= SearchRadius; ++Y)
+	for (int32 Y = -InRadius; Y <= InRadius; ++Y)
 	{
-		for (int32 X = -SearchRadius; X <= SearchRadius; ++X)
+		for (int32 X = -InRadius; X <= InRadius; ++X)
 		{
 			FMenuFarmView Place;
 			Place.Tile = InPlayer + FIntPoint(X, Y);
@@ -314,7 +334,7 @@ TOptional<FMenuFarmView> MenuFarmRules::FindView(const FMenuFarmGround& InGround
 				const auto* Tile = InGround.Grid.FindTile(Beside);
 				const auto* bRipe = InGround.Crops.Find(Beside);
 				if (bRipe && !*bRipe && InGround.bRaining) continue;
-				if (!bRipe && (!Tile || !Tile->IsWater())) continue;
+				if (!bRipe && (!Tile || !Tile->IsWater() || InGround.Bridges.Contains(Beside))) continue;
 
 				Place.Activity = !bRipe ? EMenuActivity::Shore : *bRipe ? EMenuActivity::Harvest : EMenuActivity::Water;
 				Places.Add(Place);
@@ -338,7 +358,11 @@ TOptional<FMenuFarmView> MenuFarmRules::FindView(const FMenuFarmGround& InGround
 			Place.Yaw = Direction * 360.0 / NumDirections;
 			if (!IsClear(InGround, Place.Tile, Place.Yaw)) continue;
 			// A line that ends behind the bank looks broken: rather rest by narrow water than fish in it.
-			if (Place.Activity == EMenuActivity::Shore && !FindSeenCast(InGround.Grid, Place.Tile, Place.Look, Place.Yaw)) continue;
+			if (Place.Activity == EMenuActivity::Shore)
+			{
+				const auto Cast = FindSeenCast(InGround.Grid, Place.Tile, Place.Look, Place.Yaw);
+				if (!Cast || InGround.Bridges.Contains(*Cast)) continue;
+			}
 
 			const auto Score = MenuFarmRulesPrivate::ScoreView(InGround, Place.Tile, Place.Look, Place.Yaw)
 				- DistanceTo(Place) * MenuFarmRulesPrivate::DistanceCost;
@@ -347,10 +371,19 @@ TOptional<FMenuFarmView> MenuFarmRules::FindView(const FMenuFarmGround& InGround
 			BestScore = Score;
 		}
 	}
-	if (Best || InGround.Weeds.IsEmpty()) return Best;
+	return Best;
+}
 
-	// Weeds on every side: better a farmer among them than no farm.
+TOptional<FMenuFarmView> MenuFarmRules::FindView(const FMenuFarmGround& InGround, const FIntPoint& InPlayer)
+{
+	using namespace MenuFarmRulesPrivate;
+	auto Best = FindViewWithin(InGround, InPlayer, SearchRadius);
+	if (!Best && !InGround.Giants.IsEmpty()) Best = FindViewWithin(InGround, InPlayer, WideSearchRadius);
+	if (Best || (InGround.Weeds.IsEmpty() && InGround.Giants.IsEmpty())) return Best;
+
+	// Weeds or giant crops on every side: better a farmer among them than no farm. The weeds are let in first.
 	auto Overgrown = InGround;
-	Overgrown.Weeds.Reset();
+	if (Overgrown.Weeds.IsEmpty()) Overgrown.Giants.Reset();
+	else Overgrown.Weeds.Reset();
 	return FindView(Overgrown, InPlayer);
 }

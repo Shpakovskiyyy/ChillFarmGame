@@ -132,3 +132,21 @@ Licence: this package bakes textures with nvdiffrast (non-commercial), and its o
 4. Manifest runner over steps 2 to 4.
 5. First batch of 20, review, fix.
 6. Test TRELLIS on the same 3 concepts, compare quality and speed on 8 GB, and decide what final assets are made with. Tested (above); on 2026-12-05 the user chose to stay on Hunyuan. The generator for shipping assets is still open.
+
+## Crops
+
+The eleven ripe crops and the four giant ones are modelled by `AssetTools/tools/blender_crops.py`, not generated: thin leaves come out badly from the generators. The drawings they follow are T-081.
+
+`blender -b --factory-startup -P blender_crops.py -- <output folder> [Name...] [--render]` writes a mesh (`SM_<Name>.fbx`), a texture (`T_<Name>.png`) and a json for each crop, and with `--render` the pictures to judge them by. `AssetTools/tools/ue_import_crops.py` imports them (run with `ue-import.ps1 -InEditor`; all 38 came in on 2026-12-23).
+
+Each crop has the four stages `CropBook` uses: `Seeds` (one mound shared by all crops), `<Name>_Sprout`, `<Name>_Young` and `<Name>` (ripe). The sprout and the young plant use the ripe crop's texture, named in their json, so one material serves all three. `Tomato_Young` is also the picked plant that grows again. No drawings exist for the younger stages. `--stages` renders them side by side and in a field instead of the ripe pictures.
+
+Every model also gets two distance versions, `SM_<Name>_LOD1.fbx` and `_LOD2.fbx` (counts in the json under `lods`), built from the same shapes with fewer sides and no leaf rims; leaves are a little wider so the plant covers as much as before. The import uses these files instead of the automatic reduction in `ue_import_props.py`, which would tear the thin leaves. They were judged at 18 m and 35 m with the farming camera (55 degrees, 1920 wide), so it sets each mesh's LOD screen sizes from its bounds to swap there; giants are about three and a half times as big and swap that much further away. `--lods` renders the comparison into `lods/`; name a few crops to keep it short.
+
+To import, close the editor and run `pwsh -NoProfile -File .claude/scripts/ue-import.ps1 -InEditor -Script W:\Dev\Hunyuan3D-2\tools\ue_import_crops.py`. It fills `Content/ChillFarmGame/Crops`, where `CropBook` looks for the models by name, with one material and texture per crop, and checks each mesh's size, triangles and material slots against the json. Until then the game draws the crops with engine shapes.
+
+## Farm props
+
+The workbench, fences, workshops, lamp, campfire, market stall, mine things and bridge parts are modelled by `AssetTools/tools/blender_farm_props.py`. All 36 share one painted texture, `T_FarmProps`, and one material, `MI_FarmProps`.
+
+`blender -b --factory-startup --python-exit-code 1 -P blender_farm_props.py -- <output folder> --render` writes them and the pictures to judge them by. To import, close the editor and run `pwsh -NoProfile -File .claude/scripts/ue-import.ps1 -InEditor -Script W:\Dev\Hunyuan3D-2\tools\ue_import_farm_props.py`. It fills `Content/ChillFarmGame/World/Farm`, where `FarmModels` looks for them by name.

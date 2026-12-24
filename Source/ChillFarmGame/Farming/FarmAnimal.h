@@ -8,12 +8,12 @@
 class UStaticMeshComponent;
 
 
-// A hen or the farm dog walking about. It only shows what the world's FAnimalYard says; where it stands is
+// A hen, a cow, a sheep or the farm dog walking about. It only shows what the world's FAnimalYard says; where it stands is
 // not saved.
 //
-// Hens go from tile to tile near their henhouse and are inside in the evening, in rain and in winter. The dog
-// follows the farmer near the farm, and everywhere once it is fond of them. Nothing collides with either but
-// the cursor, so they never block the farmer and a tap can pet them. The look is built from engine shapes
+// Hens go from tile to tile near their henhouse, cows and sheep near the barn. They are inside in the evening, in rain
+// and in winter. The dog follows the farmer near the farm, and everywhere once it is fond of them. Nothing collides
+// with any of them but the cursor, so they never block the farmer and a tap can pet them. The look is built from engine shapes
 // until there is art.
 UCLASS()
 class CHILLFARMGAME_API AFarmAnimal : public AActor
@@ -21,7 +21,7 @@ class CHILLFARMGAME_API AFarmAnimal : public AActor
 	GENERATED_BODY()
 
 public:
-	// Hens have ids from 1 (FYardHen::Id).
+	// The others have ids from 1 (FYardAnimal::Id).
 	static inline constexpr int32 DogId = 0;
 
 	AFarmAnimal();
@@ -38,10 +38,10 @@ public:
 
 private:
 	void BuildLook();
-	void TickHen(float InDeltaSeconds);
+	void TickGrazer(float InDeltaSeconds);
 	void TickDog(float InDeltaSeconds);
 
-	bool IsHenIndoors() const;
+	bool IsIndoors() const;
 	bool IsFreeTile(const FIntPoint& InTile) const;
 	// Moves over the ground and looks where it goes. Returns whether it has arrived.
 	bool WalkTo(const FVector2D& InTarget, float InSpeed, float InDeltaSeconds);
@@ -60,7 +60,7 @@ private:
 
 	int32 Id = DogId;
 
-	// The tile the hen stands on or walks to. NoneValue while it is inside.
+	// The tile a hen, cow or sheep stands on or walks to. NoneValue while it is inside.
 	FIntPoint Tile = FIntPoint::NoneValue;
 	float RestSeconds = 0.f;
 	bool bShown = true;

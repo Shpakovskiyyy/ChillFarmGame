@@ -33,7 +33,7 @@ enum class EPlaceableKind : uint8
 	CrabPot,
 	// Planted once, bears fruit every year.
 	FruitTree,
-	// Workshops (Workshops). The first three work at once, the others by the clock.
+	// Workshops (Workshops). The mill, oven, press and churn work at once, the others by the clock.
 	Mill,
 	BreadOven,
 	CiderPress,
@@ -41,6 +41,12 @@ enum class EPlaceableKind : uint8
 	DryingRack,
 	// Cider that waits in it gets better by the week.
 	CiderCask,
+	ButterChurn,
+	// Milk that waits on it becomes cheese, and better cheese.
+	CheeseShelf,
+	Loom,
+	// Lights itself in the dark (LampRules).
+	LampPost,
 };
 
 

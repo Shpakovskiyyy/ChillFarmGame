@@ -46,6 +46,12 @@ struct FMenuFarmGround
 	// Tall enough to hide the signpost and the farmer's legs.
 	TSet<FIntPoint> Weeds;
 
+	// Every tile under a giant crop, which is taller than the farmer.
+	TSet<FIntPoint> Giants;
+
+	// Banks and water of the bridges. Nobody stands there or fishes under the deck.
+	TSet<FIntPoint> Bridges;
+
 	// Nobody waters in the rain.
 	bool bRaining = false;
 };
@@ -62,6 +68,9 @@ namespace MenuFarmRules
 
 	// How far from the player the farmer may stand, in tiles.
 	inline constexpr int32 SearchRadius = 6;
+
+	// With giant crops in every nearer view.
+	inline constexpr int32 WideSearchRadius = 14;
 
 	inline constexpr int32 NumDirections = 16;
 

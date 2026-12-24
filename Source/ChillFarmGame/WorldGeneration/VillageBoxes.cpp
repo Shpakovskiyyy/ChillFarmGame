@@ -73,6 +73,14 @@ namespace VillageBoxes
 		Door.Yaw = Body.Yaw;
 
 		Result.Door = Door;
+
+		if (InBuilding.Kind != EVillageBuildingKind::House) return Result;
+		FVillageBox Chimney;
+		Chimney.HalfSize = FVector(ChimneyWidth * 0.5, ChimneyWidth * 0.5, ChimneyHeight * 0.5);
+		const FVector OnRoof(-0.5 * Body.HalfSize.X, 0.5 * Body.HalfSize.Y, Body.HalfSize.Z + Chimney.HalfSize.Z);
+		Chimney.Centre = Body.Centre + FRotator(0.0, Body.Yaw, 0.0).RotateVector(OnRoof);
+		Chimney.Yaw = Body.Yaw;
+		Result.Chimney = Chimney;
 		return Result;
 	}
 }

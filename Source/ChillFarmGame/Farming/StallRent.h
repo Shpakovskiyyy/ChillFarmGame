@@ -2,8 +2,7 @@
 
 #include "CoreMinimal.h"
 
-// What the market stall charges for a stay. Pure numbers: days in, price out. Nothing in the game
-// uses it yet.
+// What the market stall charges for a stay. Pure numbers: days in, price out (MarketStation).
 namespace StallRent
 {
 	// The price of a full week of stall rent, and of each day left over after whole weeks.
