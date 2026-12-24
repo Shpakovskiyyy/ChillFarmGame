@@ -37,8 +37,9 @@ side by side in a disk, at the best centre, with the farm kept free. Measured on
 `ChillFarmGame.Reports.TownPictures` draws the town on seeds 1 to 8 as `Saved/Reports/Town_Seed*.png`, on maps without
 the village roads (the town comes before them), then lays the farm's road to the main street. On all eight: 48 of 48
 buildings, every door walkable from the farm with a street or the square in front of it, a green, two levels built on,
-86 to 93 tiles from the farm. Asked for 40, all eight build 40. Asked for 60, five build 60 and the others 45, 52 and
-55; seed 7 builds fewer for 60 asked (45) than for 48 (48), which is not understood. Site and layout together take under a second. They are top-down drawings, not the game: how the town reads from the
+86 to 93 tiles from the farm. Of each town's 32 houses, 17 to 28 are 6 tiles a side, 4 to 13 are 7 and up to 5 are 8.
+Asked for 40, all eight build 40. Asked for 60, seven build 60 and seed 7 builds 57; it is the tight one, with up to
+36 streets, many of them thin lanes. Site and layout together take about a second at most. They are top-down drawings, not the game: how the town reads from the
 ground has not been seen. Where a main road already crosses the site (seeds 2, 4 and 6), it runs through the town; on
 seed 2 along the edge of the square.
 
@@ -50,8 +51,8 @@ the meshes**: the user wants houses that can be visited (2026-12-24): each model
 
 | Town kind | Mesh | Mesh size as modelled (w x d x h) | Town plot | Verdict |
 |---|---|---|---|---|
-| House | `SM_Farmhouse` | 4.0 x 4.4 x 4.5 | 6 x 6 | usable, scaled up |
-| House (lodge) | `SM_LodgeStilt` | 4.7 x 4.6 x 5.0 | 7 x 7 | usable, scaled up |
+| House | `SM_Farmhouse` | 4.0 x 4.4 x 4.5 | 6 x 6 to 8 x 8 | usable, scaled up |
+| House | `SM_LodgeStilt` | 4.7 x 4.6 x 5.0 | 6 x 6 to 8 x 8 | usable, scaled up; which size wears which is for the wiring |
 | General store | `SM_GeneralStore` | 4.9 x 4.5 x 5.0 | 5 x 5 | usable |
 | Smithy | `SM_Smithy` | 2.6 x 2.5 x 3.0 | 4 x 4 | usable |
 | Seed stall | `SM_SeedStall` | 2.3 x 1.8 x 2.6 | 2 x 2 | usable |
@@ -74,21 +75,13 @@ less 90 degrees. Not yet seen in a picture.
 
 Stand-ins are boxes like today's (`VillageBoxes`). New models need a concept the user approves first.
 
-**Not enterable yet.** The user wants bigger houses that can actually be visited. The plots match the sizes on
-`claude/village-houses` (not committed when this was written): house 6 x 6, store 5 x 5, smithy and feed store 4 x 4.
-No building has an inside yet. That session reports that the user chose to try **walking straight in** and is comparing
-houses of 7, 8 and 10 tiles; no size is picked. By estimate a farmhouse at 6 x 6 has a door of only 1.5 to 1.65 m
-against a 1.9 m farmer. The town is still at 6 x 6. What bigger houses (`FTownSettings::HouseSide`, a lodge one more)
-give on the eight maps, 48 asked:
-
-| Seed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | All 48 |
-|---|---|---|---|---|---|---|---|---|---|
-| 6 x 6 | 48 | 48 | 48 | 48 | 48 | 48 | 48 | 48 | 8 of 8 |
-| 7 x 7 | 48 | 46 | 48 | 48 | 48 | 48 | 38 | 47 | 5 of 8 |
-| 8 x 8 | 47 | 39 | 36 | 48 | 43 | 48 | 35 | 42 | 2 of 8 |
-
-So a bigger house also needs a wider town or different street rules; neither has been tried. At 10 x 10 nothing has
-been measured.
+**House sizes are mixed, and nothing is enterable yet.** The user wants bigger houses that can be visited, and of one
+size for all asked why settle on one (both 2026-12-24, the second passed on by the `claude/village-houses` session).
+So every house is placed at 6 x 6 (`FTownSettings::MinHouseSide`), which always fits, and then built 7 or 8
+(`MaxHouseSide`) where the ground round it is free and level, a tile still left to every neighbour. Its door does not
+move, so no street changes. No building has an inside yet: the village session is trying houses that are walked
+straight into. By estimate a farmhouse at 6 x 6 has a door of only 1.5 to 1.65 m against a 1.9 m farmer. A town with
+no house under 7 tiles filled 48 on five of the eight maps, and under 8 on two (measured before the mix).
 
 That work also puts the general store's door right of the middle, to meet the model's (`VillagePosts::GetDoorTile`):
 when wiring, take a store's door from that function. The user has no preference between that and a middle door.
@@ -123,7 +116,7 @@ village buildings (`VillageGround::GetClearing`); the town needs the same.
 | `EVillageBuildingKind`, `VillageLayout`'s `KindTable` | New kinds added at the end; `SizeOf` reads the table by index, so every kind needs a row. |
 | `VillagePlan::Plan` | Takes the town as the first village instead of calling `VillageLayout::Build` for it. |
 | `VillageBoxes::Place` | Assumes square footprints: `HalfSize` must be depth x width before the yaw, or a 7 x 6 inn facing east is turned wrong. `HeightOf` for the new kinds. |
-| `VillageBoxes` / `AVillage::Build` | Draws the meshes: one instanced component per kind, yaw from the facing plus the mesh's own front. |
+| `VillageBoxes` / `AVillage::Build` | Draws the meshes: one instanced component per kind, yaw from the facing plus the mesh's own front, each house scaled to its own footprint. |
 | `AVillage::SpawnStation` | Scales by `Size.X`; use the footprint's width across the front. |
 | `UVillageSubsystem::BuildPlan` | Also marks fence tiles `Occupied`, and clears resources from streets, square, green, gardens and yards. |
 | `VillageGround::GetDoorways` | Unchanged: the door tile is where `VillagePosts::GetDoorTile` puts it. |
