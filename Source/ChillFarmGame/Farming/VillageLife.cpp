@@ -198,6 +198,7 @@ void FVillageLife::RunNight(int32 InDay)
 	Friends.Load(All);
 	All.Night(InDay);
 	Friends.Save(All);
+	Happenings.RunNight();
 	VillageStories::Update(*this, InDay + 1);
 }
 

@@ -67,6 +67,11 @@ public:
 	void OpenJournal(EJournalPage InPage);
 	void CloseJournal();
 	bool IsJournalOpen() const;
+	// The journal or a wheel is open.
+	bool IsInMenu() const { return IsWheelOpen() || IsJournalOpen(); }
+
+	// A few words at the edge of the screen.
+	void ShowMessage(const FText& InMessage) const;
 
 protected:
 	AChillFarmGamePlayerController();
@@ -306,7 +311,6 @@ protected:
 	// Counted from the nearest side of the station.
 	bool IsInReach(const AFarmStation& InStation) const;
 
-	void ShowMessage(const FText& InMessage) const;
 	// What to tell the player about an action the farmer cannot do now.
 	static FText DescribeBlock(EFarmActionBlock InBlock);
 

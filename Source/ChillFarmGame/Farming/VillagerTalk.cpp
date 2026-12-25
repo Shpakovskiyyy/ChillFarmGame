@@ -97,6 +97,7 @@ namespace VillagerTalk
 		{
 			return false;
 		}
+		if (InLine.Topic.IsSet() && !InLine.Topic.Find(InMoment.Happenings)) return false;
 		if (InLine.Sky.IsSet() && InMoment.Sky != InLine.Sky.GetValue()) return false;
 		if (InLine.Season.IsSet() && InMoment.Season != InLine.Season.GetValue()) return false;
 		return !InLine.Event.IsSet() || InMoment.Events.Contains(InLine.Event.GetValue());
@@ -115,7 +116,7 @@ namespace VillagerTalk
 		const auto bStep = InLine.StoryStep != INDEX_NONE && InLine.StoryStep != VillageStories::Done && InLine.StoryRole != EVillageStoryRole::Witness;
 		if (InLine.Story) Score += bStep ? StoryScore : DeedScore;
 		if (InLine.Event.IsSet()) Score += EventScore;
-		if (InLine.Deed.IsSet()) Score += DeedScore;
+		if (InLine.Deed.IsSet() || InLine.Topic.IsSet()) Score += DeedScore;
 		if (InLine.Sky.IsSet()) Score += SkyScore;
 		for (const auto bSet : { InLine.Villager != INDEX_NONE, InLine.Trait.IsSet(), InLine.Past.IsSet(), InLine.Want.IsSet(), InLine.Secret.IsSet(),
 			InLine.Tie.IsSet(), InLine.OtherPast.IsSet(), InLine.OtherWant.IsSet(), InLine.Deed.IsSet() && InLine.News == EVillagerNews::Relayed,
@@ -130,14 +131,16 @@ namespace VillagerTalk
 		TConstArrayView<FVillagerHeard> InHeard, int32 InSeed)
 	{
 		int32 SaidToday = 0;
-		// One deed a day: three comments on the same gift are two too many.
+		// One deed a day: three comments on the same gift are two too many. The same goes for happenings.
 		auto bSpokeOfDeed = false;
+		auto bSpokeOfHappening = false;
 		for (const auto& Entry : InHeard)
 		{
 			if (Entry.Villager != InMoment.Villager || Entry.Day != InMoment.Day) continue;
 			++SaidToday;
 			const auto* Said = InLines.FindByPredicate([&Entry](const FVillagerLine& InLine) { return FName(InLine.Id) == Entry.Line; });
 			if (Said && Said->Deed.IsSet()) bSpokeOfDeed = true;
+			if (Said && Said->Topic.IsSet()) bSpokeOfHappening = true;
 		}
 		const auto* Last = SaidToday >= LinesPerDay ? FindLast(InLines, InHeard, InMoment.Villager) : nullptr;
 		if (Last && !Fits(*Last, InCast, InMoment)) Last = nullptr;
@@ -151,7 +154,7 @@ namespace VillagerTalk
 		{
 			// After enough lines for a day only a story goes on.
 			if (Last && !Line.Story) continue;
-			if ((bSpokeOfDeed && Line.Deed.IsSet()) || !Fits(Line, InCast, InMoment)) continue;
+			if ((bSpokeOfDeed && Line.Deed.IsSet()) || (bSpokeOfHappening && Line.Topic.IsSet()) || !Fits(Line, InCast, InMoment)) continue;
 
 			const auto* Heard = FindHeard(InHeard, InMoment.Villager, FName(Line.Id));
 			if (Heard && Heard->Day < OldestDay)
@@ -204,7 +207,10 @@ namespace VillagerTalk
 		Arguments.Add(TEXT("Me"), GetPersonName(InCast, InMoment.Villager));
 		Arguments.Add(TEXT("Other"), GetPersonName(InCast, FindOther(InLine, InCast, InMoment)));
 		const auto* Part = FindToldStory(InLine, InMoment);
-		Arguments.Add(TEXT("Second"), GetPersonName(InCast, Part ? Part->Second : INDEX_NONE));
+		const auto* Happening = InLine.Topic.Find(InMoment.Happenings);
+		const auto GetPlayer = [Happening](int32 InRole) { return Happening && Happening->Cast.IsValidIndex(InRole) ? Happening->Cast[InRole] : INDEX_NONE; };
+		Arguments.Add(TEXT("First"), GetPersonName(InCast, GetPlayer(0)));
+		Arguments.Add(TEXT("Second"), GetPersonName(InCast, Part ? Part->Second : GetPlayer(1)));
 		Arguments.Add(TEXT("Teller"), GetPersonName(InCast, Memory ? Memory->Teller : INDEX_NONE));
 		Arguments.Add(TEXT("Thing"), Memory ? Memory->Thing : FText::GetEmpty());
 		Arguments.Add(TEXT("Festival"), InMoment.Festival);
