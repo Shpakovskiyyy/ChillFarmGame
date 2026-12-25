@@ -128,7 +128,7 @@ void FVillageStoriesSpec::Define()
 			{
 				if (!Line.Story)
 				{
-					TestFalse(FString::Printf(TEXT("%s has no second"), Line.Id), Line.Text.ToString().Contains(TEXT("{Second}")));
+					TestFalse(FString::Printf(TEXT("%s has no second"), Line.Id), !Line.Topic.IsSet() && Line.Text.ToString().Contains(TEXT("{Second}")));
 					continue;
 				}
 				const auto* Story = FindInBook(Line.Story);

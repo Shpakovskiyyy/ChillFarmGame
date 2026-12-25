@@ -42,6 +42,17 @@ namespace VillageChat
 			{ .Id = TEXT("NeighbourLadder"), .Text = LOCTEXT("NeighbourLadder", "May I borrow your ladder?"), .Reply = LOCTEXT("NeighbourLadderReply", "When I get my bucket back"), .Tie = EVillagerTie::Neighbours },
 			{ .Id = TEXT("NeighbourLight"), .Text = LOCTEXT("NeighbourLight", "Your light was on late"), .Reply = LOCTEXT("NeighbourLightReply", "So was yours, or you would not know"), .Tie = EVillagerTie::Neighbours },
 
+			// What happened to a third one (VillageHappenings).
+			{ .Id = TEXT("NewsHat"), .Text = LOCTEXT("NewsHat", "I hear {First}'s hat went for a walk"), .Reply = LOCTEXT("NewsHatReply", "And {First} after it. It was the better walk"), .Topic = { .Happening = TEXT("RunawayHat") } },
+			{ .Id = TEXT("NewsPurse"), .Text = LOCTEXT("NewsPurse", "The farmer gave {First} the purse back"), .Reply = LOCTEXT("NewsPurseReply", "With the coins in it? Well, well"), .Topic = { .Happening = TEXT("DroppedPurse"), .Ending = TEXT("Returned") } },
+			{ .Id = TEXT("NewsPurseKept"), .Text = LOCTEXT("NewsPurseKept", "{First} still has not found that purse"), .Reply = LOCTEXT("NewsPurseKeptReply", "It will be in the other coat. It always is"), .Topic = { .Happening = TEXT("DroppedPurse"), .Ending = TEXT("Kept") } },
+			{ .Id = TEXT("NewsSettle"), .Text = LOCTEXT("NewsSettle", "Are {First} and {Second} talking again?"), .Reply = LOCTEXT("NewsSettleReply", "Without a break. That is the trouble"), .Topic = { .Happening = TEXT("SettleThis") } },
+			{ .Id = TEXT("NewsWell"), .Text = LOCTEXT("NewsWell", "What was it they saw in the well?"), .Reply = LOCTEXT("NewsWellReply", "I did not ask. I said I saw it too"), .Topic = { .Happening = TEXT("WellStare") } },
+			{ .Id = TEXT("NewsRace"), .Text = LOCTEXT("NewsRace", "{First} raced the farmer to the well"), .Reply = LOCTEXT("NewsRaceReply", "And nobody fell in? Good"), .Topic = { .Happening = TEXT("Race") } },
+			{ .Id = TEXT("NewsHic"), .Text = LOCTEXT("NewsHic", "{First} had the hiccups all through the village"), .Reply = LOCTEXT("NewsHicReply", "I heard. I thought it was a new kind of bird"), .Topic = { .Happening = TEXT("Hiccups") } },
+			{ .Id = TEXT("NewsClap"), .Text = LOCTEXT("NewsClap", "Why was everybody clapping the other day?"), .Reply = LOCTEXT("NewsClapReply", "For {First}. I clapped first and asked later"), .Topic = { .Happening = TEXT("Applause") } },
+			{ .Id = TEXT("NewsRumour"), .Text = LOCTEXT("NewsRumour", "You know what they say about the farmer"), .Reply = LOCTEXT("NewsRumourReply", "I do. I think I began it"), .Topic = { .Happening = TEXT("Rumour") } },
+
 			// Who they are.
 			{ .Id = TEXT("ShyBegin"), .Text = LOCTEXT("ShyBegin", "Um. Nice day"), .Reply = LOCTEXT("ShyBeginReply", "It is! You should say so more often"), .Trait = EVillagerTrait::Shy },
 			{ .Id = TEXT("ShyReply"), .Text = LOCTEXT("ShyReply", "You should come to the square more"), .Reply = LOCTEXT("ShyReplyReply", "I am here now. That counts"), .ReplyTrait = EVillagerTrait::Shy },

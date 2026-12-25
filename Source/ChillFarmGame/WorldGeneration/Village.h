@@ -16,6 +16,7 @@ class FTileGrid;
 class UAnimSequence;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+class UVillageStage;
 struct FVillageBox;
 struct FVillageChatLine;
 struct FVillagerMoment;
@@ -85,6 +86,30 @@ public:
 	int32 GetChatCount() const { return ChatCount; }
 	int32 GetCallCount() const { return CallCount; }
 
+	// Plays the village's happenings. Null outside the home village and behind the main menu.
+	UVillageStage* GetStage() const { return Stage; }
+
+	// For the stage (VillageActing.cpp). A directed villager follows no plan and stops for nobody until they are
+	// released; then they go back to their day from where they are.
+	int32 GetVillagerCount() const { return States.Num(); }
+	FVector2D GetLocationOf(int32 InVillager) const { return States[InVillager].Walk.GetLocation(); }
+	bool IsOutside(int32 InVillager) const { return States[InVillager].bShown; }
+	bool IsUnderWay(int32 InVillager) const { return States[InVillager].Walk.IsWalking(); }
+	// Outside, not in a talk and not in a doorway.
+	bool CanAct(int32 InVillager) const;
+	// Sends them to a place, past InVia when it is set. False when there is no way, and then they stay where they are.
+	// Nor is there one when it is a long way round, by the next bridge, unless bInFar.
+	bool Direct(int32 InVillager, const FVector2D& InTo, bool bInRun, const TOptional<FVector2D>& InVia = {}, bool bInFar = false);
+	// Whether they could walk to a tile without a long way round.
+	bool IsNearOnFoot(int32 InVillager, const FIntPoint& InTile) const;
+	void Hold(int32 InVillager);
+	void LookTo(int32 InVillager, const FVector2D& InPlace);
+	void Release(int32 InVillager);
+	// A short lean forward: a pat, a push or a bow.
+	void Nudge(int32 InVillager);
+	// The tile before a villager's own door.
+	FIntPoint GetHomeDoor(int32 InVillager) const;
+
 private:
 	struct FVillagerState
 	{
@@ -98,10 +123,16 @@ private:
 		double GroundZ = 0.0;
 		bool bShown = false;
 		bool bWalkAnimation = false;
+		bool bRunAnimation = false;
 		// No talk before this time of the world.
 		double QuietUntil = 0.0;
 		// The last day they called out to the farmer.
 		int32 CalledDay = INDEX_NONE;
+		// By the stage.
+		bool bDirected = false;
+		bool bRun = false;
+		TOptional<FVector2D> LookAt;
+		float NudgeSeconds = 0.f;
 	};
 
 	// A chat of two, or a call to the farmer when Second is INDEX_NONE.
@@ -131,6 +162,11 @@ private:
 	bool IsWayBlocked(int32 InVillager) const;
 	void MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarmer);
 	void ShowVillager(int32 InVillager, bool bInShown, bool bInWalking);
+	// Once the village stands.
+	void OpenStage();
+	float GetPace(int32 InVillager) const;
+	// Degrees a villager leans forward, so long before the end of a nudge.
+	static double GetLean(float InNudgeSeconds);
 	// Where someone at a post is: on its tile, or behind the door when they are indoors.
 	FVector2D GetPostLocation(const FVillagerPost& InPost) const;
 	double GetPostYaw(const FVillagerPost& InPost) const;
@@ -165,6 +201,12 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UAnimSequence>> WalkAnimations;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> RunAnimations;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVillageStage> Stage;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
