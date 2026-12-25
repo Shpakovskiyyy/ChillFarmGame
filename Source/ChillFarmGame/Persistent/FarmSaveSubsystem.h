@@ -118,8 +118,8 @@ public:
 	// on its new ground, and unset when it is under water now or something stands there.
 	TOptional<FTransform> FindPlayerPlace(const UFarmSaveGame& InSave, bool bInMigrated) const;
 
-	// Null when the slot is empty or holds something else.
-	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
+	// Null when the slot is empty or holds something else. OutFile gets the slot's bytes as they are.
+	UFarmSaveGame* ReadSlot(const FString& InSlot, TArray<uint8>* OutFile = nullptr) const;
 
 	static uint32 HashTiles(TConstArrayView<FTileData> InTiles);
 
@@ -141,9 +141,10 @@ private:
 	void HandleWorldCleared();
 	void HandleDayStarted(int32 InDay);
 
-	// Logs a load, and after a migration keeps the save as it was in a slot of its own: the next autosave
-	// writes over the one it came from.
-	void FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const;
+	// Logs a load, and after a migration keeps the file it came from in a slot of its own: the next autosave
+	// writes over the one it came from. InFile is that slot's bytes from before the load.
+	void FinishLoad(const UFarmSaveGame& InSave, const FString& InSlot, const TArray<uint8>& InFile,
+		const FFarmLoadReport& InReport) const;
 
 	// Gives the first player's farmer what the save carries, plus the seeds of crops that lost their field.
 	void ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInventory& InReturnedSeeds) const;

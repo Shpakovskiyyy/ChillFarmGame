@@ -653,7 +653,8 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 
 bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 {
-	auto* Save = ReadSlot(InSlot);
+	TArray<uint8> File;
+	auto* Save = ReadSlot(InSlot, &File);
 	if (!Save) return false;
 
 	FString Error;
@@ -673,7 +674,7 @@ bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 		Pawn->SetActorTransform(Place.GetValue(), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	ApplyFarmer(*Save, Report.ReturnedSeeds);
-	FinishLoad(*Save, InSlot, Report);
+	FinishLoad(*Save, InSlot, File, Report);
 	return true;
 }
 
@@ -694,7 +695,8 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 {
 	if (!FarmSavePrivate::CVarLoadOnStart.GetValueOnGameThread() || !UGameplayStatics::DoesSaveGameExist(DefaultSlot, 0)) return false;
 
-	auto* Save = ReadSlot(DefaultSlot);
+	TArray<uint8> File;
+	auto* Save = ReadSlot(DefaultSlot, &File);
 	if (!Save) return false;
 
 	FString Error;
@@ -706,7 +708,7 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 	}
 
 	ApplyFarmer(*Save, Report.ReturnedSeeds);
-	FinishLoad(*Save, DefaultSlot, Report);
+	FinishLoad(*Save, DefaultSlot, File, Report);
 
 	const auto Place = FindPlayerPlace(*Save, Report.bMigrated);
 	if (!Place.IsSet()) return false;
@@ -739,7 +741,8 @@ TOptional<FTransform> UFarmSaveSubsystem::FindPlayerPlace(const UFarmSaveGame& I
 	return Place;
 }
 
-void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const
+void UFarmSaveSubsystem::FinishLoad(const UFarmSaveGame& InSave, const FString& InSlot, const TArray<uint8>& InFile,
+	const FFarmLoadReport& InReport) const
 {
 	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *InSlot, InSave.Day, InSave.Tiles.Num(), InSave.Crops.Num());
 	if (!InReport.bMigrated) return;
@@ -754,7 +757,8 @@ void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot
 	if (InSlot.EndsWith(Suffix)) return;
 
 	const auto Backup = InSlot + Suffix;
-	if (UGameplayStatics::SaveGameToSlot(&InSave, Backup, 0))
+	// The file itself, not the loaded object saved again: that need not come out as the same bytes.
+	if (UGameplayStatics::SaveDataToSlot(InFile, Backup, 0))
 	{
 		UE_LOG(LogFarmSave, Warning, TEXT("The save as it was is kept in slot '%s'"), *Backup);
 	}
@@ -782,7 +786,7 @@ void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInv
 	if (Dropped > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved item stacks were dropped: their crop or item type no longer exists"), Dropped);
 }
 
-UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const
+UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot, TArray<uint8>* OutFile) const
 {
 	if (!UGameplayStatics::DoesSaveGameExist(InSlot, 0))
 	{
@@ -790,7 +794,10 @@ UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const
 		return nullptr;
 	}
 
-	auto* Save = Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromSlot(InSlot, 0));
+	TArray<uint8> File;
+	auto* Save = UGameplayStatics::LoadDataFromSlot(File, InSlot, 0)
+		? Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromMemory(File)) : nullptr;
+	if (OutFile) *OutFile = MoveTemp(File);
 	if (!Save) UE_LOG(LogFarmSave, Error, TEXT("Save slot '%s' could not be read or is not a farm save"), *InSlot);
 	return Save;
 }
