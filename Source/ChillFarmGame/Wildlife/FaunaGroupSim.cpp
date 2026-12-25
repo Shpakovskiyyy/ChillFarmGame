@@ -10,7 +10,6 @@ namespace FaunaSimPrivate
 	// A hopper bolting throws itself from side to side by this much of a tile.
 	constexpr float ZigZag = 0.34f;
 
-	constexpr float YoungSize = 0.62f;
 	constexpr float SmallestSize = 0.88f;
 	constexpr float LargestSize = 1.12f;
 	constexpr float SlowestTempo = 0.7f;
@@ -89,7 +88,8 @@ void FFaunaGroupSim::Start(const FFaunaGround& InGround, int32 InSpecies, int32 
 		if (Places.Num() > 1) Places.RemoveAtSwap(Pick);
 		Member.Yaw = Random.FRandRange(0.f, 360.f);
 		Member.Size = Random.FRandRange(SmallestSize, LargestSize);
-		if (Index >= 2 && Random.FRand() < Kind.YoungShare) Member.Size *= YoungSize;
+		Member.bYoung = Index >= 2 && Random.FRand() < Kind.YoungShare;
+		if (Member.bYoung) Member.Size *= YoungSize;
 		Member.Tempo = Random.FRandRange(SlowestTempo, FastestTempo);
 		Member.State = Activity == EFaunaActivity::Resting ? EFaunaState::Rest
 			: Random.FRand() < 0.5f ? EFaunaState::Feed : EFaunaState::Look;

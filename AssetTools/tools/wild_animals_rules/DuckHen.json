@@ -1,0 +1,21 @@
+{
+ "colours": {
+  "brown": "9F6945",
+  "tan": "BD8D63",
+  "tip": "634533",
+  "legs": "E1873F",
+  "dark": "2D2018"
+ },
+ "painted": {
+  "brown": "815733",
+  "tan": "BD9369",
+  "tip": "51331B",
+  "legs": [
+   "BD631B",
+   "D5873F"
+  ],
+  "dark": "1B150F"
+ },
+ "size": 1024,
+ "rules": []
+}
