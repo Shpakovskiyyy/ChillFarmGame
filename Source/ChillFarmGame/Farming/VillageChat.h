@@ -28,6 +28,8 @@ struct CHILLFARMGAME_API FVillageChatLine
 	// village it is always the first.
 	TOptional<EVillageDeed> Deed;
 	bool bOwnDeed = false;
+	// A small scene in the village that is over, which neither of the two played in. {First} and {Second} did.
+	FHappeningTopic Topic;
 	// For calls to the farmer.
 	int32 MinHearts = 0;
 

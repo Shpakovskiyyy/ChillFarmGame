@@ -97,6 +97,8 @@ enum class EStationVerb : uint8
 	Give,
 	// Brings or answers what a story asks for. Slot is which answer.
 	Story,
+	// Takes an offer of the happening that is running (UVillageLifeSubsystem). Slot is which one.
+	Happening,
 	FillOrder,
 	Donate,
 	BuyTicket,

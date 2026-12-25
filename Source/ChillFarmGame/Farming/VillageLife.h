@@ -6,6 +6,7 @@
 #include "FarmInventory.h"
 #include "Gifts.h"
 #include "VillageFriends.h"
+#include "VillageHappenings.h"
 #include "VillageMemory.h"
 #include "VillageStories.h"
 #include "VillagerTalk.h"
@@ -67,6 +68,10 @@ struct CHILLFARMGAME_API FVillageLife
 	// The stories so far, the one that is running last (VillageStories).
 	UPROPERTY()
 	TArray<FVillageStoryRecord> Stories;
+
+	// The small scenes that are over, and what they left behind today (VillageHappenings).
+	UPROPERTY()
+	FVillageHappeningsSave Happenings;
 
 	// For filled orders. Donations count on top (GetReputation).
 	UPROPERTY()

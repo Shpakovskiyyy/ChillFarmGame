@@ -28,4 +28,5 @@ namespace VillageStation
 	// Both need a context with a Village.
 	FVillageCast GetPeople(const FStationContext& InContext);
 	FVillagerMoment GetMoment(const FStationContext& InContext);
+	EVillagerSky GetSky(const FStationContext& InContext);
 }

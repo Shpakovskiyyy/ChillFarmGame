@@ -183,6 +183,10 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.VillageStories` covers the stories (D71): that the book is complete, who plays them, waiting, endings, and the ladder played through the wheel across a save.
 
+`ChillFarmGame.Farming.VillageHappenings` covers the small scenes in the village (D130): that the book and its lines are complete, that nothing gives the note away, who plays, why one cannot begin, rests, marks, and what is remembered.
+
+`ChillFarmGame.Farming.VillageHappeningRun` covers how a scene runs (D130): its steps, the farmer leaving at any moment, menus, and that every scene ends.
+
 `ChillFarmGame.Resources.Wild` covers the wild (D53): trees growing back and what stops them, their save, berries, forage, sap taps, crab pots and fruit trees.
 
 `ChillFarmGame.Farming.VillageLife` covers the village as neighbours (D54): talk, gifts, orders, donations, tickets, news, the shipping bonus and their save.
@@ -1264,6 +1268,28 @@ Measured 2026-12-24 in an editor `-game` run at 1920x1080 off screen, not a pack
 - Game thread: 0.2 ms more on average.
 - GPU and render thread, which limit the frame here: the median round was 1 ms dearer with animals, but single rounds ranged from 15 ms cheaper to 14 ms dearer with the load from others. So the cost is small, but how small is not settled: measure again on an idle PC, with more of them in view.
 - A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 17 to 22 ms in these runs.
+
+### D130. Small scenes in the village
+
+- **What:** events that come to the farmer, from a note on the back to a race to the well. `Docs/VillageHappenings.md` lists them and says how to add one. They are not stories (D71): no goal, no reward to work for, nothing on the noticeboard.
+- **Three parts:** `VillageHappenings` has the rules and the data and knows no world, `FHappeningRun` runs one scene from what is true at the moment, and `UVillageStage`, a component of the home village, looks, sends villagers about and does what the scene says. So the rules are tested without a village.
+- **Rare:** at most one a day, never on two days in a row, for certain after five quiet days, and each rests for two weeks or more. New ones are likelier. None begins while a menu or a wheel is open, while fishing, or just after the farmer came to the village; an open menu also halts one that is running.
+- **Who plays:** the villagers near the farmer, by points for traits, ties and friendship. Nobody is ruled out for being the wrong type unless the scene makes no sense with them, because a village is small. The rules take any number of people.
+- **Near** means near on foot: whoever would have to go round by a bridge is not asked, and nobody in a scene is sent on such a way, except home.
+- **An actor** is directed by the stage and follows no plan, stops for nobody and joins no chat. Afterwards they walk back to their day from where they are.
+
+### D131. What a save keeps of a scene
+
+- **A running scene is not saved.** It lasts seconds, and villagers' walks and chats are not saved either: after a load everybody is where their day has them, so half a scene would have nobody in place. It also ends when the clock jumps. It then counts as a try that came to nothing.
+- **Marks are saved, for their day:** the note, the hiccups and a purse the farmer picked up last longer than a scene, and the player would notice them missing after a load. The night clears them. The small scenes around a mark can come several times a day.
+- **What is over is saved** in `FVillageLife::Happenings`: the scene, its ending, who was in it and which lines were said. It serves the rests, keeps lines and themes from coming back too soon, and is what villagers speak of from the next day on (`FHappeningTopic`), once a day at most. Records go after 84 days.
+- **Older saves** have none of it and load as a village where nothing has happened yet.
+
+### D132. The note on the farmer's back
+
+- **Only the player sees it.** Nothing in the game says that it is there: no message, journal entry, sound or line, also not days later. The farmer does not react either, except for a stumble when somebody does what it asks.
+- **`UBackNoteComponent`** hangs it on the backpack, or on the back without one, by the size of the mesh. No character asset knows of it. It is larger than paper is and leans back, so that the farming camera can read it.
+- **A kick** pushes the farmer a step, never into water, over an edge or against something, and costs nothing.
 
 ## 5. What I deliberately did not change
 
