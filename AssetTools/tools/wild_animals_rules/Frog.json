@@ -1,0 +1,50 @@
+{
+ "colours": {
+  "coat": "C3BD4B",
+  "cream": "EBCFAB",
+  "spot": "7A7A28",
+  "dark": "4B3927"
+ },
+ "painted": {
+  "coat": [
+   "ABB74B",
+   "87932D"
+  ],
+  "cream": [
+   "E7E1B7",
+   "BDAB7B",
+   "D5C999"
+  ],
+  "spot": "FF00FF",
+  "dark": "3F332D"
+ },
+ "size": 1024,
+ "rules": [
+  {
+   "paint": "spot",
+   "oval": [
+    0.05,
+    0.7,
+    0.1,
+    0.05
+   ],
+   "side": 0.1,
+   "only": [
+    "coat"
+   ]
+  },
+  {
+   "paint": "spot",
+   "oval": [
+    0.23,
+    0.56,
+    0.085,
+    0.05
+   ],
+   "side": 0.1,
+   "only": [
+    "coat"
+   ]
+  }
+ ]
+}

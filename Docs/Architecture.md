@@ -1193,7 +1193,7 @@ The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the co
 
 ### D121. A species is an entry in a table
 
-`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the placeholder's parts. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
+`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the models. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
 
 ### D122. Behaviour is a pure simulation over the tiles
 
@@ -1205,11 +1205,18 @@ The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the co
 
 ### D123. Only what is near exists, and never appears in view
 
-`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' shapes one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
+`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' bodies one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
 
-### D124. The shapes are placeholders
+### D124. The animals are jointed static meshes, each with a coat of its own
 
-Engine spheres, cylinders and cones with shared materials, no collision, so nothing blocks the farmer or takes a tap. Heads turn down to feed and up on alert, legs swing, wings unfold. The small ones are drawn larger than life (`DrawScale`: rabbit 1.7, frog 2.2), since at true size they are a few pixels from the game's camera. Models come after the concept sheets are approved.
+The models were made in Hunyuan from the approved T-121 B drawings. They are placeholders for a release: its licence leaves out the EU, the UK and South Korea.
+
+- **Parts, no skeleton.** `SM_<Name>_Body` has a socket for each moving part (`Head`, `Leg0` to `Leg3`, `Wing0`, `Wing1`), and `AFaunaGroupActor` turns those parts: head down to feed, up on alert, legs swinging in diagonal pairs, wings only in the air. No collision, so nothing blocks the farmer or takes a tap.
+- **Who looks like what** is in `FaunaSpecies` (`FFaunaModel`): a herd is one stag, does and fawns, ducks alternate drake and hen, and the songbird swaps to a second model in the air.
+- **Coats.** All share `M_ToonAnimal`. `FFaunaLook` gives each animal a hue, saturation, brightness and back, and how far its dark and pale markings reach (socks, ear tips, tail tip, spots), within the model's ranges. They are sent as custom primitive data, so there is one material instance per model and no dynamic ones. The look comes from the group's seed and the member's number, so an animal that comes back is the same one.
+- **Loading.** Code names the meshes (`/Game/ChillFarmGame/Wildlife`, always cooked). `UFaunaSubsystem` loads them in the background and puts no animals down before they are in memory.
+- **Size.** Models are life size. The small ones are drawn a little larger (`DrawScale`: rabbit 1.2, frog 1.5), since at true size they are a few pixels from the game's camera.
+- **Tools** (`AssetTools/tools/`): `blender_repaint_animal.py`, `blender_cut_animals.py`, `blender_mark_animals.py`, then `ue_import_wild_animals.py`.
 
 ### D125. It starts itself
 
@@ -1221,12 +1228,11 @@ Which region a tile is in is not kept after generation. Animals therefore go by 
 
 ### D127. What it costs
 
-Measured 2026-12-24 in an editor `-game` run at 1920x1080 off screen, not a packaged build, while other sessions ran games and builds on the same PC. `CFG.Wildlife.Perf 8 14`: 14 rounds without and with animals in turn, 36 of them held, 7 in view on average.
+Measured 2026-12-25 with the models of D124, on a quiet PC, in an editor `-game` run at 1600x900 off screen (not a packaged build). `CFG.Wildlife.Perf 4 10`, seven rounds of it: 36 animals held, 2 to 11 in view.
 
-- The subsystem's tick: 0.14 ms on average, 2.9 ms at worst.
-- Game thread: 0.2 ms more on average.
-- GPU and render thread, which limit the frame here: the median round was 1 ms dearer with animals, but single rounds ranged from 15 ms cheaper to 14 ms dearer with the load from others. So the cost is small, but how small is not settled: measure again on an idle PC, with more of them in view.
-- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 17 to 22 ms in these runs.
+- The whole frame: 9.12 ms without them, 9.13 ms with them on average. The round with 11 in view was the dearest, 9.28 ms.
+- Game thread: about 0.1 ms more than in the round just before. The subsystem's own tick is 0.06 ms on average, 0.6 ms at worst.
+- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 11 to 19 ms in these runs. The placeholders took 17 to 22 ms.
 
 ## 5. What I deliberately did not change
 
