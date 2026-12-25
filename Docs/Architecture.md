@@ -1188,6 +1188,27 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Not covered:** `FMath::Sin` and the like come from the C runtime, which may round differently on another processor. The migration is there for that.
 - **Check:** run both builds with `-CFGPassHashes` and compare the `Pass hash` lines. They hold a hash of the tiles, fields and resources after every pass, so the first line that differs names the pass.
 
+### D110. The town is laid out street first
+
+- **For:** a settlement near the farm of 40 to 60 buildings. `VillageLayout` scatters up to seven within 12 tiles of a well and does not scale: it has no streets, and nothing says a door can be reached. The other places stay villages.
+- **Rule** (`TownLayout::Build`, pure, not wired yet): a square on flat ground near the given centre; a main street from the square towards the farm and on past it; side streets at uneven spacing and lanes off those, joined here and there into back ways; a green off one of them; then buildings along the frontages, each facing its street with its door on it or up to two tiles back; gardens and fences behind. Houses are placed at the smallest size and, once the streets are cut, built bigger where the ground round them has room, the door staying put. Streets follow a bent curve over the walkable ground and stop before they run beside another. Each is then cut back to the last thing that faces it; a back way stays only when something faces it or both streets it joins are in use.
+- **Doors are reachable by construction:** a building is only placed where the steps from the street to its door can be walked, and nothing is placed on streets or paths afterwards. The specs walk to every door.
+- **Size** is a setting (`FTownSettings`: 48 buildings, 64 tiles, houses 6 x 6 to 8 x 8, big enough for a room inside). The list of kinds puts the shops the villagers work in first, so tight land gives a smaller town with them in it.
+- **Deterministic:** the seed gives one `FRandomStream`, ties are broken by tile, no map order is iterated.
+- **Check:** `ChillFarmGame.World.TownLayout`; `ChillFarmGame.Reports.TownPictures` draws the town on eight 2048 maps.
+
+### D111. The town's site is picked for room
+
+- **Before:** the home village stands where road, water and fertility are best at one tile. On eight seeds that place had 0 to 64 lots of 8 x 8 tiles on one level within 64 tiles.
+- **Rule** (`TownSite::Pick`): 88 to 152 tiles from the farm, walkable from it, with a flat patch for the square. The place with the most room for lots wins; above 90 lots they count as equal and the nearest to the farm wins.
+- **Nearer than 88** would let a town of this size reach the farm.
+
+### D112. Each town plot keeps its own height; the ground is not levelled
+
+- **Measured** (`ChillFarmGame.Reports.TownLand`, `Docs/TownLayout.md`): within 64 tiles of the best centre, 53 to 110 lots of 8 x 8 on one level, 103 to 133 with a level per lot, 165 to 176 after levelling by up to two. A level per lot also gives 48 or more lots at many more centres.
+- **Not levelling:** it would be a pass before ramps and roads, while the farm, which the town is measured from, is picked after them; and it changes the land under every old save.
+- **Cost:** a town stands on two or three levels, so code that asks for the centre's height (`VillagePosts`, `VillageLayout::IsBuildable`) has to ask for the tile's own when the town is wired in. Levels are one apart and joined by the slopes and ramps the map already has.
+
 ### D120. Wild animals are worked out, not saved
 
 The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the code is in `Source/ChillFarmGame/Wildlife/`.
