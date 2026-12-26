@@ -4,13 +4,14 @@
 #include "TileGridLayout.h"
 
 #include "Async/ParallelFor.h"
+#include "Materials/MaterialInterface.h"
 
 
 namespace RegionRules
 {
 	constexpr float ReliefReferenceWidthTiles = 1024.f;
 
-	FMap::FMap()
+	FLayout::FLayout()
 	{
 		auto& Neutral = Profiles.AddDefaulted_GetRef();
 		Neutral.bUseBiomeSettings = true;
@@ -29,12 +30,113 @@ namespace RegionRules
 		Neutral.bKeepLandConnected = false;
 	}
 
+	// Draws Folder/MI_Source as the copies named after each look (World/Regions).
+	void AddLooks(FRegionSettings& Profile, const TCHAR* Folder, const TCHAR* Source,
+		std::initializer_list<const TCHAR*> Looks)
+	{
+		const auto Path = [](const TCHAR* InFolder, const FString& Name)
+		{
+			return TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
+				FString::Printf(TEXT("/Game/ChillFarmGame/World/%s/%s.%s"), InFolder, *Name, *Name)));
+		};
+		auto& Swap = Profile.Materials.AddDefaulted_GetRef();
+		Swap.From = Path(Folder, FString::Printf(TEXT("MI_%s"), Source));
+		for (const auto* Look : Looks) Swap.To.Add(Path(TEXT("Regions"), FString::Printf(TEXT("MI_%s_%s"), Source, Look)));
+	}
+
+	// Draws World/Rocks/SM_Name, or its copy named after a look (World/Regions), in place of the limestone.
+	void AddRock(FRegionSettings& Profile, const TCHAR* Name, const TCHAR* Look, float Weight, float WaterWeight,
+		bool bOnlyAboveSnowLine = false)
+	{
+		const auto Mesh = [](const FString& InName)
+		{
+			return TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
+				FString::Printf(TEXT("/Game/ChillFarmGame/World/Rocks/SM_%s.SM_%s"), *InName, *InName)));
+		};
+		if (Profile.ReplacedRocks.IsEmpty())
+		{
+			for (const auto* Each : { TEXT("RockLimestoneMedium01"), TEXT("RockLimestoneMedium02"),
+				TEXT("RockLimestoneMedium03"), TEXT("RockLimestoneBoulder01"), TEXT("RockLimestoneBoulder02") })
+			{
+				Profile.ReplacedRocks.Add(Mesh(Each));
+			}
+		}
+		auto& Rock = Profile.Rocks.AddDefaulted_GetRef();
+		Rock.Mesh = Mesh(Name);
+		if (Look)
+		{
+			Rock.Material = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
+				FString::Printf(TEXT("/Game/ChillFarmGame/World/Regions/MI_%s_%s.MI_%s_%s"), Name, Look, Name, Look)));
+		}
+		Rock.Weight = Weight;
+		Rock.WaterWeight = WaterWeight;
+		Rock.bOnlyAboveSnowLine = bOnlyAboveSnowLine;
+	}
+
+	void DressAutumn(FRegionSettings& Profile)
+	{
+		AddLooks(Profile, TEXT("Trees"), TEXT("Oak"), { TEXT("Orange"), TEXT("Orange"), TEXT("Red") });
+		AddLooks(Profile, TEXT("Trees"), TEXT("Birch"), { TEXT("Yellow"), TEXT("Amber") });
+		for (const auto* Name : { TEXT("MountainPine"), TEXT("ScotsPine") })
+		{
+			AddLooks(Profile, TEXT("Trees"), Name, { TEXT("Amber"), TEXT("Rust") });
+		}
+		for (const auto* Name : { TEXT("BushScrub01"), TEXT("BushScrub02"), TEXT("BushScrub03") })
+		{
+			AddLooks(Profile, TEXT("Bushes"), Name, { TEXT("Rust"), TEXT("Ochre") });
+		}
+		for (const auto* Name : { TEXT("Ferns01"), TEXT("Ferns02"), TEXT("Ferns03") })
+		{
+			AddLooks(Profile, TEXT("Ground"), Name, { TEXT("Rust") });
+		}
+		for (const auto* Name : { TEXT("GrassMeadow01"), TEXT("GrassMeadow02"), TEXT("GrassMeadow03"),
+			TEXT("GrassMeadow04"), TEXT("GrassDry01"), TEXT("GrassDry02"), TEXT("GrassDry03"), TEXT("GrassDry04"),
+			TEXT("Reeds01"), TEXT("Reeds02"), TEXT("Reeds03") })
+		{
+			AddLooks(Profile, TEXT("Ground"), Name, { TEXT("Autumn") });
+		}
+		AddRock(Profile, TEXT("MossyRock"), TEXT("Slate"), 0.65f, 0.15f);
+		AddRock(Profile, TEXT("GraniteBoulder"), TEXT("Slate"), 0.35f, 0.05f);
+		AddRock(Profile, TEXT("RiverBoulder"), TEXT("Slate"), 0.f, 0.8f);
+	}
+
+	// Bare stone on the range; the snow-capped erratic only where there is snow.
+	void DressMountains(FRegionSettings& Profile)
+	{
+		AddRock(Profile, TEXT("GraniteBoulder"), nullptr, 1.f, 0.2f);
+		AddRock(Profile, TEXT("GlacialErratic"), nullptr, 0.6f, 0.f, true);
+		AddRock(Profile, TEXT("RiverBoulder"), nullptr, 0.f, 0.8f);
+	}
+
+	void DressBadlands(FRegionSettings& Profile)
+	{
+		for (const auto* Name : { TEXT("BushScrub01"), TEXT("BushScrub02"), TEXT("BushScrub03") })
+		{
+			AddLooks(Profile, TEXT("Bushes"), Name, { TEXT("Parched") });
+		}
+		for (const auto* Name : { TEXT("GrassDry01"), TEXT("GrassDry02"), TEXT("GrassDry03"), TEXT("GrassDry04"),
+			TEXT("Reeds01"), TEXT("Reeds02"), TEXT("Reeds03") })
+		{
+			AddLooks(Profile, TEXT("Ground"), Name, { TEXT("Parched") });
+		}
+		AddRock(Profile, TEXT("RiverBoulder"), TEXT("Red"), 0.4f, 0.8f);
+		AddRock(Profile, TEXT("GraniteBoulder"), TEXT("Red"), 0.6f, 0.2f);
+		Profile.GroundCover = 0.45f;
+	}
+
 	TArray<FRegionSettings> BuiltInProfiles()
 	{
 		TArray<FRegionSettings> Profiles;
 		Profiles.SetNum(static_cast<int32>(ERegionId::Count));
 		auto& Meadow = Profiles[static_cast<int32>(ERegionId::Meadow)];
 		Meadow.bPreferFarm = true;
+		// Terraces also use the line when merging shelves on the meadow side of the range.
+		Meadow.TreeLine = 29;
+		Meadow.Terrain.PatchContrast = 0.6f;
+		Meadow.Terrain.PatchSoftness = 1.f;
+		AddRock(Meadow, TEXT("MossyRock"), nullptr, 0.75f, 0.2f);
+		AddRock(Meadow, TEXT("GraniteBoulder"), nullptr, 0.25f, 0.f);
+		AddRock(Meadow, TEXT("RiverBoulder"), nullptr, 0.f, 0.8f);
 		auto& Mountains = Profiles[static_cast<int32>(ERegionId::Mountains)];
 		Mountains.BaseLevel = 2.f;
 		Mountains.HeightScale = 1.5f;
@@ -44,15 +146,170 @@ namespace RegionRules
 		Mountains.MaxLakeSize = 400;
 		Mountains.LargeLakeDensity = 0.f;
 		Mountains.TreeDensity = 1.f;
+		Mountains.TreeLine = 29;
+		Mountains.SnowLine = 48;
+		Mountains.Terrain.bPineBelt = true;
+		// Twice the default: the toon shadow band leaves darker rock nearly black on faces turned from the sun.
+		Mountains.Terrain.FaceTint = FLinearColor(0.64f, 0.86f, 1.22f);
 		Mountains.Lowland = EBiomeType::Forest;
 		Mountains.Upland = EBiomeType::Mountains;
 		Mountains.UplandMoisture = 1.f;
+		DressMountains(Mountains);
+
+		auto& Autumn = Profiles[static_cast<int32>(ERegionId::Autumn)];
+		Autumn.HillAmount = 1.f;
+		Autumn.HeightScale = 1.5f;
+		Autumn.MaxLevel = 15;
+		Autumn.MaxLedgeStep = 3;
+		Autumn.TreeDensity = 0.55f;
+		Autumn.Terrain.bOverrideNaturalColors = true;
+		DressAutumn(Autumn);
+		// Olive-ochre shelves, rust earth and dark slate cliffs, so the orange trees stand out. Rock tiles keep
+		// the default warm brown: a darker one reads as the range's blue-grey.
+		auto& Fall = Autumn.Terrain;
+		Fall.GrassyLedgeLevels = 2.5f;
+		Fall.PatchSoftness = 1.f;
+		Fall.Grass = FLinearColor(0.34f, 0.225f, 0.04f);
+		Fall.Dirt = FLinearColor(0.25f, 0.1f, 0.03f);
+		Fall.Sand = FLinearColor(0.6f, 0.33f, 0.09f);
+		Fall.Cliff = FLinearColor(0.108f, 0.096f, 0.085f);
 
 		auto& Badlands = Profiles[static_cast<int32>(ERegionId::Badlands)];
 		Badlands.Lowland = EBiomeType::Desert;
 		Badlands.Upland = EBiomeType::Desert;
 		Badlands.RiverAmount = 0.f;
+		Badlands.bMesas = true;
+		Badlands.HeightScale = 1.5f;
+		Badlands.MaxLevel = 21;
+		Badlands.MaxLedgeStep = 3;
+		// At a three-way junction each neighbour contributes at most the dry region's
+		// weight while it leads. Cancel both before the existing forest smoothstep.
+		Badlands.TreeDensity = -2.f;
+		Badlands.TreeLine = Badlands.MaxLevel;
+		DressBadlands(Badlands);
+		auto& Red = Badlands.Terrain;
+		Red.bOverrideNaturalColors = true;
+		Red.PatchContrast = 0.6f;
+		Red.PatchSoftness = 1.f;
+		Red.Grass = Red.Sand = FLinearColor(0.84f, 0.405f, 0.18f);
+		Red.Dirt = FLinearColor(0.73f, 0.258f, 0.105f);
+		Red.Rock = FLinearColor(0.58f, 0.102f, 0.061f);
+		Red.Cliff = FLinearColor(0.48f, 0.072f, 0.049f);
+		Red.BandPeriodLevels = 4.f;
 		return Profiles;
+	}
+
+	// Keep the nearest site of each stratum. Neighbours in the same stratum
+	// form one long mesa instead of cutting a channel around every cell.
+	constexpr int32 MesaTiers = 3;
+	struct FCaprock
+	{
+		int32 Tier;
+		float DistanceToWash;
+	};
+
+	FCaprock FindCaprock(FVector2f Point, uint32 Seed, float Spacing)
+	{
+		const int32 X = FMath::FloorToInt32(Point.X / Spacing);
+		const int32 Y = FMath::FloorToInt32(Point.Y / Spacing);
+		// Cap the search by distance so a site entering the window cannot
+		// suddenly move the rim when there are few nearby strata.
+		constexpr int32 Rings = 2;
+		float Nearest[MesaTiers];
+		for (auto& D : Nearest) D = FMath::Square(Rings * Spacing);
+		for (int32 J = Y - Rings; J <= Y + Rings; ++J)
+		{
+			for (int32 I = X - Rings; I <= X + Rings; ++I)
+			{
+				const auto Stream = FRandomStream(HashCombine(Seed, GetTypeHash(FIntPoint(I, J))));
+				const auto U = I + Stream.FRand();
+				const auto Delta = Point - FVector2f(U, J + Stream.FRand()) * Spacing;
+				auto& D = Nearest[Stream.RandRange(0, MesaTiers - 1)];
+				D = FMath::Min(D, Delta.SizeSquared());
+			}
+		}
+
+		int32 Tier = 0;
+		for (int32 I = 1; I < MesaTiers; ++I) if (Nearest[I] < Nearest[Tier]) Tier = I;
+		auto Second = MAX_flt;
+		for (int32 I = 0; I < MesaTiers; ++I) if (I != Tier) Second = FMath::Min(Second, Nearest[I]);
+		// Half the difference is a lower bound on distance to the divide.
+		// The wash widens at sharp bends and at the meeting of several canyons.
+		return { Tier, 0.5f * (FMath::Sqrt(Second) - FMath::Sqrt(Nearest[Tier])) };
+	}
+
+	float MesaLevels(FVector2f Point, uint32 Seed, float Spacing, float Width, float Height, float Detail)
+	{
+		constexpr float BendScale = 0.64f;
+		constexpr float BendAmount = 0.34f;
+		constexpr float SpurScale = 0.19f;
+		constexpr float SpurAmount = 0.057f;
+		constexpr float PhaseRange = 256.f;
+		const auto Stream = FRandomStream(Seed);
+		const auto Phase = FVector2D(Stream.FRand(), Stream.FRand()) * PhaseRange;
+		const auto Warp = [&](float Scale)
+		{
+			const auto P = FVector2D(Point) / (Spacing * Scale);
+			return FVector2f(FMath::PerlinNoise2D(P + Phase), FMath::PerlinNoise2D(P - Phase));
+		};
+		const auto Delta = Warp(BendScale) * BendAmount + Warp(SpurScale) * SpurAmount;
+		const auto Cap = FindCaprock(Point + Delta * Spacing, Seed, Spacing);
+
+		constexpr float FloorBias = 0.6f;
+		const auto Bank = Cap.DistanceToWash - Width * 0.5f;
+		if (Bank <= 0.f) return FloorBias * FMath::SmoothStep(0.f, Width * 0.5f, Cap.DistanceToWash);
+
+		// Broken apron, sandstone shelf and steep cap. In patches of softer
+		// rock let the cap retreat inland, leaving a long way up.
+		constexpr float ApronTiles = 5.f;
+		constexpr float RimInsetTiles = 8.f;
+		constexpr float FaceTiles = 3.f;
+		constexpr float FlankStart = 0.08f;
+		constexpr float FlankEnd = 0.42f;
+		constexpr float FlankScaleTiles = 46.f;
+		constexpr float FlankRunPerLevel = 1.35f;
+		constexpr float ShelfFraction = 0.3f;
+		constexpr float TierStep = 0.2f;
+		const auto Top = Height * (1.f - TierStep * (MesaTiers - 1 - Cap.Tier));
+		const auto Soft = FMath::PerlinNoise2D(FVector2D(Point) / FlankScaleTiles + Phase);
+		const auto Run = FaceTiles + Top * FlankRunPerLevel * FMath::SmoothStep(FlankStart, FlankEnd, Soft);
+		const auto Foot = Bank / ApronTiles;
+		const auto Broken = FMath::Clamp(Foot + (Detail - 0.5f) * Foot, 0.f, 1.f);
+		const auto Rise = FMath::SmoothStep(RimInsetTiles, RimInsetTiles + Run, Bank);
+		return FloorBias + FMath::Lerp(Top * ShelfFraction * Broken, Top, Rise);
+	}
+
+	// Leave a continuous grade through each shelf for the priority flood. To keep the terraces from
+	// reading as contour lines the outlines are warped and rock only breaks out in patches. Valleys
+	// stay smooth so they drain. Noise on the shelf edges themselves is left out: its slope can beat the
+	// grade left on a tread and dam the drainage.
+	float HillLevels(FVector2D Point, float Height, float Shelf, float Grain)
+	{
+		constexpr float WarpFrequency = 2.7f;
+		constexpr float WarpAmount = 0.2f;
+		constexpr float FoldFrequency = 2.3f;
+		constexpr float FoldAmount = 0.34f;
+		constexpr float Valley = -0.28f;
+		constexpr float Crest = 0.51f;
+		constexpr float FaceStart = 0.41f;
+		constexpr float FaceEnd = 0.59f;
+		constexpr float PatchFrequency = 1.9f;
+		constexpr float PatchStart = -0.02f;
+		constexpr float PatchFull = 0.3f;
+		constexpr float RockAmount = 0.84f;
+		// Far apart in the noise, so the warp and the patches don't follow each other.
+		const auto East = FVector2D(19.4, 7.3), South = FVector2D(-5.8, 31.7);
+		const auto Warped = Point + WarpAmount * FVector2D(FMath::PerlinNoise2D(Point * WarpFrequency + East),
+			FMath::PerlinNoise2D(Point * WarpFrequency + South));
+		const auto Fold = FMath::PerlinNoise2D(Warped * FoldFrequency);
+		const auto Noise = FMath::PerlinNoise2D(Warped) + FoldAmount * Fold;
+		const auto Rise = Height * FMath::SmoothStep(Valley, Crest, Noise);
+		const auto Band = Rise / Shelf;
+		const auto Edge = FMath::SmoothStep(FaceStart, FaceEnd, FMath::Frac(Band));
+		const auto Shelved = (FMath::FloorToFloat(Band) + Edge) * Shelf;
+		const auto Rock = RockAmount * FMath::SmoothStep(Valley, 0.f, Fold) * FMath::SmoothStep(PatchStart, PatchFull,
+			FMath::PerlinNoise2D(Warped * PatchFrequency - South));
+		return FMath::Lerp(Rise, Shelved, Rock) + Grain;
 	}
 
 	FIntPoint FField::Tile(int32 X, int32 Y) const
@@ -249,23 +506,40 @@ namespace RegionRules
 		return Crests;
 	}
 
-	FMap Generate(const FTileGridLayout& InLayout, FRandomStream Stream, TArray<FRegionSettings> Profiles)
+	FTileBlend FLayout::Sample(const FIntPoint& Tile) const
 	{
-		FMap Map;
-		if (InLayout.IsEmpty() || Profiles.IsEmpty()) return Map;
-		if (Profiles.Num() > static_cast<int32>(ERegionId::Count)) return Map;
-		Map.Profiles = MoveTemp(Profiles);
-		Map.Tiles.SetNum(InLayout.NumTiles());
+		if (Field.Valley.IsEmpty())
+		{
+			FTileBlend Neutral;
+			Neutral.Weights[0] = 1.f;
+			return Neutral;
+		}
+
+		// Undo FField::Tile before reading the warped rows and columns.
+		const auto Last = Field.Size - FIntPoint(1, 1);
+		auto Point = Field.Turn % 2 ? FIntPoint(Tile.Y, Tile.X) : Tile;
+		if (Field.Turn == 2 || Field.Turn == 3) Point.X = Last.X - Point.X;
+		if (Field.Turn == 1 || Field.Turn == 2) Point.Y = Last.Y - Point.Y;
+		Point = Point.ComponentMax(FIntPoint::ZeroValue).ComponentMin(Last);
+		return Field.Weights(Point.X, Point.Y);
+	}
+
+	FField MakeField(const FTileGridLayout& InLayout, FRandomStream Stream, TConstArrayView<FRegionSettings> Profiles)
+	{
+		FField Field;
+		if (InLayout.IsEmpty() || Profiles.IsEmpty() || Profiles.Num() > static_cast<int32>(ERegionId::Count))
+		{
+			return Field;
+		}
 
 		const int32 Turn = Stream.RandRange(0, 3);
 		const auto Size = Turn % 2 ? FIntPoint(InLayout.Size.Y, InLayout.Size.X) : InLayout.Size;
-		auto& Field = Map.Field;
 		Field.Size = Size;
 		Field.Turn = Turn;
 		constexpr int32 MinMountainMapSideTiles = 300;
 		constexpr int32 MinFourRegionMapSideTiles = 1536;
 		const auto bRange = FMath::Min(Size.X, Size.Y) >= MinMountainMapSideTiles
-			&& Map.Profiles.IsValidIndex(static_cast<int32>(ERegionId::Mountains));
+			&& Profiles.IsValidIndex(static_cast<int32>(ERegionId::Mountains));
 		const auto bLarge = FMath::Min(Size.X, Size.Y) >= MinFourRegionMapSideTiles;
 		// Draw both ends independently of the terrain stream. Leave a stretch of
 		// autumn facing the range between the two three-way junctions.
@@ -282,11 +556,11 @@ namespace RegionRules
 		const auto DryStart = Size.Y * Dry;
 		Field.Valley.Add({ ERegionId::Meadow, 0.f });
 		if (bRange) Field.Upland.Add({ ERegionId::Mountains, 0.f });
-		if (bLarge && Map.Profiles.IsValidIndex(static_cast<int32>(ERegionId::Autumn)))
+		if (bLarge && Profiles.IsValidIndex(static_cast<int32>(ERegionId::Autumn)))
 		{
 			Field.Valley.Add({ ERegionId::Autumn, Size.Y * Autumn });
 		}
-		const auto bDryEnd = bLarge && Map.Profiles.IsValidIndex(static_cast<int32>(ERegionId::Badlands));
+		const auto bDryEnd = bLarge && Profiles.IsValidIndex(static_cast<int32>(ERegionId::Badlands));
 		if (bDryEnd) Field.Upland.Add({ ERegionId::Badlands, DryStart });
 
 		constexpr int32 LayoutPhaseCount = 9;
@@ -371,25 +645,44 @@ namespace RegionRules
 				+ SmallDivideFineBendTiles * FMath::Sin(Y * SmallDivideFineBendRatePerTile + P[2]));
 		}
 
+		return Field;
+	}
+
+	FTileBlend FField::Weights(int32 X, int32 Y) const
+	{
+		FTileBlend Pair;
+		auto First = 0.f, Second = 0.f;
+		ForEachWeight(X, Y, [&](ERegionId Id, float Weight)
+		{
+			Pair.Weights[static_cast<int32>(Id)] = Weight;
+			if (Weight <= Second) return;
+			Pair.Secondary = Id;
+			Second = Weight;
+			if (Second <= First) return;
+			Swap(Pair.Primary, Pair.Secondary);
+			Swap(First, Second);
+		});
+		if (Second == 0.f) Pair.Secondary = Pair.Primary;
+		Pair.Blend = Second / (First + Second);
+		return Pair;
+	}
+
+	FMap Generate(const FTileGridLayout& InLayout, FRandomStream Stream, TArray<FRegionSettings> Profiles)
+	{
+		FMap Map;
+		Map.Field = MakeField(InLayout, Stream, Profiles);
+		const auto& Field = Map.Field;
+		if (Field.Valley.IsEmpty()) return Map;
+		const auto Size = Field.Size;
+		Map.Profiles = MoveTemp(Profiles);
+		Map.Tiles.SetNum(InLayout.NumTiles());
+
 		// Rows on several cores: a tile reads only the finished field and writes only its own weights.
 		ParallelFor(TEXT("RegionWeights"), Size.Y, TileAlgorithms::MinParallelRows, [&](int32 Y)
 		{
 			for (int32 X = 0; X < Size.X; ++X)
 			{
-				auto& Pair = Map.Tiles[InLayout.ToIndex(Field.Tile(X, Y))];
-				auto First = 0.f, Second = 0.f;
-				Field.ForEachWeight(X, Y, [&](ERegionId Id, float Weight)
-				{
-					Pair.Weights[static_cast<int32>(Id)] = Weight;
-					if (Weight <= Second) return;
-					Pair.Secondary = Id;
-					Second = Weight;
-					if (Second <= First) return;
-					Swap(Pair.Primary, Pair.Secondary);
-					Swap(First, Second);
-				});
-				if (Second == 0.f) Pair.Secondary = Pair.Primary;
-				Pair.Blend = Second / (First + Second);
+				Map.Tiles[InLayout.ToIndex(Field.Tile(X, Y))] = Field.Weights(X, Y);
 			}
 		});
 		return Map;

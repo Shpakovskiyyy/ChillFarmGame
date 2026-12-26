@@ -29,7 +29,8 @@ void FTileGenerationRunner::Cancel()
 
 bool FTileGenerationRunner::Start(TConstArrayView<const UTileGenerationPass*> InPasses,
 	const UBiomeTypeDataSet* InBiomes, const UTilesGenerationRuleSet* InRules,
-	const FFarmSiteSettings& InSettings, FIntPoint InChosenSite, FIntPoint InHomeTile)
+	const FFarmSiteSettings& InSettings, FIntPoint InChosenSite, FIntPoint InHomeTile,
+	bool bInKeepFarm, TConstArrayView<FIntPoint> InKeptFields)
 {
 	check(IsInGameThread());
 	if (Work.IsValid() || bCancelled.load()) return false;
@@ -60,6 +61,8 @@ bool FTileGenerationRunner::Start(TConstArrayView<const UTileGenerationPass*> In
 	Context.FarmSiteSettings = InSettings;
 	Context.ChosenFarmSite = InChosenSite;
 	Context.HomeTile = InHomeTile;
+	Context.bKeepFarm = bInKeepFarm;
+	Context.KeptFields.Append(InKeptFields);
 
 	TArray<const UTileGenerationPass*> Steps;
 	for (const auto* Pass : InPasses)

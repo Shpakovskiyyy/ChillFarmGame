@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
+#include "FarmHome.h"
 #include "GameFramework/Actor.h"
 #include "RegionData.h"
 #include "TileGridLayout.h"
@@ -49,6 +50,13 @@ public:
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Generation")
 	void CleanGeneratedWorld();
 
+	// The game continues the farm in the default save slot, so the map may have to keep that farm's home. Call
+	// before GenerateWorld; a new game does not.
+	void ContinueSavedFarm() { bContinuesSavedFarm = true; }
+
+	// The home this map was laid out around in place of its own, unset when the map picked it.
+	const FFarmHome& GetKeptHome() const { return KeptHome; }
+
 public:
 	FOnTerrainGenerated& GetOnTerrainGenerated() { return OnTerrainGenerated; }
 
@@ -91,7 +99,7 @@ private:
 	// The tile under the level's PlayerStart, for a farm without a chosen plot. NoneValue without one on the map.
 	FIntPoint FindHomeTile() const;
 
-	// Where the player is about to appear, when the map decides it: a chosen farm.
+	// Where the player is about to appear, when the map decides it: a chosen farm or a kept home.
 	TOptional<FVector> FindStartFocus() const;
 
 	// After the map is drawn: logs the times and tells everyone.
@@ -165,6 +173,8 @@ private:
 	FOnTerrainGenerated OnTerrainGenerated;
 	// Only for the published map. Never overwrite the plot saved on the level.
 	TOptional<FIntPoint> RegionalFarm;
+	FFarmHome KeptHome;
+	bool bContinuesSavedFarm = false;
 	TSharedPtr<FTileGenerationRunner> Runner;
 	FTSTicker::FDelegateHandle GenerationTicker;
 	TSharedPtr<SGenerationProgress> Progress;

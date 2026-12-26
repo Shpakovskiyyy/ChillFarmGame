@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ETileType.h"
+#include "RegionRules.h"
 #include "TileGridLayout.h"
 #include "TileTerrain.generated.h"
 
@@ -77,6 +78,8 @@ struct CHILLFARMGAME_API FTileTerrainShape
 struct FTileTerrainPalette
 {
 	bool bRegions = false;
+	TSharedPtr<const RegionRules::FLayout> Regions;
+	const RegionRules::FLayout& GetLayout() const;
 	FLinearColor Types[static_cast<int32>(ETileType::ETileType_MAX)];
 	FLinearColor WateredTypes[static_cast<int32>(ETileType::ETileType_MAX)];
 
@@ -139,23 +142,41 @@ struct FTileTerrainMesh
 // Levels are in units of FTileGridLayout::LevelHeight, sample coordinates count samples from the
 // grid's origin (sample (S * X, S * Y) is the outer corner of tile (X, Y)).
 //
-// Water is a second, flat mesh WaterSurfaceDrop below each water tile's level. It reaches about a
+// Water is a second mesh WaterSurfaceDrop below each water tile's level. It reaches about a
 // tile past the water under the shore, so the shoreline is wherever the terrain rises out of it.
 namespace TileTerrain
 {
 	inline constexpr int32 MaxTerrainSubdivisions = 8;
 	inline constexpr int32 IndicesPerTerrainQuad = 6;
-	inline constexpr float MountainColorStartLevel = 3.f;
 	inline constexpr float DefaultWaterBankDistanceTiles = 4.f;
 
 	// Shared by the detailed sheet and the distant triangles along its shore.
 	TOptional<int32> WaterLevelAt(const FTileGrid& InGrid, const FVector2D& InPoint);
 
-	// Snow collects above the snow line, with exposed rock on the steepest faces.
-	CHILLFARMGAME_API float SnowCover(const FVector2D& InPoint, double InLevel, double InNormalZ);
+	// The water's surface at a point, in levels, over ground at InGroundLevel; InWaterLevel is
+	// WaterLevelAt there. It steps down like the ground does, but over the water tiles alone, so a stream
+	// on a slope stays in one piece and as wide as on the flat. OutDepth is the depth M_Water colours it
+	// by. Shared by the detailed and the distant mesh.
+	CHILLFARMGAME_API double WaterSurfaceAt(const FTileGrid& InGrid, const FTileTerrainShape& InShape,
+		const FVector2D& InPoint, int32 InWaterLevel, double InGroundLevel, double& OutDepth);
 
-	CHILLFARMGAME_API FLinearColor MountainColor(const FTileTerrainPalette& InPalette, const FLinearColor& InGround,
+	// Snow collects above the snow line, with exposed rock on the steepest faces.
+	CHILLFARMGAME_API float SnowCover(const RegionRules::FLayout& Layout, const RegionRules::FTileBlend& Pair,
 		const FVector2D& InPoint, double InLevel, double InNormalZ);
+
+	// Shared by the detailed mesh and the distant mesh. Cache the slope limits for a whole patch.
+	struct CHILLFARMGAME_API FGroundPaint
+	{
+		FGroundPaint(const FTileTerrainShape& InShape, const FTileTerrainPalette& InPalette);
+		FLinearColor Sample(const FTileGrid& Grid, const FVector2D& Point, double Level, FVector& Normal) const;
+
+	private:
+		const FTileTerrainShape& Shape;
+		const FTileTerrainPalette& Palette;
+		const RegionRules::FLayout& Layout;
+		double CliffStart;
+		double CliffEnd;
+	};
 
 	// The sharp level (steps 1 and 2) at a point given in tiles from the grid origin.
 	CHILLFARMGAME_API double GetSharpLevel(const FTileGrid& InGrid, const FTileTerrainShape& InShape, const FVector2D& InTilePoint);

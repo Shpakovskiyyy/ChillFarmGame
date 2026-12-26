@@ -4,6 +4,7 @@
 #include "TileGrid.h"
 #include "TileTerrain.h"
 
+#include "Async/ParallelFor.h"
 #include "ProceduralMeshComponent.h"
 
 
@@ -40,7 +41,8 @@ namespace FarTerrain
 	}
 
 	FProcMeshVertex SampleGround(const FTileGrid& Grid, const FTileTerrainShape& Shape,
-		const FTileTerrainPalette& Palette, const FIntPoint& Point, int32 Step)
+		const TileTerrain::FGroundPaint& Paint, const FIntPoint& Point, int32 Step,
+		int32 Index, TMultiMap<FIntPoint, int32>& Banks)
 	{
 		const auto& Layout = Grid.GetLayout();
 		const auto Last = Layout.Size - FIntPoint(1, 1);
@@ -54,23 +56,25 @@ namespace FarTerrain
 			return Tile.Height + (Tile.IsWater() ? -Shape.WaterBedDepth : Tile.IsSlope() ? 0.5f : 0.f);
 		};
 		const int32 X = Point.X, Y = Point.Y;
-		const auto Level = 0.25f * (LevelAt(X, Y) + LevelAt(X - 1, Y)
-			+ LevelAt(X, Y - 1) + LevelAt(X - 1, Y - 1));
+		const auto A = LevelAt(X, Y), B = LevelAt(X - 1, Y);
+		const auto C = LevelAt(X, Y - 1), D = LevelAt(X - 1, Y - 1);
+		const auto Level = 0.25f * (A + B + C + D);
 		const auto Run = 2.0 * Step * Layout.TileSize / Layout.LevelHeight;
 		FProcMeshVertex Vertex;
 		Vertex.Position = Layout.Origin + FVector(X * Layout.TileSize, Y * Layout.TileSize, Level * Layout.LevelHeight);
 		Vertex.Normal = FVector(LevelAt(X - Step, Y) - LevelAt(X + Step, Y),
 			LevelAt(X, Y - Step) - LevelAt(X, Y + Step), Run).GetSafeNormal();
 		Vertex.UV0 = FVector2D(X, Y);
-		const auto& Tile = At(X, Y);
-		const auto& Colors = Tile.IsWet() ? Palette.WateredTypes : Palette.Types;
-		auto Color = !Tile.IsGenerated() ? Palette.Cliff : Tile.IsWater() ? Palette.WaterBed
-			: Colors[static_cast<int32>(Tile.Type)];
-		if (Level > TileTerrain::MountainColorStartLevel)
+
+		// Keep the coarse position and lighting. At a bank or a snow edge the eight-tile
+		// gradient can paint grass over a cliff, so use the detailed slope for colour alone.
+		if (A != B || A != C || A != D || At(X, Y).IsSlope())
 		{
-			Color = TileTerrain::MountainColor(Palette, Color, Vertex.UV0, Level, Vertex.Normal.Z);
+			Banks.Add(Point, Index);
+			return Vertex;
 		}
-		Vertex.Color = Color.ToFColor(false);
+		auto Normal = FVector::UpVector;
+		Vertex.Color = Paint.Sample(Grid, Vertex.UV0, Level, Normal).ToFColor(false);
 		return Vertex;
 	}
 
@@ -105,10 +109,24 @@ namespace FarTerrain
 			if (!Slot)
 			{
 				auto Vertex = Ground.ProcVertexBuffer[Index];
-				const double Height = TileTerrain::WaterLevelAt(Grid, Vertex.UV0).Get(Level);
-				const auto Surface = Height - Shape.WaterSurfaceDrop;
+				const auto Near = TileTerrain::WaterLevelAt(Grid, Vertex.UV0);
+				const auto GroundLevel = (Vertex.Position.Z - Layout.Origin.Z) / Layout.LevelHeight;
+				double Depth = 0.0;
+				double Surface;
+				if (Near)
+				{
+					Surface = TileTerrain::WaterSurfaceAt(Grid, Shape, Vertex.UV0, *Near, GroundLevel, Depth);
+				}
+				else
+				{
+					// No water by this vertex: it only ends the cell's sheet, so it stays under lower ground
+					// and does not spread water over a slope eight tiles wide.
+					constexpr double DryVertexSinkLevels = 0.1;
+					Surface = FMath::Min(Level - static_cast<double>(Shape.WaterSurfaceDrop), GroundLevel - DryVertexSinkLevels);
+					Depth = Surface - GroundLevel;
+				}
 				const auto Z = Layout.Origin.Z + Surface * Layout.LevelHeight;
-				Vertex.UV1 = FVector2D((Z - Vertex.Position.Z) / Layout.LevelHeight, 1.0);
+				Vertex.UV1 = FVector2D(Depth, 1.0);
 				Vertex.Position.Z = Z;
 				Vertex.Normal = FVector::UpVector;
 				Vertex.Color = FColor::White;
@@ -125,6 +143,7 @@ namespace FarTerrain
 	{
 		const auto& Layout = InGrid.GetLayout();
 		const auto Size = Layout.Size;
+		const auto Paint = TileTerrain::FGroundPaint(InShape, InPalette);
 		// About 256 samples across the map at either game size.
 		constexpr int32 CoarseSamplingThresholdTiles = 1024;
 		constexpr int32 CoarseSampleStepTiles = 8;
@@ -134,6 +153,7 @@ namespace FarTerrain
 		auto& Vertices = OutGround.ProcVertexBuffer;
 		auto& Indices = OutGround.ProcIndexBuffer;
 		TArray<int32> WaterIndices;
+		TMultiMap<FIntPoint, int32> Banks;
 		const int32 Side = FMath::DivideAndRoundUp(InChunkSize, Step);
 		const int32 Count = ChunksPerPatch * ChunksPerPatch;
 		Vertices.Reserve(Count * (Side + 1) * (Side + 1));
@@ -155,7 +175,8 @@ namespace FarTerrain
 					const auto Point = (First + FIntPoint(X, Y) * Step).ComponentMin(End);
 					const auto* Border = X == 0 || Y == 0 || X == NX || Y == NY
 						? FindBorder(InNear, Size, InChunkSize, S, Point * S) : nullptr;
-					Vertices.Add(Border ? *Border : SampleGround(InGrid, InShape, InPalette, Point, Step));
+					Vertices.Add(Border ? *Border : SampleGround(InGrid, InShape, Paint, Point, Step,
+						Vertices.Num(), Banks));
 				}
 			}
 
@@ -182,7 +203,8 @@ namespace FarTerrain
 						// A fan handles two detailed edges meeting at a corner without T-junctions.
 						const uint32 Corners[] = { A, B, B + 1, A + 1, A };
 						const FIntPoint Points[] = { Min, { Min.X, Max.Y }, Max, { Max.X, Min.Y }, Min };
-						auto Centre = SampleGround(InGrid, InShape, InPalette, (Min + Max) / 2, Step);
+						auto Centre = SampleGround(InGrid, InShape, Paint, (Min + Max) / 2, Step,
+							Vertices.Num(), Banks);
 						Centre.UV0 = (Vertices[A].UV0 + Vertices[B + 1].UV0) * 0.5;
 						Centre.Position.X = Layout.Origin.X + Centre.UV0.X * Layout.TileSize;
 						Centre.Position.Y = Layout.Origin.Y + Centre.UV0.Y * Layout.TileSize;
@@ -213,6 +235,24 @@ namespace FarTerrain
 				}
 			}
 		}
+		// Up to four chunks share a corner. Blur its neighbourhood just once, then paint
+		// all copies in the same worker. Stitched vertices already have their exact colour.
+		TArray<FIntPoint> Points;
+		Banks.GetKeys(Points);
+		constexpr int32 MinSamplesPerBatch = 4;
+		const auto Scale = Layout.LevelHeight / (2.0 * (Layout.TileSize / S));
+		ParallelFor(TEXT("FarTerrainBanks"), Points.Num(), MinSamplesPerBatch, [&](int32 I)
+		{
+			const auto Point = Points[I];
+			const auto Centre = Point * S;
+			const auto Radius = FIntPoint(1, 1);
+			TArray<double> Levels;
+			TileTerrain::ComputeLevels(InGrid, InShape, Centre - Radius, Centre + Radius, Levels);
+			auto Normal = FVector((Levels[3] - Levels[5]) * Scale, (Levels[1] - Levels[7]) * Scale, 1.0);
+			Normal.Normalize();
+			const auto Color = Paint.Sample(InGrid, FVector2D(Point), Levels[4], Normal).ToFColor(false);
+			for (auto It = Banks.CreateConstKeyIterator(Point); It; ++It) Vertices[It.Value()].Color = Color;
+		});
 		for (const auto& Vertex : Vertices) OutGround.SectionLocalBox += Vertex.Position;
 	}
 }

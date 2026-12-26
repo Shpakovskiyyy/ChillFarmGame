@@ -6,12 +6,10 @@
 struct FTileGridLayout;
 
 
-// Generation-only region weights and pure terrain samplers. Distances are in tiles.
+// The compact layout is also sampled by terrain meshes. Only generation stores weights per tile.
 namespace RegionRules
 {
 	inline constexpr uint32 LayoutSalt = 0xD431EAAEu;
-	inline constexpr int32 TreeLine = 29;
-	inline constexpr int32 SnowLine = 48;
 
 	// Each side of the divide has an ordered list of regions, starting at zero along
 	// the range. Store the warped borders by row and column, independent of tile count.
@@ -20,6 +18,8 @@ namespace RegionRules
 		ERegionId Id;
 		float Start;
 	};
+
+	struct FTileBlend;
 
 	struct CHILLFARMGAME_API FField
 	{
@@ -32,6 +32,7 @@ namespace RegionRules
 
 		// X runs downhill, Y along the range. Tile rotates both axes into grid coordinates.
 		FIntPoint Tile(int32 X, int32 Y) const;
+		FTileBlend Weights(int32 X, int32 Y) const;
 		void ForEachWeight(int32 X, int32 Y, TFunctionRef<void(ERegionId, float)> Visit) const;
 	};
 
@@ -48,30 +49,63 @@ namespace RegionRules
 		bool operator==(const FTileBlend& Other) const = default;
 	};
 
-	struct CHILLFARMGAME_API FMap
+	struct CHILLFARMGAME_API FLayout
 	{
-		FMap();
+		FLayout();
 
 		FField Field;
 		TArray<FRegionSettings> Profiles;
-		TArray<FTileBlend> Tiles;
 
-		bool IsEnabled() const { return !Tiles.IsEmpty(); }
+		// In grid coordinates, including samples on the far edge of the last tile.
+		FTileBlend Sample(const FIntPoint& Tile) const;
 		const FRegionSettings& Profile(ERegionId Id) const { return Profiles[static_cast<int32>(Id)]; }
-		ERegionId Primary(int32 Index) const { return Tiles.IsEmpty() ? ERegionId::Meadow : Tiles[Index].Primary; }
-		const FRegionSettings& At(int32 Index) const { return Profile(Primary(Index)); }
 
 		template <typename T>
-		float Blend(int32 Index, T FRegionSettings::*Setting) const
+		float Blend(const FTileBlend& Pair, T FRegionSettings::*Setting) const
 		{
-			if (Tiles.IsEmpty() || Tiles[Index].Blend == 0.f) return static_cast<float>(At(Index).*Setting);
+			if (Pair.Blend == 0.f) return static_cast<float>(Profile(Pair.Primary).*Setting);
 			float Value = 0.f;
-			for (int32 I = 0; I < Profiles.Num(); ++I) Value += Tiles[Index].Weights[I] * (Profiles[I].*Setting);
+			for (int32 I = 0; I < Profiles.Num(); ++I) Value += Pair.Weights[I] * (Profiles[I].*Setting);
 			return Value;
 		}
 	};
 
+	struct CHILLFARMGAME_API FMap : FLayout
+	{
+		TArray<FTileBlend> Tiles;
+
+		bool IsEnabled() const { return !Tiles.IsEmpty(); }
+		ERegionId Primary(int32 Index) const { return Tiles.IsEmpty() ? ERegionId::Meadow : Tiles[Index].Primary; }
+		const FRegionSettings& At(int32 Index) const { return Profile(Primary(Index)); }
+
+		// Finish the taper on the dry side so channels never divert a wet valley.
+		float MesaWeight(int32 Index) const
+		{
+			return FMath::SmoothStep(0.5f, 1.f, Blend(Index, &FRegionSettings::bMesas));
+		}
+
+		template <typename T>
+		float Blend(int32 Index, T FRegionSettings::*Setting) const
+		{
+			if (Tiles.IsEmpty()) return static_cast<float>(Profiles[0].*Setting);
+			return FLayout::Blend(Tiles[Index], Setting);
+		}
+	};
+
 	CHILLFARMGAME_API TArray<FRegionSettings> BuiltInProfiles();
+
+	// At the built-in elevation scale. Keep the wash below the rest of the floor
+	// in the continuous field, even though both round down to the same level.
+	inline constexpr float LandformNoisePerLevel = 0.1f;
+	inline constexpr float WashDepthLevels = 0.25f;
+
+	CHILLFARMGAME_API float MesaLevels(FVector2f Point, uint32 Seed, float Spacing, float Width,
+		float Height, float Detail);
+
+	CHILLFARMGAME_API float HillLevels(FVector2D Point, float Height, float Shelf, float Grain);
+
+	CHILLFARMGAME_API FField MakeField(const FTileGridLayout& InLayout, FRandomStream Stream,
+		TConstArrayView<FRegionSettings> Profiles);
 
 	CHILLFARMGAME_API FMap Generate(const FTileGridLayout& InLayout, FRandomStream Stream,
 		TArray<FRegionSettings> Profiles);

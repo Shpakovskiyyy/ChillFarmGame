@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 
+#include "FarmHome.h"
 #include "FarmInventory.h"
 #include "TileData.h"
 
@@ -118,12 +119,21 @@ public:
 	// on its new ground, and unset when it is under water now or something stands there.
 	TOptional<FTransform> FindPlayerPlace(const UFarmSaveGame& InSave, bool bInMigrated) const;
 
-	// Null when the slot is empty or holds something else.
-	UFarmSaveGame* ReadSlot(const FString& InSlot) const;
+	// Null when the slot is empty or holds something else. OutFile gets the slot's bytes as they are.
+	UFarmSaveGame* ReadSlot(const FString& InSlot, TArray<uint8>* OutFile = nullptr) const;
 
 	static uint32 HashTiles(TConstArrayView<FTileData> InTiles);
 
 public:
+	// The home the map of this seed and size has to be laid out around, to continue the farm in a slot: the one the
+	// save holds, or InLevelHome with the saved fields for a save from before farm regions. Unset when the map picks the home itself: no
+	// save, one that will not load, or a farm that already went to a farm region.
+	FFarmHome FindKeptHome(int32 InSeed, FIntPoint InMapSize, const FFarmHome& InLevelHome, const FString& InSlot = DefaultSlot);
+	static FFarmHome PickKeptHome(const UFarmSaveGame& InSave, int32 InSeed, FIntPoint InMapSize, const FFarmHome& InLevelHome);
+
+	// The home the current map was laid out around, which every save of it carries. Set after the map.
+	void SetKeptHome(const FFarmHome& InHome) { KeptHome = InHome; }
+
 	// Refuses every save from now on. The menu's world holds only a piece of the farm, and must never write it
 	// over the real one.
 	void SetReadOnly() { bReadOnly = true; }
@@ -141,9 +151,14 @@ private:
 	void HandleWorldCleared();
 	void HandleDayStarted(int32 InDay);
 
-	// Logs a load, and after a migration keeps the save as it was in a slot of its own: the next autosave
-	// writes over the one it came from.
-	void FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const;
+	// Logs a load, and after a migration keeps the file it came from in a slot of its own: the next autosave
+	// writes over the one it came from. InFile is that slot's bytes from before the load.
+	void FinishLoad(const UFarmSaveGame& InSave, const FString& InSlot, const TArray<uint8>& InFile,
+		const FFarmLoadReport& InReport) const;
+
+	// The default slot, read once for the whole start: the generator asks first, then the load.
+	UFarmSaveGame* ReadStartSave();
+	void ForgetStartSave();
 
 	// Gives the first player's farmer what the save carries, plus the seeds of crops that lost their field.
 	void ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInventory& InReturnedSeeds) const;
@@ -163,6 +178,11 @@ private:
 	// Generated value of every tile something other than generation has changed since the map was set.
 	TMap<FIntPoint, FTileData> GeneratedTiles;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UFarmSaveGame> StartSave;
+	TArray<uint8> StartFile;
+
+	FFarmHome KeptHome;
 	uint32 GeneratedMapHash = 0;
 	bool bReadOnly = false;
 };

@@ -381,13 +381,22 @@ bool FTownInWorldReport::RunTest(const FString& Parameters)
 		Closed.Append(Town.GardenTiles);
 		for (const auto& Building : Town.Buildings)
 		{
+			// These stand on the square, where an old road may have been: the ground there is paved anyway.
+			const auto bOnSquare = Building.Kind == ETownBuildingKind::Well || Building.Kind == ETownBuildingKind::Noticeboard
+				|| Building.Kind == ETownBuildingKind::SeedStall || Building.Kind == ETownBuildingKind::MarketStall;
+			if (bOnSquare) continue;
 			for (int32 Y = Building.NW.Y; Y <= Building.GetMax().Y; ++Y)
 			{
 				for (int32 X = Building.NW.X; X <= Building.GetMax().X; ++X) Closed.Add(FIntPoint(X, Y));
 			}
 		}
 		int32 Crossed = 0;
-		for (const auto& Tile : Closed) Crossed += IsRoad(Tile) ? 1 : 0;
+		for (const auto& Tile : Closed)
+		{
+			if (!IsRoad(Tile)) continue;
+			++Crossed;
+			AddInfo(FString::Printf(TEXT("seed %d: a road crosses the town at (%d, %d)"), Seed, Tile.X, Tile.Y));
+		}
 		int32 Villages = 0;
 		int32 Nearest = MAX_int32;
 		for (const auto& Village : Context.Villages)
