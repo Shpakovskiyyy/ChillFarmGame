@@ -178,7 +178,20 @@ namespace
 	// The path as a band InWidth tiles wide, path first. InCosts already says no to water-neighbours,
 	// unwalkable, occupied tiles and closed plots; a widened tile still needs a CanStep link to the band,
 	// because the costs carry no height or slope.
-	TArray<int32> WidenPath(const FTileGrid& InGrid, TConstArrayView<float> InCosts, const TArray<int32>& InPath, int32 InWidth)
+	// A road crosses the fields of a kept farm only where there is hardly a way round.
+	void AvoidKeptFields(const FTileGenerationContext& InContext, TArray<float>& InOutCosts)
+	{
+		constexpr float KeptFieldCostScale = 100.f;
+		for (const auto& Field : InContext.KeptFields)
+		{
+			if (!InContext.Grid.Contains(Field)) continue;
+			auto& Cost = InOutCosts[InContext.ToIndex(Field)];
+			if (Cost >= 0.f && InContext.Grid.GetTile(Field).Type != ETileType::Road) Cost *= KeptFieldCostScale;
+		}
+	}
+
+	TArray<int32> WidenPath(const FTileGrid& InGrid, const TSet<FIntPoint>& InKeptFields, TConstArrayView<float> InCosts,
+		const TArray<int32>& InPath, int32 InWidth)
 	{
 		const auto& Layout = InGrid.GetLayout();
 		TArray<FIntPoint> PathTiles;
@@ -195,7 +208,7 @@ namespace
 		TArray<int32> Band = InPath;
 		for (const int32 Index : WideIndices)
 		{
-			if (KeptRoads.Contains(Index) || InCosts[Index] < 0.f) continue;
+			if (KeptRoads.Contains(Index) || InCosts[Index] < 0.f || InKeptFields.Contains(Layout.ToTile(Index))) continue;
 			if (!CanJoinRoadBand(InGrid, Layout, Index, KeptRoads)) continue;
 			KeptRoads.Add(Index);
 			Band.Add(Index);
@@ -253,6 +266,8 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 			}
 		}
 	}
+
+	AvoidKeptFields(Context, Costs);
 
 	auto MinCost = MAX_flt;
 	for (const auto Cost : Costs)
@@ -366,7 +381,7 @@ void URoadPass::Execute(FTileGenerationContext& Context) const
 			Reason = TEXT("Road to the map edge");
 		}
 
-		for (const int32 Index : WidenPath(Grid, Costs, Path, MainRoadWidth))
+		for (const int32 Index : WidenPath(Grid, Context.KeptFields, Costs, Path, MainRoadWidth))
 		{
 			Context.Mutate(Layout.ToTile(Index), FTileMutation().SetType(ETileType::Road).SetFertility(0), Reason);
 			AddToNetwork(Index);
@@ -419,6 +434,7 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 	}
 	const auto Home = Context.FindHomePlot();
 	if (Home.IsSet()) ScalePlot(Home.GetValue(), Closed);
+	AvoidKeptFields(Context, Costs);
 	// The well stands on the centre tile, so no road may cover it.
 	for (const auto& Village : Context.Villages) Costs[Layout.ToIndex(Village)] = Closed;
 
@@ -427,7 +443,7 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 	const auto Lay = [&](const TArray<int32>& InPath, FName InReason)
 	{
 		TArray<int32> Laid;
-		for (const int32 Index : WidenPath(Grid, Costs, InPath, Width))
+		for (const int32 Index : WidenPath(Grid, Context.KeptFields, Costs, InPath, Width))
 		{
 			Laid.Add(Index);
 			if (IsRoad(Index)) continue;
@@ -468,6 +484,10 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 
 	TArray<int32> HomeRing;
 	if (Home.IsSet()) FindPlotRing(Grid, Costs, Home.GetValue(), HomeRing);
+	// A road starts or ends beside a kept farm's home, not on one of its fields: the search charges nothing for
+	// the tile it starts on.
+	const auto OnField = [&](int32 Index) { return Context.KeptFields.Contains(Layout.ToTile(Index)); };
+	if (HomeRing.ContainsByPredicate([&](int32 Index) { return !OnField(Index); })) HomeRing.RemoveAll(OnField);
 	if (!HomeRing.IsEmpty())
 	{
 		// The farm itself may stand away from every road: its plot is not always one of the connected sites.
@@ -553,6 +573,8 @@ void UFarmSitePass::Execute(FTileGenerationContext& Context) const
 			TEXT("fewer than the %d a map should have. %d sites in all"),
 			Context.Seed, NumGood, Context.FarmSiteSettings.GoodScore, MinGoodSites, Context.FarmSites.Num());
 	}
+
+	if (Context.bKeepFarm) return;
 
 	if (!Context.Regions.Profiles.ContainsByPredicate([](const FRegionSettings& Profile)
 	{

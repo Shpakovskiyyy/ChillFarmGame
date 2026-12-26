@@ -20,4 +20,7 @@ namespace TileGeneration
 	// 5: wide rivers without dry teeth in their banks.
 	// 6: every world has regions (D86).
 	inline constexpr int32 WorldVersion = 6;
+
+	// Farms saved by an older generator have their home where the level puts it, not in a farm region.
+	inline constexpr int32 RegionalFarmVersion = 6;
 }

@@ -80,6 +80,13 @@ struct FTileGenerationContext
 	// the good sites, whatever its score.
 	FIntPoint ChosenFarmSite = FIntPoint::NoneValue;
 
+	// The farm stays where ChosenFarmSite and HomeTile say, and the Farm Sites pass does not move it to a farm
+	// region: a farm saved before there were regions (FFarmHome).
+	bool bKeepFarm = false;
+
+	// The fields of such a farm (FFarmHome::Fields): roads go round them and no building takes them.
+	TSet<FIntPoint> KeptFields;
+
 	// The tile of the PlayerStart, where the farm is when no plot is chosen. NoneValue when there is none.
 	FIntPoint HomeTile = FIntPoint::NoneValue;
 

@@ -58,7 +58,7 @@ TArray<FIntPoint> FTileGenerationContext::GetReservedTiles() const
 	for (const auto& Site : FarmSites) if (Site.IsGood(FarmSiteSettings)) Plots.Add(Site);
 	if (const auto Home = FindHomePlot(); Home.IsSet()) Plots.Add(Home.GetValue());
 
-	TArray<FIntPoint> Tiles;
+	auto Tiles = KeptFields.Array();
 	for (const auto& Plot : Plots)
 	{
 		for (int32 Y = Plot.Min.Y; Y <= Plot.GetMax().Y; ++Y)

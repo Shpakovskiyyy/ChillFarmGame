@@ -213,12 +213,22 @@ void ATileWorldGenerator::GenerateWorld()
 	}
 #endif
 
+	// After the command line, which changes what a save has to match.
+	KeptHome = FFarmHome();
+	auto* Saves = World->GetSubsystem<UFarmSaveSubsystem>();
+	if (bContinuesSavedFarm && Saves)
+	{
+		KeptHome = Saves->FindKeptHome(WorldSeed, MakeLayout().Size, FFarmHome{ ChosenFarmSite, FindHomeTile() });
+	}
+	const auto Home = KeptHome.IsSet() ? KeptHome : FFarmHome{ ChosenFarmSite, FindHomeTile() };
+
 	if (World->IsGameWorld() && !IsRunningCommandlet() && !GIsAutomationTesting)
 	{
 		GenerationStart = StartTime;
 		LoadStep = ELoadStep::Generating;
 		Runner = MakeShared<FTileGenerationRunner>(MakeLayout(), WorldSeed);
-		if (!Runner->Start(PassList, BiomeDataSet, DefaultTileGenerationRuleSet, FarmSiteSettings, ChosenFarmSite, FindHomeTile()))
+		if (!Runner->Start(PassList, BiomeDataSet, DefaultTileGenerationRuleSet, FarmSiteSettings, Home.Site, Home.Start,
+			KeptHome.IsSet(), KeptHome.Fields))
 		{
 			Runner.Reset();
 			return;
@@ -250,8 +260,10 @@ void ATileWorldGenerator::GenerateWorld()
 	Context.DefaultRuleSet = DefaultTileGenerationRuleSet;
 	Context.Instigator = this;
 	Context.FarmSiteSettings = FarmSiteSettings;
-	Context.ChosenFarmSite = ChosenFarmSite;
-	Context.HomeTile = FindHomeTile();
+	Context.ChosenFarmSite = Home.Site;
+	Context.HomeTile = Home.Start;
+	Context.bKeepFarm = KeptHome.IsSet();
+	Context.KeptFields.Append(KeptHome.Fields);
 
 	// Only pay for describing every change when a tool records them.
 	if (TileWorld->WantsChangeNotifications())
@@ -400,7 +412,7 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 	Published.Start = FPlatformTime::Seconds();
 	ProtectOldFarm(*World, Published.Size);
 	const auto TilesStart = FPlatformTime::Seconds();
-	if (Context.Regions.IsEnabled()) RegionalFarm = Context.ChosenFarmSite;
+	if (Context.Regions.IsEnabled() || KeptHome.IsSet()) RegionalFarm = Context.ChosenFarmSite;
 	if (!Context.FarmSites.IsEmpty())
 	{
 		const int32 Good = Algo::CountIf(Context.FarmSites, [&Context](const FTileFarmSite& Site)
@@ -427,6 +439,8 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 	{
 		ResourceWorld->SetGeneratedResources(Context.Resources);
 	}
+	// After SetGrid, which clears it: the save of this farm has to say where its home is.
+	if (auto* Saves = World->GetSubsystem<UFarmSaveSubsystem>()) Saves->SetKeptHome(KeptHome);
 	// After the resources, which it clears from the buildings, and after SetGrid, where the save system has
 	// hashed the map: the buildings' tiles are not part of it.
 	if (auto* VillageWorld = World->GetSubsystem<UVillageSubsystem>())
@@ -447,7 +461,12 @@ TOptional<FVector> ATileWorldGenerator::FindStartFocus() const
 	const auto* World = GetWorld();
 	const auto* TileWorld = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 	FTileFarmSite Farm;
-	if (!TileWorld || !FindChosenFarmSite(TileWorld->GetGrid(), Farm)) return {};
+	if (!TileWorld) return {};
+	if (!FindChosenFarmSite(TileWorld->GetGrid(), Farm))
+	{
+		const auto* Start = TileWorld->GetGrid().FindTile(KeptHome.Start);
+		return Start ? TOptional<FVector>(TileWorld->GetLayout().TileCenter(KeptHome.Start, Start->Height)) : TOptional<FVector>();
+	}
 	return TileWorld->GetLayout().TileCenter(Farm.GetCenter(), Farm.Level);
 }
 
@@ -471,6 +490,7 @@ void ATileWorldGenerator::CleanGeneratedWorld()
 {
 	StopGeneration();
 	RegionalFarm.Reset();
+	KeptHome = FFarmHome();
 	if (UWorld* World = GetWorld())
 	{
 		if (auto* TileWorld = World->GetSubsystem<UTileWorldSubsystem>())
@@ -486,6 +506,7 @@ void ATileWorldGenerator::CleanGeneratedWorld()
 void ATileWorldGenerator::SetChosenFarmSite(const FIntPoint& InSiteMin)
 {
 	RegionalFarm.Reset();
+	KeptHome = FFarmHome();
 	if (ChosenFarmSite == InSiteMin) return;
 	Modify();
 	ChosenFarmSite = InSiteMin;

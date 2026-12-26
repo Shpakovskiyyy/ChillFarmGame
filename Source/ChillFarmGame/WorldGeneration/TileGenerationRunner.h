@@ -20,7 +20,8 @@ public:
 
 	bool Start(TConstArrayView<const UTileGenerationPass*> InPasses, const UBiomeTypeDataSet* InBiomes,
 		const UTilesGenerationRuleSet* InRules, const FFarmSiteSettings& InSettings, FIntPoint InChosenSite,
-		FIntPoint InHomeTile = FIntPoint::NoneValue);
+		FIntPoint InHomeTile = FIntPoint::NoneValue, bool bInKeepFarm = false,
+		TConstArrayView<FIntPoint> InKeptFields = {});
 
 	FName GetProgress(float& OutFraction) const;
 	bool IsReady() const { return Work.IsReady(); }
