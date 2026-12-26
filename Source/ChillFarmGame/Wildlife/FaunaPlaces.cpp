@@ -38,6 +38,8 @@ namespace FaunaPlacesPrivate
 
 	constexpr int32 SpotTries = 12;
 	constexpr int32 CoverRadius = 12;
+	// How much further from the farmer than they would flee from.
+	constexpr int32 CoverRoomTiles = 3;
 
 	int32 ToInt(float InRoll01, int32 InCount)
 	{
@@ -191,23 +193,35 @@ namespace FaunaPlaces
 		return InPlan.Home;
 	}
 
-	FIntPoint GetCover(const FFaunaGround& InGround, const FFaunaSpecies& InSpecies, const FIntPoint& InFrom)
+	bool IsCover(const FFaunaGround& InGround, const FFaunaSpecies& InSpecies, const FIntPoint& InTile)
 	{
-		using namespace FaunaPlacesPrivate;
+		if (!FaunaPlacesPrivate::IsFooting(InGround, InSpecies, InTile)) return false;
+		switch (InSpecies.Water)
+		{
+		// Land beside it: in the lee of the bank.
+		case EFaunaWater::OnWater: return FaunaGround::CountWater(InGround, InTile, 1) < 9;
+		case EFaunaWater::Shore: return true;
+		default: return FaunaGround::HasCover(InGround, InTile);
+		}
+	}
 
+	FIntPoint GetCover(const FFaunaGround& InGround, const FFaunaSpecies& InSpecies, const FIntPoint& InFrom, const TOptional<FVector2D>& InFarmer)
+	{
+		const auto& Layout = InGround.Grid.GetLayout();
+		const auto ToFarmer = [&](const FIntPoint& InTile)
+		{
+			return InFarmer ? FVector2D::Distance(FVector2D(Layout.TileCenter(InTile)), *InFarmer) : TNumericLimits<double>::Max();
+		};
+		// Never closer to the farmer on the way, but a group that is near already can still walk off.
+		const auto Closest = FMath::Min<double>(InSpecies.WalkScare, ToFarmer(InFrom));
 		FFaunaField Field;
-		Field.Build(InGround, InFrom, CoverRadius, GetFooting(InSpecies));
+		Field.Build(InGround, InFrom, FaunaPlacesPrivate::CoverRadius, GetFooting(InSpecies),
+			[&](const FIntPoint& InTile) { return ToFarmer(InTile) < Closest; });
+		// The others stand around the tile, so it needs room.
+		const auto Least = InSpecies.WalkScare + FaunaPlacesPrivate::CoverRoomTiles * Layout.TileSize;
 		for (const auto& Tile : Field.GetReached())
 		{
-			if (InSpecies.Water == EFaunaWater::OnWater)
-			{
-				// Land beside it: in the lee of the bank.
-				if (FaunaGround::CountWater(InGround, Tile, 1) < 9) return Tile;
-			}
-			else if (IsFooting(InGround, InSpecies, Tile) && (InSpecies.Water == EFaunaWater::Shore || FaunaGround::HasCover(InGround, Tile)))
-			{
-				return Tile;
-			}
+			if (ToFarmer(Tile) >= Least && IsCover(InGround, InSpecies, Tile)) return Tile;
 		}
 		return InFrom;
 	}

@@ -76,6 +76,18 @@ namespace FaunaSimSpecPrivate
 	{
 		return InGrid.GetLayout().WorldToTile(FVector(InPosition, 0.0));
 	}
+
+	// How many members are in cover, each on a tile of its own.
+	int32 CountInCover(const FFaunaGroupSim& InGroup, const FFaunaGround& InGround)
+	{
+		TSet<FIntPoint> Tiles;
+		for (const auto& Member : InGroup.GetMembers())
+		{
+			const auto Tile = TileOf(InGround.Grid, Member.Position);
+			if (FaunaPlaces::IsCover(InGround, InGroup.GetKind(), Tile)) Tiles.Add(Tile);
+		}
+		return Tiles.Num();
+	}
 }
 
 BEGIN_DEFINE_SPEC(FFaunaGroupSimSpec, "ChillFarmGame.Fauna.Group", TileTestUtils::SpecFlags)
@@ -315,6 +327,99 @@ void FFaunaGroupSimSpec::Define()
 			Run(Herd, Ground, 60.f);
 			const auto There = FVector2D(Grid.GetLayout().TileCenter(FIntPoint(44, 48)));
 			TestTrue(TEXT("Arrived"), FVector2D::Distance(Herd.GetCentre(), There) < 700.0);
+		});
+
+		It("gather round a tree in a storm, also when they are beside it already, and scatter after it", [this]()
+		{
+			auto Grid = MakeMap();
+			Grid.ApplyMutation(FIntPoint(49, 48), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+			const FFaunaGround Ground{ Grid, Nothing };
+			int32 MostBefore = 0;
+			for (uint32 GroupSeed = 1; GroupSeed <= 10; ++GroupSeed)
+			{
+				auto Herd = MakeGroup(Ground, TEXT("Deer"), 6, FIntPoint(48, 48), GroupSeed);
+				MostBefore = FMath::Max(MostBefore, CountInCover(Herd, Ground));
+				const auto Cover = FaunaPlaces::GetCover(Ground, Herd.GetKind(), Herd.GetSpot());
+				TestEqual(TEXT("They are there already"), Cover, Herd.GetSpot());
+
+				Herd.TakeCover(Ground, Cover);
+				Run(Herd, Ground, 40.f);
+				TestEqual(TEXT("All in cover, none on top of another"), CountInCover(Herd, Ground), 6);
+				Run(Herd, Ground, 60.f);
+				TestEqual(TEXT("And they stay"), CountInCover(Herd, Ground), 6);
+
+				Herd.EndCover();
+				Run(Herd, Ground, 60.f);
+				TestTrue(TEXT("About again"), CountInCover(Herd, Ground) < 6);
+			}
+			TestTrue(TEXT("They were not all in cover before"), MostBefore < 6);
+		});
+
+		It("gather by the bank in a storm when they are ducks", [this]()
+		{
+			auto Grid = MakeMap();
+			AddPond(Grid, FIntPoint(40, 40), FIntPoint(56, 56));
+			const FFaunaGround Ground{ Grid, Nothing };
+			auto Ducks = MakeGroup(Ground, TEXT("Duck"), 4, FIntPoint(46, 48));
+			Ducks.TakeCover(Ground, FaunaPlaces::GetCover(Ground, Ducks.GetKind(), Ducks.GetSpot()));
+			Run(Ducks, Ground, 60.f);
+			TestEqual(TEXT("All by the bank"), CountInCover(Ducks, Ground), 4);
+		});
+
+		It("stay together in a storm where nothing gives cover", [this]()
+		{
+			const auto Grid = MakeMap();
+			const FFaunaGround Ground{ Grid, Nothing };
+			auto Herd = MakeGroup(Ground, TEXT("Deer"), 5, FIntPoint(48, 48));
+			Herd.TakeCover(Ground, FaunaPlaces::GetCover(Ground, Herd.GetKind(), Herd.GetSpot()));
+			Run(Herd, Ground, 40.f);
+			TestTrue(TEXT("Close by"), Nearest(Herd, FVector2D(Grid.GetLayout().TileCenter(FIntPoint(48, 48)))) < 300.0);
+			int32 Resting = 0;
+			for (const auto& Member : Herd.GetMembers()) Resting += Member.State == EFaunaState::Rest ? 1 : 0;
+			TestTrue(TEXT("Lying down rather than walking about"), Resting > 0);
+		});
+
+		It("walk round the farmer on the way to cover", [this]()
+		{
+			auto Grid = MakeMap();
+			Grid.ApplyMutation(FIntPoint(56, 48), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+			const FFaunaGround Ground{ Grid, Nothing };
+			// Right between them and the tree.
+			const FFaunaThreat Farmer{ FVector2D(Grid.GetLayout().TileCenter(FIntPoint(46, 48))), EFarmerPace::Still };
+			for (uint32 GroupSeed = 1; GroupSeed <= 5; ++GroupSeed)
+			{
+				auto Herd = MakeGroup(Ground, TEXT("Deer"), 4, FIntPoint(35, 48), GroupSeed);
+				Herd.TakeCover(Ground, FIntPoint(57, 48));
+				Run(Herd, Ground, 90.f, Farmer);
+				TestEqual(TEXT("Nobody frightened"), Herd.GetScares(), 0);
+				TestEqual(TEXT("All in cover"), CountInCover(Herd, Ground), 4);
+			}
+		});
+
+		It("take cover anew after a fright in a storm", [this]()
+		{
+			auto Grid = MakeMap();
+			// A tree every eight tiles.
+			for (int32 Y = 4; Y < MapSize; Y += 8)
+			{
+				for (int32 X = 4; X < MapSize; X += 8) Grid.ApplyMutation(FIntPoint(X, Y), FTileMutation().SetFlag(ETileFlags::Occupied, true));
+			}
+			const FFaunaGround Ground{ Grid, Nothing };
+			auto Herd = MakeGroup(Ground, TEXT("Deer"), 5, FIntPoint(48, 48));
+			Herd.TakeCover(Ground, FaunaPlaces::GetCover(Ground, Herd.GetKind(), Herd.GetSpot()));
+			Run(Herd, Ground, 40.f);
+
+			const auto Farmer = ThreatWestOf(Herd, 300.0, EFarmerPace::Still);
+			Herd.Scare(Farmer.Position);
+			TestFalse(TEXT("The old cover is given up"), Herd.IsSheltering());
+			for (float Time = 0.f; Time < 60.f && Herd.IsAlarmed(); Time += Frame) Herd.Advance(Ground, Frame, Farmer);
+			TestFalse(TEXT("Got away"), Herd.IsAlarmed());
+
+			const auto Cover = FaunaPlaces::GetCover(Ground, Herd.GetKind(), Herd.GetSpot(), Farmer.Position);
+			Herd.TakeCover(Ground, Cover);
+			Run(Herd, Ground, 60.f, Farmer);
+			TestEqual(TEXT("In cover again"), CountInCover(Herd, Ground), 5);
+			TestTrue(TEXT("Not back beside the farmer"), Nearest(Herd, Farmer.Position) > FFaunaGroupSim::GetScareDistance(Herd.GetKind(), EFarmerPace::Still));
 		});
 
 		It("make off when their hours end", [this]()

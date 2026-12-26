@@ -1308,7 +1308,7 @@ The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the co
 - Its own passability (`FaunaGround`): ramps yes, cliffs no, no corner cutting, never farmland, trees, rocks, buildings or fences. Water only for swimmers, on one level.
 - A walker is noticed (head up), then fled from; a running farmer is fled from further off, one standing still can come closer. Deer, rabbits and foxes are faster than the farmer sprints (960 cm/s), so they cannot be run down. The alarm passes through a group: each member reacts after its own delay.
 - Ways out come from a bounded search over the tiles around the animal; a cornered one freezes.
-- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals move beside a tree or rock and ducks to the bank.
+- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals gather round a tree or rock and ducks by the bank, each on a tile of its own (`FFaunaGroupSim::TakeCover`). A fright ends that, and once they are away they look for cover again, clear of the farmer.
 
 ### D123. Only what is near exists, and never appears in view
 

@@ -84,9 +84,13 @@ namespace FaunaPlaces
 	// Where the group is during a stretch: Home at dawn, later a tile it can walk or swim to from there.
 	CHILLFARMGAME_API FIntPoint GetSpot(const FFaunaGround& InGround, const FFaunaGroupPlan& InPlan, int32 InDay, int32 InLeg);
 
-	// The nearest place to sit out a storm: beside a tree or a rock, or for swimmers close to the bank. InFrom
-	// when there is none.
-	CHILLFARMGAME_API FIntPoint GetCover(const FFaunaGround& InGround, const FFaunaSpecies& InSpecies, const FIntPoint& InFrom);
+	// Whether a member can sit out a storm on a tile: beside a tree or a rock, or for swimmers close to the bank.
+	CHILLFARMGAME_API bool IsCover(const FFaunaGround& InGround, const FFaunaSpecies& InSpecies, const FIntPoint& InTile);
+
+	// The nearest cover to InFrom, or InFrom when there is none. With a farmer (world XY) it is one they can get
+	// to without coming as near as they would flee from.
+	CHILLFARMGAME_API FIntPoint GetCover(const FFaunaGround& InGround, const FFaunaSpecies& InSpecies, const FIntPoint& InFrom,
+		const TOptional<FVector2D>& InFarmer = {});
 
 	// What a species moves on.
 	CHILLFARMGAME_API EFaunaFooting GetFooting(const FFaunaSpecies& InSpecies);
