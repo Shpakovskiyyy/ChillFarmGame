@@ -4,6 +4,7 @@
 
 #include "EBiomeType.h"
 #include "FarmCalendar.h"
+#include "FaunaModel.h"
 #include "WildlifeRules.h"
 
 
@@ -41,47 +42,6 @@ struct FFaunaHours
 	float To = 0.f;
 
 	bool Contains(float InHour) const { return InHour >= From && InHour < To; }
-};
-
-// The placeholder's building blocks.
-enum class EFaunaShape : uint8
-{
-	Ball,
-	Rod,
-	Cone,
-};
-
-// What a part hangs on, so it can move.
-enum class EFaunaJoint : uint8
-{
-	Body,
-	Head,
-	Leg,
-	Wing,
-};
-
-// Which members of a group have a part.
-enum class EFaunaWho : uint8
-{
-	All,
-	// The first of the group only (the stag's antlers).
-	First,
-	Even,
-	Odd,
-};
-
-struct FFaunaPart
-{
-	EFaunaJoint Joint = EFaunaJoint::Body;
-	EFaunaShape Shape = EFaunaShape::Ball;
-	// Centimetres. Body parts are placed from the feet, head parts from the neck (FFaunaSpecies::Neck). A leg's
-	// offset is its hip and a wing's its shoulder.
-	FVector Offset = FVector::ZeroVector;
-	// Centimetres along X (ahead), Y and Z. A wing reaches Size.Y out from its shoulder, a leg Size.Z down.
-	FVector Size = FVector::OneVector;
-	FLinearColor Color = FLinearColor::White;
-	float Pitch = 0.f;
-	EFaunaWho Who = EFaunaWho::All;
 };
 
 struct FFaunaSpecies
@@ -126,14 +86,16 @@ struct FFaunaSpecies
 	float WalkSpeed = 0.f;
 	float FleeSpeed = 0.f;
 
-	// The placeholder: parts, where the head turns, and how far the body sinks when it lies down.
-	FVector Neck = FVector::ZeroVector;
-	float RestDrop = 0.f;
-	TArray<FFaunaPart> Parts;
-	// The small ones are drawn larger than life, to be seen from the game's camera. The parts are life size.
+	// What its animals look like. A member takes the first model that suits it.
+	TArray<FFaunaModel> Models;
+	// The small ones are drawn larger than life, to be seen from the game's camera. The models are life size.
 	float DrawScale = 1.f;
 
 	bool LivesIn(EBiomeType InBiome) const { return (Biomes & (1 << static_cast<uint8>(InBiome))) != 0; }
+	const FFaunaModel* FindModel(int32 InMember, bool bInYoung) const
+	{
+		return Models.FindByPredicate([InMember, bInYoung](const FFaunaModel& InModel) { return InModel.Suits(InMember, bInYoung); });
+	}
 	bool IsAboutIn(EFarmSeason InSeason) const { return (Seasons & (1 << static_cast<uint8>(InSeason))) != 0; }
 };
 

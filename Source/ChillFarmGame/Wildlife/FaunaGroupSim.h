@@ -57,6 +57,7 @@ struct FFaunaMember
 	// Its own size, and how quickly it goes about things.
 	float Size = 1.f;
 	float Tempo = 1.f;
+	bool bYoung = false;
 	// Centimetres moved, for the gait.
 	float Stride = 0.f;
 	// It found no way out and stands frozen for a moment.
@@ -111,6 +112,8 @@ public:
 	// The alarm passes through the group at this speed, so the far ones start later.
 	static inline constexpr float AlarmSpeed = 2500.f;
 	static inline constexpr float StillShare = 0.6f;
+	// A young one's size next to a grown one's.
+	static inline constexpr float YoungSize = 0.62f;
 
 private:
 	void Notice(const FFaunaGround& InGround, const FFaunaThreat& InThreat);

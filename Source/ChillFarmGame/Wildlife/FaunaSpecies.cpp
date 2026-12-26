@@ -1,5 +1,7 @@
 #include "FaunaSpecies.h"
 
+#include "FaunaGroupSim.h"
+
 
 namespace FaunaSpeciesTable
 {
@@ -15,33 +17,13 @@ namespace FaunaSpeciesTable
 	constexpr uint8 AllYear = Bit(EFarmSeason::Spring) | Bit(EFarmSeason::Summer) | Bit(EFarmSeason::Autumn) | Bit(EFarmSeason::Winter);
 	constexpr uint8 NotInWinter = Bit(EFarmSeason::Spring) | Bit(EFarmSeason::Summer) | Bit(EFarmSeason::Autumn);
 
-	// A leg at each corner of the body.
-	void AddLegs(TArray<FFaunaPart>& InOutParts, double InAhead, double InBehind, double InAside, double InHip, double InThick, const FLinearColor& InColor)
-	{
-		for (const double X : { InAhead, InBehind })
-		{
-			for (const double Y : { -InAside, InAside })
-			{
-				InOutParts.Add({ EFaunaJoint::Leg, EFaunaShape::Rod, FVector(X, Y, InHip), FVector(InThick, InThick, InHip), InColor });
-			}
-		}
-	}
-
-	// The same part on both sides.
-	void AddPair(TArray<FFaunaPart>& InOutParts, FFaunaPart InPart)
-	{
-		InOutParts.Add(InPart);
-		InPart.Offset.Y = -InPart.Offset.Y;
-		InOutParts.Add(InPart);
-	}
+	const TArray<FName> HeadAndLegs = { TEXT("Head"), TEXT("Leg0"), TEXT("Leg1"), TEXT("Leg2"), TEXT("Leg3") };
+	const TArray<FName> HeadOnly = { TEXT("Head") };
+	const TArray<FName> HeadAndWings = { TEXT("Head"), TEXT("Wing0"), TEXT("Wing1") };
+	const TArray<FName> WingsOnly = { TEXT("Wing0"), TEXT("Wing1") };
 
 	FFaunaSpecies Deer()
 	{
-		const auto Coat = FLinearColor(0.36f, 0.17f, 0.06f);
-		const auto Dark = FLinearColor(0.14f, 0.07f, 0.03f);
-		const auto Pale = FLinearColor(0.8f, 0.72f, 0.55f);
-		const auto Antler = FLinearColor(0.55f, 0.45f, 0.3f);
-
 		FFaunaSpecies Species;
 		Species.Id = TEXT("Deer");
 		Species.Kind = EFaunaKind::Walker;
@@ -64,27 +46,37 @@ namespace FaunaSpeciesTable
 		Species.RunScare = 1050.f;
 		Species.WalkSpeed = 90.f;
 		Species.FleeSpeed = 1100.f;
-		Species.Neck = FVector(42.0, 0.0, 98.0);
-		Species.RestDrop = 52.f;
-		Species.Parts = {
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 90.0), FVector(112.0, 46.0, 54.0), Coat },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-50.0, 0.0, 96.0), FVector(22.0, 34.0, 30.0), Pale },
-			{ EFaunaJoint::Head, EFaunaShape::Rod, FVector(10.0, 0.0, 18.0), FVector(17.0, 17.0, 52.0), Coat, -30.f },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(29.0, 0.0, 44.0), FVector(36.0, 22.0, 24.0), Coat },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(45.0, 0.0, 40.0), FVector(12.0, 12.0, 11.0), Dark },
-		};
-		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Cone, FVector(21.0, 12.0, 60.0), FVector(8.0, 8.0, 20.0), Dark });
-		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Rod, FVector(24.0, 9.0, 74.0), FVector(5.0, 5.0, 40.0), Antler, -15.f, EFaunaWho::First });
-		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Rod, FVector(33.0, 15.0, 82.0), FVector(4.0, 4.0, 22.0), Antler, 40.f, EFaunaWho::First });
-		AddLegs(Species.Parts, 34.0, -34.0, 14.0, 72.0, 10.0, Dark);
+		// Head down it browses the bushes; its neck does not reach the grass.
+		FFaunaModel Stag;
+		Stag.Name = TEXT("Stag");
+		Stag.Who = EFaunaWho::First;
+		Stag.Parts = HeadAndLegs;
+		Stag.FeedPitch = 90.f;
+		Stag.RestDrop = 48.f;
+		Stag.Coat = { { -0.006f, 0.016f }, { -0.16f, 0.06f }, { -0.24f, 0.08f }, { 0.f, 1.f } };
+
+		FFaunaModel Fawn;
+		Fawn.Name = TEXT("Fawn");
+		Fawn.Who = EFaunaWho::Young;
+		Fawn.Parts = HeadAndLegs;
+		Fawn.FeedPitch = 90.f;
+		Fawn.RestDrop = 25.f;
+		Fawn.Scale = 1.f / FFaunaGroupSim::YoungSize;
+		Fawn.Coat = { { -0.005f, 0.014f }, { -0.1f, 0.06f }, { -0.12f, 0.08f }, { 0.f, 0.5f }, {}, { 0.3f, 0.75f } };
+
+		FFaunaModel Doe;
+		Doe.Name = TEXT("Doe");
+		Doe.Parts = HeadAndLegs;
+		Doe.FeedPitch = 90.f;
+		Doe.RestDrop = 46.f;
+		Doe.Coat = { { -0.006f, 0.016f }, { -0.16f, 0.06f }, { -0.2f, 0.1f }, { 0.f, 0.9f } };
+
+		Species.Models = { Stag, Fawn, Doe };
 		return Species;
 	}
 
 	FFaunaSpecies Rabbit()
 	{
-		const auto Coat = FLinearColor(0.42f, 0.31f, 0.2f);
-		const auto White = FLinearColor(0.9f, 0.88f, 0.82f);
-
 		FFaunaSpecies Species;
 		Species.Id = TEXT("Rabbit");
 		Species.Kind = EFaunaKind::Hopper;
@@ -107,24 +99,17 @@ namespace FaunaSpeciesTable
 		Species.RunScare = 620.f;
 		Species.WalkSpeed = 110.f;
 		Species.FleeSpeed = 1050.f;
-		Species.Neck = FVector(13.0, 0.0, 20.0);
-		Species.RestDrop = 5.f;
-		Species.DrawScale = 1.7f;
-		Species.Parts = {
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 15.0), FVector(36.0, 24.0, 26.0), Coat },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-19.0, 0.0, 19.0), FVector(14.0, 15.0, 14.0), White },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(7.0, 0.0, 8.0), FVector(19.0, 16.0, 17.0), Coat },
-		};
-		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Ball, FVector(3.0, 5.0, 24.0), FVector(5.0, 7.0, 24.0), Coat, 15.f });
+		Species.DrawScale = 1.2f;
+		auto& Model = Species.Models.AddDefaulted_GetRef();
+		Model.Name = TEXT("Rabbit");
+		Model.Parts = HeadOnly;
+		Model.RestDrop = 4.f;
+		Model.Coat = { { 0.f, 0.035f }, { -0.3f, 0.3f }, { -0.25f, 0.25f }, { 0.f, 0.8f }, { -0.4f, 0.6f }, { -0.5f, 0.55f } };
 		return Species;
 	}
 
 	FFaunaSpecies Fox()
 	{
-		const auto Coat = FLinearColor(0.72f, 0.19f, 0.02f);
-		const auto Black = FLinearColor(0.03f, 0.02f, 0.02f);
-		const auto White = FLinearColor(0.9f, 0.86f, 0.76f);
-
 		FFaunaSpecies Species;
 		Species.Id = TEXT("Fox");
 		Species.Kind = EFaunaKind::Walker;
@@ -145,28 +130,17 @@ namespace FaunaSpeciesTable
 		Species.RunScare = 900.f;
 		Species.WalkSpeed = 150.f;
 		Species.FleeSpeed = 1100.f;
-		Species.Neck = FVector(28.0, 0.0, 40.0);
-		Species.RestDrop = 22.f;
-		Species.DrawScale = 1.3f;
-		Species.Parts = {
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 37.0), FVector(68.0, 24.0, 28.0), Coat },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-49.0, 0.0, 38.0), FVector(46.0, 15.0, 16.0), Coat, 10.f },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-72.0, 0.0, 42.0), FVector(15.0, 12.0, 12.0), White },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(9.0, 0.0, 9.0), FVector(23.0, 21.0, 19.0), Coat },
-			{ EFaunaJoint::Head, EFaunaShape::Cone, FVector(24.0, 0.0, 6.0), FVector(11.0, 11.0, 18.0), White, -90.f },
-		};
-		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Cone, FVector(5.0, 8.0, 23.0), FVector(8.0, 8.0, 15.0), Black });
-		AddLegs(Species.Parts, 21.0, -21.0, 8.0, 28.0, 7.0, Black);
+		Species.DrawScale = 1.15f;
+		auto& Model = Species.Models.AddDefaulted_GetRef();
+		Model.Name = TEXT("Fox");
+		Model.Parts = HeadAndLegs;
+		Model.RestDrop = 16.f;
+		Model.Coat = { { -0.01f, 0.02f }, { -0.14f, 0.08f }, { -0.2f, 0.1f }, { 0.f, 0.9f }, { 0.18f, 0.62f }, { 0.2f, 0.62f } };
 		return Species;
 	}
 
 	FFaunaSpecies Duck()
 	{
-		const auto Grey = FLinearColor(0.34f, 0.34f, 0.36f);
-		const auto Brown = FLinearColor(0.22f, 0.13f, 0.05f);
-		const auto Green = FLinearColor(0.01f, 0.2f, 0.07f);
-		const auto Bill = FLinearColor(0.85f, 0.5f, 0.02f);
-
 		FFaunaSpecies Species;
 		Species.Id = TEXT("Duck");
 		Species.Kind = EFaunaKind::Swimmer;
@@ -188,25 +162,25 @@ namespace FaunaSpeciesTable
 		Species.RunScare = 700.f;
 		Species.WalkSpeed = 55.f;
 		Species.FleeSpeed = 230.f;
-		Species.Neck = FVector(14.0, 0.0, 14.0);
-		Species.DrawScale = 1.3f;
-		Species.Parts = {
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 8.0), FVector(44.0, 26.0, 20.0), Grey, 0.f, EFaunaWho::Even },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 8.0), FVector(42.0, 25.0, 19.0), Brown, 0.f, EFaunaWho::Odd },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(6.0, 0.0, 11.0), FVector(16.0, 14.0, 15.0), Green, 0.f, EFaunaWho::Even },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(6.0, 0.0, 11.0), FVector(15.0, 13.0, 14.0), Brown, 0.f, EFaunaWho::Odd },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(17.0, 0.0, 9.0), FVector(11.0, 8.0, 4.0), Bill },
-		};
-		AddPair(Species.Parts, { EFaunaJoint::Wing, EFaunaShape::Ball, FVector(0.0, 9.0, 14.0), FVector(28.0, 30.0, 4.0), Brown });
+		FFaunaModel Drake;
+		Drake.Name = TEXT("Drake");
+		Drake.Who = EFaunaWho::Even;
+		Drake.Parts = HeadAndWings;
+		Drake.FeedPitch = 70.f;
+		Drake.Coat = { { -0.01f, 0.01f }, { -0.25f, 0.15f }, { -0.15f, 0.1f }, { 0.f, 0.5f } };
+
+		FFaunaModel Hen;
+		Hen.Name = TEXT("DuckHen");
+		Hen.Parts = HeadAndWings;
+		Hen.FeedPitch = 70.f;
+		Hen.Coat = { { -0.004f, 0.016f }, { -0.15f, 0.1f }, { -0.18f, 0.14f }, { 0.f, 0.8f } };
+
+		Species.Models = { Drake, Hen };
 		return Species;
 	}
 
 	FFaunaSpecies Songbird()
 	{
-		const auto Yellow = FLinearColor(0.85f, 0.62f, 0.02f);
-		const auto Olive = FLinearColor(0.12f, 0.13f, 0.02f);
-		const auto Dark = FLinearColor(0.03f, 0.03f, 0.03f);
-
 		FFaunaSpecies Species;
 		Species.Id = TEXT("Songbird");
 		Species.Kind = EFaunaKind::Flyer;
@@ -226,24 +200,19 @@ namespace FaunaSpeciesTable
 		Species.RunScare = 560.f;
 		Species.WalkSpeed = 70.f;
 		Species.FleeSpeed = 620.f;
-		Species.Neck = FVector(7.0, 0.0, 14.0);
-		Species.DrawScale = 1.4f;
-		Species.Parts = {
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 11.0), FVector(22.0, 14.0, 15.0), Yellow },
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(-14.0, 0.0, 14.0), FVector(14.0, 6.0, 4.0), Dark, 20.f },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(3.0, 0.0, 5.0), FVector(12.0, 11.0, 11.0), Yellow },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(10.0, 0.0, 5.0), FVector(6.0, 4.0, 3.0), Dark },
-		};
-		AddPair(Species.Parts, { EFaunaJoint::Wing, EFaunaShape::Ball, FVector(0.0, 5.0, 15.0), FVector(13.0, 18.0, 3.0), Olive });
+		Species.DrawScale = 1.3f;
+		auto& Model = Species.Models.AddDefaulted_GetRef();
+		Model.Name = TEXT("Songbird");
+		Model.Parts = HeadOnly;
+		Model.NameAloft = TEXT("SongbirdFlying");
+		Model.PartsAloft = WingsOnly;
+		Model.FeedPitch = 42.f;
+		Model.Coat = { { -0.03f, 0.035f }, { -0.25f, 0.12f }, { -0.18f, 0.1f }, { 0.f, 1.f } };
 		return Species;
 	}
 
 	FFaunaSpecies Frog()
 	{
-		const auto Green = FLinearColor(0.35f, 0.8f, 0.02f);
-		const auto Pale = FLinearColor(0.9f, 0.9f, 0.3f);
-		const auto Black = FLinearColor(0.01f, 0.01f, 0.01f);
-
 		FFaunaSpecies Species;
 		Species.Id = TEXT("Frog");
 		Species.Kind = EFaunaKind::Diver;
@@ -264,15 +233,11 @@ namespace FaunaSpeciesTable
 		Species.RunScare = 340.f;
 		Species.WalkSpeed = 90.f;
 		Species.FleeSpeed = 320.f;
-		Species.Neck = FVector(7.0, 0.0, 9.0);
-		Species.RestDrop = 2.f;
-		Species.DrawScale = 2.2f;
-		Species.Parts = {
-			{ EFaunaJoint::Body, EFaunaShape::Ball, FVector(0.0, 0.0, 7.0), FVector(22.0, 19.0, 12.0), Green, 15.f },
-			{ EFaunaJoint::Head, EFaunaShape::Ball, FVector(4.0, 0.0, 0.0), FVector(12.0, 15.0, 8.0), Pale },
-		};
-		AddPair(Species.Parts, { EFaunaJoint::Head, EFaunaShape::Ball, FVector(5.0, 6.0, 5.0), FVector(5.0, 5.0, 5.0), Black });
-		AddPair(Species.Parts, { EFaunaJoint::Body, EFaunaShape::Ball, FVector(-6.0, 11.0, 4.0), FVector(16.0, 7.0, 7.0), Green });
+		Species.DrawScale = 1.5f;
+		auto& Model = Species.Models.AddDefaulted_GetRef();
+		Model.Name = TEXT("Frog");
+		Model.RestDrop = 1.f;
+		Model.Coat = { { -0.035f, 0.04f }, { -0.15f, 0.1f }, { -0.2f, 0.06f }, { 0.f, 0.6f }, { 0.25f, 0.8f } };
 		return Species;
 	}
 }

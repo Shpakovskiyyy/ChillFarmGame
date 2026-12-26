@@ -1,0 +1,39 @@
+{
+ "colours": {
+  "coat": "BD9F4B",
+  "wing": "857539",
+  "cream": "F3D1A2",
+  "belly": "DDB98A",
+  "legs": "BD814B",
+  "beak": "8E6242",
+  "dark": "2D241E"
+ },
+ "painted": {
+  "coat": "B19345",
+  "wing": [
+   "7B6F33",
+   "5D5727"
+  ],
+  "cream": "EDD29A",
+  "belly": "D5B78D",
+  "legs": "9F6F39",
+  "beak": "8A6545",
+  "dark": "1B1B1B"
+ },
+ "size": 1024,
+ "rules": [
+  {
+   "paint": "legs",
+   "z": [
+    0,
+    0.17
+   ],
+   "only": [
+    "wing",
+    "coat",
+    "dark",
+    "beak"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,64 @@
+{
+ "colours": {
+  "coat": "E19351",
+  "mane": "9F5733",
+  "antler": "754B33",
+  "cream": "F9CFA5",
+  "dark": "573B30"
+ },
+ "painted": {
+  "coat": "CF8D51",
+  "mane": "935D39",
+  "antler": "755139",
+  "cream": [
+   "F9EDDB",
+   "EDD5BD"
+  ],
+  "dark": "513933"
+ },
+ "size": 1024,
+ "rules": [
+  {
+   "paint": "coat",
+   "z": [
+    0.05,
+    0.36
+   ],
+   "only": [
+    "mane",
+    "antler",
+    "dark",
+    "cream"
+   ]
+  },
+  {
+   "paint": "cream",
+   "y": [
+    -0.14,
+    0.2
+   ],
+   "z": [
+    0.3,
+    0.45
+   ],
+   "x": [
+    -0.3,
+    0.3
+   ],
+   "down": true,
+   "only": [
+    "coat",
+    "mane",
+    "dark"
+   ]
+  },
+  {
+   "paint": "dark",
+   "z": [
+    0,
+    0.05
+   ],
+   "uneven": 0.008
+  }
+ ]
+}

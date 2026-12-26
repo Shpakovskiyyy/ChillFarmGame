@@ -90,7 +90,7 @@ void FFaunaPlacesSpec::Define()
 			for (const auto& Species : FaunaSpecies::GetAll())
 			{
 				const auto Name = Species.Id.ToString();
-				TestTrue(Name + TEXT(" has a look"), Species.Parts.Num() > 1);
+				TestTrue(Name + TEXT(" has a look"), !Species.Models.IsEmpty());
 				TestTrue(Name + TEXT(" fears running more than walking"), Species.RunScare > Species.WalkScare);
 				TestTrue(Name + TEXT(" notices before it runs from a walker"), Species.NoticeDistance > Species.WalkScare);
 				TestTrue(Name + TEXT(" group sizes"), Species.MinCount >= 1 && Species.MaxCount >= Species.MinCount);

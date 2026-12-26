@@ -5,13 +5,11 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMeshSocket.h"
 
 
 namespace FaunaActorPrivate
 {
-	// The engine's basic shapes are this big.
-	constexpr double ShapeSize = 100.0;
 	constexpr float CullDistance = 9000.f;
 	// Parts smaller than this cast no shadow.
 	constexpr double ShadowSize = 20.0;
@@ -24,21 +22,11 @@ namespace FaunaActorPrivate
 
 	constexpr float FlapRate = 22.f;
 	constexpr float FlapDegrees = 55.f;
-	constexpr float FoldDegrees = 82.f;
 	constexpr float PeckRate = 9.f;
 	constexpr float LegSwingDegrees = 26.f;
-
-	// How far down the head goes to feed, in degrees.
-	float GetFeedPitch(EFaunaKind InKind)
-	{
-		switch (InKind)
-		{
-		case EFaunaKind::Walker: return 105.f;
-		case EFaunaKind::Swimmer: return 70.f;
-		case EFaunaKind::Flyer: return 55.f;
-		default: return 30.f;
-		}
-	}
+	// Further and the neck would open.
+	constexpr float AlertPitch = 6.f;
+	constexpr float RestPitch = -4.f;
 
 	// How high each step lifts it, and how far a step is, in centimetres.
 	FVector2f GetGait(EFaunaKind InKind, bool bInHurried)
@@ -61,65 +49,82 @@ AFaunaGroupActor::AFaunaGroupActor()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-USceneComponent* AFaunaGroupActor::AddJoint(USceneComponent* InParent, const FVector& InLocation)
+UStaticMeshComponent* AFaunaGroupActor::AddMesh(FBody& InOutBody, UStaticMesh* InMesh, const FVector& InLocation,
+	EShown InShown, const FFaunaLook& InLook)
 {
-	auto* Joint = NewObject<USceneComponent>(this);
-	Joint->SetupAttachment(InParent);
-	Joint->SetRelativeLocation(InLocation);
-	Joint->RegisterComponent();
-	return Joint;
+	auto* Mesh = NewObject<UStaticMeshComponent>(this);
+	Mesh->SetupAttachment(InOutBody.Root);
+	Mesh->SetStaticMesh(InMesh);
+	Mesh->SetRelativeLocation(InLocation);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetCullDistance(FaunaActorPrivate::CullDistance);
+	Mesh->SetCastShadow(InMesh->GetBounds().BoxExtent.GetMax() * 2.0 >= FaunaActorPrivate::ShadowSize);
+	const auto Values = InLook.ToValues();
+	for (int32 Index = 0; Index < Values.Num(); ++Index) Mesh->SetCustomPrimitiveDataFloat(Index, Values[Index]);
+	Mesh->RegisterComponent();
+	InOutBody.Parts.Add({ Mesh, InShown });
+	return Mesh;
 }
 
-void AFaunaGroupActor::AddShape(USceneComponent* InParent, UStaticMesh* InMesh, const FVector& InLocation, const FVector& InSize,
-	float InPitch, UMaterialInstanceDynamic* InMaterial)
+void AFaunaGroupActor::AddModel(FBody& InOutBody, const FString& InName, TConstArrayView<FName> InParts, EShown InShown, const FFaunaLook& InLook)
 {
-	auto* Part = NewObject<UStaticMeshComponent>(this);
-	Part->SetupAttachment(InParent);
-	Part->SetStaticMesh(InMesh);
-	Part->SetRelativeLocationAndRotation(InLocation, FRotator(InPitch, 0.f, 0.f));
-	Part->SetRelativeScale3D(InSize / FaunaActorPrivate::ShapeSize);
-	if (InMaterial) Part->SetMaterial(0, InMaterial);
-	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Part->SetGenerateOverlapEvents(false);
-	Part->SetCanEverAffectNavigation(false);
-	Part->SetCullDistance(FaunaActorPrivate::CullDistance);
-	Part->SetCastShadow(InSize.GetMax() >= FaunaActorPrivate::ShadowSize);
-	Part->RegisterComponent();
+	// UFaunaSubsystem has them in memory already.
+	const auto Load = [&InName](FName InPart) { return Cast<UStaticMesh>(FaunaModels::GetMeshPath(InName, InPart).TryLoad()); };
+	auto* BodyMesh = Load(FaunaModels::BodyPart);
+	if (!BodyMesh) return;
+
+	AddMesh(InOutBody, BodyMesh, FVector::ZeroVector, InShown, InLook);
+	for (const auto& Part : InParts)
+	{
+		auto* PartMesh = Load(Part);
+		const auto* Joint = BodyMesh->FindSocket(Part);
+		if (!PartMesh || !Joint) continue;
+
+		const auto PartName = Part.ToString();
+		const auto bWing = PartName.StartsWith(TEXT("Wing"));
+		auto* Mesh = AddMesh(InOutBody, PartMesh, Joint->RelativeLocation, bWing ? EShown::InAir : InShown, InLook);
+		if (bWing)
+		{
+			InOutBody.Wings.Add(Mesh);
+		}
+		else if (PartName.StartsWith(TEXT("Leg")))
+		{
+			InOutBody.Legs.Add(Mesh);
+		}
+		else
+		{
+			InOutBody.Neck = Mesh;
+		}
+	}
 }
 
-void AFaunaGroupActor::BuildNext(const FFaunaSpecies& InSpecies, TFunctionRef<UMaterialInstanceDynamic*(const FLinearColor&)> InMaterial)
+void AFaunaGroupActor::BuildNext(const FFaunaGroupSim& InSim, uint32 InSeed)
 {
-	auto* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	auto* Rod = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	auto* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
-
 	const int32 Index = Bodies.Num();
 	auto& Body = Bodies.AddDefaulted_GetRef();
-	Body.Root = AddJoint(RootComponent, FVector::ZeroVector);
-	Body.Neck = AddJoint(Body.Root, InSpecies.Neck);
-	for (const auto& Part : InSpecies.Parts)
-	{
-		if (Part.Who == EFaunaWho::First && Index != 0) continue;
-		if (Part.Who == EFaunaWho::Even && Index % 2 != 0) continue;
-		if (Part.Who == EFaunaWho::Odd && Index % 2 == 0) continue;
+	Body.Root = NewObject<USceneComponent>(this);
+	Body.Root->SetupAttachment(RootComponent);
+	Body.Root->RegisterComponent();
+	Body.Model = InSim.GetKind().FindModel(Index, InSim.GetMembers()[Index].bYoung);
+	if (!Body.Model) return;
 
-		auto* Mesh = Part.Shape == EFaunaShape::Ball ? Ball : Part.Shape == EFaunaShape::Rod ? Rod : Cone;
-		auto* Material = InMaterial(Part.Color);
-		auto* Parent = Part.Joint == EFaunaJoint::Head ? Body.Neck : Body.Root;
-		auto Location = Part.Offset;
-		if (Part.Joint == EFaunaJoint::Leg)
-		{
-			Parent = AddJoint(Body.Root, Part.Offset);
-			Body.Legs.Add(Parent);
-			Location = FVector(0.0, 0.0, -Part.Size.Z * 0.5);
-		}
-		else if (Part.Joint == EFaunaJoint::Wing)
-		{
-			Parent = AddJoint(Body.Root, Part.Offset);
-			Body.Wings.Add(Parent);
-			Location = FVector(0.0, FMath::Sign(Part.Offset.Y) * Part.Size.Y * 0.5, 0.0);
-		}
-		AddShape(Parent, Mesh, Location, Part.Size, Part.Pitch, Material);
+	const auto Look = FaunaModels::MakeLook(Body.Model->Coat, HashCombineFast(InSeed, GetTypeHash(Index)));
+	const auto bOwnAloft = !Body.Model->NameAloft.IsEmpty();
+	AddModel(Body, Body.Model->Name, Body.Model->Parts, bOwnAloft ? EShown::OnGround : EShown::Always, Look);
+	if (bOwnAloft) AddModel(Body, Body.Model->NameAloft, Body.Model->PartsAloft, EShown::InAir, Look);
+}
+
+void AFaunaGroupActor::SetPose(FBody& InOutBody, EPose InPose)
+{
+	if (InOutBody.Pose == InPose) return;
+
+	InOutBody.Pose = InPose;
+	for (const auto& Part : InOutBody.Parts)
+	{
+		const auto bSuits = Part.Shown == EShown::Always || (Part.Shown == EShown::InAir) == (InPose == EPose::InAir);
+		Part.Mesh->SetVisibility(InPose != EPose::Hidden && bSuits);
 	}
 }
 
@@ -133,12 +138,14 @@ void AFaunaGroupActor::Show(const FFaunaGroupSim& InSim, TFunctionRef<double(con
 	{
 		const auto& Member = Members[Index];
 		auto& Body = Bodies[Index];
+		if (!Body.Model) continue;
+
 		const auto bUnder = Member.State == EFaunaState::Under;
-		if (Body.Root->IsVisible() == bUnder) Body.Root->SetVisibility(!bUnder, true);
+		const auto bFlying = Member.State == EFaunaState::Fly;
+		SetPose(Body, bUnder ? EPose::Hidden : bFlying ? EPose::InAir : EPose::OnGround);
 		if (bUnder) continue;
 
 		Body.Clock += InDeltaSeconds;
-		const auto bFlying = Member.State == EFaunaState::Fly;
 		const auto bHurried = Member.State == EFaunaState::Flee || Member.State == EFaunaState::Dive;
 		const auto bMoving = bHurried || Member.State == EFaunaState::Walk;
 
@@ -147,12 +154,18 @@ void AFaunaGroupActor::Show(const FFaunaGroupSim& InSim, TFunctionRef<double(con
 		{
 			// Small feeders peck, big ones keep their heads down.
 			const float Peck = Kind.Kind == EFaunaKind::Flyer ? 0.5f + 0.5f * FMath::Sin(Body.Clock * PeckRate + Index) : 1.f;
-			NeckPitch = -GetFeedPitch(Kind.Kind) * Peck;
+			NeckPitch = -Body.Model->FeedPitch * Peck;
 		}
-		else if (Member.State == EFaunaState::Alert) NeckPitch = 12.f;
-		else if (Member.State == EFaunaState::Rest) NeckPitch = -8.f;
+		else if (Member.State == EFaunaState::Alert)
+		{
+			NeckPitch = AlertPitch;
+		}
+		else if (Member.State == EFaunaState::Rest)
+		{
+			NeckPitch = RestPitch;
+		}
 
-		const float Sink = Member.State == EFaunaState::Rest ? Kind.RestDrop : 0.f;
+		const float Sink = Member.State == EFaunaState::Rest ? Body.Model->RestDrop : 0.f;
 		if (!Body.bPlaced)
 		{
 			Body.Yaw = Member.Yaw;
@@ -170,11 +183,11 @@ void AFaunaGroupActor::Show(const FFaunaGroupSim& InSim, TFunctionRef<double(con
 
 		const double Under = InGroundZ(Member.Position);
 		Body.GroundZ = bFlying ? FMath::FInterpTo(Body.GroundZ, Under, static_cast<double>(InDeltaSeconds), static_cast<double>(FlightEaseSpeed)) : Under;
-		const float Scale = Member.Size * Kind.DrawScale;
+		const float Scale = Member.Size * Kind.DrawScale * Body.Model->Scale;
 		const double Z = Body.GroundZ + Member.Altitude + (Bob - Body.Sink) * Scale;
 		Body.Root->SetWorldLocationAndRotation(FVector(Member.Position, Z), FRotator(0.0, Body.Yaw, 0.0));
 		Body.Root->SetWorldScale3D(FVector(Scale));
-		Body.Neck->SetRelativeRotation(FRotator(Body.NeckPitch, 0.0, 0.0));
+		if (Body.Neck) Body.Neck->SetRelativeRotation(FRotator(Body.NeckPitch, 0.0, 0.0));
 
 		for (int32 Leg = 0; Leg < Body.Legs.Num(); ++Leg)
 		{
@@ -183,12 +196,13 @@ void AFaunaGroupActor::Show(const FFaunaGroupSim& InSim, TFunctionRef<double(con
 			const float Swing = bMoving ? FMath::Sin(Step) * LegSwingDegrees * Side : 0.f;
 			Body.Legs[Leg]->SetRelativeRotation(FRotator(Swing, 0.0, 0.0));
 		}
-		for (int32 Wing = 0; Wing < Body.Wings.Num(); ++Wing)
+		if (!bFlying) continue;
+
+		const float Flap = FMath::Sin(Body.Clock * FlapRate + Index) * FlapDegrees;
+		for (auto* Wing : Body.Wings)
 		{
-			const float Side = Body.Wings[Wing]->GetRelativeLocation().Y < 0.0 ? -1.f : 1.f;
-			const float Flap = bFlying ? FMath::Sin(Body.Clock * FlapRate + Index) * FlapDegrees : 0.f;
-			// Folded along the back unless it flies.
-			Body.Wings[Wing]->SetRelativeRotation(FRotator(0.0, bFlying ? 0.f : Side * FoldDegrees, Side * Flap));
+			const float Side = Wing->GetRelativeLocation().Y < 0.0 ? -1.f : 1.f;
+			Wing->SetRelativeRotation(FRotator(0.0, 0.0, Side * Flap));
 		}
 	}
 }

@@ -1,0 +1,9 @@
+{"colours": {"coat": "D46A31", "cream": "F3D0A9", "dark": "5E493F"},
+ "painted": {"coat": "B0663A", "cream": "EFC6AA", "dark": "5A4232"},
+ "size": 1024,
+ "rules": [
+  {"paint": "coat", "z": [0.18, 0.62], "only": ["dark"]},
+  {"paint": "coat", "z": [0.15, 0.42], "y": [-0.24, 0.5], "only": ["cream"]},
+  {"paint": "cream", "z": [0.29, 0.42], "y": [-0.17, 0.06], "x": [-0.3, 0.3], "down": true},
+  {"paint": "dark", "z": [0, 0.235], "uneven": 0.05}],
+ "eyes": {"paint": "dark", "around": "coat", "axis": "x", "at": [0.2, 0.715], "size": [0.06, 0.042], "clear": 1.9, "y": [-0.5, -0.2]}}
