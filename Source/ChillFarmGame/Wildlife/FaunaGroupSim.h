@@ -84,7 +84,7 @@ public:
 	// The group moves on; its members set out one after another.
 	void MoveTo(const FFaunaGround& InGround, const FIntPoint& InSpot);
 	void SetActivity(EFaunaActivity InActivity) { Activity = InActivity; }
-	// Sits out a storm at a tile until EndCover.
+	// Sits out a storm around a tile, each in cover of its own where there is enough, until EndCover or a fright.
 	void TakeCover(const FFaunaGround& InGround, const FIntPoint& InSpot);
 	void EndCover() { bSheltering = false; }
 	// As if the farmer ran up from there.
@@ -116,6 +116,8 @@ public:
 	static inline constexpr float YoungSize = 0.62f;
 
 private:
+	// They set out for Spot one after another.
+	void StirAll();
 	void Notice(const FFaunaGround& InGround, const FFaunaThreat& InThreat);
 	void Alarm(const FVector2D& InFrom, int32 InSpotter);
 	void AdvanceMember(const FFaunaGround& InGround, FFaunaMember& InOutMember, float InSeconds, const TOptional<FFaunaThreat>& InThreat);
@@ -131,10 +133,14 @@ private:
 	void Choose(const FFaunaGround& InGround, FFaunaMember& InOutMember);
 	// Sets off to a tile near InNear. False when there is nowhere to go.
 	bool WalkNear(const FFaunaGround& InGround, FFaunaMember& InOutMember, const FIntPoint& InNear, int32 InSpread);
+	// Sets off to cover near Spot that no other member has. False when it is in the best place already.
+	bool WalkToCover(const FFaunaGround& InGround, FFaunaMember& InOutMember);
 	void SetPath(const FFaunaGround& InGround, FFaunaMember& InOutMember, TConstArrayView<FIntPoint> InTiles);
 	FVector2D PointOn(const FFaunaGround& InGround, const FIntPoint& InTile);
 	FIntPoint TileOf(const FFaunaGround& InGround, const FVector2D& InPosition) const;
 	bool IsGoodStop(const FFaunaGround& InGround, const FIntPoint& InTile) const;
+	// Whether a member on its way to cover keeps off a tile because of the farmer.
+	bool IsByFarmer(const FFaunaGround& InGround, const FFaunaMember& InMember, const FIntPoint& InTile) const;
 
 private:
 	int32 Species = INDEX_NONE;
@@ -149,6 +155,8 @@ private:
 	int32 Scares = 0;
 	// Where the last fright came from.
 	FVector2D Fear = FVector2D::ZeroVector;
+	// Where the farmer is now, when there is one about.
+	TOptional<FVector2D> Farmer;
 	// Where the group is making for, so it stays one: a tile to run to, or a spot to come down at.
 	TOptional<FIntPoint> Refuge;
 	TOptional<FIntPoint> Perch;

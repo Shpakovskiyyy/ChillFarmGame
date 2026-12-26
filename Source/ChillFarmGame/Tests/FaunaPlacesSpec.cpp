@@ -269,6 +269,8 @@ void FFaunaPlacesSpec::Define()
 
 			const auto Cover = FaunaPlaces::GetCover(Ground, Kind(TEXT("Deer")), FIntPoint(20, 20));
 			TestTrue(TEXT("Beside the tree"), FaunaGround::HasCover(Ground, Cover));
+			const auto AtTree = FVector2D(Grid.GetLayout().TileCenter(FIntPoint(26, 20)));
+			TestEqual(TEXT("Not with the farmer at the tree"), FaunaPlaces::GetCover(Ground, Kind(TEXT("Deer")), FIntPoint(20, 20), AtTree), FIntPoint(20, 20));
 			const auto Bank = FaunaPlaces::GetCover(Ground, Kind(TEXT("Duck")), FIntPoint(56, 56));
 			TestTrue(TEXT("On the water"), Grid.GetTile(Bank).IsWater());
 			TestTrue(TEXT("Against the bank"), FaunaGround::CountWater(Ground, Bank, 1) < 9);

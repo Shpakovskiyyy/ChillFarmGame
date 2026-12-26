@@ -304,7 +304,8 @@ void UFaunaSubsystem::UpdateGroups(const FFrame& InFrame)
 		const int32 Leg = FaunaPlaces::GetLeg(Group->Plan.Seed, InFrame.Moment.Day, InFrame.Moment.Hour);
 		if (InFrame.Moment.bStorm)
 		{
-			if (!Sim.IsSheltering()) Sim.TakeCover(Ground, FaunaPlaces::GetCover(Ground, Kind, Sim.GetSpot()));
+			// After a fright they look for cover again, from where they ended up.
+			if (!Sim.IsSheltering() && !Sim.IsAlarmed()) Sim.TakeCover(Ground, FaunaPlaces::GetCover(Ground, Kind, Sim.GetSpot(), FVector2D(InFrame.FarmerAt)));
 			continue;
 		}
 		const auto bCalmed = Sim.IsSheltering();
