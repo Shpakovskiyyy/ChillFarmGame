@@ -18,5 +18,9 @@ namespace TileGeneration
 	// 3: roads to the villages.
 	// 4: the packaged game makes the same map as the editor (D106). Maps made in the editor did not change.
 	// 5: wide rivers without dry teeth in their banks.
-	inline constexpr int32 WorldVersion = 5;
+	// 6: every world has regions (D86).
+	inline constexpr int32 WorldVersion = 6;
+
+	// Farms saved by an older generator have their home where the level puts it, not in a farm region.
+	inline constexpr int32 RegionalFarmVersion = 6;
 }

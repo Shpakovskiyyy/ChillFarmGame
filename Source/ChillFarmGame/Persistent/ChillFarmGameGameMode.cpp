@@ -70,6 +70,7 @@ void AChillFarmGameGameMode::BeginPlay()
 		return;
 	}
 	WorldGenerator->GetOnTerrainGenerated().AddUObject(this, &AChillFarmGameGameMode::BeginPlayDeferred);
+	if (!UGameplayStatics::HasOption(OptionsString, TEXT("NewGame"))) WorldGenerator->ContinueSavedFarm();
 	WorldGenerator->GenerateWorld();
 }
 
@@ -152,6 +153,13 @@ bool AChillFarmGameGameMode::FindHomeTile(AController* InController, FIntPoint& 
 	{
 		UE_LOG(LogCFGGameMode, Warning, TEXT("The chosen farm site at (%d, %d) is no longer flat land on this map, starting at the PlayerStart"),
 			Generator->GetChosenFarmSite().X, Generator->GetChosenFarmSite().Y);
+	}
+
+	// A farm from before farm regions: the level's start as the save has it.
+	if (Generator && TileWorld->GetGrid().FindTile(Generator->GetKeptHome().Start))
+	{
+		OutTile = Generator->GetKeptHome().Start;
+		return true;
 	}
 
 	// FindPlayerStart is not const in the engine; it does not change the game mode.

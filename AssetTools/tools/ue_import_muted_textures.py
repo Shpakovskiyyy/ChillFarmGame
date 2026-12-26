@@ -3,6 +3,7 @@
   pwsh -NoProfile -File .claude/scripts/ue-import.ps1 -InEditor -Script W:\\Dev\\Hunyuan3D-2\\tools\\ue_import_muted_textures.py
 
 ue_import_props.py brings the bright ones back, so run this again after it.
+Only some: set MUTED_NAMES to their names with commas in between, so the other assets are not saved again.
 """
 import glob
 import os
@@ -16,8 +17,11 @@ EAL = unreal.EditorAssetLibrary
 
 def main():
     good = bad = 0
+    only = [n for n in os.environ.get('MUTED_NAMES', '').split(',') if n]
     for path in sorted(glob.glob(SOURCE + '/T_*.png')):
         name = os.path.basename(path)[:-4]
+        if only and name[2:-len('_BaseColor')] not in only:
+            continue
         folder = next((f'{WORLD}/{f}' for f in ('Structures', 'Props') if EAL.does_asset_exist(f'{WORLD}/{f}/{name}')), None)
         if not folder:
             unreal.log_error(f'[Muted textures] {name}: not in the project')

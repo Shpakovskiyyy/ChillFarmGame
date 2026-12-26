@@ -162,7 +162,8 @@ UPCGGraph* AWorldFillActor::BuildDecorationGraph(UObject& InOuter, float InCullD
 	UPCGSettings* Settings = nullptr;
 	auto* Tiles = Graph->AddNodeOfType(UPCGTilePointsSettings::StaticClass(), Settings);
 	auto* Decoration = Graph->AddNodeOfType(UPCGDecorationPointsSettings::StaticClass(), Settings);
-	auto* Spawner = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance, NAME_None);
+	auto* Spawner = AddSpawner(*Graph, UCollisionProfile::NoCollision_ProfileName, InCullDistance, InSwayDistance,
+		WorldFillAttributes::Material);
 	Graph->AddEdge(Tiles, PCGPinConstants::DefaultOutputLabel, Decoration, PCGPinConstants::DefaultInputLabel);
 	Graph->AddEdge(Decoration, PCGPinConstants::DefaultOutputLabel, Spawner, PCGPinConstants::DefaultInputLabel);
 	return Graph;

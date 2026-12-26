@@ -7,6 +7,11 @@
 //   CFG.Show.Station Kind   puts the farmer beside the nearest station of a kind (EFarmStationKind: Barn, Bridge, Market...)
 //   CFG.Show.BuildAround    builds the barn while the farmer stands on its ground
 //   CFG.Show.OldFarm        makes the farm look like one from before full-size stations, with a field behind the stall
+//   CFG.Show.House 8        a plain house to walk into, that many tiles wide, on the nearest free ground. Not saved
+//   CFG.Show.House in       puts the farmer in its room
+//   CFG.Show.House door     puts the farmer before its door
+//   CFG.Show.House walk     sends the farmer from there to the room, as a click on its floor does
+//   CFG.Show.House where    logs whether the farmer is inside
 //   CFG.Show.Mine           takes the farmer down into the mine, from anywhere
 
 #include "AnimalSubsystem.h"
@@ -29,7 +34,10 @@
 #include "TileReachability.h"
 #include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
+#include "VillageSubsystem.h"
+#include "WalkInHouseActor.h"
 
+#include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -334,6 +342,101 @@ namespace ShowcaseDebugPrivate
 		UE_LOG(LogCFGShowcase, Warning, TEXT("No room beside the %s at %s"), *InArgs[0], *Station.ToString());
 	}
 
+	// Nothing built, tilled or growing on it.
+	bool IsFreeGround(const FTileGrid& InGrid, const UVillageSubsystem* InVillages, const FIntRect& InArea)
+	{
+		if (!IsLevelGround(InGrid, InArea)) return false;
+		for (int32 Y = InArea.Min.Y; Y < InArea.Max.Y; ++Y)
+		{
+			for (int32 X = InArea.Min.X; X < InArea.Max.X; ++X)
+			{
+				const auto& Tile = InGrid.GetTile(FIntPoint(X, Y));
+				if (Tile.HasFlag(ETileFlags::Occupied) || Tile.Type == ETileType::Farmland) return false;
+				if (InVillages && InVillages->FindBuilding(FIntPoint(X, Y))) return false;
+			}
+		}
+		return true;
+	}
+
+	void ShowHouse(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		auto* Character = FindShowcaseCharacter(InWorld);
+		const auto* Tiles = InWorld ? InWorld->GetSubsystem<UTileWorldSubsystem>() : nullptr;
+		if (!Character || !Tiles || !Tiles->HasTiles()) return;
+
+		AWalkInHouse* House = nullptr;
+		for (TActorIterator<AWalkInHouse> It(InWorld); It; ++It) House = *It;
+		const auto PutAt = [Character](const FVector& InFeet, const AWalkInHouse& InHouse, bool bInOut)
+		{
+			constexpr double ClearanceCm = 5.0;
+			if (Character->GetController()) Character->GetController()->StopMovement();
+			const auto Look = bInOut ? InHouse.GetActorLocation() - InFeet : InHouse.GetDoorSpot() - InFeet;
+			const auto bMoved = Character->TeleportTo(InFeet + FVector(0.0, 0.0, Character->GetDefaultHalfHeight() + ClearanceCm), FRotator(0.0, Look.Rotation().Yaw, 0.0));
+			UE_LOG(LogCFGShowcase, Display, TEXT("Farmer %s the house: %s"), bInOut ? TEXT("before") : TEXT("in"), bMoved ? TEXT("done") : TEXT("no room"));
+		};
+		if (!InArgs.IsEmpty() && InArgs[0] == TEXT("in"))
+		{
+			if (House) PutAt(House->GetRoomSpot(), *House, false);
+			return;
+		}
+		if (!InArgs.IsEmpty() && InArgs[0] == TEXT("door"))
+		{
+			if (House) PutAt(House->GetDoorSpot(), *House, true);
+			return;
+		}
+		if (!InArgs.IsEmpty() && InArgs[0] == TEXT("walk"))
+		{
+			if (House && Character->GetController()) UAIBlueprintHelperLibrary::SimpleMoveToLocation(Character->GetController(), House->GetRoomSpot());
+			return;
+		}
+		if (!InArgs.IsEmpty() && InArgs[0] == TEXT("where"))
+		{
+			if (!House) return;
+			const auto Feet = Character->GetActorLocation() - FVector(0.0, 0.0, Character->GetDefaultHalfHeight());
+			UE_LOG(LogCFGShowcase, Display, TEXT("Farmer is %s the house, %.0f cm from the middle of the room"),
+				House->IsFarmerInside(Feet) ? TEXT("inside") : TEXT("outside"), FVector::Dist2D(Feet, House->GetRoomSpot()));
+			return;
+		}
+
+		constexpr int32 DefaultTiles = 8;
+		constexpr int32 MinTiles = 6;
+		constexpr int32 MaxTiles = 12;
+		const auto Side = InArgs.IsEmpty() ? DefaultTiles : FMath::Clamp(FCString::Atoi(*InArgs[0]), MinTiles, MaxTiles);
+		if (House) House->Destroy();
+
+		// A tile around it and room before the door, which faces south.
+		constexpr int32 Margin = 1;
+		constexpr int32 FrontTiles = 3;
+		constexpr int32 SearchTiles = 250;
+		const FIntPoint Area(Side + 2 * Margin, Side + Margin + FrontTiles);
+		const auto Around = Tiles->GetLayout().WorldToTile(Character->GetActorLocation());
+		TOptional<FIntPoint> Corner;
+		for (int32 Y = -SearchTiles; Y <= SearchTiles; ++Y)
+		{
+			for (int32 X = -SearchTiles; X <= SearchTiles; ++X)
+			{
+				const auto Candidate = Around + FIntPoint(X, Y);
+				if (Corner.IsSet() && (Corner.GetValue() - Around).SizeSquared() <= X * X + Y * Y) continue;
+				if (IsFreeGround(Tiles->GetGrid(), InWorld->GetSubsystem<UVillageSubsystem>(), FIntRect(Candidate, Candidate + Area))) Corner = Candidate;
+			}
+		}
+		if (!Corner.IsSet())
+		{
+			UE_LOG(LogCFGShowcase, Warning, TEXT("No free ground of %s tiles for a house"), *Area.ToString());
+			return;
+		}
+
+		const auto& Layout = Tiles->GetLayout();
+		const auto NW = Corner.GetValue() + FIntPoint(Margin, Margin);
+		const auto Level = Tiles->GetGrid().GetTile(NW).Height;
+		const auto Middle = (Layout.TileCenter(NW, Level) + Layout.TileCenter(NW + FIntPoint(Side - 1, Side - 1), Level)) / 2.0;
+		House = InWorld->SpawnActor<AWalkInHouse>(Middle, FRotator::ZeroRotator);
+		if (!House) return;
+		House->Build(Side, Layout.TileSize);
+		UE_LOG(LogCFGShowcase, Display, TEXT("House of %d tiles at %s"), Side, *NW.ToString());
+		PutAt(House->GetDoorSpot(), *House, true);
+	}
+
 	void ShowMine(UWorld* InWorld)
 	{
 		auto* Character = FindShowcaseCharacter(InWorld);
@@ -355,6 +458,8 @@ namespace ShowcaseDebugPrivate
 		FConsoleCommandWithWorldDelegate::CreateStatic(&MakeOldFarm));
 	FAutoConsoleCommandWithWorldAndArgs StationCommand(TEXT("CFG.Show.Station"), TEXT("Kind: puts the farmer beside the nearest station of that kind (Barn, Bridge, Market...)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToStation));
+	FAutoConsoleCommandWithWorldAndArgs HouseCommand(TEXT("CFG.Show.House"), TEXT("Tiles: stands a plain house to walk into on the nearest free ground (default 8). in: puts the farmer in its room."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ShowHouse));
 	FAutoConsoleCommandWithWorld MineShowCommand(TEXT("CFG.Show.Mine"), TEXT("Takes the farmer down into the mine."),
 		FConsoleCommandWithWorldDelegate::CreateStatic(&ShowMine));
 }

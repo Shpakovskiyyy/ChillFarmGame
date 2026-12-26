@@ -36,6 +36,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Crc.h"
+#include "UObject/StrongObjectPtr.h"
 
 DEFINE_LOG_CATEGORY(LogFarmSave);
 
@@ -199,6 +200,7 @@ void UFarmSaveSubsystem::Capture(UFarmSaveGame& OutSave) const
 	OutSave.Version = UFarmSaveGame::CurrentVersion;
 	OutSave.MapHash = GeneratedMapHash;
 	OutSave.GenerationVersion = TileGeneration::WorldVersion;
+	OutSave.Home = KeptHome;
 	OutSave.Tiles.Reset();
 	OutSave.Crops.Reset();
 
@@ -615,6 +617,7 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 		UE_LOG(LogFarmSave, Warning, TEXT("Did not save '%s': this world only shows a farm"), *InSlot);
 		return false;
 	}
+	if (InSlot == DefaultSlot) ForgetStartSave();
 
 	const auto* Tiles = TileWorld.Get();
 	if (!Tiles || !Tiles->HasTiles())
@@ -653,7 +656,8 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 
 bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 {
-	auto* Save = ReadSlot(InSlot);
+	TArray<uint8> File;
+	auto* Save = ReadSlot(InSlot, &File);
 	if (!Save) return false;
 
 	FString Error;
@@ -673,7 +677,7 @@ bool UFarmSaveSubsystem::LoadFromSlot(const FString& InSlot)
 		Pawn->SetActorTransform(Place.GetValue(), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	ApplyFarmer(*Save, Report.ReturnedSeeds);
-	FinishLoad(*Save, InSlot, Report);
+	FinishLoad(*Save, InSlot, File, Report);
 	return true;
 }
 
@@ -685,6 +689,7 @@ bool UFarmSaveSubsystem::DeleteSlot(const FString& InSlot)
 		return false;
 	}
 
+	if (InSlot == DefaultSlot) ForgetStartSave();
 	const auto bDeleted = UGameplayStatics::DeleteGameInSlot(InSlot, 0);
 	UE_LOG(LogFarmSave, Log, TEXT("%s save slot '%s'"), bDeleted ? TEXT("Deleted") : TEXT("Could not delete"), *InSlot);
 	return bDeleted;
@@ -694,8 +699,13 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 {
 	if (!FarmSavePrivate::CVarLoadOnStart.GetValueOnGameThread() || !UGameplayStatics::DoesSaveGameExist(DefaultSlot, 0)) return false;
 
-	auto* Save = ReadSlot(DefaultSlot);
+	const auto* Save = ReadStartSave();
 	if (!Save) return false;
+
+	// A load is the last thing the read was kept for.
+	const auto File = MoveTemp(StartFile);
+	const TStrongObjectPtr<const UFarmSaveGame> Held(Save);
+	ForgetStartSave();
 
 	FString Error;
 	FFarmLoadReport Report;
@@ -706,7 +716,7 @@ bool UFarmSaveSubsystem::LoadOnStart(FTransform& OutPlayerTransform)
 	}
 
 	ApplyFarmer(*Save, Report.ReturnedSeeds);
-	FinishLoad(*Save, DefaultSlot, Report);
+	FinishLoad(*Save, DefaultSlot, File, Report);
 
 	const auto Place = FindPlayerPlace(*Save, Report.bMigrated);
 	if (!Place.IsSet()) return false;
@@ -739,7 +749,8 @@ TOptional<FTransform> UFarmSaveSubsystem::FindPlayerPlace(const UFarmSaveGame& I
 	return Place;
 }
 
-void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot, const FFarmLoadReport& InReport) const
+void UFarmSaveSubsystem::FinishLoad(const UFarmSaveGame& InSave, const FString& InSlot, const TArray<uint8>& InFile,
+	const FFarmLoadReport& InReport) const
 {
 	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *InSlot, InSave.Day, InSave.Tiles.Num(), InSave.Crops.Num());
 	if (!InReport.bMigrated) return;
@@ -754,7 +765,8 @@ void UFarmSaveSubsystem::FinishLoad(UFarmSaveGame& InSave, const FString& InSlot
 	if (InSlot.EndsWith(Suffix)) return;
 
 	const auto Backup = InSlot + Suffix;
-	if (UGameplayStatics::SaveGameToSlot(&InSave, Backup, 0))
+	// The file itself, not the loaded object saved again: that need not come out as the same bytes.
+	if (UGameplayStatics::SaveDataToSlot(InFile, Backup, 0))
 	{
 		UE_LOG(LogFarmSave, Warning, TEXT("The save as it was is kept in slot '%s'"), *Backup);
 	}
@@ -782,7 +794,42 @@ void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInv
 	if (Dropped > 0) UE_LOG(LogFarmSave, Warning, TEXT("%d saved item stacks were dropped: their crop or item type no longer exists"), Dropped);
 }
 
-UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const
+FFarmHome UFarmSaveSubsystem::PickKeptHome(const UFarmSaveGame& InSave, int32 InSeed, FIntPoint InMapSize,
+	const FFarmHome& InLevelHome)
+{
+	// What Apply refuses must not shape the map of the new farm that starts instead.
+	if (InSave.Version > UFarmSaveGame::CurrentVersion || InSave.GenerationVersion > TileGeneration::WorldVersion
+		|| InSave.WorldSeed != InSeed || InSave.MapSize != InMapSize) return FFarmHome();
+
+	if (InSave.Home.IsSet()) return InSave.Home;
+	if (InSave.GenerationVersion >= TileGeneration::RegionalFarmVersion) return FFarmHome();
+
+	auto Home = InLevelHome;
+	for (const auto& Saved : InSave.Tiles) if (Saved.Tile.Type == ETileType::Farmland) Home.Fields.Add(Saved.Coordinates);
+	return Home;
+}
+
+FFarmHome UFarmSaveSubsystem::FindKeptHome(int32 InSeed, FIntPoint InMapSize, const FFarmHome& InLevelHome, const FString& InSlot)
+{
+	if (!FarmSavePrivate::CVarLoadOnStart.GetValueOnGameThread() || !UGameplayStatics::DoesSaveGameExist(InSlot, 0)) return FFarmHome();
+
+	const auto* Save = InSlot == DefaultSlot ? ReadStartSave() : ReadSlot(InSlot);
+	return Save ? PickKeptHome(*Save, InSeed, InMapSize, InLevelHome) : FFarmHome();
+}
+
+UFarmSaveGame* UFarmSaveSubsystem::ReadStartSave()
+{
+	if (!StartSave) StartSave = ReadSlot(DefaultSlot, &StartFile);
+	return StartSave;
+}
+
+void UFarmSaveSubsystem::ForgetStartSave()
+{
+	StartSave = nullptr;
+	StartFile.Empty();
+}
+
+UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot, TArray<uint8>* OutFile) const
 {
 	if (!UGameplayStatics::DoesSaveGameExist(InSlot, 0))
 	{
@@ -790,7 +837,10 @@ UFarmSaveGame* UFarmSaveSubsystem::ReadSlot(const FString& InSlot) const
 		return nullptr;
 	}
 
-	auto* Save = Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromSlot(InSlot, 0));
+	TArray<uint8> File;
+	auto* Save = UGameplayStatics::LoadDataFromSlot(File, InSlot, 0)
+		? Cast<UFarmSaveGame>(UGameplayStatics::LoadGameFromMemory(File)) : nullptr;
+	if (OutFile) *OutFile = MoveTemp(File);
 	if (!Save) UE_LOG(LogFarmSave, Error, TEXT("Save slot '%s' could not be read or is not a farm save"), *InSlot);
 	return Save;
 }
@@ -822,6 +872,7 @@ void UFarmSaveSubsystem::HandleWorldRebuilt()
 
 void UFarmSaveSubsystem::HandleWorldCleared()
 {
+	KeptHome = FFarmHome();
 	GeneratedTiles.Reset();
 	GeneratedMapHash = 0;
 }

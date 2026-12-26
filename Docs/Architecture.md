@@ -710,9 +710,9 @@ Each entry: what it was, what it is now, why, and what it costs.
 
 **Problem:** a mixed world (meadow, mountains, autumn, badlands) needs different height, water, trees and biomes in different places. A separate set of regional steps grew its own water, terrain and tree rules, so every change had to be made twice.
 
-**Decision:** one pass list. With regions on, a Regions pass goes first and writes only the region field: the two strongest regions and their weights per tile, plus one `FRegionSettings` profile per region. The ordinary passes read the values they need, blended across borders. Terrain Noise adds mountain relief to the same height field, Lakes and Rivers is the only source of water, Farm Sites prefers the meadow and Resources thins trees by region.
+**Decision:** one pass list. A Regions pass (every game world since D86) goes first and writes only the region field: the two strongest regions and their weights per tile, plus one `FRegionSettings` profile per region. The ordinary passes read the values they need, blended across borders. Terrain Noise adds mountain relief to the same height field, Lakes and Rivers is the only source of water, Farm Sites prefers the meadow and Resources thins trees by region.
 
-With regions off the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). `CFG.World.Regions 1` turns on the built-in profiles for the next generation. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
+With regions off (a development switch, D86) the field is empty, a neutral profile answers, and the map matches the one generated before regions, tile for tile. A new region is a profile, plus a `URegionData` asset to override a built-in one (`RegionOverrides` on the generator). The built-in profiles are used unless a generator overrides them. Ids are never saved into tiles. See `Docs/RegionsPlan.md` for the plan.
 
 ### D43. The ground is painted with brush dabs in its material
 
@@ -936,12 +936,78 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Cost:** prints are dented by light, not geometry (a vertex every 25 cm is too coarse). Sky clouds and ground shadows still match in kind, not cloud for cloud.
 - **Check:** `ChillFarmGame.Weather` (sunny share, cover and names), `ChillFarmGame.Weather.Snow`; in play `CFG.Weather.Force 1..6`, `CFG.Snow.Force 1`, `CFG.Player.LookAt Sun|Moon` and `CFG.Player.GoToWater`. Looked at in GenerationTest on 2026-12-23: noon, sunset, two moon phases, rain, snow. GPU time at 1280 x 720 (no timing from before to compare with): with the camera on the sky, the sky pass 0.12 ms on a sunny day and 0.35 in rain; from the farm camera at noon, the sky pass 0.08 and the toon pass 0.08; looking down in snowfall, the toon pass 0.31. Keeping the ground's cached shadows from redrawing for the snow's vertex offset changed nothing measurable, so it is not set.
 
+### D80. A region dresses the things standing on it, by weight, in copies of their materials
+
+**Problem:** with regions on, autumn hills had green trees and the badlands pale limestone and green tufts. Meshes and resource types are shared by all regions, and `M_ToonProp` has no tint parameter (only `RimStyle` and `BaseColor`).
+
+**Decision:** recoloured copies of the textures with material instances of `M_ToonProp` in `World/Regions` (always cooked). `FRegionSettings` lists them as swaps (`Materials`: from one material to any of several) and has `GroundCover`, the share of decoration that grows. `RegionLooks` draws one profile per instance in proportion to the region weights at its tile, so a border mixes both looks instead of switching along a line, and the world fill writes the swap into the point's `Material` attribute. The draw is seeded by the resource's seed or the tuft's spot, so it does not change when a cell is scattered again. Looks only: the resource and decoration maps and `FTileData` are untouched, and without regions no swap or thinning happens. No branch on a region id. No new plant species.
+
+**Cost:** 86 small assets (43 textures and their instances; the tree and rock textures are 512 x 512, the rest 64 x 64). The swaps are soft paths in `BuiltInProfiles`, so a renamed asset silently keeps the original look; a `URegionData` override replaces the list. Rocks are swapped as meshes, not tinted (D85).
+
+### D81. Autumn hills: grass on low ledges, broken outcrops, no moving of shelf edges
+
+**Problem:** the hills read as dark regular staircases.
+
+**Decision:** the terraced height stays, since the tile grid makes every level an edge. `HillLevels` warps the outlines and lets rock break out in patches. `FRegionTerrainSettings::GrassyLedgeLevels` keeps grass on a bank where the ground around it rises less than that, so only taller faces show rock; near and far terrain share the paint. Rock tiles keep the default warm brown: a darker slate came too close to the range's rock colour, which the specs keep apart.
+
+**Taken out:** noise that moved the shelf edges up and down, and taller shelves (3.5 levels). Both went while chasing a lost main river on seed 1. The suspicion is that the edge noise's slope dams the treads, but it was not isolated, and the looks of the two shelf heights with grassy ledges were not compared.
+
+**The dark dashed lines:** diagnostic pictures (unlit, shadows off, toon pass off) showed them to be light: the faces of one-level ledges turn from the sun and the toon bands make each a hard dash; thin wavy seams from `M_Terrain`'s wall strata sit on the same faces. So on low ledges (by the profile's `GrassyLedgeLevels`, 2.5 in autumn) the vertex normal is tilted to the hill's broad slope, after the colours are worked out. Drops over 3 levels are ignored in that slope, so a cliff does not tilt the ground beside it. Geometry, collision and tiles are unchanged. A few soft dark patches remain where ledges stack higher.
+
+**Softer patches:** `PatchContrast` draws dirt and sand closer to the grass and `PatchSoftness` widens their borders (not at water, roads, fields or wet soil). Meadow and badlands profiles set both, autumn only the softness; without regions nothing changes.
+
+**State (2026-12-23):** 88 of 88 specs passed with regions-off CRCs unchanged. 2026-12-24, after D84 to D86: 190 of 190 related specs pass.
+
+### D82. Far terrain keeps the near mesh's colour sampling
+
+Since T-069 a far patch takes about 2.3 to 2.9 times as long (measured then, 0.34 to 0.98 ms), two thirds or more of it the colour at banks (`ComputeLevels` once per bank point). Two cheaper ways were measured and rejected. Sampling banks at half the subdivisions is 1.36 times faster per patch, but the far colour no longer matches the near one (0.16 to 0.25 against a limit of 0.08). An extra sample on tall edges, to keep cliff outlines, costs 1.75 times more and showed little difference. Far patches exist only with regions on.
+
+**Cliff colour bands** are vertex colour, one value per 25 cm sample and per 8 tiles far off, so steep faces smear and far ones lose their bands. Drawing them per pixel is a change to `M_Terrain`, not made (another branch owns it):
+
+- `TileTerrain` and `FarTerrain` give the ground colour without `BandedRock`, and add per vertex: `UV2 = (band weight, rock share)`, `UV3 = (period in levels, band R)`, `UV4 = (band G, band B)`. Band weight is the summed region weight of the profiles that band; rock share is how much of the vertex is painted rock or cliff.
+- They stay separate because a far triangle often spans a whole wall from a flat floor vertex to a flat top vertex, both with no rock, so the shader must find the wall itself.
+- In `M_Terrain`'s `CFG Ground Paint` node add inputs `Band` (TexCoord 2), `BandPR` (TexCoord 3) and `BandGB` (TexCoord 4). Put this **above** `if (Detail <= 0.0) return Base * Tint;`, or distant pixels never reach it:
+
+```hlsl
+float WallHere = 1.0 - smoothstep(0.55, 0.8, abs(normalize(cross(ddx(P), ddy(P))).z));
+float Period = max(BandPR.x, 0.001);
+float Stripe = 0.5 - 0.5 * cos(6.2831853 * P.z / 100.0 / Period);
+// Settle on the average once a pixel covers a good part of a band, so it doesn't shimmer.
+Stripe = lerp(Stripe, 0.5, smoothstep(0.2, 0.5, fwidth(P.z) / 100.0 / Period));
+Base = lerp(Base, float3(BandPR.y, BandGB), Band.x * max(Band.y, WallHere) * Stripe);
+```
+
+- 100 is the level height in cm: check it against `FTileGridLayout::LevelHeight`, and measure `P.z` from the grid's origin.
+- A mesh without these channels has band weight 0 and looks as before. Run `-run=TerrainSetup`, then `-run=SnowSetup`.
+- Near/far specs that compare vertex colours then need the band data compared as well.
+
+**Waiting (2026-12-23):** not to be made until the other branch's `M_Terrain` is merged; its changes are uncommitted in the `field-batch` worktree. What it would and would not mend:
+
+| Flaw | Mended by the change |
+|---|---|
+| Far walls lose their bands | Yes |
+| Badlands band colour smears on near cliffs | Yes, the colour |
+| Badlands regular wavy stripes | No: `M_Terrain`'s own wall strata (`GroundPaintShader.h`) |
+| Badlands pale flecks | No: probably sand colour on small lips, not diagnosed |
+| Autumn grey vertical smears | No: autumn has no bands; not diagnosed |
+
+### D83. Water keeps one colour in every region, for now
+
+**Problem:** autumn streams read over-bright. The colours are constants in `M_WaterSurface` (`WaterCode` in `TerrainSetupCommandlet.cpp`), and the deep colour starts 1.5 tiles from a bank, so a stream of one or two tiles is shallow turquoise all over. Streams stay 2 tiles wide.
+
+**Change needed, not made** (an existing asset, which another branch may own):
+
+- `FRegionTerrainSettings::WaterTint`, white by default, about `(0.6, 0.72, 0.8)` for autumn (a guess to tune on screen).
+- `TileTerrain` and `FarTerrain::AddWater` write the tint, blended by region weight, into the water sheet's vertex colour, which is white and unused today.
+- In `WaterCode` add a vertex colour input `Tint` and multiply the two water colours only, so the foam stays white: `float3 Color = (Bank < DeepStart + 0.25 * N ? Shallow : Deep) * Tint;`. Connect it in `BuildWaterGraph`.
+- Run `-run=TerrainSetup`, then `-run=SnowSetup`.
+
 ### D58. The sky has moods
 
 - **One rule in front of the others:** `SkyMood::Get` combines `MorningFog`, `Dew`, `LeafFall` and `WildlifeRules` with the farm's real sunset, rain, snow and frost. Fireflies wait for the dark and stay all night (`WildlifeRules`). The `Fireflies` rule ends at 23:00, and midsummer is light until nine, which would leave less than a minute of play.
 - **Fog:** the toon post process draws the ground's haze and ignores the height fog, so `USkyMoodComponent` moves `HazeStart`, `HazeEnd` and `HazeMax` on a runtime copy of the level's `MI_PP_Toon`. No asset changes.
 - **In the air:** fireflies, leaves and butterflies are instanced engine shapes around the farmer. They grow and shrink instead of fading. Fireflies use `M_MoodGlow` (unlit, `-run=MoodSetup`), because the toon bands darken any base colour at night.
-- **Chimney smoke:** houses have a chimney (`VillageBoxes`), and it smokes while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
+- **Chimney smoke:** houses with a chimney (`VillageModels::FindSmoke`) smoke while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
 - **Thunder** follows its flash by the distance of the strike (`ThunderDelay`).
 - **Left for later:** aurora and rainbow need the sky dome's material, and the farming camera looks 50 to 60 degrees down.
 - **Check:** `CFG.Mood.Force 1` shows everything at once, `CFG.Mood.Report` says what is shown.
@@ -1191,7 +1257,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Older farms:** the first load gives the stations their full size where they stood, and trees behind them make way. One without room there moves and gives its old tile back: in the usual row the stall moves one tile away from the bed, and the bank makes way for it. After that nothing moves again. A saved farmer who stood on what is now a station's lot continues on the nearest open tile, and so does a farmer who buys the barn while standing on its ground.
 - **Colours:** the generated textures were brighter than everything else, so `AssetTools/tools/mute_textures.py` tones them down to the palette of the handmade things (the mine's bluish stone, which moonlight turned pure blue, becomes grey) and `ue_import_muted_textures.py` imports them. `ue_import_props.py` brings the bright ones back, so run both again after it.
 - **Parts that change** are models of their own: a fence post and one rail per joined side, the lantern that glows, the flame that shows only while the fire burns, a bridge's sound and broken planks. A fruit tree is the wild apple tree at the size of its age, with engine spheres for its fruit. It is drawn as an instance, because only instances take the season's colours.
-- **Cost:** the folders are cooked by name, because only code mentions them. The animals, the villagers' houses and the walls of the mine are still simple shapes.
+- **Cost:** the folders are cooked by name, because only code mentions them. The animals and the walls of the mine are still simple shapes. The village's buildings follow in D133.
 
 ### D106. The same seed gives the same land in the editor and the packaged game
 
@@ -1243,7 +1309,7 @@ The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the co
 - Its own passability (`FaunaGround`): ramps yes, cliffs no, no corner cutting, never farmland, trees, rocks, buildings or fences. Water only for swimmers, on one level.
 - A walker is noticed (head up), then fled from; a running farmer is fled from further off, one standing still can come closer. Deer, rabbits and foxes are faster than the farmer sprints (960 cm/s), so they cannot be run down. The alarm passes through a group: each member reacts after its own delay.
 - Ways out come from a bounded search over the tiles around the animal; a cornered one freezes.
-- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals move beside a tree or rock and ducks to the bank.
+- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals gather round a tree or rock and ducks by the bank, each on a tile of its own (`FFaunaGroupSim::TakeCover`). A fright ends that, and once they are away they look for cover again, clear of the farmer.
 
 ### D123. Only what is near exists, and never appears in view
 
@@ -1297,6 +1363,25 @@ Measured 2026-12-25 with the models of D124, on a quiet PC, in an editor `-game`
 - **Only the player sees it.** Nothing in the game says that it is there: no message, journal entry, sound or line, also not days later. The farmer does not react either, except for a stumble when somebody does what it asks.
 - **`UBackNoteComponent`** hangs it on the backpack, or on the back without one, by the size of the mesh. No character asset knows of it. It is larger than paper is and leans back, so that the farming camera can read it.
 - **A kick** pushes the farmer a step, never into water, over an edge or against something, and costs nothing.
+
+### D133. The village's buildings have models
+
+- **Which:** `VillageModels::GetLook` names the `FarmModels` model of each kind: store, smithy, well, noticeboard, and the barn for the feed store. Two houses in three are farmhouses, the others lodges; the house's first tile decides, so nothing about it is saved. Engine boxes (`VillageBoxes`) stand in for a missing model.
+- **Sizes follow the doors.** At their native size the houses' doors are 1.1 m high, next to a farmer of 1.9 m. Plots are square and the model fills its plot: houses 6x6, 7x7 and 8x8 (doors 1.5 to 2 m), store 5x5, smithy and feed store 4x4, stall 2x2. The well and the noticeboard keep one tile and reach over it; the well is stretched upwards, because villagers stand on the tiles around it.
+- **Houses differ:** the houses of a village take the three sizes in turn, from one the seed picks, so on open land no two are alike. Where it is tight a house shrinks as far as it must, at the worst to 5x5.
+- **Room:** buildings stand up to 14 tiles from the well (12 before). A shop that has no room is tried a tile smaller before it is left out. A village with something missing or smaller is laid out up to 12 times, in turn widest first and every kind first; the layout with the most kinds wins, then the one with the most buildings. The noticeboard takes any tile 2 to 4 tiles from the well when its four usual ones are taken.
+- **Level ground:** village places used to be scored by road, water and soil alone, so some stood on a ledge with room for a well and a stall. `FVillageSettings::MinLevelTiles` (360 of the 841 tiles a village may use) puts such places behind all others. Only in worlds with regions: the village roads are part of the map, so older worlds would no longer match their saves.
+- **Doors and smoke:** the store's door is right of its middle, and `VillagePosts::GetDoorTile` knows it, so its keeper stands there. Smoke leaves the farmhouse's own chimney; a lodge has none.
+- **Cost:** existing worlds keep their land, but their village buildings move. What the player had there goes the way of anything under a building: fields are dropped, placed things come back to the backpack, and the farmer is put elsewhere. The menu shows the old, smaller plots until the next save.
+
+### D134. A house to walk into, as a trial
+
+- **What:** `CFG.Show.House 6` (up to 12) stands a plain house of boxes on free ground. The farmer walks in through the door; there is no loading and no separate room. `WalkInHouse` holds the rules, `AWalkInHouse` the actor. Nothing of it is saved. The villages still use the solid models of D133.
+- **Seen from above,** the roof and the walls on the camera's side make way while the farmer is inside; the low part of each wall stays. They thin out over 0.35 s with `M_HouseFade` (`-run=HouseSetup`), and their shadows with them. Only the look changes: walls still block.
+- **Over the shoulder** the room stays closed, and the camera comes closer and keeps within the walls (`CameraRigRules::IndoorArmLength`).
+- **Lamp:** one on the table, on by the same clock as the lamp posts (`APlaceableVisuals::GetLampBrightness`). It casts shadows, so its light stays in and falls out of the windows; at night the walls that made way still keep it in. It falls off gently, not as real light does: the toon material shows lamplight in two steps, and real falloff left a bright ring in a dark room.
+- **Butterflies and fireflies** start only where nothing stands within their reach, so they no longer fly through walls. This goes for every building.
+- **Ground:** its tiles count as occupied while it stands, so no grass or flowers grow through the floor.
 
 ## 5. What I deliberately did not change
 
@@ -1380,3 +1465,31 @@ Ordered so each step is visible and testable on its own, and nothing already wor
 - Cliffs from modular art (the Fab environment pack, if it has rock pieces) or generated geometry?
 - Should the player's farm site be flattened to one level when chosen, or must the generator guarantee flat areas? For now the generator changes no land for sites; the farm site check shows every seed has plenty of flat sites (D19).
 - Does water ever change at runtime (irrigation, digging ponds)? That affects whether water stays a tile type or becomes its own layer.
+
+### D84. A stream that steps down runs over the ground
+
+This is a change of its own: it touches every world, with or without regions.
+
+**Problem:** on a slope a river showed as separate flat rectangles. The water quads between two levels were left out, and the ground of the next tile up rose over much of each flat sheet.
+
+**Decision:** `TileTerrain::WaterSurfaceAt`, shared by the near and the far mesh. The surface is the ground's own terracing (`Softness`, `BankRoundness`, the edge wobble) worked out over the water tiles' heights alone, less `WaterSurfaceDrop`; so it runs a bed's depth above the bed down every step, a stream keeps its width, and water all on one level lies exactly flat. `M_Water` gets the real depth. On a run of steps (water tiles with water both higher and lower beside them) the ground's treads pinched a narrow channel at every step, so there the sheet also lies over the ground well inside the water's blurred outline, never above the water further up. Far vertices with no water near stay under lower ground, so a coarse cell does not spread water over a slope. Two levels are joined only in cells on or against a water tile. River paths step only along the four sides, so no diagonal join is made. Tiles, the map and saves are untouched; water blockers are not changed.
+
+**Rejected:** raising the sheet just over the ground under a cap near higher water. It showed as one inverted triangle per step.
+
+**Limits:** down a one-tile channel between high banks the banks lift the bed above the water at the foot of a single tall drop (the specs for that case use two tiles).
+
+**State:** built; `ChillFarmGame.WorldGeneration.Terrain` passes; seen on seed 1.
+
+### D85. Each region draws its own rocks in place of the limestone
+
+**Problem:** the limestone meshes are boxy and pale in every region. Four rounded rocks were already in the project, unused.
+
+**Decision:** looks only, in the world fill. `FRegionSettings` lists the meshes it replaces (`ReplacedRocks`, the limestone) and the rocks it draws (`Rocks`: mesh, optional material, weight away from water and within 3 tiles of it, above the snow line only). Meadow: mostly moss, some granite. Mountains: granite; the snow-capped erratic only at or above the snow line. By water: mostly the river boulder. Badlands: river and granite in red, no moss or snow. Autumn: moss and granite in muted tones. `RegionLooks::Rock` draws from the resource's seed, so a loaded farm looks the same. Scale matches the footprint of the limestone variant it replaces, 0.85 to 1.15 of it, and the rock is sunk to the lowest ground under it. Tiles, the resource map, mining, drops and saves are unchanged. The limestone meshes and `DA_Resource_Rock` stay. `World/Rocks` is in `DirectoriesToAlwaysCook`, since only code names the rounded meshes.
+
+### D86. Every game world has regions
+
+**Problem:** regions were an option, off by default, so a normal game never showed them. They are now the game: worlds are meant to be vast and varied.
+
+**Decision:** generation uses regions everywhere, packaged builds included, with nothing to set. `CFG.World.Regions 0` remains outside shipping as a development tool for specs and comparisons. `WorldVersion` is 6: an existing seed gives another map, so an older farm is migrated as in D44 and its save kept in `<Slot>_Gen<version>_<hash>`.
+
+**An older farm keeps its home.** Regions also move the farm: the Farm Sites pass picks a site in a region that prefers farms. A farm saved before `RegionalFarmVersion` (6) has its house by the level's picked site or PlayerStart, with its fields round it, so moving home would leave them about 1,200 tiles apart. Continuing such a save therefore generates the map with the home where it was (`FFarmHome`): the generator asks the save before the passes run, because roads, villages and resources are laid out round the home. The home and the fields the farm had then are stored in the save and carried into every later one, so later loads give the same map. Roads go round those fields (they cost 100 times as much, are never widened into and no road starts on one), and no village building stands on them. A new game, a farm made on a regional site and a save that would be refused are not affected. The menu still shows the land as the old save captured it until the first save on the new map.

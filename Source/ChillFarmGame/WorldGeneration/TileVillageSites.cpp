@@ -2,6 +2,7 @@
 
 #include "TileGrid.h"
 #include "TileReachability.h"
+#include "VillageLayout.h"
 #include "VillageSites.h"
 
 
@@ -19,6 +20,58 @@ float TileVillageSites::ScoreTile(int32 InRoadDistance, int32 InWaterDistance, f
 		static_cast<double>(InSettings.WaterWeight)     * WaterScore +
 		static_cast<double>(InSettings.FertilityWeight) * FertilityScore;
 	return static_cast<float>(100.0 * Sum);
+}
+
+TArray<int32> TileVillageSites::CountLevelTiles(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres,
+	TConstArrayView<FTileFarmSite> InExcludeSites)
+{
+	TArray<int32> Counts;
+	Counts.SetNumZeroed(InCentres.Num());
+	TMap<uint8, TArray<int32>> CentresAtHeight;
+	for (int32 Index = 0; Index < InCentres.Num(); ++Index)
+	{
+		if (const auto* Tile = InGrid.FindTile(InCentres[Index])) CentresAtHeight.FindOrAdd(Tile->Height).Add(Index);
+	}
+
+	const auto& Layout = InGrid.GetLayout();
+	const auto Size = InGrid.GetSize();
+	TBitArray<> Excluded(false, Layout.NumTiles());
+	for (const auto& Site : InExcludeSites)
+	{
+		for (int32 Y = Site.Min.Y; Y < Site.Min.Y + Site.Size; ++Y)
+		{
+			for (int32 X = Site.Min.X; X < Site.Min.X + Site.Size; ++X)
+			{
+				if (InGrid.Contains(FIntPoint(X, Y))) Excluded[Layout.ToIndex(FIntPoint(X, Y))] = true;
+			}
+		}
+	}
+
+	// Sums[X, Y] counts the level tiles north-west of (X, Y), so any square is four reads.
+	const int32 Row = Size.X + 1;
+	TArray<int32> Sums;
+	Sums.SetNumZeroed(Row * (Size.Y + 1));
+	constexpr int32 Reach = VillageLayout::MaxPlacementDistance;
+	for (const auto& [Height, Indices] : CentresAtHeight)
+	{
+		for (int32 Y = 0; Y < Size.Y; ++Y)
+		{
+			int32 InRow = 0;
+			for (int32 X = 0; X < Size.X; ++X)
+			{
+				const int32 Index = Layout.ToIndex(FIntPoint(X, Y));
+				if (!Excluded[Index] && VillageLayout::IsBuildableGround(InGrid.GetTiles()[Index], Height)) ++InRow;
+				Sums[(Y + 1) * Row + X + 1] = Sums[Y * Row + X + 1] + InRow;
+			}
+		}
+		for (const int32 Index : Indices)
+		{
+			const FIntPoint Min(FMath::Max(InCentres[Index].X - Reach, 0), FMath::Max(InCentres[Index].Y - Reach, 0));
+			const FIntPoint End(FMath::Min(InCentres[Index].X + Reach + 1, Size.X), FMath::Min(InCentres[Index].Y + Reach + 1, Size.Y));
+			Counts[Index] = Sums[End.Y * Row + End.X] - Sums[Min.Y * Row + End.X] - Sums[End.Y * Row + Min.X] + Sums[Min.Y * Row + Min.X];
+		}
+	}
+	return Counts;
 }
 
 TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const FVillageSettings& InSettings,
@@ -60,6 +113,17 @@ TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const 
 				Data.Fertility, InSettings);
 			Candidates.Add({ Tile, Score });
 		}
+	}
+
+	if (InSettings.MinLevelTiles > 0)
+	{
+		TArray<FIntPoint> Centres;
+		Centres.Reserve(Candidates.Num());
+		for (const auto& Candidate : Candidates) Centres.Add(Candidate.Tile);
+		const auto LevelTiles = CountLevelTiles(InGrid, Centres, InExcludeSites);
+		// Behind every place with room, and still in order among themselves.
+		constexpr float CrampedScore = 0.001f;
+		for (int32 Index = 0; Index < Candidates.Num(); ++Index) if (LevelTiles[Index] < InSettings.MinLevelTiles) Candidates[Index].Score *= CrampedScore;
 	}
 
 	if (InHome.IsSet())

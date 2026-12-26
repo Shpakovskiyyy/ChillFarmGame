@@ -416,6 +416,29 @@ void FFarmSaveMigrationSpec::Define()
 
 	Describe("A save from before the generator had a version", [this]()
 	{
+		It("keeps the file of the old farm byte for byte", [this]()
+		{
+			const auto Played = FMigrationFarm(MakeGrid({ TEXT("GG") }));
+			Played.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			auto* Old = Played.Capture();
+			Old->GenerationVersion = 0;
+
+			const FString Slot(TEXT("SpecMigrationBackup"));
+			const auto Backup = Slot + FString::Printf(TEXT("_Gen%d_%08x"), Old->GenerationVersion, Old->MapHash);
+			UGameplayStatics::DeleteGameInSlot(Backup, 0);
+			TArray<uint8> Before, Kept;
+			TestTrue(TEXT("Written"), UGameplayStatics::SaveGameToSlot(Old, Slot, 0));
+			TestTrue(TEXT("Read"), UGameplayStatics::LoadDataFromSlot(Before, Slot, 0));
+
+			const auto Fresh = FMigrationFarm(MakeGrid({ TEXT("GW") }));
+			TestTrue(TEXT("Loaded"), Fresh.Save->LoadFromSlot(Slot));
+			TestTrue(TEXT("Kept"), UGameplayStatics::LoadDataFromSlot(Kept, Backup, 0));
+			TestTrue(TEXT("The same bytes"), Before.Num() > 0 && Kept == Before);
+
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			UGameplayStatics::DeleteGameInSlot(Backup, 0);
+		});
+
 		It("loads onto the changed map: fields, crops and cleared trees", [this]()
 		{
 			const auto Played = FMigrationFarm(MakeGrid({ TEXT("GGGG") }), { FIntPoint(2, 0) });

@@ -6,6 +6,7 @@
 
 #include "AnimalYard.h"
 #include "CropGrowth.h"
+#include "FarmHome.h"
 #include "FarmInventory.h"
 #include "FarmStation.h"
 #include "FarmlandRevert.h"
@@ -320,6 +321,10 @@ public:
 	// TileGeneration::WorldVersion of the generator that made the map. 0 in saves from before it existed.
 	UPROPERTY()
 	int32 GenerationVersion = 0;
+
+	// Where the home is, for a farm older than farm regions. Unset in every other save.
+	UPROPERTY()
+	FFarmHome Home;
 
 	// Tiles that differ from the generated map: tilled, watered, later built on.
 	UPROPERTY()

@@ -178,12 +178,16 @@ namespace VillagePosts
 	{
 		const auto& NW = InBuilding.NW;
 		const auto& Size = InBuilding.Size;
+		// The store's door is right of its middle, as seen by who stands before it: this much of its width.
+		constexpr double StoreDoor = 0.14;
+		const auto Aside = InBuilding.Kind == EVillageBuildingKind::GeneralStore ? StoreDoor : 0.0;
+		const auto Along = [Aside](int32 InSize, double InSide) { return FMath::FloorToInt32(InSize * (0.5 + Aside * InSide)); };
 		switch (InBuilding.Facing)
 		{
-			case ETileDirection::North: return FIntPoint(NW.X + Size.X / 2, NW.Y - 1);
-			case ETileDirection::South: return FIntPoint(NW.X + Size.X / 2, NW.Y + Size.Y);
-			case ETileDirection::West:  return FIntPoint(NW.X - 1, NW.Y + Size.Y / 2);
-			default:                    return FIntPoint(NW.X + Size.X, NW.Y + Size.Y / 2);
+			case ETileDirection::North: return FIntPoint(NW.X + Along(Size.X, -1.0), NW.Y - 1);
+			case ETileDirection::South: return FIntPoint(NW.X + Along(Size.X, 1.0), NW.Y + Size.Y);
+			case ETileDirection::West:  return FIntPoint(NW.X - 1, NW.Y + Along(Size.Y, 1.0));
+			default:                    return FIntPoint(NW.X + Size.X, NW.Y + Along(Size.Y, -1.0));
 		}
 	}
 

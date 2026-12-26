@@ -17,6 +17,10 @@ void UVillagePass::Execute(FTileGenerationContext& Context) const
 	const auto Home = Context.FindHomePlot();
 	if (Home.IsSet()) KeptPlots.Add(Home.GetValue());
 
-	Context.Villages = TileVillageSites::FindVillages(Context.Grid, Settings, KeptPlots, Home);
+	// The roads to the villages are part of the map, and a save only fits the map it was made on. Worlds without
+	// regions are older ones, so their villages stay where they are.
+	auto Rules = Settings;
+	if (!Context.Regions.IsEnabled()) Rules.MinLevelTiles = 0;
+	Context.Villages = TileVillageSites::FindVillages(Context.Grid, Rules, KeptPlots, Home);
 	UE_LOG(LogTileVillages, Log, TEXT("Placed %d village(s) for seed %d."), Context.Villages.Num(), Context.Seed);
 }

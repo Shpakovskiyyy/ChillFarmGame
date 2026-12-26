@@ -2,10 +2,13 @@
 
 #include "DecorationSet.h"
 #include "PCGWorldFillCommon.h"
+#include "RegionLooks.h"
+#include "RegionRules.h"
 #include "ResourceLook.h"
 #include "ResourceSubsystem.h"
 #include "TerrainSettings.h"
 #include "TileTerrain.h"
+#include "TileVisualGrid.h"
 #include "TileWorldSubsystem.h"
 #include "WorldFillRules.h"
 #include "WorldFillSettings.h"
@@ -13,6 +16,8 @@
 
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInterface.h"
 #include "PCGContext.h"
 #include "PCGElement.h"
 #include "PCGPin.h"
@@ -77,6 +82,38 @@ namespace PCGWorldFillNodesPrivate
 		const auto* World = PCGWorldFill::GetWorld(InContext);
 		const auto* Tiles = World ? World->GetSubsystem<UTileWorldSubsystem>() : nullptr;
 		return Tiles && Tiles->HasTiles() ? Tiles : nullptr;
+	}
+
+	// The regions of the drawn map, null without them.
+	TSharedPtr<const RegionRules::FLayout> FindRegions(UWorld* InWorld)
+	{
+		if (!InWorld) return nullptr;
+		for (TActorIterator<ATileVisualGrid> It(InWorld); It; ++It) return It->GetRegionLayout();
+		return nullptr;
+	}
+
+	// The override for a mesh's first material in the region that dresses this instance.
+	FSoftObjectPath RegionMaterial(const FRegionSettings& InProfile, const UStaticMesh* InMesh, uint32 InSeed)
+	{
+		const auto* Source = InMesh ? InMesh->GetMaterial(0) : nullptr;
+		return Source ? RegionLooks::Material(InProfile, FSoftObjectPath(Source), InSeed) : FSoftObjectPath();
+	}
+
+	// Sets a boulder into the ground: down to the lowest ground under its footprint and a little further,
+	// so no edge floats on a slope.
+	void Sink(const FTileGrid& InGrid, const FTileTerrainShape& InShape, FTransform& InOutTransform, const FBox& InBounds)
+	{
+		const auto Size = InBounds.GetSize() * InOutTransform.GetScale3D();
+		const auto Centre = InOutTransform.TransformPosition(FVector(InBounds.GetCenter().X, InBounds.GetCenter().Y, InBounds.Min.Z));
+		constexpr double FootprintShare = 0.35, SunkShare = 0.1, DeepestShare = 0.35;
+		const auto Reach = FootprintShare * FMath::Max(Size.X, Size.Y);
+		auto Lowest = TileTerrain::GetSurfaceZ(InGrid, InShape, FVector2D(Centre));
+		for (const auto& Offset : { FVector2D(Reach, 0.0), FVector2D(-Reach, 0.0), FVector2D(0.0, Reach), FVector2D(0.0, -Reach) })
+		{
+			Lowest = FMath::Min(Lowest, TileTerrain::GetSurfaceZ(InGrid, InShape, FVector2D(Centre) + Offset));
+		}
+		const auto Base = FMath::Max(FMath::Min(Lowest, Centre.Z) - SunkShare * Size.Z, Centre.Z - DeepestShare * Size.Z);
+		InOutTransform.AddToTranslation(FVector(0.0, 0.0, Base - Centre.Z));
 	}
 
 	int32 PointSeed(const FIntPoint& InTile, int32 InIndex = 0)
@@ -258,6 +295,9 @@ bool PCGWorldFillNodesPrivate::FResourcePointsElement::ExecuteInternal(FPCGConte
 	const auto& Grid = Tiles->GetGrid();
 	const auto& Layout = Tiles->GetLayout();
 	const auto Rect = WorldFillRules::TilesInBox(Layout, PCGWorldFill::GetBounds(*Context));
+	const auto Regions = FindRegions(World);
+	const auto bSmoothTerrain = UTerrainSettings::UseSmoothTerrain();
+	const auto& TerrainShape = GetDefault<UTerrainSettings>()->Shape;
 
 	TArray<FResourcePoint> Blocking;
 	TArray<FResourcePoint> Passable;
@@ -281,6 +321,24 @@ bool PCGWorldFillNodesPrivate::FResourcePointsElement::ExecuteInternal(FPCGConte
 			Point.Seed = Resource->Seed;
 			// Placeholder shapes have no sway in their material, so only real meshes pass it on.
 			Point.Wind = Look.Material ? 0.f : Resource->Type->WindResponse;
+
+			if (!Regions) continue;
+			const auto Seed = static_cast<uint32>(Resource->Seed);
+			const auto& Profile = RegionLooks::Pick(*Regions, Tile, Seed);
+			const auto* Rock = RegionLooks::Rock(Profile, FSoftObjectPath(Look.Mesh), Grid.GetTile(Tile).Height,
+				RegionLooks::IsNearWater(Grid, Tile), Seed);
+			if (const auto* Mesh = Rock ? Rock->Mesh.LoadSynchronous() : nullptr)
+			{
+				const auto Bounds = Mesh->GetBoundingBox();
+				const auto Scale = Look.BaseScale * RegionLooks::RockScale(Look.Mesh->GetBoundingBox(), Bounds, Seed);
+				Point.Transform = ResourceLooks::MakeInstanceTransform(Layout, Grid.GetTile(Tile), *Resource, Bounds, Scale);
+				if (bSmoothTerrain) Sink(Grid, TerrainShape, Point.Transform, Bounds);
+				Point.Mesh = FSoftObjectPath(Mesh);
+				Point.Material = Rock->Material.ToSoftObjectPath();
+				continue;
+			}
+			const auto Swap = RegionMaterial(Profile, Look.Mesh, Seed);
+			if (!Swap.IsNull()) Point.Material = Swap;
 		}
 	}
 
@@ -423,10 +481,21 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 		const auto* Mesh = Highest ? Set->Layers[Instance.Layer].Meshes[Instance.Mesh].LoadSynchronous() : nullptr;
 		return Mesh && Location.Z + Mesh->GetBoundingBox().Max.Z * Instance.Transform.GetScale3D().Z > *Highest;
 	});
+	const auto Regions = FindRegions(PCGWorldFill::GetWorld(*Context));
+	if (Regions)
+	{
+		Instances.RemoveAll([&](const auto& Instance)
+		{
+			const auto Location = Instance.Transform.GetLocation();
+			const auto Seed = GetTypeHash(FIntPoint(FMath::RoundToInt32(Location.X), FMath::RoundToInt32(Location.Y)));
+			return !RegionLooks::Grows(RegionLooks::Pick(*Regions, Layout.WorldToTile(Location), Seed), Seed);
+		});
+	}
 	auto* Data = PCGWorldFill::NewPoints(*Context, Instances.Num());
 	auto* MeshAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Mesh);
 	auto* LayerAttribute = PCGWorldFill::MakeAttribute<FName>(*Data, WorldFillAttributes::Layer);
 	auto* WindAttribute = PCGWorldFill::MakeAttribute<float>(*Data, WorldFillAttributes::Wind);
+	auto* MaterialAttribute = PCGWorldFill::MakeAttribute<FSoftObjectPath>(*Data, WorldFillAttributes::Material);
 
 	auto Transforms = Data->GetTransformValueRange(false);
 	auto Seeds = Data->GetSeedValueRange(false);
@@ -440,6 +509,14 @@ bool PCGWorldFillNodesPrivate::FDecorationPointsElement::ExecuteInternal(FPCGCon
 		MeshAttribute->SetValue(Entries[Index], Layer.Meshes[Instance.Mesh].ToSoftObjectPath());
 		LayerAttribute->SetValue(Entries[Index], Layer.Id);
 		WindAttribute->SetValue(Entries[Index], Layer.WindResponse);
+		if (!Regions) continue;
+
+		// Seeded by the spot, so a tuft keeps its colour when its cell is scattered again.
+		const auto Location = Instance.Transform.GetLocation();
+		const auto Seed = GetTypeHash(FIntPoint(FMath::RoundToInt32(Location.X), FMath::RoundToInt32(Location.Y)));
+		const auto& Profile = RegionLooks::Pick(*Regions, Layout.WorldToTile(Location), Seed);
+		const auto* Mesh = Layer.Meshes[Instance.Mesh].LoadSynchronous();
+		MaterialAttribute->SetValue(Entries[Index], RegionMaterial(Profile, Mesh, Seed));
 	}
 
 	AddOutput(*Context, Data, PCGPinConstants::DefaultOutputLabel);

@@ -23,6 +23,8 @@ namespace FaunaSimPrivate
 	constexpr int32 MaxWalkRadius = 24;
 	// A wandering member takes a few steps at a time.
 	constexpr int32 StrollTiles = 3;
+	// In a storm they stay this close to the tile they took cover at: all the way round one tree.
+	constexpr int32 CoverSpreadTiles = 2;
 
 	constexpr int32 PerchTries = 24;
 	constexpr int32 NearestPerchTiles = 12;
@@ -101,6 +103,7 @@ void FFaunaGroupSim::Start(const FFaunaGround& InGround, int32 InSpecies, int32 
 void FFaunaGroupSim::Advance(const FFaunaGround& InGround, float InSeconds, const TOptional<FFaunaThreat>& InThreat)
 {
 	bSearched = false;
+	Farmer = InThreat ? TOptional<FVector2D>(InThreat->Position) : TOptional<FVector2D>();
 	if (InThreat) Notice(InGround, *InThreat);
 	for (auto& Member : Members) AdvanceMember(InGround, Member, InSeconds, InThreat);
 
@@ -143,6 +146,8 @@ void FFaunaGroupSim::Alarm(const FVector2D& InFrom, int32 InSpotter)
 		Refuge.Reset();
 		Perch.Reset();
 	}
+	// Wherever they end up, it is no longer the cover they had.
+	bSheltering = false;
 	Fear = InFrom;
 
 	const auto First = Members[InSpotter].Position;
@@ -210,7 +215,8 @@ void FFaunaGroupSim::AdvanceMember(const FFaunaGround& InGround, FFaunaMember& I
 					else if (InOutMember.State != EFaunaState::Walk) WalkOff(InGround, InOutMember);
 					return;
 				}
-				WalkNear(InGround, InOutMember, Spot, bSheltering ? 1 : Kind.SpreadTiles);
+				if (bSheltering) WalkToCover(InGround, InOutMember);
+				else WalkNear(InGround, InOutMember, Spot, Kind.SpreadTiles);
 			}
 		}
 
@@ -323,11 +329,12 @@ void FFaunaGroupSim::Choose(const FFaunaGround& InGround, FFaunaMember& InOutMem
 		if (!WalkNear(InGround, InOutMember, Spot, InSpread)) Do(EFaunaState::Idle, 1.f, 3.f, 60.f);
 	};
 
+	if (bSheltering && WalkToCover(InGround, InOutMember)) return;
 	if (bSheltering || Activity == EFaunaActivity::Resting)
 	{
 		if (Roll < 0.72f) Do(EFaunaState::Rest, 8.f, 25.f, 0.f);
-		else if (Roll < 0.9f) Do(EFaunaState::Look, 1.5f, 4.f, 80.f);
-		else Stroll(bSheltering ? 1 : Kind.SpreadTiles);
+		else if (bSheltering || Roll < 0.9f) Do(EFaunaState::Look, 1.5f, 4.f, 80.f);
+		else Stroll(Kind.SpreadTiles);
 		return;
 	}
 	if (Kind.Kind == EFaunaKind::Diver)
@@ -352,7 +359,8 @@ bool FFaunaGroupSim::WalkNear(const FFaunaGround& InGround, FFaunaMember& InOutM
 	const auto From = TileOf(InGround, InOutMember.Position);
 	const int32 Away = Chebyshev(From, InNear);
 	FFaunaField Field;
-	Field.Build(InGround, From, FMath::Clamp(Away + StrollTiles, InSpread + StrollTiles, MaxWalkRadius), FaunaPlaces::GetFooting(Kind));
+	Field.Build(InGround, From, FMath::Clamp(Away + StrollTiles, InSpread + StrollTiles, MaxWalkRadius), FaunaPlaces::GetFooting(Kind),
+		[&](const FIntPoint& InTile) { return bSheltering && IsByFarmer(InGround, InOutMember, InTile); });
 
 	TArray<FIntPoint> Choices;
 	auto Closest = From;
@@ -366,6 +374,53 @@ bool FFaunaGroupSim::WalkNear(const FFaunaGround& InGround, FFaunaMember& InOutM
 		Choices.Add(Tile);
 	}
 	const auto To = Choices.IsEmpty() ? Closest : Choices[Random.RandRange(0, Choices.Num() - 1)];
+	if (To == From) return false;
+
+	SetPath(InGround, InOutMember, Field.PathTo(To));
+	InOutMember.State = EFaunaState::Walk;
+	return true;
+}
+
+bool FFaunaGroupSim::WalkToCover(const FFaunaGround& InGround, FFaunaMember& InOutMember)
+{
+	using namespace FaunaSimPrivate;
+
+	const auto& Kind = GetKind();
+	const auto IsTaken = [&](const FIntPoint& InTile)
+	{
+		return Members.ContainsByPredicate([&](const FFaunaMember& InOther)
+		{
+			return &InOther != &InOutMember && TileOf(InGround, InOther.IsOnTheWay() ? InOther.Path.Last() : InOther.Position) == InTile;
+		});
+	};
+	// Cover of its own first, then any tile of its own near the others, and of those the nearest to Spot.
+	const auto Rate = [&](const FIntPoint& InTile)
+	{
+		const int32 Away = Chebyshev(InTile, Spot);
+		if (Away > CoverSpreadTiles || IsTaken(InTile)) return MAX_int32;
+		return Away + (FaunaPlaces::IsCover(InGround, Kind, InTile) ? 0 : CoverSpreadTiles + 1);
+	};
+
+	const auto From = TileOf(InGround, InOutMember.Position);
+	const int32 Away = Chebyshev(From, Spot);
+	// In cover near the others: it stays, also when a nearer place comes free.
+	if (Rate(From) <= CoverSpreadTiles) return false;
+
+	FFaunaField Field;
+	Field.Build(InGround, From, FMath::Min(Away + StrollTiles, MaxWalkRadius), FaunaPlaces::GetFooting(Kind),
+		[&](const FIntPoint& InTile) { return IsByFarmer(InGround, InOutMember, InTile); });
+	auto To = From;
+	auto Best = Rate(From);
+	for (const auto& Tile : Field.GetReached())
+	{
+		if (!IsGoodStop(InGround, Tile)) continue;
+		const auto Rating = Rate(Tile);
+		if (Rating >= Best) continue;
+		Best = Rating;
+		To = Tile;
+	}
+	// Too far, or too many of them: as near as the way and the room allow.
+	if (Best == MAX_int32) return Away > CoverSpreadTiles && WalkNear(InGround, InOutMember, Spot, CoverSpreadTiles);
 	if (To == From) return false;
 
 	SetPath(InGround, InOutMember, Field.PathTo(To));
@@ -601,18 +656,25 @@ void FFaunaGroupSim::MoveTo(const FFaunaGround& InGround, const FIntPoint& InSpo
 {
 	if (InSpot == Spot) return;
 	Spot = InSpot;
+	StirAll();
+}
+
+void FFaunaGroupSim::TakeCover(const FFaunaGround& InGround, const FIntPoint& InSpot)
+{
+	bSheltering = true;
+	Spot = InSpot;
+	// Also when the group is there already: its members stand further apart than the cover reaches.
+	StirAll();
+}
+
+void FFaunaGroupSim::StirAll()
+{
 	float Delay = 0.f;
 	for (auto& Member : Members)
 	{
 		Delay += Random.FRandRange(0.4f, 1.6f);
 		Member.Stir = Delay;
 	}
-}
-
-void FFaunaGroupSim::TakeCover(const FFaunaGround& InGround, const FIntPoint& InSpot)
-{
-	bSheltering = true;
-	MoveTo(InGround, InSpot);
 }
 
 void FFaunaGroupSim::Leave(const FFaunaGround& InGround, const FVector2D& InAwayFrom)
@@ -651,6 +713,14 @@ FVector2D FFaunaGroupSim::PointOn(const FFaunaGround& InGround, const FIntPoint&
 FIntPoint FFaunaGroupSim::TileOf(const FFaunaGround& InGround, const FVector2D& InPosition) const
 {
 	return InGround.Grid.GetLayout().WorldToTile(FVector(InPosition, 0.0));
+}
+
+bool FFaunaGroupSim::IsByFarmer(const FFaunaGround& InGround, const FFaunaMember& InMember, const FIntPoint& InTile) const
+{
+	if (!Farmer) return false;
+	// One that is near already can still walk off.
+	const auto Closest = FMath::Min<double>(GetKind().WalkScare, FVector2D::Distance(InMember.Position, *Farmer));
+	return FVector2D::Distance(FVector2D(InGround.Grid.GetLayout().TileCenter(InTile)), *Farmer) < Closest;
 }
 
 bool FFaunaGroupSim::IsGoodStop(const FFaunaGround& InGround, const FIntPoint& InTile) const
