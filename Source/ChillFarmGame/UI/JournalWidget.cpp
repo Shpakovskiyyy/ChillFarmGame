@@ -210,6 +210,7 @@ void UJournalWidget::ShowPage(EJournalPage InPage)
 	Page = InPage;
 	ReadPage();
 	FirstRow = JournalLayout::ClampRow(FirstRow, Backpack.Items.Num());
+	FirstFriend = JournalLayout::ClampFriend(FirstFriend, Village.Friends.Num());
 	SelectedItem = FMath::Clamp(SelectedItem, 0, FMath::Max(Backpack.Items.Num() - 1, 0));
 }
 
@@ -220,6 +221,7 @@ void UJournalWidget::Click()
 
 void UJournalWidget::Scroll(int32 InRows)
 {
+	if (Page == EJournalPage::Village) FirstFriend = JournalLayout::ClampFriend(FirstFriend + InRows, Village.Friends.Num());
 	if (Page != EJournalPage::Backpack) return;
 	FirstRow = JournalLayout::ClampRow(FirstRow + InRows, Backpack.Items.Num());
 	bCursorPicks = true;
@@ -227,6 +229,7 @@ void UJournalWidget::Scroll(int32 InRows)
 
 void UJournalWidget::MoveSelection(const FIntPoint& InStep)
 {
+	if (Page == EJournalPage::Village) Scroll(InStep.Y);
 	if (Page != EJournalPage::Backpack) return;
 	SelectedItem = JournalLayout::MoveSelection(SelectedItem, InStep, Backpack.Items.Num());
 	FirstRow = JournalLayout::GetRowShowing(SelectedItem, FirstRow, Backpack.Items.Num());
@@ -276,7 +279,9 @@ void UJournalWidget::ReadPage()
 			const auto Today = bWeather ? Weather->GetToday() : FDayWeather();
 			const auto Tomorrow = bWeather ? Weather->GetTomorrow() : FDayWeather();
 			const JournalPages::FCalendarWeather Days{ Today, Tomorrow, bWeather ? Weather->GetTemperature() : 0 };
-			Calendar = JournalPages::MakeCalendar(Day, DayCycle->GetTimeOfDay01(), bWeather ? &Days : nullptr);
+			const auto* Life = World->GetSubsystem<UVillageLifeSubsystem>();
+			const int32 Residents = Life ? Life->GetLife().Residents : VillageSchedule::VillagerCount;
+			Calendar = JournalPages::MakeCalendar(Day, DayCycle->GetTimeOfDay01(), bWeather ? &Days : nullptr, Residents);
 			for (const auto& Note : Calendar.Notes) LoadPicture(Note.Picture);
 			break;
 		}
@@ -429,6 +434,17 @@ void UJournalWidget::PaintFrame(const FJournalPainter& InPainter) const
 	InPainter.Text(LOCTEXT("CloseHint", "J / Esc  Close").ToString(), FVector2f(RightEnd, HintY), SmallSize, FaintInk, 1.f);
 }
 
+void UJournalWidget::PaintScrollBar(const FJournalPainter& InPainter, float InTop, float InBottom, int32 InFirst, int32 InShown, int32 InRows) const
+{
+	if (InRows <= InShown) return;
+
+	constexpr float BarX = 747.f;
+	constexpr float BarWidth = 4.f;
+	const auto RowHeight = (InBottom - InTop) / InRows;
+	const auto From = InTop + RowHeight * InFirst;
+	InPainter.Fill(FBox2f(FVector2f(BarX, From), FVector2f(BarX + BarWidth, From + RowHeight * InShown)), JournalWidgetPrivate::FaintInk);
+}
+
 void UJournalWidget::PaintBackpack(const FJournalPainter& InPainter) const
 {
 	using namespace JournalWidgetPrivate;
@@ -447,16 +463,8 @@ void UJournalWidget::PaintBackpack(const FJournalPainter& InPainter) const
 		InPainter.Text(Item.Count, Box.Max - FVector2f(8.f, 15.f), SmallSize, Ink, 1.f);
 	}
 
-	// How far the list is scrolled, once it is longer than the page.
-	const int32 Rows = FMath::DivideAndRoundUp(Backpack.Items.Num(), JournalLayout::SlotColumns);
-	if (Rows > JournalLayout::SlotRows)
-	{
-		constexpr float BarX = 747.f;
-		const auto Top = JournalLayout::GetSlot(0).Min.Y;
-		const auto RowHeight = (JournalLayout::GetSlot(JournalLayout::SlotsShown - 1).Max.Y - Top) / Rows;
-		const auto From = Top + RowHeight * FirstRow;
-		InPainter.Fill(FBox2f(FVector2f(BarX, From), FVector2f(BarX + 4.f, From + RowHeight * JournalLayout::SlotRows)), FaintInk);
-	}
+	PaintScrollBar(InPainter, JournalLayout::GetSlot(0).Min.Y, JournalLayout::GetSlot(JournalLayout::SlotsShown - 1).Max.Y,
+		FirstRow, JournalLayout::SlotRows, FMath::DivideAndRoundUp(Backpack.Items.Num(), JournalLayout::SlotColumns));
 
 	const FBox2f Bar(FVector2f(122.f, 826.f), FVector2f(457.f, 842.f));
 	InPainter.Text(LOCTEXT("Weight", "Weight").ToString(), FVector2f(Bar.Min.X, 802.f), SmallSize, FaintInk);
@@ -536,8 +544,6 @@ void UJournalWidget::PaintVillage(const FJournalPainter& InPainter) const
 	using namespace JournalWidgetPrivate;
 
 	InPainter.Heading(LOCTEXT("Neighbours", "Neighbours"), FVector2f(LeftEdge, 255.f));
-	constexpr float FirstY = 340.f;
-	constexpr float StepY = 96.f;
 	constexpr float PictureSide = 82.f;
 	constexpr float NameX = 215.f;
 	constexpr float NameSize = 32.f;
@@ -546,10 +552,10 @@ void UJournalWidget::PaintVillage(const FJournalPainter& InPainter) const
 	constexpr float HeartStep = 25.f;
 	constexpr float HeartRadius = 7.f;
 	constexpr float HeartLine = 2.f;
-	for (int32 Index = 0; Index < Village.Friends.Num(); ++Index)
+	for (int32 Row = 0; Row < JournalLayout::FriendRows && Village.Friends.IsValidIndex(FirstFriend + Row); ++Row)
 	{
-		const auto& Friend = Village.Friends[Index];
-		const auto Y = FirstY + Index * StepY;
+		const auto& Friend = Village.Friends[FirstFriend + Row];
+		const auto Y = JournalLayout::FriendTop + Row * JournalLayout::FriendStep;
 		InPainter.Picture(Friend.Picture, FVector2f(LeftEdge + PictureSide * 0.5f, Y), PictureSide);
 		const auto NameWidth = InPainter.Text(Friend.Name.ToString(), FVector2f(NameX, Y - 17.f), NameSize, Ink, 0.f, 0.f, true);
 		InPainter.Text(Friend.Job.ToString(), FVector2f(NameX + NameWidth + JobGap, Y - 15.f), SmallSize, FaintInk);
@@ -561,6 +567,9 @@ void UJournalWidget::PaintVillage(const FJournalPainter& InPainter) const
 		}
 		InPainter.Text(Friend.Talked.ToString(), FVector2f(NameX, Y + 18.f), SmallSize, FaintInk, 0.f, HeartsX - HeartRadius * 2.f - NameX);
 	}
+
+	const auto ListTop = JournalLayout::FriendTop - JournalLayout::FriendStep * 0.5f;
+	PaintScrollBar(InPainter, ListTop, ListTop + JournalLayout::FriendStep * JournalLayout::FriendRows, FirstFriend, JournalLayout::FriendRows, Village.Friends.Num());
 
 	InPainter.Heading(Village.BasketName, FVector2f(RightEdge, 255.f));
 	if (Village.bBasketDone) InPainter.Text(LOCTEXT("BasketDone", "Complete").ToString(), FVector2f(RightEnd, 255.f), BodySize, Moss, 1.f);

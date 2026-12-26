@@ -33,6 +33,9 @@ namespace PlaceableShapes
 	// For fences and gates the shapes face yaw 0 of their FenceShape; InFenceMask is the neighbours they join.
 	TArray<FPlaceableShape> Get(const UPlaceableType& InType, uint8 InFenceMask, bool bInLit, uint8 InTreeStage = 0);
 
+	// A plain fence, for those that are part of the world and nobody can pick up.
+	TArray<FPlaceableShape> GetFence(uint8 InFenceMask);
+
 	// How far to turn all of them around the tile's middle.
 	int32 GetYaw(const UPlaceableType& InType, uint8 InFenceMask);
 }

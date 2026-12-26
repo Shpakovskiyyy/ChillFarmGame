@@ -6,6 +6,8 @@
 #include "TileMutationHistory/ETileMutationSource.h"
 #include "TileWorldSubsystem.h"
 #include "VillageGround.h"
+#include "VillageLifeSubsystem.h"
+#include "VillagerPosts.h"
 #include "Engine/World.h"
 #include "UObject/UObjectIterator.h"
 
@@ -16,6 +18,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogCFGVillagePlan, Log, All);
 void UVillageSubsystem::IndexPlan()
 {
 	BuildingOf.Reset();
+	YardTiles.Reset();
 	for (int32 VillageIndex = 0; VillageIndex < Villages.Num(); ++VillageIndex)
 	{
 		const auto& Buildings = Villages[VillageIndex].Buildings;
@@ -30,6 +33,12 @@ void UVillageSubsystem::IndexPlan()
 				}
 			}
 		}
+	}
+	for (const auto& Village : Villages)
+	{
+		YardTiles.Append(Village.Fences);
+		YardTiles.Append(Village.Gardens);
+		if (Village.Tree != FIntPoint::NoneValue) YardTiles.Add(Village.Tree);
 	}
 }
 
@@ -86,15 +95,18 @@ UResourceSubsystem* UVillageSubsystem::FindResourceSubsystem(const UTileWorldSub
 }
 
 void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres, int32 InSeed,
-	TConstArrayView<FIntPoint> InReserved)
+	TConstArrayView<FIntPoint> InReserved, const FTownPlan* InTown)
 {
 	auto* ResourceWorld = Resources.Get();
 	TArray<FIntPoint> ResourceTiles;
 	if (ResourceWorld) ResourceWorld->GetResources().GetKeys(ResourceTiles);
 
-	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles, InReserved);
+	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles, InReserved, InTown);
 	Villages = MoveTemp(Result.Villages);
 	IndexPlan();
+	// The first one is where the farmer knows the people.
+	auto* Life = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	if (Life && !Villages.IsEmpty()) Life->SetResidents(VillagePosts::GetVillagerCount(Villages[0]));
 	for (int32 Index = 0; Index < Villages.Num(); ++Index)
 	{
 		FString Buildings;
@@ -121,6 +133,10 @@ void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntP
 
 		auto Keep = VillageGround::GetTiles(AllBuildings, InGrid.GetSize());
 		Keep.Append(VillageGround::GetDoorways(AllBuildings, InGrid.GetSize()));
+		for (const auto& Village : Villages)
+		{
+			for (const auto* Ground : { &Village.OpenGround, &Village.Gardens, &Village.Fences }) Keep.Append(*Ground);
+		}
 		for (const auto& Tile : Keep) ResourceWorld->RemoveResource(Tile, Context);
 		ResourceWorld->SetKeepClear(Keep);
 
@@ -138,6 +154,7 @@ void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntP
 	if (!Tiles || BuildingOf.IsEmpty()) return;
 	TArray<FIntPoint> Occupied;
 	BuildingOf.GetKeys(Occupied);
+	Occupied.Append(YardTiles.Array());
 	Tiles->MutateTiles(Occupied, FTileMutation().SetFlag(ETileFlags::Occupied, true), Context);
 }
 
@@ -155,4 +172,5 @@ void UVillageSubsystem::HandleWorldReset()
 {
 	Villages.Reset();
 	BuildingOf.Reset();
+	YardTiles.Reset();
 }

@@ -68,6 +68,11 @@ namespace JournalLayout
 		return FMath::Clamp(InRow, 0, FMath::Max(Rows - SlotRows, 0));
 	}
 
+	int32 ClampFriend(int32 InFriend, int32 InFriends)
+	{
+		return FMath::Clamp(InFriend, 0, FMath::Max(InFriends - FriendRows, 0));
+	}
+
 	int32 MoveSelection(int32 InItem, const FIntPoint& InStep, int32 InItems)
 	{
 		if (InItems <= 0) return 0;

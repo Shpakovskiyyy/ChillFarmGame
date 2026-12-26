@@ -92,6 +92,8 @@ namespace TileVillageSites
 	// sites to the good ones with FFarmSiteSettings before calling, so this takes no settings.
 	// InHome: the farm. The first village is then the best place HomeNear..HomeFar from it that can be walked
 	// to from there, and MinSpacing keeps the others away from it.
+	// InTown: the middle of the town, which takes the place of that first village.
 	CHILLFARMGAME_API TArray<FIntPoint> FindVillages(const FTileGrid& InGrid, const FVillageSettings& InSettings,
-		TConstArrayView<FTileFarmSite> InExcludeSites = {}, const TOptional<FTileFarmSite>& InHome = {});
+		TConstArrayView<FTileFarmSite> InExcludeSites = {}, const TOptional<FTileFarmSite>& InHome = {},
+		const TOptional<FIntPoint>& InTown = {});
 }

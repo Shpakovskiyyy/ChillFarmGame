@@ -75,7 +75,7 @@ TArray<int32> TileVillageSites::CountLevelTiles(const FTileGrid& InGrid, TConstA
 }
 
 TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const FVillageSettings& InSettings,
-	TConstArrayView<FTileFarmSite> InExcludeSites, const TOptional<FTileFarmSite>& InHome)
+	TConstArrayView<FTileFarmSite> InExcludeSites, const TOptional<FTileFarmSite>& InHome, const TOptional<FIntPoint>& InTown)
 {
 	const auto& Layout = InGrid.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
@@ -98,6 +98,7 @@ TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const 
 			const auto Tile = FIntPoint(X, Y);
 			const auto& Data = InGrid.GetTile(Tile);
 			if (!TileFarmSites::IsFlatLand(Data)) continue;
+			if (InTown.IsSet() && (Tile - InTown.GetValue()).SizeSquared() < FMath::Square(InSettings.MinSpacing)) continue;
 
 			// Villages compete with the player's farm only loosely: good farm plots are off limits,
 			// but the tiles around them are fair game.
@@ -126,7 +127,7 @@ TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const 
 		for (int32 Index = 0; Index < Candidates.Num(); ++Index) if (LevelTiles[Index] < InSettings.MinLevelTiles) Candidates[Index].Score *= CrampedScore;
 	}
 
-	if (InHome.IsSet())
+	if (InHome.IsSet() && !InTown.IsSet())
 	{
 		TArray<int32> WalkRegions;
 		TileReachability::ComputeWalkRegions(InGrid, WalkRegions);
@@ -147,6 +148,6 @@ TArray<FIntPoint> TileVillageSites::FindVillages(const FTileGrid& InGrid, const 
 
 	const int32 Side = FMath::Max(1, InSettings.DensitySide);
 	const int32 NumVillages = FMath::Max(InSettings.MinVillages,
-		FMath::RoundToInt(NumTiles / static_cast<double>(Side * Side)));
-	return VillageSites::Pick(Candidates, NumVillages, FMath::Max(0, InSettings.MinSpacing));
+		FMath::RoundToInt(NumTiles / static_cast<double>(Side * Side))) - (InTown.IsSet() ? 1 : 0);
+	return VillageSites::Pick(Candidates, FMath::Max(0, NumVillages), FMath::Max(0, InSettings.MinSpacing));
 }

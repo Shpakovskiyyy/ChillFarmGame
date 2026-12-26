@@ -329,7 +329,7 @@ bool FTownLandReport::RunTest(const FString& Parameters)
 	for (const int32 Seed : Seeds)
 	{
 		TownTestMaps::FTownMap Map;
-		if (!TestTrue(TEXT("Generated"), TownTestMaps::Generate(Seed, Map))) return false;
+		if (!TestTrue(TEXT("Generated"), TownTestMaps::Generate(Seed, Map, false))) return false;
 		const auto& Grid = *Map.Grid;
 		const auto& Context = *Map.Context;
 		const auto Home = Context.FindHomePlot();

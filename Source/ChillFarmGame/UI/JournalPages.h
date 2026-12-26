@@ -4,6 +4,7 @@
 
 #include "FarmCalendar.h"
 #include "JournalIcons.h"
+#include "VillageSchedule.h"
 
 class UFarmerComponent;
 struct FDayWeather;
@@ -136,7 +137,9 @@ namespace JournalPages
 		const FDayWeather& Tomorrow;
 		int32 Celsius = 0;
 	};
-	CHILLFARMGAME_API FJournalCalendar MakeCalendar(int32 InDay, float InTimeOfDay01, const FCalendarWeather* InWeather);
+	// With the birthdays of the first InResidents villagers.
+	CHILLFARMGAME_API FJournalCalendar MakeCalendar(int32 InDay, float InTimeOfDay01, const FCalendarWeather* InWeather,
+		int32 InResidents = VillageSchedule::VillagerCount);
 
 	CHILLFARMGAME_API FJournalVillage MakeVillage(const FVillageLife& InLife, int32 InSeed, int32 InDay);
 

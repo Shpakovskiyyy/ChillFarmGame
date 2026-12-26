@@ -180,8 +180,8 @@ namespace PlaceableShapes
 		if (auto Models = GetModels(InType, InFenceMask, bInLit, InTreeStage); !Models.IsEmpty()) return Models;
 		switch (InType.Kind)
 		{
-			case EPlaceableKind::Fence: return GetFence(false, InFenceMask);
-			case EPlaceableKind::Gate:  return GetFence(true, InFenceMask);
+			case EPlaceableKind::Fence: return PlaceableShapesPrivate::GetFence(false, InFenceMask);
+			case EPlaceableKind::Gate:  return PlaceableShapesPrivate::GetFence(true, InFenceMask);
 			case EPlaceableKind::Sprinkler:
 				// Taller with every tier.
 				return { { Cylinder, FVector(0.0, 0.0, 4.0), FVector(0.3, 0.3, 0.08), Stone },
@@ -259,6 +259,13 @@ namespace PlaceableShapes
 			}
 		}
 		return {};
+	}
+
+	TArray<FPlaceableShape> GetFence(uint8 InFenceMask)
+	{
+		using namespace PlaceableShapesPrivate;
+		auto Models = GetFenceModel(false, GetSidesAtYaw0(FenceShape::GetShape(InFenceMask)));
+		return Models.IsEmpty() ? PlaceableShapesPrivate::GetFence(false, InFenceMask) : Models;
 	}
 
 	int32 GetYaw(const UPlaceableType& InType, uint8 InFenceMask)

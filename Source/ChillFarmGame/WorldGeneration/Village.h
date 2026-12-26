@@ -14,6 +14,7 @@
 class AFarmStation;
 class FTileGrid;
 class UAnimSequence;
+class UInstancedStaticMeshComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UVillageStage;
@@ -150,8 +151,15 @@ private:
 private:
 	UStaticMeshComponent* AddMesh(UStaticMesh* InMesh, const FTransform& InTransform);
 	void AddBox(const FVillageBox& InBox, const FLinearColor& InColor);
+	// Part of the village, so unlike the farm's fences nobody picks them up and no save keeps them.
+	void AddFences();
+	void PlantGardens(int32 InDay);
+	void AddTree();
 	AFarmStation* SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp);
 	void SpawnPeople();
+	// The figures of the people a town has more than a village.
+	void AddVillagers(int32 InCount);
+	void SetUpVillager(USkeletalMeshComponent& InMesh, UAnimSequence* InIdle);
 	// Looks at the clock and the weather, and sends villagers on their way. InSeconds have passed since the last look.
 	void UpdateVillagers(float InSeconds);
 	// Where a villager should be, or be heading.
@@ -177,7 +185,8 @@ private:
 	FVillagerPost GetPlannedPost(int32 InVillager, float InHour, bool bInRaining) const;
 
 	const FVillageTalk* FindTalk(int32 InVillager) const;
-	// Whom a villager is turned to: the other one of a chat, or the friend they spend their free time with.
+	// Whom a villager is turned to: the other one of a chat, the friend they spend their free time with or the one whose
+	// shop they are in.
 	int32 GetCompanion(int32 InVillager) const;
 	void AdvanceTalks(float InSeconds);
 	// Looks for two who can chat, and for somebody who can call out to the farmer.
@@ -211,6 +220,17 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
+
+	// One for each piece fences are made of.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Fences;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> TreeMesh;
+
+	// By the crop's mesh, emptied and filled again every day.
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Gardens;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AFarmStation> Stall;

@@ -445,7 +445,7 @@ bool ATileWorldGenerator::PublishTiles(FTileGenerationContext& Context)
 	// hashed the map: the buildings' tiles are not part of it.
 	if (auto* VillageWorld = World->GetSubsystem<UVillageSubsystem>())
 	{
-		VillageWorld->BuildPlan(TileWorld->GetGrid(), Context.Villages, Context.Seed, Reserved);
+		VillageWorld->BuildPlan(TileWorld->GetGrid(), Context.Villages, Context.Seed, Reserved, &Context.Town);
 	}
 	// After the villages, whose ground the bridges keep off.
 	if (auto* BridgeWorld = World->GetSubsystem<UBridgeSubsystem>()) BridgeWorld->BuildPlan(TileWorld->GetGrid(), Context.Seed, Reserved);

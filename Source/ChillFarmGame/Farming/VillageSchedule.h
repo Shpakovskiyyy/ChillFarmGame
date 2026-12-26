@@ -16,9 +16,11 @@ namespace VillageSchedule
 		Square,
 	};
 
-	// How many villagers there are: 0 Keeper, 1 SeedSeller, 2 Blacksmith, 3 FeedSeller, 4 Weaver, 5 Gardener.
+	// How many people live in a village, and in a town. Who they are is in VillageJobs: a town has the village's six
+	// first and more after them.
 	inline constexpr int32 VillagerCount = 6;
-	// The first ones keep a shop. The others work outside their own house, and go in when it rains.
+	inline constexpr int32 TownsfolkCount = 24;
+	// The first ones keep a shop where the farmer can buy. The others work outside, and go in when it rains.
 	inline constexpr int32 ShopkeeperCount = 4;
 
 	// Clock hours, 6..26 as in FarmCalendar.

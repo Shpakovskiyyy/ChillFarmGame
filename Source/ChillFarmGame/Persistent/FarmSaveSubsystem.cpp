@@ -344,7 +344,7 @@ bool UFarmSaveSubsystem::Apply(const UFarmSaveGame& InSave, FString* OutError, F
 	// The buildings follow from the seed and the code that lays them out, so one may stand where an older save
 	// has a field. The building stays, and the field is dropped like one that is under water now.
 	const auto* VillageWorld = Villages.Get();
-	const auto IsUnderBuilding = [VillageWorld](const FIntPoint& InTile) { return VillageWorld && VillageWorld->FindBuilding(InTile); };
+	const auto IsUnderBuilding = [VillageWorld](const FIntPoint& InTile) { return VillageWorld && VillageWorld->IsBuiltOn(InTile); };
 
 	// Every tile ends up either as the save has it or as generation made it. One batch, so the visuals
 	// redraw each chunk once.
@@ -736,7 +736,7 @@ TOptional<FTransform> UFarmSaveSubsystem::FindPlayerPlace(const UFarmSaveGame& I
 	const auto* Tile = Tiles ? Tiles->FindTileAt(InSave.PlayerTransform.GetLocation(), &Coordinates) : nullptr;
 	if (!Tile || !TileReachability::IsWalkable(*Tile) || Tile->HasFlag(ETileFlags::Occupied)) return {};
 	const auto* VillageWorld = Villages.Get();
-	if (VillageWorld && VillageWorld->FindBuilding(Coordinates)) return {};
+	if (VillageWorld && VillageWorld->IsBuiltOn(Coordinates)) return {};
 
 	// The middle of the tile, on its top, as the game mode does at home: the ground may be higher than it was, and a
 	// neighbour that rose would block the edge.

@@ -1,7 +1,7 @@
 # The town near the farm: land, models and wiring
 
 Written 2026-12-24. Track A of the towns plan. The layout and site rules are written and tested (D110 to D112 in
-`Architecture.md`); **nothing is wired into the game yet**.
+`Architecture.md`) and wired into generation and the villages (D135, D136).
 
 ## Land, measured
 
@@ -86,50 +86,13 @@ no house under 7 tiles filled 48 on five of the eight maps, and under 8 on two (
 That work also puts the general store's door right of the middle, to meet the model's (`VillagePosts::GetDoorTile`):
 when wiring, take a store's door from that function. The user has no preference between that and a middle door.
 
-## Wiring plan
+## Wiring
 
-Not done. `field-batch` landed on `development` (c19d124) after this branch started. The village half that today's
-villages need too (footprints that fit the meshes, drawing them, the station's width) is being done on
-`claude/village-houses`: check what it changed before doing the rows below. `field-batch` also clears trees round
-village buildings (`VillageGround::GetClearing`); the town needs the same.
+The generation half is Architecture D136, the village half D135. The other places stay villages with `VillageLayout`.
 
-### Generation
-
-1. **A new `Town` pass** between Farm Sites and Village Roads. It calls `TownSite::Pick` and `TownLayout::Build` with
-   the farm's plot, `GetReservedTiles()` as kept ground, and keeps the `FTownPlan` in `FTileGenerationContext`.
-   It paints the ground: streets and square to `Road`, front paths and gardens to `Dirt`. Resources then keep off the
-   streets by the rules they have.
-2. **The plan is made once.** `PublishTiles` hands it to `UVillageSubsystem`. Laying it out again from the finished map
-   would see its own streets and the `Occupied` flags and give another town.
-3. **`TileVillageSites::FindVillages`** takes the town's centre: no home village of its own, the others keep
-   `MinSpacing` from the town, and there is one fewer of them.
-4. **`UVillageRoadPass`** takes the town's `Entry` as the first target instead of a village centre, and closes the town's
-   building, garden, fence and green tiles to roads. In the pictures the farm's road alone lands on none of them (on
-   seed 2 the square takes in 13 tiles of the main road that was there); a road to another village has not been tried.
-5. **No town** (no site, or an empty plan): the old home village, unchanged.
-6. **`WorldGenerationVersion`** goes to 5, in the same commit as the regions change, so a farm is restarted once.
-
-### The village code
-
-| Function | Change |
-|---|---|
-| `EVillageBuildingKind`, `VillageLayout`'s `KindTable` | New kinds added at the end; `SizeOf` reads the table by index, so every kind needs a row. |
-| `VillagePlan::Plan` | Takes the town as the first village instead of calling `VillageLayout::Build` for it. |
-| `VillageBoxes::Place` | Assumes square footprints: `HalfSize` must be depth x width before the yaw, or a 7 x 6 inn facing east is turned wrong. `HeightOf` for the new kinds. |
-| `VillageBoxes` / `AVillage::Build` | Draws the meshes: one instanced component per kind, yaw from the facing plus the mesh's own front, each house scaled to its own footprint. |
-| `AVillage::SpawnStation` | Scales by `Size.X`; use the footprint's width across the front. |
-| `UVillageSubsystem::BuildPlan` | Also marks fence tiles `Occupied`, and clears resources from streets, square, green, gardens and yards. |
-| `VillageGround::GetDoorways` | Unchanged: the door tile is where `VillagePosts::GetDoorTile` puts it. |
-| `VillagePosts` (track C) | `IsStandable` requires the centre tile's height: with plots on two levels it must take the tile's own. `SquareOrder` and the seat rings assume a 1 x 1 well on the centre. |
-| `VillageWalk::FindRoute` | `SearchMargin` 48 may be short for a detour round a terrace in a town this wide; check. |
-| `FVillagePlan.Centre` | The square's middle (`FTownPlan.Centre`); the well stands beside it. |
-
-The other places stay villages with `VillageLayout` as it is.
-
-### Fences
-
-`PlaceableShapes`/`FenceShape` give the joining shapes. Town fences should be drawn by the village, not stored as the
-player's placeables, or they could be picked up and would be saved.
+`ChillFarmGame.Reports.TownInWorld` makes the maps of seeds 1 to 8 as a new game gets them and checks the town on each:
+a road from the farm to the main street, no road over a building, garden or fence, and every door in reach. It draws
+them as `Saved/Reports/TownWorld_Seed*.png`.
 
 ### Beyond the 80 m of drawn ground
 

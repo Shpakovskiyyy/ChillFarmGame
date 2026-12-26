@@ -1,15 +1,20 @@
 #include "Village.h"
 
+#include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmCalendar.h"
 #include "FarmModels.h"
 #include "FarmStation.h"
 #include "FarmerComponent.h"
+#include "FenceShape.h"
+#include "PlaceableShapes.h"
 #include "TerrainSettings.h"
 #include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
 #include "VillageBoxes.h"
 #include "VillageChat.h"
+#include "VillageGardens.h"
+#include "VillageJobs.h"
 #include "VillageLifeSubsystem.h"
 #include "VillageModels.h"
 #include "VillageSchedule.h"
@@ -18,8 +23,10 @@
 #include "VillageStories.h"
 #include "VillageWalk.h"
 #include "WeatherSubsystem.h"
+#include "WorldFillSettings.h"
 
 #include "Animation/AnimSequence.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -45,8 +52,11 @@ namespace VillagePrivate
 	constexpr double CallDistance = 500.0;
 	// Two chats side by side cannot be told apart.
 	constexpr double TalkGap = 700.0;
-	// More at once than this cannot be read.
+	// More at once than this cannot be read. A town's square is wider.
 	constexpr int32 MaxTalks = 2;
+	constexpr int32 MaxTownTalks = 4;
+	// Ways are searched for so many villagers in one look at most: a whole town leaves work on the same hour.
+	constexpr int32 MaxSentPerLook = 6;
 	constexpr int32 MaxRecentLines = 40;
 	constexpr double PairRestSeconds = 60.0;
 	constexpr double RestSeconds = 10.0;
@@ -64,6 +74,9 @@ namespace VillagePrivate
 		return FVector(InTo - InFrom, 0.0).Rotation().Yaw;
 	}
 
+	// Fences and gardens are small, so they stop being drawn where they are hardly seen.
+	constexpr int32 YardDrawDistance = 6000;
+
 	const FLinearColor DoorColor(0.16f, 0.09f, 0.05f);
 	const FLinearColor ChimneyColor(0.35f, 0.16f, 0.12f);
 
@@ -76,6 +89,13 @@ namespace VillagePrivate
 			case EVillageBuildingKind::GeneralStore: return FLinearColor(0.2f, 0.36f, 0.5f);
 			case EVillageBuildingKind::Smithy:       return FLinearColor(0.22f, 0.22f, 0.24f);
 			case EVillageBuildingKind::FeedStore:    return FLinearColor(0.55f, 0.42f, 0.14f);
+			case EVillageBuildingKind::Inn:          return FLinearColor(0.5f, 0.24f, 0.14f);
+			case EVillageBuildingKind::Bakery:       return FLinearColor(0.62f, 0.44f, 0.24f);
+			case EVillageBuildingKind::TownHall:     return FLinearColor(0.42f, 0.4f, 0.46f);
+			case EVillageBuildingKind::Chapel:       return FLinearColor(0.62f, 0.6f, 0.55f);
+			case EVillageBuildingKind::Carpenter:    return FLinearColor(0.4f, 0.27f, 0.15f);
+			case EVillageBuildingKind::Weaver:       return FLinearColor(0.38f, 0.22f, 0.36f);
+			case EVillageBuildingKind::Clinic:       return FLinearColor(0.35f, 0.48f, 0.42f);
 			default:                                 return FLinearColor(0.6f, 0.5f, 0.38f);
 		}
 	}
@@ -93,13 +113,6 @@ namespace VillagePrivate
 		return ToWell;
 	}
 
-	// The colour of each villager, in villager order: that of their shop, wool and leaves.
-	const FLinearColor VillagerColors[] = {
-		FLinearColor(0.2f, 0.36f, 0.5f), FLinearColor(0.75f, 0.6f, 0.2f), FLinearColor(0.12f, 0.12f, 0.14f),
-		FLinearColor(0.55f, 0.3f, 0.1f), FLinearColor(0.5f, 0.15f, 0.3f), FLinearColor(0.15f, 0.4f, 0.15f),
-	};
-	static_assert(UE_ARRAY_COUNT(VillagerColors) == VillagePosts::VillagerCount);
-
 	// How fast the ground moves under the walk animation, as its blend space has it.
 	constexpr float WalkAnimationSpeed = 230.f;
 	constexpr float RunAnimationSpeed = 500.f;
@@ -115,7 +128,7 @@ namespace VillagePrivate
 		return InPlan.Buildings.FindByPredicate([&InTile](const FVillageBuilding& InBuilding)
 		{
 			const auto bHasWalls = InBuilding.Kind != EVillageBuildingKind::Well && InBuilding.Kind != EVillageBuildingKind::Noticeboard
-				&& InBuilding.Kind != EVillageBuildingKind::SeedStall;
+				&& InBuilding.Kind != EVillageBuildingKind::SeedStall && InBuilding.Kind != EVillageBuildingKind::MarketStall;
 			return bHasWalls && VillagePosts::GetDoorTile(InBuilding) == InTile;
 		});
 	}
@@ -143,6 +156,9 @@ AVillage::AVillage()
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Oak(TEXT("/Game/ChillFarmGame/World/Trees/SM_AncientOak"));
+	TreeMesh = Oak.Object;
+
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Manny(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"));
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Quinn(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> MannyIdle(TEXT("/Game/Characters/Mannequins/Animations/Manny/MM_Idle"));
@@ -152,28 +168,54 @@ AVillage::AVillage()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnWalk(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Walk_Fwd"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> MannyRun(TEXT("/Game/Characters/Mannequins/Animations/Manny/MM_Run_Fwd"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnRun(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Run_Fwd"));
-	for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+	for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager)
 	{
 		// Two figures in turn. Their colours tell them apart further (SpawnPeople).
 		const auto bQuinn = Villager % 2 == 1;
 		auto* Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(*FString::Printf(TEXT("Villager%d"), Villager));
-		Mesh->SetupAttachment(RootComponent);
-		Mesh->SetUsingAbsoluteLocation(true);
-		Mesh->SetUsingAbsoluteRotation(true);
 		Mesh->SetSkeletalMeshAsset(bQuinn ? Quinn.Object : Manny.Object);
-		Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-		Mesh->AnimationData.AnimToPlay = bQuinn ? QuinnIdle.Object : MannyIdle.Object;
-		Mesh->AnimationData.bSavedLooping = true;
-		Mesh->AnimationData.bSavedPlaying = true;
-		// Clicks are taken by the slimmer shape of SpawnPeople: the seller stands right before the stall, which has
-		// to stay in reach of the cursor on both sides of them.
-		Mesh->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
-		Mesh->SetCanEverAffectNavigation(false);
-		Mesh->SetVisibility(false);
+		SetUpVillager(*Mesh, bQuinn ? QuinnIdle.Object : MannyIdle.Object);
 		Villagers.Add(Mesh);
 		IdleAnimations.Add(bQuinn ? QuinnIdle.Object : MannyIdle.Object);
 		WalkAnimations.Add(bQuinn ? QuinnWalk.Object : MannyWalk.Object);
 		RunAnimations.Add(bQuinn ? QuinnRun.Object : MannyRun.Object);
+	}
+}
+
+void AVillage::SetUpVillager(USkeletalMeshComponent& InMesh, UAnimSequence* InIdle)
+{
+	InMesh.SetupAttachment(RootComponent);
+	InMesh.SetUsingAbsoluteLocation(true);
+	InMesh.SetUsingAbsoluteRotation(true);
+	InMesh.SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	InMesh.AnimationData.AnimToPlay = InIdle;
+	InMesh.AnimationData.bSavedLooping = true;
+	InMesh.AnimationData.bSavedPlaying = true;
+	InMesh.VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	// Clicks are taken by the slimmer shape of SpawnPeople: the seller stands right before the stall, which has
+	// to stay in reach of the cursor on both sides of them.
+	InMesh.SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	InMesh.SetCanEverAffectNavigation(false);
+	InMesh.SetVisibility(false);
+}
+
+void AVillage::AddVillagers(int32 InCount)
+{
+	for (int32 Villager = Villagers.Num(); Villager < InCount; ++Villager)
+	{
+		// The same two figures in turn.
+		const int32 Like = Villager % 2;
+		auto* Mesh = NewObject<USkeletalMeshComponent>(this);
+		Mesh->SetSkeletalMeshAsset(Villagers[Like]->GetSkeletalMeshAsset());
+		SetUpVillager(*Mesh, IdleAnimations[Like]);
+		Mesh->RegisterComponent();
+		Villagers.Add(Mesh);
+		// An array may not grow by one of its own elements.
+		for (auto* Animations : { &IdleAnimations, &WalkAnimations, &RunAnimations })
+		{
+			const auto Animation = (*Animations)[Like];
+			Animations->Add(Animation);
+		}
 	}
 }
 
@@ -261,6 +303,9 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
 		if (Placed.Chimney.IsSet()) AddBox(Placed.Chimney.GetValue(), VillagePrivate::ChimneyColor);
 	}
+	AddFences();
+	AddTree();
+	AddVillagers(VillagePosts::GetVillagerCount(Plan));
 	if (bHome) SpawnPeople();
 	Spots = VillagePosts::FindSpots(Plan, Grid);
 	UpdateVillagers(0.f);
@@ -293,6 +338,84 @@ void AVillage::AddBox(const FVillageBox& InBox, const FLinearColor& InColor)
 	}
 }
 
+void AVillage::AddFences()
+{
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	// They join along level ground only.
+	TMap<uint8, TSet<FIntPoint>> Levels;
+	for (const auto& Tile : Plan.Fences) Levels.FindOrAdd(Grid.GetTile(Tile).Height).Add(Tile);
+
+	TMap<FString, TArray<FTransform>> Pieces;
+	for (const auto& Level : Levels)
+	{
+		for (const auto& Tile : Level.Value)
+		{
+			const auto Mask = FenceShape::GetMask(Tile, Level.Value);
+			const FTransform Ground(FRotator(0.0, FenceShape::GetYaw(Mask), 0.0), Grid.GetLayout().TileCenter(Tile, Level.Key));
+			for (const auto& Shape : PlaceableShapes::GetFence(Mask))
+			{
+				Pieces.FindOrAdd(Shape.Mesh).Add(FTransform(FRotator(0.0, Shape.Yaw, 0.0), Shape.Location, Shape.Scale) * Ground);
+			}
+		}
+	}
+
+	for (const auto& Piece : Pieces)
+	{
+		auto* Component = NewObject<UInstancedStaticMeshComponent>(this);
+		Component->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *Piece.Key));
+		Component->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Component->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		Component->SetCullDistances(0, VillagePrivate::YardDrawDistance);
+		Component->SetupAttachment(RootComponent);
+		Component->RegisterComponent();
+		Component->AddInstances(Piece.Value, false, true);
+		Fences.Add(Component);
+	}
+}
+
+void AVillage::AddTree()
+{
+	if (Plan.Tree == FIntPoint::NoneValue || !TreeMesh) return;
+
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	const auto Foot = Grid.GetLayout().TileCenter(Plan.Tree, Grid.GetTile(Plan.Tree).Height);
+	AddMesh(TreeMesh, FTransform(Foot - FVector(0.0, 0.0, TreeMesh->GetBoundingBox().Min.Z)));
+}
+
+void AVillage::PlantGardens(int32 InDay)
+{
+	for (const auto& Garden : Gardens) if (Garden.Value) Garden.Value->ClearInstances();
+	if (Plan.Gardens.IsEmpty()) return;
+
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	for (const auto& Crop : VillageGardens::Plant(Plan.Gardens, InDay, PlanSeed.Get(0)))
+	{
+		const auto& Model = Crop.Type->Stages[Crop.Stage].Model;
+		auto* Mesh = UCropType::HasModel(Model) ? Model.LoadSynchronous() : nullptr;
+		if (!Mesh) continue;
+
+		auto& Component = Gardens.FindOrAdd(Mesh);
+		if (!Component)
+		{
+			Component = NewObject<UInstancedStaticMeshComponent>(this);
+			Component->SetStaticMesh(Mesh);
+			// How much the wind moves it, as ACropVisuals has it.
+			Component->NumCustomDataFloats = 1;
+			Component->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt32(GetDefault<UWorldFillSettings>()->ResourceSwayDistance));
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Component->SetCanEverAffectNavigation(false);
+			Component->SetCullDistances(0, VillagePrivate::YardDrawDistance);
+			Component->SetupAttachment(RootComponent);
+			Component->RegisterComponent();
+		}
+		// On the ground in the middle of the tile, whatever the mesh's pivot.
+		const auto Bounds = Mesh->GetBoundingBox();
+		const FVector Offset(-Bounds.GetCenter().X, -Bounds.GetCenter().Y, -Bounds.Min.Z);
+		const int32 Index = Component->AddInstance(FTransform(Grid.GetLayout().TileCenter(Crop.Tile, Grid.GetTile(Crop.Tile).Height) + Offset), true);
+		Component->SetCustomDataValue(Index, 0, Crop.Type->GetWindResponse(Crop.Stage));
+	}
+}
+
 AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp)
 {
 	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
@@ -302,7 +425,7 @@ AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFuncti
 
 	// The station's shapes are made for one tile. A little less than the footprint leaves room to walk past.
 	constexpr double StallFill = 0.9;
-	const FTransform Transform(FRotator(0.0, VillageBoxes::YawOf(InBuilding.Facing), 0.0), Middle, FVector(InBuilding.Size.X * StallFill));
+	const FTransform Transform(FRotator(0.0, VillageBoxes::YawOf(InBuilding.Facing), 0.0), Middle, FVector(InBuilding.Size.GetMin() * StallFill));
 	auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform, this);
 	if (!Station) return nullptr;
 
@@ -313,7 +436,7 @@ AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFuncti
 
 void AVillage::SpawnPeople()
 {
-	for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+	for (int32 Villager = 0; Villager < VillagePosts::GetVillagerCount(Plan); ++Villager)
 	{
 		auto* Person = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), GetActorTransform(), this);
 		if (!Person) return;
@@ -333,7 +456,7 @@ void AVillage::SpawnPeople()
 			if (!Material) continue;
 
 			if (White) Material->SetTextureParameterValue(TEXT("Base Texture"), White);
-			Material->SetVectorParameterValue(TEXT("Tint"), VillagePrivate::VillagerColors[Villager]);
+			Material->SetVectorParameterValue(TEXT("Tint"), VillageJobs::Get(Villager).Color);
 			// Metal paint looks dark from above.
 			Material->SetScalarParameterValue(TEXT("MetalPaintMetallic"), 0.f);
 		}
@@ -363,7 +486,8 @@ void AVillage::UpdateVillagers(float InSeconds)
 	LastDay = Day;
 	LastHour = Hour;
 
-	States.SetNum(VillagePosts::VillagerCount);
+	States.SetNum(VillagePosts::GetVillagerCount(Plan));
+	int32 Sent = 0;
 	for (int32 Villager = 0; Villager < States.Num(); ++Villager)
 	{
 		if (bJump)
@@ -373,7 +497,10 @@ void AVillage::UpdateVillagers(float InSeconds)
 		}
 		if (States[Villager].bDirected) continue;
 		const auto Goal = ChooseGoal(Villager, Day, Hour, bRaining);
-		if (!(States[Villager].Goal == Goal) || IsWayBlocked(Villager)) SendVillager(Villager, Goal);
+		if (States[Villager].Goal == Goal && !IsWayBlocked(Villager)) continue;
+		// The others go with the next look.
+		if (Sent++ >= VillagePrivate::MaxSentPerLook) break;
+		SendVillager(Villager, Goal);
 	}
 }
 
@@ -583,8 +710,9 @@ bool AVillage::PlanDay(int32 InDay)
 
 	PlanSeed = Seed;
 	const auto* Life = bHome ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
-	Folk = Life ? VillageStories::GetPeople(Seed, Life->GetLife().Stories) : VillagePeople::Make(Seed);
+	Folk = Life ? VillageStories::GetPeople(Seed, Life->GetLife().Stories, VillagePosts::GetVillagerCount(Plan)) : VillagePeople::Make(Seed, VillagePosts::GetVillagerCount(Plan));
 	Today = VillageDays::Make(Folk, Seed, InDay);
+	PlantGardens(InDay);
 	return true;
 }
 
@@ -604,7 +732,8 @@ int32 AVillage::GetCompanion(int32 InVillager) const
 	if (const auto* Talk = FindTalk(InVillager)) return Talk->First == InVillager ? Talk->Second : Talk->First;
 
 	const auto* Outing = Today.Find(InVillager, LastHour);
-	if (!Outing || Outing->Activity != EVillageActivity::Friend || !States.IsValidIndex(Outing->With)) return INDEX_NONE;
+	const auto bWithSomebody = Outing && (Outing->Activity == EVillageActivity::Friend || Outing->Activity == EVillageActivity::Visit);
+	if (!bWithSomebody || !States.IsValidIndex(Outing->With)) return INDEX_NONE;
 	const auto& Friend = States[Outing->With];
 	const auto Distance = FVector2D::Distance(Friend.Walk.GetLocation(), States[InVillager].Walk.GetLocation());
 	return Friend.bShown && Distance < VillagePrivate::ChatDistance * 2.0 ? Outing->With : INDEX_NONE;
@@ -711,13 +840,14 @@ void AVillage::StartTalks(const FVector2D& InFarmer)
 
 	// Not always the same ones first.
 	const int32 Count = States.Num();
+	const int32 MaxTalks = Plan.IsTown() ? VillagePrivate::MaxTownTalks : VillagePrivate::MaxTalks;
 	for (int32 Step = 0; Step < Count; ++Step)
 	{
 		const int32 Villager = (Step + ChatCount) % Count;
 		if (GetFarmerDistance(Villager) > VillagePrivate::HearDistance || !CanChat(Villager) || IsBesideTalk(Villager)) continue;
 		for (int32 OtherStep = 1; OtherStep < Count; ++OtherStep)
 		{
-			if (Talks.Num() >= VillagePrivate::MaxTalks) return;
+			if (Talks.Num() >= MaxTalks) return;
 			const int32 Other = (Villager + OtherStep) % Count;
 			const auto* Next = NextChat.Find(VillagePrivate::MakePair(Villager, Other));
 			if ((Next && Now < *Next) || !CanChat(Other) || !CanMeet(Villager, Other)) continue;

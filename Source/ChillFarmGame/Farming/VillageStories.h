@@ -130,8 +130,8 @@ namespace VillageStories
 	// All stories there are (VillageStoryBook.cpp).
 	CHILLFARMGAME_API TConstArrayView<FVillageStory> GetBook();
 
-	// The people of a world after the stories they have been through.
-	CHILLFARMGAME_API FVillageCast GetPeople(int32 InSeed, TConstArrayView<FVillageStoryRecord> InRecords);
+	// The people of a world after the stories they have been through. InCount is how many live there.
+	CHILLFARMGAME_API FVillageCast GetPeople(int32 InSeed, TConstArrayView<FVillageStoryRecord> InRecords, int32 InCount = VillageSchedule::VillagerCount);
 
 	// The step the farmer is at, null without a running story.
 	CHILLFARMGAME_API const FVillageStoryStep* GetStep(TConstArrayView<FVillageStoryRecord> InRecords);

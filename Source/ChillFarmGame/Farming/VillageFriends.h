@@ -3,12 +3,13 @@
 #include "CoreMinimal.h"
 #include "Friendship.h"
 #include "Gifts.h"
+#include "VillageSchedule.h"
 #include "VillageFriends.generated.h"
 
-// Tunables for the village friendships. The six villagers are the indices 0..5.
+// Tunables for the village friendships. The villagers are numbered as in VillageSchedule, the people of a town included.
 namespace VillageFriends
 {
-	inline constexpr int32 VillagerCount = 6;
+	inline constexpr int32 VillagerCount = VillageSchedule::TownsfolkCount;
 	// The most friendship one villager can hold: all hearts full.
 	inline constexpr int32 MaxPoints = Friendship::PointsPerHeart * Friendship::MaxHearts;
 	// A villager drifts when its last contact is this many days or more ago.
@@ -26,8 +27,8 @@ struct FFriendEvent
 	int32 HeartsAfter = 0;
 };
 
-// The six villagers' friendships: talks and gifts once a day per villager, and a slow drift when a
-// villager is ignored. Plain state, no world. FVillageLife uses all six.
+// The villagers' friendships: talks and gifts once a day per villager, and a slow drift when a
+// villager is ignored. Plain state, no world.
 class CHILLFARMGAME_API FVillageFriends
 {
 public:
@@ -46,7 +47,7 @@ public:
 	// A villager never contacted does not drift.
 	void Night(int32 InDay);
 
-	// The sum of the six villagers' whole hearts.
+	// The sum of all villagers' whole hearts.
 	int32 TotalHearts() const;
 
 	// The villager with the most points; ties go to the lower index, and -1 when every villager
@@ -56,7 +57,7 @@ public:
 	// Read-only view of one villager's state, for tests and debug.
 	const FFriendState& GetState(int32 InVillager) const;
 
-	// Replaces all six states. Extra entries are ignored; missing ones become the default.
+	// Replaces all states. Extra entries are ignored; missing ones become the default.
 	void SetStates(const TArray<FFriendState>& InStates);
 
 private:

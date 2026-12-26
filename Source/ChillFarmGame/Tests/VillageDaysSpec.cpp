@@ -7,7 +7,10 @@
 #include "TileTestUtils.h"
 
 #include "Birthdays.h"
+#include "FarmCalendar.h"
+#include "Festivals.h"
 #include "VillageDays.h"
+#include "VillageJobs.h"
 #include "VillageLayout.h"
 #include "VillagePeople.h"
 #include "VillagerPosts.h"
@@ -141,6 +144,80 @@ void FVillageDaysSpec::Define()
 		});
 	});
 
+	Describe("The plans of a town", [this]()
+	{
+		It("send people to the shops and the inn, and close neither", [this]()
+		{
+			int32 Errands = 0;
+			int32 InnGuests = 0;
+			for (int32 Seed = 0; Seed < SeedsToTry; ++Seed)
+			{
+				const auto Folk = VillagePeople::Make(Seed, VillageSchedule::TownsfolkCount);
+				for (int32 Day = 1; Day <= DaysToTry; ++Day)
+				{
+					const auto Plan = VillageDays::Make(Folk, Seed, Day);
+					for (int32 Villager = 0; Villager < Plan.Outings.Num(); ++Villager)
+					{
+						const auto Where = FString::Printf(TEXT("Seed %d, day %d, villager %d"), Seed, Day, Villager);
+						const auto& Outings = Plan.Outings[Villager];
+						for (int32 Index = 0; Index < Outings.Num(); ++Index)
+						{
+							const auto& Outing = Outings[Index];
+							for (int32 Other = Index + 1; Other < Outings.Num(); ++Other)
+							{
+								TestTrue(Where + TEXT(": one thing at a time"), Outing.To <= Outings[Other].From || Outings[Other].To <= Outing.From);
+							}
+							if (Outing.Activity != EVillageActivity::Visit) continue;
+
+							const auto bEvening = Outing.From >= VillageSchedule::GetShopHours().Close;
+							TestTrue(Where + TEXT(": to a shop"), VillageJobs::Get(Outing.With).bShop && Outing.With != Villager);
+							TestTrue(Where + TEXT(": room for them"), Outing.Slot < (bEvening ? VillageDays::MaxInnGuests : VillageDays::MaxCustomers));
+							if (bEvening) TestEq(*this, Where + TEXT(": in the evening the inn"), Outing.With, VillageJobs::Innkeeper);
+							else TestFalse(Where + TEXT(": their own shop stays open"), VillageJobs::Get(Villager).bShop);
+
+							const auto* Host = Plan.Find(Outing.With, Outing.From);
+							TestTrue(Where + TEXT(": somebody is there"), !Birthdays::IsBirthday(Outing.With, Day) && (!Host || Host->Activity == EVillageActivity::Work));
+							++(bEvening ? InnGuests : Errands);
+						}
+					}
+				}
+			}
+			TestTrue(TEXT("Errands"), Errands > SeedsToTry * DaysToTry);
+			TestTrue(TEXT("Guests at the inn"), InnGuests > SeedsToTry * DaysToTry);
+		});
+
+		It("bring only those who are close to a birthday", [this]()
+		{
+			const auto Folk = VillagePeople::Make(3, VillageSchedule::TownsfolkCount);
+			int32 Checked = 0;
+			for (int32 Day = 1; Day <= FarmCalendar::DaysPerSeason * 4; ++Day)
+			{
+				int32 Who = INDEX_NONE;
+				int32 Birthdayers = 0;
+				for (int32 Villager = 0; Villager < Folk.People.Num(); ++Villager)
+				{
+					if (!Birthdays::IsBirthday(Villager, Day)) continue;
+					Who = Villager;
+					++Birthdayers;
+				}
+				// On the closed day the free hours end when the party begins.
+				const auto Shop = VillageSchedule::GetShopHours();
+				if (Birthdayers != 1 || !Festivals::GetName(Day).IsEmpty() || ShopHours::GetWeekday(Day) == Shop.ClosedWeekday) continue;
+
+				++Checked;
+				const auto Plan = VillageDays::Make(Folk, 3, Day);
+				const auto Evening = Shop.Close + 0.1f;
+				for (int32 Villager = 0; Villager < Folk.People.Num(); ++Villager)
+				{
+					if (Villager == Who || VillageJobs::Get(Villager).bEvenings) continue;
+					const auto bPlans = Plan.Find(Villager, Evening) != nullptr;
+					TestEq(*this, FString::Printf(TEXT("Day %d, villager %d has plans of their own"), Day, Villager), bPlans, !VillageDays::AreClose(Folk, Villager, Who));
+				}
+			}
+			TestTrue(TEXT("Birthdays"), Checked > 0);
+		});
+	});
+
 	Describe("The places", [this]()
 	{
 		It("keep the shops staffed and give nobody the same tile", [this]()
@@ -162,7 +239,7 @@ void FVillageDaysSpec::Define()
 					for (auto Hour = 6.f; Hour < 24.f; Hour += 0.25f)
 					{
 						TSet<FIntPoint> Taken;
-						for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+						for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager)
 						{
 							const auto What = FString::Printf(TEXT("Seed %d, day %d, hour %.2f, villager %d"), Seed, Day, Hour, Villager);
 							const auto Post = VillagePosts::GetPlannedPost(Villager, Village, Grid, Plan, Spots, Hour, false, Shop);
@@ -234,7 +311,7 @@ void FVillageDaysSpec::Define()
 				const auto Plan = VillageDays::Make(Folk, 1, Day);
 				for (auto Hour = 6.f; Hour < 24.f; Hour += 0.5f)
 				{
-					for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+					for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager)
 					{
 						const auto Post = VillagePosts::GetPlannedPost(Villager, Village, Grid, Plan, Spots, Hour, true, Shop);
 						// Only a birthday brings them out, and then to a seat of the day.

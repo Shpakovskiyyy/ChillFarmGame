@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+#include "VillageSchedule.h"
+
 // New values go at the end: the people of a world follow from their order.
 enum class EVillagerTrait : uint8
 {
@@ -83,14 +85,17 @@ struct CHILLFARMGAME_API FVillageCast
 	void SetTie(int32 InVillager, int32 InOther, EVillagerTie InTie);
 };
 
-// Who lives in the village near the farm. A pure rule over the world seed, so nobody is saved.
+// Who lives in the village or town near the farm. A pure rule over the world seed, so nobody is saved.
 namespace VillagePeople
 {
 	inline constexpr int32 YoungestAge = 24;
 	inline constexpr int32 OldestAge = 68;
 
-	// No two share a name or a past. Wants and secrets are shared only once all are given out. Among three or more there are always two rivals and two old friends.
-	CHILLFARMGAME_API FVillageCast Make(int32 InSeed);
+	// InCount is VillagerCount or TownsfolkCount of VillageSchedule. The first six are the same people in both.
+	//
+	// No two share a name. Pasts, wants and secrets are shared only once all are given out. Among three or more there
+	// are always two rivals and two old friends.
+	CHILLFARMGAME_API FVillageCast Make(int32 InSeed, int32 InCount = VillageSchedule::VillagerCount);
 
 	// For the panel above the wheel.
 	CHILLFARMGAME_API FText DescribeTraits(const FVillagerPerson& InPerson);

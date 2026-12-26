@@ -97,8 +97,8 @@ One per world (editor, PIE, game). Owns the live grid.
 | Ramps | height levels, slopes | an edge slope on a flat low tile wherever a terrace would otherwise be cut off (see D13) |
 | Roads | farm sites, walkability, tile types, biomes | road tiles (type Road, fertility 0) joining the best farm sites to each other and to the map edge (see D19) |
 | Farm Sites | the finished map | no tiles: finds the farm sites into the context and warns when a map has too few good ones (see D19) |
-| Villages | the finished map, farm sites, the farm's plot | no tiles: the village places into the context, the first one near the farm (see D48) |
-| Village Roads | villages, roads, farm sites, the farm's plot | road tiles joining each village to the farm (see D48) |
+| Villages | the finished map, farm sites, the farm's plot | the village places into the context, the first one near the farm (see D48). With regions a town instead of that one: its plan into the context, its streets and yards as `Road` and `Dirt` (see D136) |
+| Village Roads | villages, roads, farm sites, the farm's plot | road tiles joining the town and each village to the farm (see D48, D136) |
 | Resources | farm sites, resource set, tile types, fertility, moisture, distances to water and roads | `Occupied` on the tiles of placed trees, rocks, bushes and forage; the resource list into the context (see D32) |
 
 Passes are `EditInlineNew`/`Instanced` objects, so each generator on a level has its own editable copies, and a new step is a new subclass. Passes only see the context: no world, no actors. Each pass gets its own random stream derived from seed + salt, so adding a pass does not reshuffle the others.
@@ -1383,6 +1383,39 @@ Measured 2026-12-25 with the models of D124, on a quiet PC, in an editor `-game`
 - **Lamp:** one on the table, on by the same clock as the lamp posts (`APlaceableVisuals::GetLampBrightness`). It casts shadows, so its light stays in and falls out of the windows; at night the walls that made way still keep it in. It falls off gently, not as real light does: the toon material shows lamplight in two steps, and real falloff left a bright ring in a dark room.
 - **Butterflies and fireflies** start only where nothing stands within their reach, so they no longer fly through walls. This goes for every building.
 - **Ground:** its tiles count as occupied while it stands, so no grass or flowers grow through the floor.
+
+### D135. The village code takes a town
+
+- **How:** `UVillageSubsystem::BuildPlan` can be given the `FTownPlan` of D110. `VillagePlan::FromTown` makes it the first village, so everything that knows villages (map, shops, villagers, events) works with it. The Villages pass makes the plan (D136).
+- **Kinds:** `EVillageBuildingKind` has the town's kinds at its end, with the same values as `ETownBuildingKind`. Villages still place only their seven.
+- **Ground:** streets, square, green, paths, gardens and fences lose their resources, and nothing grows back on them. Later villages keep off all of it. Fence and garden tiles are `Occupied`: people walk round them, and the player cannot till someone's garden.
+- **Levels:** a villager works at a door on the building's own level, not the square's. The square and the seats stay on the square's level.
+- **Fences** are drawn by `AVillage` as instances of the farm's fence models and cull at 60 m. They are not placeables, so nobody can pick them up and no save holds them.
+- **Gardens** show rows of the season's crops, coming up through the season (`VillageGardens::Plant`). They are only a look: a pure rule over the day and the seed, drawn with the crops' own models.
+- **The green** has one old oak in the middle. Its tile is `Occupied` too, and it is no resource, so nobody can fell it.
+- **Without a model:** the inn, bakery, town hall, chapel, carpenter, weaver and clinic are boxes until their models are made. Market stalls, barns and henhouses use the farm's models.
+- **Doors:** the layout gets a plot's place from `VillagePosts::GetDoorTile`, so the store's door, which is off its middle (D133), meets its path.
+
+### D136. The town is on the map
+
+- **Where:** in a world with regions, `UVillagePass` builds a town near the farm (`TownSite::Pick`, `TownLayout::Build`) and keeps the plan as `FTileGenerationContext::Town`. A pass of its own would be missing from generators that levels have saved. `bTown` turns it off.
+- **Ground:** the pass paints streets and square as road without fertility, front paths and gardens as dirt.
+- **Plan once:** `PublishTiles` hands the same plan to `UVillageSubsystem`. Made again from the finished map it would meet its own streets and come out different.
+- **Other villages:** `TileVillageSites::FindVillages` gets the town's middle. It then picks no village near the farm, keeps the others `MinSpacing` away and places one fewer.
+- **Roads:** the farm's road arrives at the town's `Entry`, the end of its main street. No new road crosses its buildings, gardens, fences or green.
+- **No room, or no regions:** the old village near the farm, as before.
+- **Saves:** `UVillageSubsystem::IsBuiltOn` counts fences and gardens like buildings, so nothing of an older farm comes back on one. The map version goes up.
+
+### D137. Twenty-four people live in the town
+
+- **Who:** `VillageSchedule::TownsfolkCount` people in a town, `VillagerCount` (six) in a village. `VillagePosts::GetVillagerCount` tells which. The first six are the same people with the same ties in both, so saved friendships and stories still fit.
+- **Jobs:** one table, `VillageJobs`: name, workplace, place before it, shop or not, journal picture, colour and tastes. A save knows villagers by number, so new jobs go at the end.
+- **Known count:** `UVillageSubsystem::BuildPlan` tells `UVillageLifeSubsystem::SetResidents`. It is not saved: it follows from the map.
+- **Errands:** townspeople who mind no shop visit one at 11, 13 or 14 o'clock (`EVillageActivity::Visit`). The first six do not, so their days stay as they were.
+- **The inn** stays open in the evening, with the innkeeper and the cook at work and up to `MaxInnGuests` guests.
+- **Birthdays:** a village celebrates all together. In a town only friends and cousins come, or most evenings would be a party.
+- **A tile each:** those who work or wait before one building take its tiles in order (`GetDoorPost`), and only tiles no other building or seat uses. A town has a third ring of seats around the well.
+- **Stories and events** pick from everybody who lives there (`VillageStories::GetPeople` gets the count).
 
 ## 5. What I deliberately did not change
 

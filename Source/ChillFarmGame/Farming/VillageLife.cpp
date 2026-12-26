@@ -11,6 +11,7 @@
 #include "ItemRules.h"
 #include "PlaceableType.h"
 #include "VillageCollections.h"
+#include "VillageJobs.h"
 #include "VillageLetters.h"
 #include "VillageRank.h"
 #include "VillageSchedule.h"
@@ -185,7 +186,7 @@ bool FVillageLife::CompleteCollection(EFarmSeason InSeason)
 	for (int32 Villager = 0; Villager < VillageFriends::VillagerCount; ++Villager)
 	{
 		auto& State = States.Add_GetRef(All.GetState(Villager));
-		if (Villager < VillageSchedule::VillagerCount) State.Points = FMath::Min(State.Points + VillageCollections::FriendPoints, VillageFriends::MaxPoints);
+		if (Villager < Residents) State.Points = FMath::Min(State.Points + VillageCollections::FriendPoints, VillageFriends::MaxPoints);
 	}
 	All.SetStates(States);
 	Friends.Save(All);
@@ -209,41 +210,17 @@ namespace VillageLife
 {
 	FText GetVillagerName(int32 InVillager)
 	{
-		switch (InVillager)
-		{
-			case 0:  return LOCTEXT("Keeper", "Storekeeper");
-			case 1:  return LOCTEXT("SeedSeller", "Seed seller");
-			case 2:  return LOCTEXT("Blacksmith", "Blacksmith");
-			case 3:  return LOCTEXT("FeedSeller", "Feed seller");
-			case 4:  return LOCTEXT("Weaver", "Weaver");
-			default: return LOCTEXT("Gardener", "Gardener");
-		}
+		return VillageJobs::Get(InVillager).Name;
 	}
 
 	EGiftTaste GetTaste(int32 InVillager, const FItemKey& InItem)
 	{
-		struct FTastes
-		{
-			TArray<FName> Loved;
-			TArray<FName> Liked;
-			TArray<FName> Disliked;
-		};
-		static const FTastes Tastes[] = {
-			{ { UCraftBook::HoneyId, TEXT("Apple") }, { TEXT("Pear"), TEXT("Carrot"), TEXT("Pumpkin"), UCraftBook::BerriesId }, { UCraftBook::StoneId, UCraftBook::CrabId } },
-			{ { UCraftBook::HerbsId, TEXT("Pear") }, { UCraftBook::MushroomId, TEXT("Tomato"), TEXT("Pea"), UCraftBook::HoneyId }, { UCraftBook::WoodId, UCraftBook::StoneId } },
-			{ { UCraftBook::MushroomId, UCraftBook::CrabId }, { TEXT("Potato"), TEXT("Leek"), TEXT("Corn"), UCraftBook::StoneId }, { UCraftBook::HerbsId } },
-			{ { UCraftBook::BreadId, TEXT("Corn") }, { TEXT("Wheat"), TEXT("Kale"), UCraftBook::FlourId, UCraftBook::AppleId }, { UCraftBook::MushroomId, UCraftBook::CrabId } },
-			// Berries and cabbage make good dyes.
-			{ { UCraftBook::BerriesId, TEXT("Cabbage") }, { TEXT("Tomato"), TEXT("Bean"), UCraftBook::HerbsId, UCraftBook::HoneyId }, { UCraftBook::ClayId, UCraftBook::StoneId } },
-			{ { UCraftBook::CompostId, TEXT("Pumpkin") }, { TEXT("Carrot"), TEXT("Pea"), UCraftBook::ClayId, UCraftBook::HerbsId }, { UCraftBook::SapId, UCraftBook::CrabId } },
-		};
-		static_assert(UE_ARRAY_COUNT(Tastes) == VillageSchedule::VillagerCount);
-		if (InVillager < 0 || InVillager >= UE_ARRAY_COUNT(Tastes)) return EGiftTaste::Neutral;
+		if (InVillager < 0 || InVillager >= VillageSchedule::TownsfolkCount) return EGiftTaste::Neutral;
 
 		const auto Id = InItem.Item ? InItem.Item->GetItemId() : InItem.Crop ? InItem.Crop->GetCropId() : NAME_None;
 		// Nobody wants what has gone off.
 		if (Id == UCraftBook::RottenCropId) return EGiftTaste::Disliked;
-		const auto& Own = Tastes[InVillager];
+		const auto& Own = VillageJobs::Get(InVillager);
 		return Own.Loved.Contains(Id) ? EGiftTaste::Loved : Own.Liked.Contains(Id) ? EGiftTaste::Liked
 			: Own.Disliked.Contains(Id) ? EGiftTaste::Disliked : EGiftTaste::Neutral;
 	}
@@ -287,21 +264,21 @@ namespace VillageLife
 		return Matches;
 	}
 
-	TArray<FText> GetNews(int32 InDay)
+	TArray<FText> GetNews(int32 InDay, int32 InResidents)
 	{
 		TArray<FText> News;
 		if (const auto Today = Festivals::GetName(InDay); !Today.IsEmpty())
 		{
 			News.Add(FText::Format(LOCTEXT("FestivalToday", "{0} today: tickets at the noticeboard"), FText::FromString(Today)));
 		}
-		for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager)
+		for (int32 Villager = 0; Villager < InResidents; ++Villager)
 		{
 			if (Birthdays::IsBirthday(Villager, InDay)) News.Add(FText::Format(LOCTEXT("BirthdayToday", "{0}: birthday today, out from the afternoon"), GetVillagerName(Villager)));
 		}
 
 		// The post is read as it comes, so the box is empty again.
 		TArray<FMailLetter> Box;
-		VillageLetters::Post(Box, InDay);
+		VillageLetters::Post(Box, InDay, InResidents);
 		FString Id;
 		while (Mailbox::TakeNext(Box, InDay, Id))
 		{

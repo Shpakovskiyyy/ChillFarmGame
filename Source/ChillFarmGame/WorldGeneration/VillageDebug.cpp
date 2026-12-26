@@ -6,6 +6,7 @@
 //   CFG.Village.Chats          how often villagers chatted and called out to the farmer, and what is being said
 //   CFG.Village.GoToStall [N]  puts the farmer at the counter of village N's stall (0 is the first)
 //   CFG.Village.GoToWell [N]   puts the farmer a few tiles from village N's well
+//   CFG.Village.View [N] [tiles] [pitch] [yaw]  looks at village N from that far; without a number, back to the farmer
 //   CFG.Village.Buy            taps the nearest stall, through the same checks as the player's own tap
 //   CFG.Village.Talk N         talks to villager N (0..5) of the home village, walking up to them
 //   CFG.Village.People         who lives in the home village: names, traits, pasts, wants, secrets and ties
@@ -45,6 +46,7 @@
 #include "VillagerPosts.h"
 #include "WeatherSubsystem.h"
 
+#include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
@@ -280,7 +282,7 @@ namespace VillageDebugPrivate
 		const auto* Village = FindVillage({}, InWorld);
 		if (!Village) return;
 
-		constexpr const TCHAR* Names[] = { TEXT("home"), TEXT("work"), TEXT("square"), TEXT("friend"), TEXT("water"), TEXT("stroll") };
+		constexpr const TCHAR* Names[] = { TEXT("home"), TEXT("work"), TEXT("square"), TEXT("friend"), TEXT("water"), TEXT("stroll"), TEXT("visit") };
 		const auto& Folk = Village->GetFolk();
 		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d spots by the water, %d to stroll to"), Village->GetSpots().Water.Num(), Village->GetSpots().Stroll.Num());
 		constexpr int32 Days = 7;
@@ -493,6 +495,30 @@ namespace VillageDebugPrivate
 		UE_LOG(LogCFGVillageDebug, Display, TEXT("Field at (%d, %d): tilled %d, planted %d, watered %d"), Field->X, Field->Y, bTilled, bPlanted, bWatered);
 	}
 
+	// The ground is drawn round the farmer only, so they have to be in the village.
+	void View(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		auto* Controller = FindController(InWorld);
+		if (!Controller) return;
+		if (InArgs.IsEmpty())
+		{
+			Controller->SetViewTarget(Controller->GetPawn());
+			return;
+		}
+
+		const auto* Village = FindVillage(InArgs, InWorld);
+		const auto* Tiles = InWorld->GetSubsystem<UTileWorldSubsystem>();
+		if (!Village || !Tiles) return;
+		const auto GetNumber = [&InArgs](int32 InIndex, float InElse) { return InArgs.IsValidIndex(InIndex) ? FCString::Atof(*InArgs[InIndex]) : InElse; };
+		const auto& Layout = Tiles->GetGrid().GetLayout();
+		const auto& Plan = Village->GetPlan();
+		const FRotator Rotation(GetNumber(2, -45.f), GetNumber(3, 0.f), 0.f);
+		const auto Square = Layout.TileCenter(Plan.Centre, Tiles->GetGrid().GetTile(Plan.Centre).Height);
+		const auto Location = Square - Rotation.Vector() * GetNumber(1, 40.f) * Layout.TileSize;
+		auto* Camera = InWorld->SpawnActor<ACameraActor>(Location, Rotation);
+		if (Camera) Controller->SetViewTarget(Camera);
+	}
+
 	void Buy(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		auto* Controller = FindController(InWorld);
@@ -517,7 +543,7 @@ namespace VillageDebugPrivate
 	FVillageCast GetFolk(const UWorld& InWorld, const UWeatherSubsystem& InWeather)
 	{
 		const auto* Village = InWorld.GetSubsystem<UVillageLifeSubsystem>();
-		return Village ? VillageStories::GetPeople(InWeather.GetSeed(), Village->GetLife().Stories) : VillagePeople::Make(InWeather.GetSeed());
+		return Village ? VillageStories::GetPeople(InWeather.GetSeed(), Village->GetLife().Stories, Village->GetLife().Residents) : VillagePeople::Make(InWeather.GetSeed());
 	}
 
 	// Numbers are the places in the enums of VillagePeople.h.
@@ -616,6 +642,9 @@ namespace VillageDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs GoToWellCommand(TEXT("CFG.Village.GoToWell"),
 		TEXT("Puts the farmer near village N's well."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToWell));
+	FAutoConsoleCommandWithWorldAndArgs ViewCommand(TEXT("CFG.Village.View"),
+		TEXT("CFG.Village.View [village] [tiles] [pitch] [yaw]: looks at its square from that far. Without a number, back to the farmer."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&View));
 	FAutoConsoleCommandWithWorldAndArgs BuyCommand(TEXT("CFG.Village.Buy"),
 		TEXT("Taps the nearest village stall like the player would."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Buy));

@@ -37,8 +37,8 @@ struct CHILLFARMGAME_API FVillageSpots
 // one FVillagePlan. It reads the grid and changes nothing; AVillage puts the villagers there.
 namespace VillagePosts
 {
-	// How many villagers there are, numbered as in VillageSchedule.
-	inline constexpr int32 VillagerCount = VillageSchedule::VillagerCount;
+	// How many people live there, numbered as in VillageJobs.
+	CHILLFARMGAME_API int32 GetVillagerCount(const FVillagePlan& InPlan);
 
 	// The tile just outside the middle of the side of InBuilding that it faces.
 	CHILLFARMGAME_API FIntPoint GetDoorTile(const FVillageBuilding& InBuilding);

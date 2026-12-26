@@ -62,8 +62,8 @@ void FJournalSpec::Define()
 			{
 				TestTrue(TEXT("Weather"), JournalIcons::GetAll().Contains(JournalIcons::GetWeather(Type)));
 			}
-			for (int32 Villager = 0; Villager < VillageSchedule::VillagerCount; ++Villager) TestTrue(TEXT("Work"), JournalIcons::GetAll().Contains(JournalIcons::GetWork(Villager)));
-			TestTrue(TEXT("Nobody else"), JournalIcons::GetWork(VillageSchedule::VillagerCount).IsNone());
+			for (int32 Villager = 0; Villager < VillageSchedule::TownsfolkCount; ++Villager) TestTrue(TEXT("Work"), JournalIcons::GetAll().Contains(JournalIcons::GetWork(Villager)));
+			TestTrue(TEXT("Nobody else"), JournalIcons::GetWork(VillageSchedule::TownsfolkCount).IsNone());
 		});
 
 		It("show the crop on a bag of seeds", [this]()
@@ -134,6 +134,19 @@ void FJournalSpec::Define()
 			TestFalse(TEXT("The basket asks for something"), Page.Basket.IsEmpty());
 			for (const auto& Wish : Page.Basket) TestFalse(TEXT("Nothing given yet"), Wish.bDone);
 			TestTrue(TEXT("Orders"), Page.Orders.Num() <= VillageLife::MaxOrders);
+		});
+
+		It("list everybody of a town, a few at a time", [this]()
+		{
+			FVillageLife Life;
+			Life.Residents = VillageSchedule::TownsfolkCount;
+			const auto Page = JournalPages::MakeVillage(Life, 7, 5);
+			TestEq(*this, TEXT("Friends"), Page.Friends.Num(), VillageSchedule::TownsfolkCount);
+			for (const auto& Friend : Page.Friends) TestFalse(TEXT("Name and work"), Friend.Name.IsEmpty() || Friend.Job.IsEmpty());
+
+			TestEq(*this, TEXT("Not before the first"), JournalLayout::ClampFriend(-3, Page.Friends.Num()), 0);
+			TestEq(*this, TEXT("The last page is full"), JournalLayout::ClampFriend(100, Page.Friends.Num()), Page.Friends.Num() - JournalLayout::FriendRows);
+			TestEq(*this, TEXT("A village has nothing to scroll"), JournalLayout::ClampFriend(1, VillageSchedule::VillagerCount), 0);
 		});
 
 		It("show the week's income, today's from the bin", [this]()

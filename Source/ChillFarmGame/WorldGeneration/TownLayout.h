@@ -3,8 +3,9 @@
 #include "CoreMinimal.h"
 #include "TileData.h"
 #include "TileGrid.h"
+#include "VillageLayout.h"
 
-// What stands on a town plot. The first seven match EVillageBuildingKind, which the villagers already know.
+// What stands on a town plot. The values match EVillageBuildingKind.
 enum class ETownBuildingKind : uint8
 {
 	Well,
@@ -49,6 +50,9 @@ struct CHILLFARMGAME_API FTownBuilding
 	// The tile in front of the door, where VillagePosts::GetDoorTile puts it. The well and the noticeboard
 	// have none of their own: it is a tile they are used from.
 	FIntPoint Door = FIntPoint::ZeroValue;
+
+	// The same building for the code that knows villages.
+	FVillageBuilding AsVillageBuilding() const;
 
 	// Which of a kind's looks. For a house, how many tiles a side it is over the smallest one.
 	uint8 Variant = 0;

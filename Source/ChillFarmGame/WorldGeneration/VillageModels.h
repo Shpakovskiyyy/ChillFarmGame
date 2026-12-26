@@ -17,7 +17,8 @@ namespace VillageModels
 		TOptional<FVector> Chimney;
 	};
 
-	// The model fills its footprint, whatever size that has. Houses differ by where they stand.
+	// The model fills its footprint, whatever size that has. Houses differ by where they stand. Without a name for the
+	// town's kinds that have no model yet.
 	CHILLFARMGAME_API FLook GetLook(const FVillageBuilding& InBuilding, float InTileSize);
 
 	// Models face +Y, buildings the way the layout turned them.
