@@ -32,6 +32,7 @@ struct FFarmerGripState
 {
 	float Weight[2] = { 0.f, 0.f };
 	float ArmOut[2] = { 0.f, 0.f };
+	float Carry[2] = { 0.f, 0.f };
 	// How far the free hand is brought onto the shaft of a two-handed swing, and the hand that leads.
 	float Reach = 0.f;
 	int32 MainHand = 0;
@@ -49,6 +50,8 @@ protected:
 
 private:
 	void ApplyGrip(FCompactPose& InOutPose) const;
+	// Turns the holding arm towards the steady hold of a carried thing, by InWeight.
+	void CarryArm(FCompactPose& InOutPose, int32 InHand, float InWeight) const;
 	// Bends the free arm so its hand holds the shaft. Returns how far it got there, 0 when out of reach.
 	float ReachForShaft(FCompactPose& InOutPose) const;
 

@@ -18,7 +18,12 @@ namespace
 	constexpr double OffHandFarthest = 22.0;
 
 	// Degrees from straight down that a hanging thing settles at, away from the leg.
-	constexpr double HangOutward = 18.0;
+	// Degrees a hanging thing leans away from the body, standing and at a run, where the knees come up under it.
+	constexpr double HangOutward = 20.0;
+	constexpr double HangOutwardRunning = 46.0;
+	// The speed (cm/s) from which it leans all of that, and how fast it gets there (share a second).
+	constexpr double RunningSpeed = 250.0;
+	constexpr float SwingOutSpeed = 4.f;
 }
 
 
@@ -34,8 +39,9 @@ namespace HeldItems
 			{ TEXT("fishing_rod"),    EFarmerHand::Right },
 			// Its handle lies where the grip closes: any shift or turn here pushes it out of the fist.
 			{ TEXT("watering_can"),   EFarmerHand::Right },
-			// Swung a little out about the bail, which stays in the fist, or the leg stands inside the basket.
-			{ TEXT("harvest_basket"), EFarmerHand::Left,  FRotator(0.f, -14.f, 0.f), FVector::ZeroVector, 28.f, false, 0.8f },
+			// Carried beside the hip on a bent arm, a little under full size: at that the shortest farmer's knees
+			// cleared it at a run.
+			{ TEXT("harvest_basket"), EFarmerHand::Left,  FRotator(0.f, -14.f, 0.f), FVector::ZeroVector, 0.f, false, 0.8f, 0.f, 1.f, 0.85f },
 			// Hooked by the cord loop on its side, the sack hanging under the fist.
 			{ TEXT("seed_bag"),       EFarmerHand::Left,  FRotationMatrix::MakeFromXZ(-FVector::XAxisVector, FVector::YAxisVector).Rotator(),
 				FVector(0.f, 3.f, 0.f), 12.f },
@@ -132,6 +138,9 @@ void UHeldToolComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	const auto Wanted = WantedItem();
 	if (Wanted != (Shown ? Shown->Id : NAME_None)) Show(Wanted);
+	const auto* Owner = GetOwner();
+	const auto Running = Owner ? FMath::Clamp(Owner->GetVelocity().Size2D() / RunningSpeed, 0.0, 1.0) : 0.0;
+	Swung = FMath::FInterpConstantTo(Swung, static_cast<float>(Running), DeltaTime, SwingOutSpeed);
 	Hang();
 }
 
@@ -143,7 +152,7 @@ void UHeldToolComponent::Hang()
 
 	const auto Socket = Body->GetSocketQuaternion(GetAttachSocketName());
 	const auto Side = Shown->Hand == EFarmerHand::Right ? 1.0 : -1.0;
-	const auto Out = FMath::DegreesToRadians(HangOutward);
+	const auto Out = FMath::DegreesToRadians(FMath::Lerp(HangOutward, HangOutwardRunning, double(Swung)));
 	const auto Down = Owner->GetActorQuat().RotateVector(FVector(0.0, Side * FMath::Sin(Out), -FMath::Cos(Out)));
 	SetWorldRotation(HeldItems::HangRotation(Socket * Shown->Rotation.Quaternion(),
 		Socket.RotateVector(FVector::ZAxisVector), Down, Shown->Hang));
@@ -184,5 +193,6 @@ void UHeldToolComponent::Show(FName InId)
 	AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
 	SetRelativeLocationAndRotation(Look->Offset, Look->Rotation);
 	SetStaticMesh(Loaded);
+	SetRelativeScale3D(FVector(Look->Scale));
 	Shown = Look;
 }

@@ -249,7 +249,7 @@ void FHeldItemsSpec::Define()
 				const auto Gap = FarmerClearance::Gap(*Held, Parts, TEXT("_l"));
 				const auto Where = FString::Printf(TEXT("%s: %.1f cm"), Model, FMath::Min(Gap, 100.f));
 				AddInfo(Where);
-				TestTrue(Where, Gap > 1.f);
+				TestTrue(Where, Gap > 4.f);
 			}
 		});
 

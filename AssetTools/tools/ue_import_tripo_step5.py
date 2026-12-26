@@ -99,7 +99,7 @@ def parts(name):
 
 def set_pack_socket(body, name, seat):
     """Put BackpackSocket where the straps were fitted: seat is in the mesh's Unreal space at the reference pose."""
-    place = unreal.Transform(unreal.Vector(*seat['location']), unreal.Rotator(roll=0., pitch=0., yaw=seat['yaw']),
+    place = unreal.Transform(unreal.Vector(*seat['location']), unreal.Rotator(roll=seat.get('roll', 0.), pitch=0., yaw=seat['yaw']),
                              unreal.Vector(1., 1., 1.))
     if not unreal.AnimEditorScriptLibrary.set_mesh_socket(body, 'BackpackSocket', 'spine_02', place):
         raise RuntimeError(f'{name}: could not place BackpackSocket')
@@ -130,7 +130,8 @@ def main():
         save(mesh)
         if not EAL.does_asset_exist(f'{folder}/{texture}'):
             raise RuntimeError(f'{name}: no texture {folder}/{texture}, assets are {EAL.list_assets(folder)}')
-        save(run_import(TRIPO / f'waist/{name}/{texture}.png', folder, texture))
+        repainted = TRIPO / f'sleeves/{name}/{texture}.png'     # elbows repainted (tripo_sleeves.py)
+        save(run_import(repainted if repainted.exists() else TRIPO / f'waist/{name}/{texture}.png', folder, texture))
 
         body = EAL.load_asset(f'{folder}/{torso}')
         manifest = json.loads((TRIPO / f'grip/{model(name)}/sockets.json').read_text(encoding='utf-8'))

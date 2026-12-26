@@ -10,7 +10,7 @@ never writes them. pack_socket.json (beside this script's outputs) says where th
 """
 import argparse
 import json
-from math import pi
+from math import cos, pi, radians, sin
 from pathlib import Path
 import sys
 
@@ -28,8 +28,11 @@ ASSETS = Path('W:/Dev/Hunyuan3D-2')
 TRIPO = ASSETS / 'outputs/tripo'
 PACK = ASSETS / 'outputs/ue/Backpack.blend'
 FARMERS = ('YoungFarmer', 'GirlFarmer', 'BeardedFarmer')
-WIDTH = 3.2          # cm
-THICK = .7
+# A padded band over the shoulder, a plain webbing strap below the buckle (cm).
+PADDED = {'YoungFarmer': 4.6, 'GirlFarmer': 4.4, 'BeardedFarmer': 5.6}
+PAD_THICK = 1.3
+WIDTH = 3.0
+THICK = .75
 GAP = .35            # between the clothes and the inside of the strap
 STEP = 1.1           # between cross-sections
 TIED = 9.            # cm of each end over which the weights go to the pack's bone
@@ -38,7 +41,9 @@ PACK_BONE = 'spine_03'
 TIE_BONE = 'spine_02'
 # In the pack's own space (cm, straps side +Y): where the two ends of the left strap are sewn on.
 TOP_END = Vector((7.5, 7.0, 36.0))
-LOW_END = Vector((12.0, 8.8, 7.0))
+LOW_END = Vector((12.0, 8.8, 17.0))     # nearer the middle on a narrow body
+SEWN_IN = 2.5       # cm inside the ribs the lower end is sewn to the pack
+SINK_MOST = 1.3     # cm the tilted pack may press into the clothes anywhere
 # The old loops are what stands behind the back panel.
 PANEL = 10.6
 SINK = .8            # cm the panel presses into the clothes, so no daylight shows between
@@ -156,13 +161,33 @@ def route(body, bones, top, low, side, spread):
         hit = body.ray(Vector((px, py, shoulder.z + 30)), Vector((0, 0, -1)))
         return hit or Vector((px, py, shoulder.z + 3))
 
-    def flank(z, py):
-        hit = body.ray(Vector((side * 45, py, z)), Vector((-side, 0, 0)))
-        return hit or Vector((side * abs(shoulder.x), py, z))
+    def around(angle, z):
+        """The surface `angle` degrees round from the front towards this side, at height z."""
+        way = Vector((side * np.sin(np.radians(angle)), -np.cos(np.radians(angle)), 0))
+        axis = Vector((0, y, z))
+        for drop in (0, 1, 2, 3, 4):
+            hit = body.ray(axis - Vector((0, 0, drop)) + way * 45, -way)
+            if hit and (hit - axis).dot(way) > 5:
+                return hit + way * lift
+        return axis + way * 10
 
-    lift = GAP + THICK / 2
+    lift = GAP + PAD_THICK / 2
     crest = above(x, y)
-    under = flank(armpit - 2.5, y)
+    chest = front(x * 1.12, armpit + 3)
+    # The pack is wider than a narrow body: sewn on further in there, or its strap shows as a loop beside the waist.
+    ribs = abs(around(90, low.z + 2).x)
+    low = Vector((side * min(abs(low.x), ribs - SEWN_IN), low.y, low.z))
+    # High in the armpit, where the sleeve covers the turn: lower down it showed from the front as a hook.
+    under = max(armpit + .5, low.z + 6)
+    # Under the arm the band goes round the side and straight on back to the pack: no point may turn it inwards
+    # or downwards again, which showed from the front as a curl at the waist.
+    flank = around(90, under)
+    flank.x = side * max(abs(flank.x), abs(chest.x))
+
+    def between(a, b, share):
+        at = a.lerp(b, share)
+        return at
+
     points = [
         top,
         back(x, crest.z - 4) + Vector((0, lift, 0)),
@@ -170,20 +195,26 @@ def route(body, bones, top, low, side, spread):
         crest + Vector((0, 0, lift)),
         above(x, y - 2.5) + Vector((0, 0, lift)),
         front(x, crest.z - 5) + Vector((0, -lift, 0)),
-        front(x * 1.12, armpit + 2.5) + Vector((0, -lift, 0)),
-        front(x * 1.35, armpit - 1.5) + Vector((0, -lift, 0)),
-        under + Vector((side * lift, 0, 0)),
-        back(side * (abs(under.x) * .82), low.z + 1.5) + Vector((0, lift, 0)),
+        chest + Vector((0, -lift, 0)),
+        between(chest, flank, .5),
+        flank,
+        between(flank, low, .5),
         low,
     ]
+    print(f'STRAP route {side}: armpit {armpit:.1f} ribs {ribs:.1f} ' +
+          ' '.join(f'({p.x:.0f},{p.y:.0f},{p.z:.0f})' for p in points), flush=True)
     return points
 
 
 def settle(body, line, clear, rounds=40):
-    """Draw the band tight over the body: smooth it, then keep it outside."""
+    """Draw the band tight over the body: smooth it, then keep it outside. It never sags below its lower end: over a
+    belly it would slide down and climb back to the pack, a hook at the waist."""
+    floor = line[-1].z - .5
     for _ in range(rounds):
         line = [line[0]] + [line[i] * .5 + (line[i - 1] + line[i + 1]) * .25 for i in range(1, len(line) - 1)] + [line[-1]]
         line = [line[0]] + [body.lay(p, clear)[0] for p in line[1:-1]] + [line[-1]]
+        for p in line:
+            p.z = max(p.z, floor)
         line = resample(line, STEP)
     # Folds and collar edges leave sideways kinks: a strap runs straight across them.
     for _ in range(30):
@@ -193,6 +224,11 @@ def settle(body, line, clear, rounds=40):
     for _ in range(12):
         normals = [normals[0]] + [(normals[i - 1] + normals[i] * 2 + normals[i + 1]).normalized()
                                   for i in range(1, len(normals) - 1)] + [normals[-1]]
+    # Under a belly the surface faces the ground, and a strap lifted that way would sag into a hook.
+    for n in normals:
+        if n.z < -.15:
+            n.z = -.15
+            n.normalize()
     return line, normals
 
 
@@ -212,7 +248,31 @@ def covered(body, point, out, reach=4.):
     return 0. if hit is None else max(0., (hit - point).dot(out) + GAP * .6)
 
 
-def band(body, line, normals):
+def under_arm(line, normals, at, side):
+    """Redraw the band from below the buckle to the pack as one curve. There the torso has no surface of its own,
+    only the hole the arm was taken from, and a band laid on its edges zigzags. Returns where the curve starts."""
+    start = min(at + 3, len(line) - 5)
+    first, last = line[start], line[-1]
+    reach = abs(first.x) + 1.5
+    third = max(3., (last - first).length / 3)
+    lead = first + (first - line[start - 4]).normalized() * third
+    trail = Vector((side * reach, last.y - third * 1.5, last.z))
+    curve = [first * (1 - t) ** 3 + lead * 3 * t * (1 - t) ** 2 + trail * 3 * t * t * (1 - t) + last * t ** 3
+             for t in (k / 80 for k in range(81))]
+    drawn = resample(curve, STEP)
+    out, end = normals[start], normals[-1]
+    flat = Vector((side, 0, 0))
+    turned = []
+    for i in range(len(drawn)):
+        share = i / (len(drawn) - 1)
+        near = out.lerp(flat, min(1., share * 3))
+        turned.append(near.lerp(end, max(0., share * 3 - 2)).normalized())
+    line[start:] = drawn
+    normals[start:] = turned
+    return start
+
+
+def band(body, line, normals, sizes, drawn):
     """Cross-section rings of a strap. A ring keeps its shape and is lifted as a whole until all of it clears the
     clothes, and the lift is evened along the strap, so folds and collars do not kink the leather."""
     frames = []
@@ -220,13 +280,13 @@ def band(body, line, normals):
         along = (line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]).normalized()
         across = along.cross(out).normalized()
         frames.append((at, across, across.cross(along).normalized()))
-    shape = [[frames[i][1] * (u * WIDTH / 2) + frames[i][2] * (v * THICK / 2) for u, v in SECTION]
+    shape = [[frames[i][1] * (u * sizes[i][0] / 2) + frames[i][2] * (v * sizes[i][1] / 2) for u, v in SECTION]
              for i in range(len(line))]
     need = []
     for i, (at, _, out) in enumerate(frames):
         lift = 0.
         # The two sewn ends lie in the pack's own leather.
-        if 3 <= i < len(line) - 3:
+        if 3 <= i < min(len(line) - 3, drawn):
             while lift < 2.5 and not all(outside(body, at + offset + out * lift, GAP * .6)
                                          for offset, (_, v) in zip(shape[i], SECTION) if v < 0):
                 lift += .1
@@ -244,18 +304,20 @@ def band(body, line, normals):
     wide = [max(need[max(i - 3, 0):i + 4]) for i in range(len(need))]
     even = [sum(wide[max(i - 3, 0):i + 4]) / len(wide[max(i - 3, 0):i + 4]) for i in range(len(wide))]
     for i, (at, _, out) in enumerate(frames):
-        line[i] = at + out * even[i]
+        # None at the very end: it runs into the pack, and a lift there fades unevenly and kinks it.
+        line[i] = at + out * even[i] * min(1., (len(line) - 1 - i) / 9)
+        line[i].z = max(line[i].z, at.z - .3)       # a lift never drags the band down
     return [[line[i] + offset for offset in shape[i]] for i in range(len(line))]
 
 
-def buckle(line, normals, at):
+def buckle(line, normals, at, thick):
     """A square metal frame lying on the strap: boxes as (centre, along, across, out, half sizes)."""
     along = (line[at + 1] - line[at - 1]).normalized()
     out = normals[at]
     across = along.cross(out).normalized()
     out = across.cross(along).normalized()
-    centre = line[at] + out * (THICK / 2 + .3)
-    wide, tall, bar = WIDTH / 2 + .35, 1.6, .33
+    centre = line[at] + out * (thick / 2 + .3)
+    wide, tall, bar = WIDTH / 2 + .55, 1.7, .38
     return [(centre + along * (s * tall), along, across, out, (bar, wide + bar, bar)) for s in (-1, 1)] + \
            [(centre + across * (s * wide), along, across, out, (tall, bar, bar)) for s in (-1, 1)] + \
            [(centre, along, across, out, (tall, bar * .7, bar * .8))]
@@ -297,6 +359,44 @@ def swatches(pack):
 
     print(f'STRAP swatches: leather {len(leather)}, metal {len(metal)}', flush=True)
     return inner(leather[0]), inner(metal[0] if metal else leather[0]), mesh.materials[0].name, image
+
+
+def seat(body, head, pack, origin):
+    """Where the pack rests on this back: (its Unreal y, its height, degrees tipped forward). The panel may press a
+    little into the clothes anywhere. The least air between wins, weighed against the bedroll going into the hair
+    and the pack hanging lower."""
+    head.data.calc_loop_triangles()
+    hair = BVHTree.FromPolygons([head.matrix_world @ v.co for v in head.data.vertices],
+                                [tuple(t.vertices) for t in head.data.loop_triangles])
+    heights, depths = zip(*PROFILE)
+    roll = [v.co for v in pack.data.vertices if v.co.z > 40]
+    best = None
+    for drop, tilt in ((d, t) for d in range(0, 7) for t in range(0, 19)):
+        lean = radians(tilt)
+        base = origin.z - drop
+        samples = []
+        for z in range(4, 39, 2):
+            for x in (-7, -3.5, 3.5, 7):
+                deep = float(np.interp(z, heights, depths)) - .4
+                hit = body.ray(Vector((x, 80, base - deep * sin(lean) + z * cos(lean))), Vector((0, -1, 0)), 120.)
+                if hit:
+                    samples.append((z, hit.y + deep * cos(lean) + z * sin(lean)))
+        rear = max(need for _, need in samples) - SINK_MOST      # the panel's plane, Blender y at height 0
+        upper = [rear - need for z, need in samples if z >= 24]
+        lower = [rear - need for z, need in samples if z <= 14]
+        if not upper or not lower:
+            continue
+        upper, lower = sum(upper) / len(upper), sum(lower) / len(lower)
+        near = 99.
+        for co in roll:
+            at = Vector((-co.x, rear - co.y * cos(lean) - co.z * sin(lean), base - co.y * sin(lean) + co.z * cos(lean)))
+            where, normal, _, distance = hair.find_nearest(at)
+            near = min(near, distance if (at - where).dot(normal) >= 0 else -distance)
+        score = upper + .5 * lower + .3 * max(0., -near) + .12 * drop
+        if best is None or score < best[0]:
+            best = (score, -rear, base, tilt, upper, lower, near)
+    print(f'STRAP seat: air upper {best[4]:.1f} lower {best[5]:.1f}, bedroll {best[6]:.1f}', flush=True)
+    return best[1], best[2], best[3]
 
 
 def strap_mesh(name, rings_list, buckles, body, ends, leather, metal, material, arm):
@@ -388,18 +488,21 @@ def build(name, out, place, leather, metal, material_name, image_path):
     body = Body(torso)
     bones = arm.data.bones
 
-    # The pack in the game's component space, then into Blender's (y mirrored). Its depth is set here, so that the
-    # back panel rests on the hindmost point of the back it covers (+Y in Blender, where the farmer faces -Y).
+    # The pack in the game's component space, then into Blender's (y mirrored). It is tipped and set in depth here,
+    # so that its back panel lies along the farmer's back.
     origin = Vector(place['location'])
-    arm_verts = [sum(w for n, w in weights.items() if n.startswith(ARMS)) > .5 for weights in body.weights]
-    back = max(p.y for p, is_arm in zip(body.points, arm_verts)
-               if not is_arm and abs(p.x) < 13 and origin.z + 5 < p.z < origin.z + 36)
-    origin.y = -(back + PANEL - SINK)
+    with bpy.data.libraries.load(str(PACK)) as (there, here):
+        here.objects = ['SK_Backpack']
+    pack = here.objects[0]
+    origin.y, height, tilt = seat(body, bpy.data.objects[f'SK_{name}_Head'], pack, origin)
+    moved, lowered, origin.z = origin.y - place['location'][1], origin.z - height, height
     target = out / name
     target.mkdir(parents=True, exist_ok=True)
-    (target / 'socket.json').write_text(json.dumps({'location': [round(c, 3) for c in origin], 'yaw': 180}))
-    print(f'STRAP {name}: back at {back:.1f}, pack moved {origin.y - place["location"][1]:.1f} cm forward', flush=True)
-    axes = [Vector(place[a]) for a in ('x', 'y', 'z')]
+    (target / 'socket.json').write_text(json.dumps({'location': [round(c, 3) for c in origin], 'yaw': 180,
+                                                    'roll': -tilt}))
+    print(f'STRAP {name}: pack moved {moved:.1f} cm forward, {lowered:.0f} down, tipped {tilt} degrees', flush=True)
+    lean = radians(tilt)
+    axes = [Vector((-1, 0, 0)), Vector((0, -cos(lean), sin(lean))), Vector((0, sin(lean), cos(lean)))]
     # After the pack is seated: hair and collar do not decide where the back is.
     spine = bones[PACK_BONE].head_local
     bone, above = COLLAR[name]
@@ -426,17 +529,22 @@ def build(name, out, place, leather, metal, material_name, image_path):
             top = carried(Vector((-TOP_END.x * side, TOP_END.y, TOP_END.z)))
             low = carried(Vector((-LOW_END.x * side, LOW_END.y, LOW_END.z)))
         line = catmull(route(body, bones, top, low, side, SPREAD[name]), STEP)
-        line, normals = settle(body, line, GAP + THICK / 2)
-        rings_list.append((band(body, line, normals), line))
-        # The buckle sits on the chest, the front-most stretch below the shoulder.
+        line, normals = settle(body, line, GAP + PAD_THICK / 2)
+        # The buckle sits on the chest, the front-most stretch below the shoulder; the pad ends at it.
         chest = bones[f'upperarm_{"l" if side > 0 else "r"}'].head_local.z - 4.5
         front = [i for i in range(2, len(line) - 2) if line[i].y < bones[PACK_BONE].head_local.y - 3]
         at = min(front, key=lambda i: abs(line[i].z - chest))
-        buckles.append((buckle(line, normals, at), body.weights_at(line[at])))
+        drawn = under_arm(line, normals, at, side)
+        sizes = []
+        for i in range(len(line)):
+            pad = min(1., max(0., (at + 1 - i) / 4)) * min(1., max(0., (i - 1) / 5))
+            sizes.append((WIDTH + (PADDED[name] - WIDTH) * pad, THICK + (PAD_THICK - THICK) * pad))
+        rings_list.append((band(body, line, normals, sizes, drawn), line))
+        buckles.append((buckle(line, normals, at, sizes[at][1]), body.weights_at(line[at])))
         def signed(p):
             where, normal, _, distance = body.tree.find_nearest(p)
             return distance if (p - where).dot(normal) >= 0 else -distance
-        inner = [(signed(p), i) for i in range(3, len(line) - 3)
+        inner = [(signed(p), i) for i in range(3, drawn)
                  for p, (_, v) in zip(rings_list[-1][0][i], SECTION) if v < 0]
         worst, place_at = min(inner)
         print(f'STRAP {name} side {side}: inner face least {worst:.2f} cm at section {place_at}/{len(line)} '
@@ -447,9 +555,6 @@ def build(name, out, place, leather, metal, material_name, image_path):
     model = name
     obj = strap_mesh(f'SK_{model}_Straps', rings_list, buckles, body, None, leather, metal, material, arm)
     # A stand-in pack, for looking at the fit here and nowhere else.
-    with bpy.data.libraries.load(str(PACK)) as (there, here):
-        here.objects = ['SK_Backpack']
-    pack = here.objects[0]
     bpy.context.collection.objects.link(pack)
     pack.parent = None
     pack.modifiers.clear()

@@ -2,7 +2,7 @@
 
 Imports SK_<model>_Straps beside each farmer's parts, SK_Backpack_Strapless beside SK_Backpack (same skeleton and
 materials, so the flap and its animation stay) and moves BackpackSocket on the farmers' torsos to where the straps
-were fitted. Needs ue_import_tripo_step5.py beside it for its helpers. Nothing else is saved.
+were fitted, and reimports their textures with the elbows repainted. Needs ue_import_tripo_step5.py beside it for its helpers. Nothing else is saved.
 """
 import json
 
@@ -23,7 +23,7 @@ def main():
 
     skeleton = EAL.load_asset(SKELETON)
     for name in ('YoungFarmer', 'GirlFarmer', 'BeardedFarmer'):
-        folder, _, torso, _ = parts(name)
+        folder, _, torso, texture = parts(name)
         asset = f'SK_{name}_Straps'
         straps = run_import(TRIPO / f'straps/{name}/{asset}.fbx', folder, asset, options(skeleton, False))
         slots = straps.get_editor_property('materials')
@@ -32,6 +32,9 @@ def main():
             slot.set_editor_property('material_interface', leather)
         straps.set_editor_property('materials', slots)
         save(straps)
+
+        # The elbows without their orange patches (tripo_sleeves.py).
+        save(run_import(TRIPO / f'sleeves/{name}/{texture}.png', folder, texture))
 
         body = EAL.load_asset(f'{folder}/{torso}')
         set_pack_socket(body, name, json.loads((TRIPO / f'straps/{name}/socket.json').read_text(encoding='utf-8')))

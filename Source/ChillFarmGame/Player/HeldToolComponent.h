@@ -31,6 +31,11 @@ struct FHeldItemLook
 	float Hang = 0.f;
 	// Degrees the holding arm is held further out while a two-handed swing is on, or the fingers go into the clothes.
 	float SwingOut = 0.f;
+	// A thing carried beside the body: how much of the arm's animation gives way to a steady hold, the elbow bent and
+	// the hand ahead of the hip, out of the legs' way.
+	float Carry = 0.f;
+	// Size in the hand, against the mesh.
+	float Scale = 1.f;
 };
 
 
@@ -93,5 +98,7 @@ private:
 	TMap<FName, TSoftObjectPtr<UStaticMesh>> Meshes;
 
 	const FHeldItemLook* Shown = nullptr;
+	// How far the hanging thing has swung out for a run, 0..1.
+	float Swung = 0.f;
 	TOptional<FName> Forced;
 };

@@ -141,6 +141,7 @@ void UFarmerAnimInstance::UpdateGrip(float InDeltaSeconds)
 		const auto Closed = bHolds ? 1.f : bSwingsBoth ? OffHandClose : 0.f;
 		Grip.Weight[Hand] = FMath::FInterpConstantTo(Grip.Weight[Hand], Closed, InDeltaSeconds, 1.f / GripBlendTime);
 		Grip.ArmOut[Hand] = FMath::FInterpConstantTo(Grip.ArmOut[Hand], bHolds ? Item->ArmOut + (bSwingsBoth ? Item->SwingOut : 0.f) : 0.f, InDeltaSeconds, ArmOutSpeed);
+		Grip.Carry[Hand] = FMath::FInterpConstantTo(Grip.Carry[Hand], bHolds ? Item->Carry : 0.f, InDeltaSeconds, 1.f / GripBlendTime);
 	}
 }
 
