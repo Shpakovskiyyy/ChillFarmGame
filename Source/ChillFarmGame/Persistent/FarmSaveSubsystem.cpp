@@ -644,12 +644,14 @@ bool UFarmSaveSubsystem::SaveToSlot(const FString& InSlot)
 		Farmer->CaptureTo(Save->Farmer);
 	}
 
+	if (!KeepReplacedFarm(InSlot)) return false;
 	if (!UGameplayStatics::SaveGameToSlot(Save, InSlot, 0))
 	{
 		UE_LOG(LogFarmSave, Error, TEXT("Could not write save slot '%s'"), *InSlot);
 		return false;
 	}
 
+	OwnSlots.Add(InSlot);
 	UE_LOG(LogFarmSave, Log, TEXT("Saved '%s': day %d, %d changed tiles, %d crops"), *InSlot, Save->Day, Save->Tiles.Num(), Save->Crops.Num());
 	return true;
 }
@@ -750,8 +752,9 @@ TOptional<FTransform> UFarmSaveSubsystem::FindPlayerPlace(const UFarmSaveGame& I
 }
 
 void UFarmSaveSubsystem::FinishLoad(const UFarmSaveGame& InSave, const FString& InSlot, const TArray<uint8>& InFile,
-	const FFarmLoadReport& InReport) const
+	const FFarmLoadReport& InReport)
 {
+	OwnSlots = { InSlot };
 	UE_LOG(LogFarmSave, Log, TEXT("Loaded '%s': day %d, %d changed tiles, %d crops"), *InSlot, InSave.Day, InSave.Tiles.Num(), InSave.Crops.Num());
 	if (!InReport.bMigrated) return;
 
@@ -774,6 +777,31 @@ void UFarmSaveSubsystem::FinishLoad(const UFarmSaveGame& InSave, const FString& 
 	{
 		UE_LOG(LogFarmSave, Error, TEXT("Could not keep a copy of '%s' in slot '%s'; the next save replaces it"), *InSlot, *Backup);
 	}
+}
+
+FString UFarmSaveSubsystem::GetReplacedSlot(const FString& InSlot, TConstArrayView<uint8> InFile)
+{
+	return FString::Printf(TEXT("%s_Old_%08x"), *InSlot, FCrc::MemCrc32(InFile.GetData(), InFile.Num()));
+}
+
+bool UFarmSaveSubsystem::KeepReplacedFarm(const FString& InSlot) const
+{
+	if (OwnSlots.Contains(InSlot) || !UGameplayStatics::DoesSaveGameExist(InSlot, 0)) return true;
+
+	// The bytes, unread: a file this build cannot load is worth keeping too.
+	TArray<uint8> File;
+	if (UGameplayStatics::LoadDataFromSlot(File, InSlot, 0))
+	{
+		const auto Kept = GetReplacedSlot(InSlot, File);
+		if (UGameplayStatics::SaveDataToSlot(File, Kept, 0))
+		{
+			UE_LOG(LogFarmSave, Warning, TEXT("'%s' held another farm, which is kept in slot '%s'"), *InSlot, *Kept);
+			return true;
+		}
+	}
+
+	UE_LOG(LogFarmSave, Error, TEXT("Did not save '%s': it holds another farm, and that could not be copied"), *InSlot);
+	return false;
 }
 
 void UFarmSaveSubsystem::ApplyFarmer(const UFarmSaveGame& InSave, const FFarmInventory& InReturnedSeeds) const
@@ -865,6 +893,7 @@ void UFarmSaveSubsystem::HandleTileChanged(const FTileChange& InChange)
 
 void UFarmSaveSubsystem::HandleWorldRebuilt()
 {
+	OwnSlots.Reset();
 	GeneratedTiles.Reset();
 	const auto* Tiles = TileWorld.Get();
 	GeneratedMapHash = Tiles ? HashTiles(Tiles->GetGrid().GetTiles()) : 0;
@@ -872,6 +901,7 @@ void UFarmSaveSubsystem::HandleWorldRebuilt()
 
 void UFarmSaveSubsystem::HandleWorldCleared()
 {
+	OwnSlots.Reset();
 	KeptHome = FFarmHome();
 	GeneratedTiles.Reset();
 	GeneratedMapHash = 0;

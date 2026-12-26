@@ -61,6 +61,9 @@ struct FFarmLoadReport
 // onto it tile by tile (FarmSaveMigration). The crops that lost their field come back as seeds, the player
 // starts at home when their place is gone, and the old save is kept in a slot of its own (Farm_Gen0_1a2b3c4d).
 //
+// A save never replaces another farm for good. When the slot holds one this farm was not loaded from or saved to
+// (after New Game, or a load that was refused), that file is first kept in a slot of its own (Farm_Old_1a2b3c4d).
+//
 // Console: CFG.Save.Save [Slot], CFG.Save.Load [Slot], CFG.Save.Delete [Slot]. The game saves itself
 // every morning (CFG.Save.Autosave) and loads the default slot when play starts (CFG.Save.LoadOnStart).
 UCLASS()
@@ -101,7 +104,8 @@ public:
 	bool Apply(const UFarmSaveGame& InSave, FString* OutError = nullptr, FFarmLoadReport* OutReport = nullptr);
 
 public:
-	// Captures the world, the seed and the player's pawn and writes them to a slot.
+	// Captures the world, the seed and the player's pawn and writes them to a slot. Another farm in that slot is kept
+	// in a slot of its own first; when that fails, nothing is written.
 	bool SaveToSlot(const FString& InSlot = DefaultSlot);
 
 	// Reads a slot and applies it, moving the player's pawn to where it was saved, if that place is still there
@@ -121,6 +125,9 @@ public:
 
 	// Null when the slot is empty or holds something else. OutFile gets the slot's bytes as they are.
 	UFarmSaveGame* ReadSlot(const FString& InSlot, TArray<uint8>* OutFile = nullptr) const;
+
+	// Where another farm's file goes before a save replaces it in InSlot. The same file always gets the same slot.
+	static FString GetReplacedSlot(const FString& InSlot, TConstArrayView<uint8> InFile);
 
 	static uint32 HashTiles(TConstArrayView<FTileData> InTiles);
 
@@ -154,7 +161,10 @@ private:
 	// Logs a load, and after a migration keeps the file it came from in a slot of its own: the next autosave
 	// writes over the one it came from. InFile is that slot's bytes from before the load.
 	void FinishLoad(const UFarmSaveGame& InSave, const FString& InSlot, const TArray<uint8>& InFile,
-		const FFarmLoadReport& InReport) const;
+		const FFarmLoadReport& InReport);
+
+	// Copies what the slot holds to GetReplacedSlot, unless it is this farm. False when it could not be kept.
+	bool KeepReplacedFarm(const FString& InSlot) const;
 
 	// The default slot, read once for the whole start: the generator asks first, then the load.
 	UFarmSaveGame* ReadStartSave();
@@ -181,6 +191,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UFarmSaveGame> StartSave;
 	TArray<uint8> StartFile;
+
+	// The slots that hold this farm: the one it was loaded from and those it was saved to.
+	TSet<FString> OwnSlots;
 
 	FFarmHome KeptHome;
 	uint32 GeneratedMapHash = 0;

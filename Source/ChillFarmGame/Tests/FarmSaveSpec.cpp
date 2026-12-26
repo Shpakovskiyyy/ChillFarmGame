@@ -65,6 +65,13 @@ namespace FarmSaveSpecPrivate
 
 	// The placeholder crop: a class default object, so it resolves from its path like a real asset would.
 	const UCropType& SeedCrop() { return *GetDefault<UCropType>(); }
+
+	TArray<uint8> ReadFile(const FString& InSlot)
+	{
+		TArray<uint8> File;
+		UGameplayStatics::LoadDataFromSlot(File, InSlot, 0);
+		return File;
+	}
 }
 
 using namespace FarmSaveSpecPrivate;
@@ -271,6 +278,82 @@ void FFarmSaveSpec::Define()
 			const auto Fresh = FSaveTestFarm({ TEXT("GG") });
 			TestTrue(TEXT("Applies after the round trip"), Fresh.Save->Apply(*Loaded));
 			TestTrue(TEXT("Crop back"), Fresh.Crops->HasCrop(FIntPoint(0, 0)));
+		});
+	});
+
+	Describe("A slot that holds another farm", [this]()
+	{
+		It("keeps that farm byte for byte, once, before a new farm replaces it", [this]()
+		{
+			const FString Slot(TEXT("SpecReplacedFarm"));
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			const auto Old = FSaveTestFarm({ TEXT("GG") });
+			Old.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			TestTrue(TEXT("Old farm saved"), Old.Save->SaveToSlot(Slot));
+			const auto Before = ReadFile(Slot);
+			const auto Kept = UFarmSaveSubsystem::GetReplacedSlot(Slot, Before);
+			UGameplayStatics::DeleteGameInSlot(Kept, 0);
+
+			const auto New = FSaveTestFarm({ TEXT("GG") });
+			TestTrue(TEXT("New farm saved"), New.Save->SaveToSlot(Slot));
+			TestTrue(TEXT("The same bytes"), Before.Num() > 0 && ReadFile(Kept) == Before);
+			const auto Mine = ReadFile(Slot);
+			TestTrue(TEXT("The new farm is in the slot"), Mine.Num() > 0 && Mine != Before);
+
+			New.Play(FIntPoint(1, 0), TileFarming::MakeTill());
+			TestTrue(TEXT("The next morning saved"), New.Save->SaveToSlot(Slot));
+			TestFalse(TEXT("No copy of the farm itself"),
+				UGameplayStatics::DoesSaveGameExist(UFarmSaveSubsystem::GetReplacedSlot(Slot, Mine), 0));
+
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			UGameplayStatics::DeleteGameInSlot(Kept, 0);
+		});
+
+		It("makes no copy when the farm was loaded from the slot, and one again after a new map", [this]()
+		{
+			const FString Slot(TEXT("SpecContinuedFarm"));
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			const auto Old = FSaveTestFarm({ TEXT("GG") });
+			Old.Play(FIntPoint(0, 0), TileFarming::MakeTill());
+			TestTrue(TEXT("Saved"), Old.Save->SaveToSlot(Slot));
+			const auto Kept = UFarmSaveSubsystem::GetReplacedSlot(Slot, ReadFile(Slot));
+			UGameplayStatics::DeleteGameInSlot(Kept, 0);
+
+			const auto Now = FSaveTestFarm({ TEXT("GG") });
+			TestTrue(TEXT("Loaded"), Now.Save->LoadFromSlot(Slot));
+			Now.Play(FIntPoint(1, 0), TileFarming::MakeTill());
+			TestTrue(TEXT("Saved again"), Now.Save->SaveToSlot(Slot));
+			TestFalse(TEXT("No copy"), UGameplayStatics::DoesSaveGameExist(Kept, 0));
+
+			const auto Continued = ReadFile(Slot);
+			const auto KeptLater = UFarmSaveSubsystem::GetReplacedSlot(Slot, Continued);
+			UGameplayStatics::DeleteGameInSlot(KeptLater, 0);
+			Now.Tiles->SetGrid(MakeGrid({ TEXT("GG") }));
+			TestTrue(TEXT("Saved on the new map"), Now.Save->SaveToSlot(Slot));
+			TestTrue(TEXT("Kept"), Continued.Num() > 0 && ReadFile(KeptLater) == Continued);
+
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			UGameplayStatics::DeleteGameInSlot(KeptLater, 0);
+		});
+
+		It("keeps the farm in the slot when its load was refused", [this]()
+		{
+			const FString Slot(TEXT("SpecRefusedFarm"));
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			auto* Other = FSaveTestFarm({ TEXT("GW") }).Capture();
+			Other->WorldSeed = 42;
+			TestTrue(TEXT("Written"), UGameplayStatics::SaveGameToSlot(Other, Slot, 0));
+			const auto Before = ReadFile(Slot);
+			const auto Kept = UFarmSaveSubsystem::GetReplacedSlot(Slot, Before);
+			UGameplayStatics::DeleteGameInSlot(Kept, 0);
+
+			const auto New = FSaveTestFarm({ TEXT("GG") });
+			TestFalse(TEXT("Refused"), New.Save->LoadFromSlot(Slot));
+			TestTrue(TEXT("Saved"), New.Save->SaveToSlot(Slot));
+			TestTrue(TEXT("Kept"), Before.Num() > 0 && ReadFile(Kept) == Before);
+
+			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			UGameplayStatics::DeleteGameInSlot(Kept, 0);
 		});
 	});
 }
