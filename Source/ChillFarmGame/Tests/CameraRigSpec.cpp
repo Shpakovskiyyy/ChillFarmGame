@@ -180,6 +180,19 @@ void FCameraRigSpec::Define()
 			TestEqual(TEXT("snapped to a multiple of the step"), FMath::Fmod(FMath::Abs(Yaw), Tuning.YawStep), 0.f, 1e-3f);
 		});
 	});
+
+	Describe("Indoors", [this]()
+	{
+		It("brings only the shoulder view closer", [this]()
+		{
+			const FCameraRigTuning Tuning;
+			const auto Shoulder = PoseForDistance(Tuning.ShoulderDistance, Tuning);
+			const auto Farm = PoseForDistance(Tuning.StartDistance, Tuning);
+			TestEqual(TEXT("Shoulder, indoors"), IndoorArmLength(Shoulder, 1.f, Tuning), Tuning.IndoorShoulderDistance, 1e-2f);
+			TestEqual(TEXT("Shoulder, outside"), IndoorArmLength(Shoulder, 0.f, Tuning), Tuning.ShoulderDistance, 1e-2f);
+			TestEqual(TEXT("From above, indoors"), IndoorArmLength(Farm, 1.f, Tuning), Farm.ArmLength, 1e-2f);
+		});
+	});
 }
 
 #endif

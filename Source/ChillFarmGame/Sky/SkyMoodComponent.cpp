@@ -5,7 +5,7 @@
 #include "SkyController.h"
 #include "TileWorldSubsystem.h"
 #include "Village.h"
-#include "VillageBoxes.h"
+#include "VillageModels.h"
 #include "VillagePlan.h"
 #include "VillagerPosts.h"
 #include "WeatherSubsystem.h"
@@ -44,6 +44,10 @@ namespace SkyMoodComponentPrivate
 	constexpr double LeafStartHeight = 420.0;
 	constexpr double LeafFallSpeed = 65.0;
 	constexpr double LeafDriftPerWind = 80.0;
+
+	// How far one flies from its place.
+	constexpr double FireflyWander = 90.0;
+	constexpr double ButterflyWander = 150.0;
 
 	// Seconds a mote takes to grow and to shrink away.
 	constexpr float FadeSeconds = 0.8f;
@@ -182,6 +186,21 @@ FVector2D USkyMoodComponent::GetWind() const
 	return Wind ? Wind->GetState().GetDirection() * Wind->GetState().Speed : FVector2D::ZeroVector;
 }
 
+// Buildings, trees and rocks fill their tiles, and motes fly through walls.
+bool USkyMoodComponent::IsFreeAround(const FVector& InPlace, double InWander) const
+{
+	const auto* Tiles = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
+	for (const auto X : { -1.0, 0.0, 1.0 })
+	{
+		for (const auto Y : { -1.0, 0.0, 1.0 })
+		{
+			const auto* Tile = Tiles->FindTileAt(InPlace + FVector(X, Y, 0.0) * InWander);
+			if (Tile && Tile->HasFlag(ETileFlags::Occupied)) return false;
+		}
+	}
+	return true;
+}
+
 void USkyMoodComponent::ShowMotes(EMote InKind, int32 InWanted, const FVector& InFarmer, float InDeltaSeconds)
 {
 	using namespace SkyMoodComponentPrivate;
@@ -207,6 +226,7 @@ void USkyMoodComponent::ShowMotes(EMote InKind, int32 InWanted, const FVector& I
 		FIntPoint Tile;
 		const auto* Data = Tiles->FindTileAt(InFarmer + FVector(Around, 0.0), &Tile);
 		if (!Data || (Data->IsWater() && InKind == EMote::Butterfly)) continue;
+		if (InKind != EMote::Leaf && !IsFreeAround(InFarmer + FVector(Around, 0.0), InKind == EMote::Butterfly ? ButterflyWander : FireflyWander)) continue;
 
 		FMote Mote;
 		Mote.Place = FVector(FVector2D(InFarmer) + Around, Tiles->GetLayout().LevelToZ(TileData::GetTopLevel(*Data)));
@@ -235,7 +255,7 @@ void USkyMoodComponent::ShowMotes(EMote InKind, int32 InWanted, const FVector& I
 		{
 			case EMote::Firefly:
 			{
-				const FVector Wander(90.0 * FMath::Sin(Turn * 0.5), 90.0 * FMath::Cos(Turn * 0.37), 25.0 * FMath::Sin(Turn * 0.9));
+				const FVector Wander(FireflyWander * FMath::Sin(Turn * 0.5), FireflyWander * FMath::Cos(Turn * 0.37), 25.0 * FMath::Sin(Turn * 0.9));
 				// A dark one keeps its instance, too small to be seen.
 				const auto Size = 0.001 + FireflySize * Fade * SkyMood::GetFireflyGlow(Mote.Age, Mote.Phase);
 				Places.Emplace(FQuat::Identity, Mote.Place + Wander, FVector(Size));
@@ -250,7 +270,7 @@ void USkyMoodComponent::ShowMotes(EMote InKind, int32 InWanted, const FVector& I
 			}
 			default:
 			{
-				const FVector Wander(150.0 * FMath::Sin(Turn * 0.7), 150.0 * FMath::Sin(Turn * 0.45), 30.0 * FMath::Sin(Turn * 2.3));
+				const FVector Wander(ButterflyWander * FMath::Sin(Turn * 0.7), ButterflyWander * FMath::Sin(Turn * 0.45), 30.0 * FMath::Sin(Turn * 2.3));
 				const FRotator Heading(0.0, FMath::RadiansToDegrees(FMath::Atan2(0.45 * FMath::Cos(Turn * 0.45), 0.7 * FMath::Cos(Turn * 0.7))), 0.0);
 				const auto Flap = 60.0 * FMath::Sin(Turn * 14.0);
 				for (const auto Side : { -1.0, 1.0 })
@@ -285,11 +305,11 @@ void USkyMoodComponent::FindChimneys(const FVector& InFarmer)
 		for (const auto& Building : Plan.Buildings)
 		{
 			const auto* Ground = Tiles->GetGrid().FindTile(Building.NW);
-			const auto Boxes = Ground ? VillageBoxes::Place(Building, Tiles->GetLayout(), Ground->Height) : FVillageBuildingBoxes();
-			if (!Boxes.Chimney.IsSet()) continue;
+			const auto ChimneyTop = Ground ? VillageModels::FindSmoke(Building, Tiles->GetLayout(), Ground->Height) : TOptional<FVector>();
+			if (!ChimneyTop) continue;
 			const auto Amount = ChimneySmoke::Amount(static_cast<float>(Weather->GetTemperature()), Homes.Contains(Building.NW));
 			if (Amount <= 0.f) continue;
-			Chimneys.Add({ Boxes.Chimney->Centre + FVector(0.0, 0.0, Boxes.Chimney->HalfSize.Z), Amount });
+			Chimneys.Add({ *ChimneyTop, Amount });
 		}
 	}
 }

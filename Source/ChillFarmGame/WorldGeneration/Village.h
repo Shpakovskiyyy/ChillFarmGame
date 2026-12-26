@@ -117,6 +117,7 @@ private:
 	};
 
 private:
+	UStaticMeshComponent* AddMesh(UStaticMesh* InMesh, const FTransform& InTransform);
 	void AddBox(const FVillageBox& InBox, const FLinearColor& InColor);
 	AFarmStation* SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp);
 	void SpawnPeople();

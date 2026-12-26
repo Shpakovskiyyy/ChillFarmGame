@@ -27,6 +27,7 @@ namespace VillagePlacementSpecPrivate
 		Settings.RoadFar = 48;
 		Settings.WaterNear = 2;
 		Settings.WaterFar = 48;
+		Settings.MinLevelTiles = 0;
 		return Settings;
 	}
 
@@ -127,6 +128,49 @@ void FTileVillagesSpec::Define()
 						DX * DX + DY * DY >= Settings.MinSpacing * Settings.MinSpacing);
 				}
 			}
+		});
+
+		It("counts the level tiles a village could build on", [this]()
+		{
+			FTileGrid Grid(MakeLayout(40, 40));
+			for (int32 Y = 0; Y < 40; ++Y)
+			{
+				for (int32 X = 0; X < 40; ++X) Grid.ApplyMutation(FIntPoint(X, Y), FTileMutation().SetType(X == 20 ? ETileType::Water : ETileType::Grass));
+			}
+			FTileFarmSite Plot;
+			Plot.Min = FIntPoint(16, 16);
+			Plot.Size = 4;
+			// 29 x 29 around the first, less a water column. The second reaches 15 tiles in from the corner.
+			const TArray<FIntPoint> Centres = { FIntPoint(19, 19), FIntPoint(0, 0) };
+			const auto Free = TileVillageSites::CountLevelTiles(Grid, Centres);
+			TestEq(*this, TEXT("In the open"), Free[0], 29 * 29 - 29);
+			TestEq(*this, TEXT("In the corner"), Free[1], 15 * 15);
+			TestEq(*this, TEXT("Without the plot"), TileVillageSites::CountLevelTiles(Grid, Centres, { Plot })[0], 29 * 29 - 29 - 16);
+		});
+
+		It("prefers a place with room over a better one without, and still takes that when there is no other", [this]()
+		{
+			// Rich land in a strip four tiles wide, plain land everywhere right of the water.
+			FTileGrid Grid(MakeLayout(64, 40));
+			for (int32 Y = 0; Y < 40; ++Y)
+			{
+				for (int32 X = 0; X < 64; ++X)
+				{
+					const auto bWater = X >= 4 && X < 20;
+					Grid.ApplyMutation(FIntPoint(X, Y), FTileMutation().SetType(bWater ? ETileType::Water : ETileType::Grass).SetFertility(X < 4 ? 100 : 10));
+				}
+			}
+			auto Settings = MakeVillageScoreSettings();
+			Settings.MinVillages = 1;
+			Settings.DensitySide = 512;
+			Settings.EdgeMargin = 0;
+			Settings.MinLevelTiles = 360;
+			const auto Roomy = TileVillageSites::FindVillages(Grid, Settings);
+			if (TestEq(*this, TEXT("Villages"), Roomy.Num(), 1)) TestTrue(TEXT("Where there is room"), Roomy[0].X >= 20);
+
+			Settings.MinLevelTiles = 29 * 29 + 1;
+			const auto Cramped = TileVillageSites::FindVillages(Grid, Settings);
+			if (TestEq(*this, TEXT("Still a village"), Cramped.Num(), 1)) TestTrue(TEXT("On the best land"), Cramped[0].X < 4);
 		});
 
 		It("never places a village on water, a road or a good farm plot", [this]()

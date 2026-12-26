@@ -225,6 +225,7 @@ void FVillageRoadsSpec::Define()
 			Settings.MinSpacing = 8;
 			Settings.HomeNear = 12;
 			Settings.HomeFar = 50;
+			Settings.MinLevelTiles = 0;
 			const auto Villages = TileVillageSites::FindVillages(Grid, Settings, { Home.GetValue() }, Home);
 			if (!TestEq(*this, TEXT("Villages"), Villages.Num(), 2)) return;
 

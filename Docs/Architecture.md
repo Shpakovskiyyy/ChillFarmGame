@@ -937,7 +937,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **One rule in front of the others:** `SkyMood::Get` combines `MorningFog`, `Dew`, `LeafFall` and `WildlifeRules` with the farm's real sunset, rain, snow and frost. Fireflies wait for the dark and stay all night (`WildlifeRules`). The `Fireflies` rule ends at 23:00, and midsummer is light until nine, which would leave less than a minute of play.
 - **Fog:** the toon post process draws the ground's haze and ignores the height fog, so `USkyMoodComponent` moves `HazeStart`, `HazeEnd` and `HazeMax` on a runtime copy of the level's `MI_PP_Toon`. No asset changes.
 - **In the air:** fireflies, leaves and butterflies are instanced engine shapes around the farmer. They grow and shrink instead of fading. Fireflies use `M_MoodGlow` (unlit, `-run=MoodSetup`), because the toon bands darken any base colour at night.
-- **Chimney smoke:** houses have a chimney (`VillageBoxes`), and it smokes while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
+- **Chimney smoke:** houses with a chimney (`VillageModels::FindSmoke`) smoke while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
 - **Thunder** follows its flash by the distance of the strike (`ThunderDelay`).
 - **Left for later:** aurora and rainbow need the sky dome's material, and the farming camera looks 50 to 60 degrees down.
 - **Check:** `CFG.Mood.Force 1` shows everything at once, `CFG.Mood.Report` says what is shown.
@@ -1170,7 +1170,7 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Older farms:** the first load gives the stations their full size where they stood, and trees behind them make way. One without room there moves and gives its old tile back: in the usual row the stall moves one tile away from the bed, and the bank makes way for it. After that nothing moves again. A saved farmer who stood on what is now a station's lot continues on the nearest open tile, and so does a farmer who buys the barn while standing on its ground.
 - **Colours:** the generated textures were brighter than everything else, so `AssetTools/tools/mute_textures.py` tones them down to the palette of the handmade things (the mine's bluish stone, which moonlight turned pure blue, becomes grey) and `ue_import_muted_textures.py` imports them. `ue_import_props.py` brings the bright ones back, so run both again after it.
 - **Parts that change** are models of their own: a fence post and one rail per joined side, the lantern that glows, the flame that shows only while the fire burns, a bridge's sound and broken planks. A fruit tree is the wild apple tree at the size of its age, with engine spheres for its fruit. It is drawn as an instance, because only instances take the season's colours.
-- **Cost:** the folders are cooked by name, because only code mentions them. The animals, the villagers' houses and the walls of the mine are still simple shapes.
+- **Cost:** the folders are cooked by name, because only code mentions them. The animals and the walls of the mine are still simple shapes. The village's buildings follow in D133.
 
 ### D106. The same seed gives the same land in the editor and the packaged game
 
@@ -1183,6 +1183,25 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Rules for new passes:** use `TileNoise` and never `FMath::PerlinNoise2D`. Drawing (`TileTerrain`, `WorldFill`) may use the engine's, as it decides nothing a save depends on.
 - **Not covered:** `FMath::Sin` and the like come from the C runtime, which may round differently on another processor. The migration is there for that.
 - **Check:** run both builds with `-CFGPassHashes` and compare the `Pass hash` lines. They hold a hash of the tiles, fields and resources after every pass, so the first line that differs names the pass.
+
+### D133. The village's buildings have models
+
+- **Which:** `VillageModels::GetLook` names the `FarmModels` model of each kind: store, smithy, well, noticeboard, and the barn for the feed store. Two houses in three are farmhouses, the others lodges; the house's first tile decides, so nothing about it is saved. Engine boxes (`VillageBoxes`) stand in for a missing model.
+- **Sizes follow the doors.** At their native size the houses' doors are 1.1 m high, next to a farmer of 1.9 m. Plots are square and the model fills its plot: houses 6x6, 7x7 and 8x8 (doors 1.5 to 2 m), store 5x5, smithy and feed store 4x4, stall 2x2. The well and the noticeboard keep one tile and reach over it; the well is stretched upwards, because villagers stand on the tiles around it.
+- **Houses differ:** the houses of a village take the three sizes in turn, from one the seed picks, so on open land no two are alike. Where it is tight a house shrinks as far as it must, at the worst to 5x5.
+- **Room:** buildings stand up to 14 tiles from the well (12 before). A shop that has no room is tried a tile smaller before it is left out. A village with something missing or smaller is laid out up to 12 times, in turn widest first and every kind first; the layout with the most kinds wins, then the one with the most buildings. The noticeboard takes any tile 2 to 4 tiles from the well when its four usual ones are taken.
+- **Level ground:** village places used to be scored by road, water and soil alone, so some stood on a ledge with room for a well and a stall. `FVillageSettings::MinLevelTiles` (360 of the 841 tiles a village may use) puts such places behind all others. Only in worlds with regions: the village roads are part of the map, so older worlds would no longer match their saves.
+- **Doors and smoke:** the store's door is right of its middle, and `VillagePosts::GetDoorTile` knows it, so its keeper stands there. Smoke leaves the farmhouse's own chimney; a lodge has none.
+- **Cost:** existing worlds keep their land, but their village buildings move. What the player had there goes the way of anything under a building: fields are dropped, placed things come back to the backpack, and the farmer is put elsewhere. The menu shows the old, smaller plots until the next save.
+
+### D134. A house to walk into, as a trial
+
+- **What:** `CFG.Show.House 6` (up to 12) stands a plain house of boxes on free ground. The farmer walks in through the door; there is no loading and no separate room. `WalkInHouse` holds the rules, `AWalkInHouse` the actor. Nothing of it is saved. The villages still use the solid models of D133.
+- **Seen from above,** the roof and the walls on the camera's side make way while the farmer is inside; the low part of each wall stays. They thin out over 0.35 s with `M_HouseFade` (`-run=HouseSetup`), and their shadows with them. Only the look changes: walls still block.
+- **Over the shoulder** the room stays closed, and the camera comes closer and keeps within the walls (`CameraRigRules::IndoorArmLength`).
+- **Lamp:** one on the table, on by the same clock as the lamp posts (`APlaceableVisuals::GetLampBrightness`). It casts shadows, so its light stays in and falls out of the windows; at night the walls that made way still keep it in. It falls off gently, not as real light does: the toon material shows lamplight in two steps, and real falloff left a bright ring in a dark room.
+- **Butterflies and fireflies** start only where nothing stands within their reach, so they no longer fly through walls. This goes for every building.
+- **Ground:** its tiles count as occupied while it stands, so no grass or flowers grow through the floor.
 
 ## 5. What I deliberately did not change
 

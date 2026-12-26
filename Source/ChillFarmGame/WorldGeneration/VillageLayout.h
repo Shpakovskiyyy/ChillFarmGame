@@ -47,19 +47,33 @@ namespace VillageLayout
 	// The footprint sizes, in tiles, in one place so a kind's size is never written twice.
 	inline constexpr int32 WellSide = 1;
 	inline constexpr int32 NoticeboardSide = 1;
-	inline constexpr int32 StoreSide = 3;
+	// Wide enough for the models' doors to fit the farmer (see VillageModels).
+	inline constexpr int32 GeneralStoreSide = 5;
+	inline constexpr int32 SmithySide = 4;
 	inline constexpr int32 SeedStallSide = 2;
-	inline constexpr int32 HouseSide = 3;
+	inline constexpr int32 FeedStoreSide = 4;
 
-	// The noticeboard stands NoticeboardOffset tiles from the village centre tile, at the first
-	// offset of NoticeboardOffsetOrder whose tile is ground and leaves a tile from the placed
-	// buildings. It faces the well; with none of the offsets free there is no noticeboard.
+	// Every village mixes these sizes. A house shrinks as far as it must, at the worst to TightHouseSide.
+	inline constexpr int32 TightHouseSide = 5;
+	inline constexpr int32 MinHouseSide = 6;
+	inline constexpr int32 MaxHouseSide = 8;
+
+	// Where there is no room for a shop this wide, one a tile smaller is tried. Better than none.
+	inline constexpr int32 MinShrinkSide = 4;
+
+	// How often a layout is tried before the best one is taken. A village with enough room needs one.
+	inline constexpr int32 PlacementTries = 12;
+
+	// The noticeboard stands NoticeboardOffset tiles from the village centre tile: east, west, south or
+	// north, else anywhere on the ring there, else on the next one, up to MaxNoticeboardOffset. It takes
+	// the first tile that is ground and leaves a tile from the well, and faces the well.
 	inline constexpr int32 NoticeboardOffset = 2;
+	inline constexpr int32 MaxNoticeboardOffset = 4;
 
 	// Every tile of a randomly placed building is at Chebyshev distance MinPlacementDistance to
 	// MaxPlacementDistance tiles from the well tile.
 	inline constexpr int32 MinPlacementDistance = 3;
-	inline constexpr int32 MaxPlacementDistance = 12;
+	inline constexpr int32 MaxPlacementDistance = 14;
 
 	// Houses per layout; the seed decides which.
 	inline constexpr int32 MinHouses = 2;
@@ -71,8 +85,11 @@ namespace VillageLayout
 	// The kinds in placement order: the enum order, the order Build returns them in.
 	CHILLFARMGAME_API TArray<EVillageBuildingKind> KindOrder();
 
-	// The footprint of a kind as (X, Y) tile counts.
+	// The full footprint of a kind as (X, Y) tile counts. For a house, the largest one.
 	CHILLFARMGAME_API FIntPoint SizeOf(EVillageBuildingKind InKind);
+
+	// IsBuildable whatever stands there: the ground itself would carry a building.
+	CHILLFARMGAME_API bool IsBuildableGround(const FTileData& InTile, uint8 InHeight);
 
 	// Buildable ground: inside the map, its type is buildable, it is flat, it is at the centre
 	// tile's height and it carries no Occupied flag.
