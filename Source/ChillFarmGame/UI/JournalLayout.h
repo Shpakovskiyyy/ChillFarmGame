@@ -17,6 +17,11 @@ namespace JournalLayout
 	inline constexpr int32 SlotRows = 4;
 	inline constexpr int32 SlotsShown = SlotColumns * SlotRows;
 
+	// The neighbours on the village page.
+	inline constexpr int32 FriendRows = 6;
+	inline constexpr float FriendTop = 340.f;
+	inline constexpr float FriendStep = 96.f;
+
 	inline const FBox2f MapArea(FVector2f(100.f, 212.f), FVector2f(1436.f, 856.f));
 
 	// How large the drawing is on a screen, and where its corner goes, so the notebook is centred and fills most of it.
@@ -40,6 +45,9 @@ namespace JournalLayout
 
 	// The first row to show after scrolling, so that no more than the last row can be scrolled to.
 	CHILLFARMGAME_API int32 ClampRow(int32 InRow, int32 InItems);
+
+	// The first neighbour to show after scrolling, in the same way.
+	CHILLFARMGAME_API int32 ClampFriend(int32 InFriend, int32 InFriends);
 
 	// The item a step across (X) or down (Y) from another. Stays in its row and within the items; a step down into a
 	// shorter last row goes to its end.

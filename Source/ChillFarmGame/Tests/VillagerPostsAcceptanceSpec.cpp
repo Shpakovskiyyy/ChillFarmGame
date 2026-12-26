@@ -154,7 +154,7 @@ void FVillagerPostsAcceptanceSpec::Define()
 		const auto Plan = MakePostsVillage(Grid);
 
 		const auto Posts = VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsWorkHour, false);
-		TestEq(*this, TEXT("posts count"), Posts.Num(), static_cast<int32>(VillagePosts::VillagerCount));
+		TestEq(*this, TEXT("posts count"), Posts.Num(), static_cast<int32>(VillageSchedule::VillagerCount));
 		CheckPosts(*this, TEXT("Keeper"), Posts[Keeper], false, FIntPoint(19, 11));
 		CheckPosts(*this, TEXT("SeedSeller"), Posts[SeedSeller], false, FIntPoint(11, 19));
 		CheckPosts(*this, TEXT("Blacksmith"), Posts[Blacksmith], false, FIntPoint(11, 11));
@@ -274,7 +274,7 @@ void FVillagerPostsAcceptanceSpec::Define()
 		// Everybody finds a tile of their own around the well.
 		TSet<FIntPoint> Tiles;
 		for (const auto& Post : VillagePosts::GetPosts(Plan, Grid, PostsOpenDay, PostsLunchHour, false)) if (!Post.bIndoors) Tiles.Add(Post.Tile);
-		TestEq(*this, TEXT("On the square"), Tiles.Num(), static_cast<int32>(VillagePosts::VillagerCount));
+		TestEq(*this, TEXT("On the square"), Tiles.Num(), static_cast<int32>(VillageSchedule::VillagerCount));
 
 		auto& Store = Plan.Buildings.AddDefaulted_GetRef();
 		Store.Kind = EVillageBuildingKind::FeedStore;

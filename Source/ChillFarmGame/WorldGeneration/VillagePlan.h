@@ -23,6 +23,8 @@ struct CHILLFARMGAME_API FVillagePlan
 
 	// Where the old tree on the green stands, FIntPoint::NoneValue without one.
 	FIntPoint Tree = FIntPoint::NoneValue;
+
+	bool IsTown() const { return !OpenGround.IsEmpty(); }
 };
 
 struct CHILLFARMGAME_API FVillagePlanResult

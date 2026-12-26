@@ -91,6 +91,33 @@ void FVillagerTalkSpec::Define()
 		});
 	});
 
+	It("The people of a town are those of a village and more", [this]()
+	{
+		constexpr int32 Villagers = VillageSchedule::VillagerCount;
+		for (int32 Seed = 0; Seed < 100; ++Seed)
+		{
+			const auto Village = VillagePeople::Make(Seed);
+			const auto Town = VillagePeople::Make(Seed, VillageSchedule::TownsfolkCount);
+			if (!TestEq(*this, TEXT("Everyone"), Town.People.Num(), VillageSchedule::TownsfolkCount)) return;
+
+			TSet<FString> Names;
+			for (const auto& Person : Town.People) Names.Add(Person.Name.ToString());
+			TestEq(*this, TEXT("Names of their own"), Names.Num(), Town.People.Num());
+			for (int32 One = 0; One < Villagers; ++One)
+			{
+				const auto& Before = Village.People[One];
+				const auto& Now = Town.People[One];
+				TestTrue(TEXT("The same person"), Before.Name.EqualTo(Now.Name) && Before.Age == Now.Age && Before.Traits[0] == Now.Traits[0]
+					&& Before.Traits[1] == Now.Traits[1] && Before.Past == Now.Past && Before.Want == Now.Want && Before.Secret == Now.Secret);
+				for (int32 Other = 0; Other < Villagers; ++Other) if (Other != One) TestTrue(TEXT("The same ties"), Village.GetTie(One, Other) == Town.GetTie(One, Other));
+			}
+			for (int32 One = 0; One < Town.People.Num(); ++One)
+			{
+				for (int32 Other = 0; Other < One; ++Other) TestTrue(TEXT("The same from both sides"), Town.GetTie(One, Other) == Town.GetTie(Other, One));
+			}
+		}
+	});
+
 	Describe("A line", [this]()
 	{
 		It("about the moment comes before one about anything", [this]()

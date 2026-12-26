@@ -33,7 +33,6 @@
 
 namespace JournalPagesPrivate
 {
-	constexpr int32 Villagers = VillageSchedule::VillagerCount;
 	constexpr float GramsPerKilogram = 1000.f;
 
 	FString Weigh(float InKilograms)
@@ -83,11 +82,11 @@ namespace JournalPagesPrivate
 	}
 
 	// The next birthday in the village, today's included.
-	FJournalNote MakeBirthday(int32 InDay)
+	FJournalNote MakeBirthday(int32 InDay, int32 InResidents)
 	{
 		for (int32 Ahead = 0; Ahead < FarmCalendar::DaysPerYear; ++Ahead)
 		{
-			for (int32 Villager = 0; Villager < Villagers; ++Villager)
+			for (int32 Villager = 0; Villager < InResidents; ++Villager)
 			{
 				if (!Birthdays::IsBirthday(Villager, InDay + Ahead)) continue;
 				return { JournalIcons::Birthday, FText::Format(LOCTEXT("Birthday", "Birthday: {0}"), VillageLife::GetVillagerName(Villager)),
@@ -147,7 +146,7 @@ namespace JournalPages
 		return Page;
 	}
 
-	FJournalCalendar MakeCalendar(int32 InDay, float InTimeOfDay01, const FCalendarWeather* InWeather)
+	FJournalCalendar MakeCalendar(int32 InDay, float InTimeOfDay01, const FCalendarWeather* InWeather, int32 InResidents)
 	{
 		const int32 Day = FMath::Max(InDay, 1);
 		const int32 Today = FarmCalendar::GetDayOfSeason(Day);
@@ -162,7 +161,7 @@ namespace JournalPages
 			Cell.bToday = Each == Day;
 			Cell.bPast = Each < Day;
 			Cell.bFestival = !Festivals::GetName(Each).IsEmpty();
-			for (int32 Villager = 0; Villager < Villagers; ++Villager) Cell.bBirthday |= Birthdays::IsBirthday(Villager, Each);
+			for (int32 Villager = 0; Villager < InResidents; ++Villager) Cell.bBirthday |= Birthdays::IsBirthday(Villager, Each);
 		}
 
 		if (InWeather)
@@ -180,15 +179,15 @@ namespace JournalPages
 
 		const int32 UntilFestival = Festivals::GetDaysUntilNext(Day);
 		Page.Notes.Add({ JournalIcons::Festival, FText::FromString(Festivals::GetName(Day + UntilFestival)), DescribeComing(Day, UntilFestival) });
-		Page.Notes.Add(MakeBirthday(Day));
+		Page.Notes.Add(MakeBirthday(Day, InResidents));
 		return Page;
 	}
 
 	FJournalVillage MakeVillage(const FVillageLife& InLife, int32 InSeed, int32 InDay)
 	{
-		const auto Folk = VillageStories::GetPeople(InSeed, InLife.Stories);
+		const auto Folk = VillageStories::GetPeople(InSeed, InLife.Stories, InLife.Residents);
 		FJournalVillage Page;
-		for (int32 Villager = 0; Villager < Villagers; ++Villager)
+		for (int32 Villager = 0; Villager < Folk.People.Num(); ++Villager)
 		{
 			// 0 until the first talk.
 			const int32 LastTalk = InLife.GetFriend(Villager).LastTalkDay;

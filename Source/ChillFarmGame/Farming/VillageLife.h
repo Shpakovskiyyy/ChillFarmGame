@@ -8,6 +8,7 @@
 #include "VillageFriends.h"
 #include "VillageHappenings.h"
 #include "VillageMemory.h"
+#include "VillageSchedule.h"
 #include "VillageStories.h"
 #include "VillagerTalk.h"
 
@@ -47,7 +48,7 @@ struct FVillageCollected
 
 // What the farmer has done in the village they live near: friendships, orders filled, money given. Saved as it is.
 //
-// Only that village's people can be befriended, numbered as in VillageSchedule.
+// Only that village's people can be befriended, numbered as in VillageJobs.
 // Everything else about the village follows from the seed and the day (VillageLife).
 USTRUCT()
 struct CHILLFARMGAME_API FVillageLife
@@ -97,6 +98,9 @@ struct CHILLFARMGAME_API FVillageLife
 	// The collections that are complete, one bit per season.
 	UPROPERTY()
 	int32 CollectionsDone = 0;
+
+	// How many people live there. Not saved: it follows from the map (UVillageLifeSubsystem::SetResidents).
+	int32 Residents = VillageSchedule::VillagerCount;
 
 	FFriendState GetFriend(int32 InVillager) const;
 	int32 GetHearts(int32 InVillager) const;
@@ -159,6 +163,6 @@ namespace VillageLife
 	// How many of the ticket's four numbers were drawn on this festival. The same after a reload.
 	CHILLFARMGAME_API int32 GetMatches(int32 InSeed, int32 InDay);
 
-	// Letters and other news from the village for the morning.
-	CHILLFARMGAME_API TArray<FText> GetNews(int32 InDay);
+	// Letters and other news from the village for the morning. InResidents is how many live there.
+	CHILLFARMGAME_API TArray<FText> GetNews(int32 InDay, int32 InResidents = VillageSchedule::VillagerCount);
 }

@@ -28,9 +28,9 @@ namespace VillageStories
 {
 	using namespace VillageStoriesPrivate;
 
-	FVillageCast GetPeople(int32 InSeed, TConstArrayView<FVillageStoryRecord> InRecords)
+	FVillageCast GetPeople(int32 InSeed, TConstArrayView<FVillageStoryRecord> InRecords, int32 InCount)
 	{
-		auto Folk = VillagePeople::Make(InSeed);
+		auto Folk = VillagePeople::Make(InSeed, InCount);
 		for (const auto& Record : InRecords)
 		{
 			const auto* Story = Record.bDone ? FindStory(Record.Story) : nullptr;

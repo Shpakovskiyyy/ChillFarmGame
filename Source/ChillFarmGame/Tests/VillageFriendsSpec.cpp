@@ -7,13 +7,14 @@
 
 #include "TileTestUtils.h"
 #include "VillageFriends.h"
+#include "VillageSchedule.h"
 
 using namespace TileTestUtils;
 
 namespace VFSpecPrivate
 {
-	inline constexpr int32 VFSpecVillagerCount = 6;
-	inline constexpr int32 VFSpecOutOfRange = 6;
+	inline constexpr int32 VFSpecVillagerCount = VillageSchedule::TownsfolkCount;
+	inline constexpr int32 VFSpecOutOfRange = VillageSchedule::TownsfolkCount;
 	inline constexpr int32 VFSpecNegative = -1;
 
 	inline constexpr int32 VFSpecTalkDay = 5;
@@ -51,7 +52,7 @@ namespace VFSpecPrivate
 		return State;
 	}
 
-	TArray<FFriendState> SixZeroStates()
+	TArray<FFriendState> ZeroStates()
 	{
 		TArray<FFriendState> States;
 		States.SetNumZeroed(VFSpecVillagerCount);
@@ -101,7 +102,7 @@ void FVillageFriendsSpec::Define()
 		It("clamps points to 0..500", [this]()
 		{
 			auto Friends = FVillageFriends();
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[0] = StateWith(VFSpecTwoBelowOneHeart, 0);
 			States[1] = StateWith(VFSpecFullPoints, 0);
 			Friends.SetStates(States);
@@ -131,7 +132,7 @@ void FVillageFriendsSpec::Define()
 		It("does not drift a villager that was never contacted", [this]()
 		{
 			auto Friends = FVillageFriends();
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[0] = StateWith(VFSpecDriftStartPoints, 0);
 			Friends.SetStates(States);
 
@@ -142,7 +143,7 @@ void FVillageFriendsSpec::Define()
 		It("drifts an ignored villager down to its current heart, never below", [this]()
 		{
 			auto Friends = FVillageFriends();
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[0] = StateWith(VFSpecDriftStartPoints, VFSpecContactDay);
 			States[1] = StateWith(VFSpecFullPoints, VFSpecContactDay);
 			Friends.SetStates(States);
@@ -159,7 +160,7 @@ void FVillageFriendsSpec::Define()
 		It("keeps the heart floor: 51 points drop to 50, not 49", [this]()
 		{
 			auto Friends = FVillageFriends();
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[0] = StateWith(VFSpecOneHeartPoints + 1, VFSpecContactDay);
 			Friends.SetStates(States);
 
@@ -171,7 +172,7 @@ void FVillageFriendsSpec::Define()
 		It("totals the hearts across the six villagers", [this]()
 		{
 			auto Friends = FVillageFriends();
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[0] = StateWith(VFSpecBelowHeartPoints, 0);
 			States[1] = StateWith(VFSpecOneHeartPoints, 0);
 			States[2] = StateWith(VFSpecAlmostFullPoints, 0);
@@ -186,7 +187,7 @@ void FVillageFriendsSpec::Define()
 			auto Friends = FVillageFriends();
 			TestEq(*this, TEXT("Empty favourite"), Friends.Favourite(), -1);
 
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[4] = StateWith(30, 0);
 			Friends.SetStates(States);
 			TestEq(*this, TEXT("Only friend"), Friends.Favourite(), 4);
@@ -212,7 +213,7 @@ void FVillageFriendsSpec::Define()
 			TestEq(*this, TEXT("Missing villager defaults"), Friends.GetState(VFSpecVillagerCount - 1).Points, 0);
 			TestEq(*this, TEXT("Total hearts of the short set"), Friends.TotalHearts(), 1);
 
-			TArray<FFriendState> Long = SixZeroStates();
+			TArray<FFriendState> Long = ZeroStates();
 			Long[0] = StateWith(VFSpecFullPoints, 0);
 			Long.Add(StateWith(VFSpecFullPoints, 0));
 			Long.Add(StateWith(VFSpecFullPoints, 0));
@@ -223,7 +224,7 @@ void FVillageFriendsSpec::Define()
 		It("saves and loads: a new object holds the same state, and an empty save resets", [this]()
 		{
 			auto Played = FVillageFriends();
-			auto States = SixZeroStates();
+			auto States = ZeroStates();
 			States[2] = StateWith(VFSpecDriftStartPoints, 5);
 			Played.SetStates(States);
 			Played.Talk(0, VFSpecTalkDay);

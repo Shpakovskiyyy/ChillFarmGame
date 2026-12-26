@@ -6,6 +6,8 @@
 #include "TileMutationHistory/ETileMutationSource.h"
 #include "TileWorldSubsystem.h"
 #include "VillageGround.h"
+#include "VillageLifeSubsystem.h"
+#include "VillagerPosts.h"
 #include "Engine/World.h"
 #include "UObject/UObjectIterator.h"
 
@@ -102,6 +104,9 @@ void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntP
 	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles, InReserved, InTown);
 	Villages = MoveTemp(Result.Villages);
 	IndexPlan();
+	// The first one is where the farmer knows the people.
+	auto* Life = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	if (Life && !Villages.IsEmpty()) Life->SetResidents(VillagePosts::GetVillagerCount(Villages[0]));
 	for (int32 Index = 0; Index < Villages.Num(); ++Index)
 	{
 		FString Buildings;

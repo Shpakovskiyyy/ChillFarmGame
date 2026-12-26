@@ -8,21 +8,27 @@
 #include "CropType.h"
 #include "FarmCalendar.h"
 #include "FarmModels.h"
+#include "FarmerTestWorld.h"
 #include "ResourceSubsystem.h"
 #include "ResourceType.h"
 #include "TileReachability.h"
 #include "TileTestUtils.h"
 #include "TileWorldSubsystem.h"
 #include "TownLayout.h"
+#include "Village.h"
 #include "VillageBoxes.h"
+#include "VillageDays.h"
 #include "VillageGardens.h"
+#include "VillageLayout.h"
 #include "VillageModels.h"
+#include "VillagePeople.h"
 #include "VillagePlan.h"
 #include "VillageSchedule.h"
 #include "VillageSubsystem.h"
 #include "VillageWalk.h"
 #include "VillagerPosts.h"
 
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
 using namespace TileTestUtils;
@@ -233,7 +239,7 @@ void FTownVillageSpec::Define()
 					const auto Work = VillagePosts::GetPosts(Village, Grid, OpenDay, 10.f, false, VillageSchedule::GetShopHours());
 					const auto Lunch = VillagePosts::GetPosts(Village, Grid, OpenDay, 12.5f, false, VillageSchedule::GetShopHours());
 					const int32 Square = Grid.GetTile(Village.Centre).Height;
-					for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
+					for (int32 Villager = 0; Villager < VillagePosts::GetVillagerCount(Village); ++Villager)
 					{
 						const auto Who = FString::Printf(TEXT("%s, villager %d"), *Where, Villager);
 						if (Villager < VillageSchedule::ShopkeeperCount) TestFalse(Who + TEXT(" is at work"), Work[Villager].bIndoors);
@@ -245,6 +251,89 @@ void FTownVillageSpec::Define()
 				}
 			}
 			TestTrue(TEXT("Some work on another level than the square"), OtherLevels > 0);
+		});
+
+		It("are many, and nobody takes another's place all day", [this]()
+		{
+			const auto Shop = VillageSchedule::GetShopHours();
+			int32 Visits = 0;
+			int32 Before = 0;
+			for (const auto bTerraces : { false, true })
+			{
+				for (int32 Seed = 1; Seed <= Seeds; ++Seed)
+				{
+					auto Grid = MakeLand(bTerraces);
+					const auto Village = VillagePlan::FromTown(MakeTown(Grid, Seed));
+					Occupy(Grid, Village);
+					if (!TestEq(*this, TEXT("People"), VillagePosts::GetVillagerCount(Village), VillageSchedule::TownsfolkCount)) return;
+
+					const auto Spots = VillagePosts::FindSpots(Village, Grid);
+					const auto Folk = VillagePeople::Make(Seed, VillageSchedule::TownsfolkCount);
+					constexpr int32 DaysToTry = 10;
+					for (int32 Day = 1; Day <= DaysToTry; ++Day)
+					{
+						const auto Plan = VillageDays::Make(Folk, Seed, Day);
+						for (auto Hour = 6.f; Hour < 24.f; Hour += 0.5f)
+						{
+							TMap<FIntPoint, int32> Taken;
+							for (int32 Villager = 0; Villager < Folk.People.Num(); ++Villager)
+							{
+								const auto Post = VillagePosts::GetPlannedPost(Villager, Village, Grid, Plan, Spots, Hour, false, Shop);
+								const auto What = FString::Printf(TEXT("%s, seed %d, day %d, hour %.1f, villager %d"), bTerraces ? TEXT("terraces") : TEXT("flat"), Seed, Day, Hour, Villager);
+								const auto* Outing = Plan.Find(Villager, Hour);
+								if (Outing && Outing->Activity == EVillageActivity::Visit)
+								{
+									++Visits;
+									const auto Host = VillagePosts::GetPlannedPost(Outing->With, Village, Grid, Plan, Spots, Hour, false, Shop);
+									const auto Apart = Post.Tile - Host.Tile;
+									constexpr int32 Near = 5;
+									Before += !Post.bIndoors && !Host.bIndoors && FMath::Max(FMath::Abs(Apart.X), FMath::Abs(Apart.Y)) <= Near ? 1 : 0;
+								}
+								if (Post.bIndoors) continue;
+
+								if (const auto* Other = Taken.Find(Post.Tile))
+								{
+									AddError(FString::Printf(TEXT("%s: on the tile of villager %d, %s"), *What, *Other, *Post.Tile.ToString()));
+									return;
+								}
+								Taken.Add(Post.Tile, Villager);
+								if (!TestTrue(What + TEXT(": dry and free"), VillageWalk::IsFree(Grid, Post.Tile))) return;
+							}
+						}
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("%d of %d visits are at the shop"), Before, Visits));
+			TestTrue(TEXT("Most visits are at the shop"), Visits > 0 && Before * 10 >= Visits * 9);
+		});
+
+		It("all come with the village itself", [this]()
+		{
+			for (const auto bTown : { false, true })
+			{
+				const FFarmerTestWorld Test;
+				auto Grid = MakeLand(false);
+				auto Plan = VillagePlan::FromTown(MakeTown(Grid, 1));
+				if (!bTown)
+				{
+					Plan = {};
+					Plan.Centre = TownMiddle;
+					Plan.Buildings = VillageLayout::Build(Grid, Plan.Centre, 1);
+				}
+				Occupy(Grid, Plan);
+				Test.World->GetSubsystem<UTileWorldSubsystem>()->SetGrid(MoveTemp(Grid));
+				auto* Village = Test.World->SpawnActor<AVillage>();
+				if (!TestNotNull(TEXT("Village"), Village)) return;
+				Village->Build(Plan, true);
+
+				const int32 Count = bTown ? VillageSchedule::TownsfolkCount : VillageSchedule::VillagerCount;
+				TestEq(*this, TEXT("People"), Village->GetVillagerCount(), Count);
+				TestEq(*this, TEXT("Posts"), Village->GetPosts().Num(), Count);
+				TArray<USkeletalMeshComponent*> Figures;
+				Village->GetComponents(Figures);
+				TestEq(*this, TEXT("Figures"), Figures.Num(), Count);
+				for (const auto* Figure : Figures) TestTrue(TEXT("With a body and an idle pose"), Figure->GetSkeletalMeshAsset() && Figure->AnimationData.AnimToPlay);
+			}
 		});
 
 		It("find a way between any two doors", [this]()

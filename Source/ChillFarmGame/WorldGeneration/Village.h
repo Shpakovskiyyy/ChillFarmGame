@@ -157,6 +157,9 @@ private:
 	void AddTree();
 	AFarmStation* SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp);
 	void SpawnPeople();
+	// The figures of the people a town has more than a village.
+	void AddVillagers(int32 InCount);
+	void SetUpVillager(USkeletalMeshComponent& InMesh, UAnimSequence* InIdle);
 	// Looks at the clock and the weather, and sends villagers on their way. InSeconds have passed since the last look.
 	void UpdateVillagers(float InSeconds);
 	// Where a villager should be, or be heading.
@@ -182,7 +185,8 @@ private:
 	FVillagerPost GetPlannedPost(int32 InVillager, float InHour, bool bInRaining) const;
 
 	const FVillageTalk* FindTalk(int32 InVillager) const;
-	// Whom a villager is turned to: the other one of a chat, or the friend they spend their free time with.
+	// Whom a villager is turned to: the other one of a chat, the friend they spend their free time with or the one whose
+	// shop they are in.
 	int32 GetCompanion(int32 InVillager) const;
 	void AdvanceTalks(float InSeconds);
 	// Looks for two who can chat, and for somebody who can call out to the farmer.

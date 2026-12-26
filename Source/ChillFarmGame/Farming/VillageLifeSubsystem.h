@@ -30,7 +30,10 @@ public:
 	FVillageLife& Change() { return Life; }
 
 	// From a save game.
-	void Restore(const FVillageLife& InLife) { Life = InLife; }
+	void Restore(const FVillageLife& InLife);
+
+	// How many people live in the village near the farm, once the map is known (VillagePosts::GetVillagerCount).
+	void SetResidents(int32 InCount) { Life.Residents = InCount; }
 
 	// The offers of the happening that is running (UVillageStage), and which one the farmer took. Not saved, like the
 	// happening itself.

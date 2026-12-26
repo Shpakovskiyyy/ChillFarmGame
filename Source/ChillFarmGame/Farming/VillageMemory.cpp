@@ -22,9 +22,11 @@ namespace VillageMemoryPrivate
 		Ways.SetNum(InCast.People.Num());
 		Ways[InSource].Days = 0;
 
-		// Each round lets the news go one villager further.
-		for (int32 Round = 1; Round < Ways.Num(); ++Round)
+		// Each round lets the news go one villager further, until nobody hears it any sooner.
+		auto bSooner = true;
+		while (bSooner)
 		{
+			bSooner = false;
 			for (int32 Teller = 0; Teller < Ways.Num(); ++Teller)
 			{
 				if (Ways[Teller].Days == MAX_int32) continue;
@@ -32,7 +34,9 @@ namespace VillageMemoryPrivate
 				{
 					if (Listener == Teller) continue;
 					const int32 Days = Ways[Teller].Days + VillageMemory::GetDelay(InCast, Teller, Listener);
-					if (Days < Ways[Listener].Days) Ways[Listener] = { Days, Teller };
+					if (Days >= Ways[Listener].Days) continue;
+					Ways[Listener] = { Days, Teller };
+					bSooner = true;
 				}
 			}
 		}

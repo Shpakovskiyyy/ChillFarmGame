@@ -59,6 +59,7 @@
 #include "FishType.h"
 #include "HenhouseStation.h"
 #include "VillageLife.h"
+#include "VillageLifeSubsystem.h"
 #include "Village.h"
 #include "VillageStation.h"
 #include "ItemRules.h"
@@ -188,7 +189,8 @@ void AChillFarmGamePlayerController::HandleDayStarted(int32 InDay)
 		if (const int32 Wool = Animals->GetYard().GetWool(); Wool > 0) Lines.Add(FText::Format(LOCTEXT("WoolReady", "Wool to shear: {0}"), FText::AsNumber(Wool)));
 		if (Night.Hungry > 0) Lines.Add(FText::Format(LOCTEXT("HungryAnimals", "Hungry animals: {0}. Buy feed"), FText::AsNumber(Night.Hungry)));
 	}
-	Lines.Append(VillageLife::GetNews(InDay));
+	const auto* VillageWorld = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	Lines.Append(VillageLife::GetNews(InDay, VillageWorld ? VillageWorld->GetLife().Residents : VillageSchedule::VillagerCount));
 	if (Farmer->GetEnergy() < Farmer->GetMaxEnergy())
 	{
 		Lines.Add(FText::Format(LOCTEXT("ShortNight", "A short night: energy {0}"), FText::AsNumber(FMath::FloorToInt32(Farmer->GetEnergy()))));

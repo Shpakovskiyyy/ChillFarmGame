@@ -1,7 +1,5 @@
 #include "VillagePeople.h"
 
-#include "VillageSchedule.h"
-
 #include "Math/RandomStream.h"
 
 #define LOCTEXT_NAMESPACE "VillagePeople"
@@ -15,7 +13,7 @@ namespace VillagePeoplePrivate
 		TEXT("Linden"), TEXT("Ellis"), TEXT("Hollis"), TEXT("Perrin"), TEXT("Merle"), TEXT("Sage"), TEXT("Tully"), TEXT("Arden"),
 		TEXT("Jory"), TEXT("Lark"), TEXT("Reed"), TEXT("Ash"), TEXT("Bryn"), TEXT("Emery"), TEXT("Kit"), TEXT("Tansy"),
 	};
-	static_assert(UE_ARRAY_COUNT(Names) >= VillageSchedule::VillagerCount);
+	static_assert(UE_ARRAY_COUNT(Names) >= VillageSchedule::TownsfolkCount);
 
 	// Every part of a person has numbers of its own, so a new part changes none of the others.
 	enum class EPart : int32
@@ -27,6 +25,7 @@ namespace VillagePeoplePrivate
 		Past,
 		Want,
 		Secret,
+		NewcomerTies,
 	};
 
 	FRandomStream MakePartStream(int32 InSeed, EPart InPart, int32 InVillager = 0)
@@ -69,6 +68,33 @@ namespace VillagePeoplePrivate
 		return Low * (2 * InCount - Low - 1) / 2 + High - Low - 1;
 	}
 
+	// What the people a town adds are to everyone else. In a crowd most are only neighbours.
+	EVillagerTie DrawTie(const FRandomStream& InStream)
+	{
+		constexpr float FriendChance = 0.08f;
+		constexpr float CousinChance = 0.05f;
+		constexpr float RivalChance = 0.04f;
+		const auto Draw = InStream.FRand();
+		if (Draw < FriendChance) return EVillagerTie::OldFriends;
+		if (Draw < FriendChance + CousinChance) return EVillagerTie::Cousins;
+		return Draw < FriendChance + CousinChance + RivalChance ? EVillagerTie::Rivals : EVillagerTie::Neighbours;
+	}
+
+	// The ties of a village, by pair.
+	TArray<EVillagerTie> MakeVillageTies(int32 InSeed)
+	{
+		// Stories need people who like each other and people who do not. The rest is chance, and half of it
+		// neighbours: in a village where everybody is a rival or a cousin, neither means much.
+		constexpr int32 Count = VillageSchedule::VillagerCount;
+		constexpr int32 PairCount = Count * (Count - 1) / 2;
+		auto Stream = MakePartStream(InSeed, EPart::Ties);
+		TArray<EVillagerTie> Ties = { EVillagerTie::Rivals, EVillagerTie::OldFriends };
+		constexpr int32 LastTie = static_cast<int32>(EVillagerTie::Neighbours);
+		while (Ties.Num() < PairCount) Ties.Add(static_cast<EVillagerTie>(FMath::Min(Stream.RandHelper(LastTie * 2), LastTie)));
+		Shuffle(Ties, Stream);
+		return Ties;
+	}
+
 	FText GetTraitName(EVillagerTrait InTrait)
 	{
 		switch (InTrait)
@@ -99,10 +125,10 @@ void FVillageCast::SetTie(int32 InVillager, int32 InOther, EVillagerTie InTie)
 
 namespace VillagePeople
 {
-	FVillageCast Make(int32 InSeed)
+	FVillageCast Make(int32 InSeed, int32 InCount)
 	{
 		using namespace VillagePeoplePrivate;
-		constexpr int32 Count = VillageSchedule::VillagerCount;
+		const int32 Count = FMath::Clamp(InCount, VillageSchedule::VillagerCount, VillageSchedule::TownsfolkCount);
 		FVillageCast Folk;
 
 		TArray<const TCHAR*> Pool(Names, UE_ARRAY_COUNT(Names));
@@ -126,15 +152,17 @@ namespace VillagePeople
 			Person.Traits[1] = AreOpposites(Traits[0], Traits[1]) ? Traits[2] : Traits[1];
 		}
 
-		// Stories need people who like each other and people who do not. The rest is chance, and half of it
-		// neighbours: in a village where everybody is a rival or a cousin, neither means much.
-		constexpr int32 PairCount = Count * (Count - 1) / 2;
-		auto TieStream = MakePartStream(InSeed, EPart::Ties);
-		Folk.Ties = { EVillagerTie::Rivals, EVillagerTie::OldFriends };
-		constexpr int32 LastTie = static_cast<int32>(EVillagerTie::Neighbours);
-		while (Folk.Ties.Num() < PairCount) Folk.Ties.Add(static_cast<EVillagerTie>(FMath::Min(TieStream.RandHelper(LastTie * 2), LastTie)));
-		Folk.Ties.SetNum(PairCount);
-		Shuffle(Folk.Ties, TieStream);
+		constexpr int32 Villagers = VillageSchedule::VillagerCount;
+		const auto VillageTies = MakeVillageTies(InSeed);
+		const auto NewcomerStream = MakePartStream(InSeed, EPart::NewcomerTies);
+		Folk.Ties.Init(EVillagerTie::Neighbours, Count * (Count - 1) / 2);
+		for (int32 Other = 1; Other < Count; ++Other)
+		{
+			for (int32 One = 0; One < Other; ++One)
+			{
+				Folk.SetTie(One, Other, Other < Villagers ? VillageTies[GetPairIndex(One, Other, Villagers)] : DrawTie(NewcomerStream));
+			}
+		}
 		return Folk;
 	}
 

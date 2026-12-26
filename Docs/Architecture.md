@@ -1404,6 +1404,17 @@ Measured 2026-12-25 with the models of D124, on a quiet PC, in an editor `-game`
 - **No room, or no regions:** the old village near the farm, as before.
 - **Saves:** `UVillageSubsystem::IsBuiltOn` counts fences and gardens like buildings, so nothing of an older farm comes back on one. The map version goes up.
 
+### D137. Twenty-four people live in the town
+
+- **Who:** `VillageSchedule::TownsfolkCount` people in a town, `VillagerCount` (six) in a village. `VillagePosts::GetVillagerCount` tells which. The first six are the same people with the same ties in both, so saved friendships and stories still fit.
+- **Jobs:** one table, `VillageJobs`: name, workplace, place before it, shop or not, journal picture, colour and tastes. A save knows villagers by number, so new jobs go at the end.
+- **Known count:** `UVillageSubsystem::BuildPlan` tells `UVillageLifeSubsystem::SetResidents`. It is not saved: it follows from the map.
+- **Errands:** townspeople who mind no shop visit one at 11, 13 or 14 o'clock (`EVillageActivity::Visit`). The first six do not, so their days stay as they were.
+- **The inn** stays open in the evening, with the innkeeper and the cook at work and up to `MaxInnGuests` guests.
+- **Birthdays:** a village celebrates all together. In a town only friends and cousins come, or most evenings would be a party.
+- **A tile each:** those who work or wait before one building take its tiles in order (`GetDoorPost`), and only tiles no other building or seat uses. A town has a third ring of seats around the well.
+- **Stories and events** pick from everybody who lives there (`VillageStories::GetPeople` gets the count).
+
 ## 5. What I deliberately did not change
 
 - **Rendering technology.** HISM stays. Whether to move to one generated mesh per chunk depends on cliffs and map size, which are not decided yet. The visual grid is the only class that would change.

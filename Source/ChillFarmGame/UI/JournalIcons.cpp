@@ -2,6 +2,8 @@
 
 #include "CropType.h"
 #include "ItemType.h"
+#include "VillageJobs.h"
+#include "VillageSchedule.h"
 #include "WeatherRules.h"
 
 
@@ -36,16 +38,7 @@ namespace JournalIcons
 
 	FName GetWork(int32 InVillager)
 	{
-		switch (InVillager)
-		{
-			case 0:  return TEXT("Preserves");
-			case 1:  return TEXT("Seeds");
-			case 2:  return TEXT("Pickaxe");
-			case 3:  return TEXT("Wheat");
-			case 4:  return TEXT("Wool");
-			case 5:  return TEXT("WateringCan");
-			default: return NAME_None;
-		}
+		return InVillager >= 0 && InVillager < VillageSchedule::TownsfolkCount ? VillageJobs::Get(InVillager).Picture : NAME_None;
 	}
 
 	const TArray<FName>& GetAll()

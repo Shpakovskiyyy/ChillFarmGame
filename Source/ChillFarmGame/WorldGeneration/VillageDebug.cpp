@@ -282,7 +282,7 @@ namespace VillageDebugPrivate
 		const auto* Village = FindVillage({}, InWorld);
 		if (!Village) return;
 
-		constexpr const TCHAR* Names[] = { TEXT("home"), TEXT("work"), TEXT("square"), TEXT("friend"), TEXT("water"), TEXT("stroll") };
+		constexpr const TCHAR* Names[] = { TEXT("home"), TEXT("work"), TEXT("square"), TEXT("friend"), TEXT("water"), TEXT("stroll"), TEXT("visit") };
 		const auto& Folk = Village->GetFolk();
 		UE_LOG(LogCFGVillageDebug, Display, TEXT("%d spots by the water, %d to stroll to"), Village->GetSpots().Water.Num(), Village->GetSpots().Stroll.Num());
 		constexpr int32 Days = 7;
@@ -543,7 +543,7 @@ namespace VillageDebugPrivate
 	FVillageCast GetFolk(const UWorld& InWorld, const UWeatherSubsystem& InWeather)
 	{
 		const auto* Village = InWorld.GetSubsystem<UVillageLifeSubsystem>();
-		return Village ? VillageStories::GetPeople(InWeather.GetSeed(), Village->GetLife().Stories) : VillagePeople::Make(InWeather.GetSeed());
+		return Village ? VillageStories::GetPeople(InWeather.GetSeed(), Village->GetLife().Stories, Village->GetLife().Residents) : VillagePeople::Make(InWeather.GetSeed());
 	}
 
 	// Numbers are the places in the enums of VillagePeople.h.

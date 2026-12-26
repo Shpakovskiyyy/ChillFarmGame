@@ -76,7 +76,8 @@ namespace VillageStationPrivate
 	// The people of this world, after their stories.
 	FVillageCast GetFolk(const FStationContext& InContext)
 	{
-		return VillageStories::GetPeople(GetSeed(InContext), InContext.Village->GetLife().Stories);
+		const auto& Life = InContext.Village->GetLife();
+		return VillageStories::GetPeople(GetSeed(InContext), Life.Stories, Life.Residents);
 	}
 
 	// What the running story lets the farmer do with this villager.

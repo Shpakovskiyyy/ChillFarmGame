@@ -34,9 +34,9 @@ public:
 
 	// A click where the cursor is: opens the tab under it.
 	void Click();
-	// Moves the backpack on by rows.
+	// Moves the backpack or the neighbours on by rows.
 	void Scroll(int32 InRows);
-	// Selects the backpack item a step across or down from the selected one, for a gamepad.
+	// Selects the backpack item a step across or down from the selected one, for a gamepad. Scrolls the neighbours.
 	void MoveSelection(const FIntPoint& InStep);
 
 protected:
@@ -52,6 +52,8 @@ private:
 
 	void PaintFrame(const FJournalPainter& InPainter) const;
 	void PaintBackpack(const FJournalPainter& InPainter) const;
+	// How far a list is scrolled, once it is longer than the page. InTop and InBottom are the part of the page it takes.
+	void PaintScrollBar(const FJournalPainter& InPainter, float InTop, float InBottom, int32 InFirst, int32 InShown, int32 InRows) const;
 	void PaintCalendar(const FJournalPainter& InPainter) const;
 	void PaintVillage(const FJournalPainter& InPainter) const;
 	void PaintFarmBook(const FJournalPainter& InPainter) const;
@@ -97,6 +99,7 @@ private:
 
 	int32 SelectedItem = 0;
 	int32 FirstRow = 0;
+	int32 FirstFriend = 0;
 	// On the notebook drawing, from the last tick.
 	FVector2f CursorAt = FVector2f::ZeroVector;
 	// Whether the item under the cursor is to be selected: a cursor left lying there does not undo the gamepad's choice.
