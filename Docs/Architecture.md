@@ -183,6 +183,10 @@ Automation specs live in `Source/ChillFarmGame/Tests`, grouped under `ChillFarmG
 
 `ChillFarmGame.Farming.VillageStories` covers the stories (D71): that the book is complete, who plays them, waiting, endings, and the ladder played through the wheel across a save.
 
+`ChillFarmGame.Farming.VillageHappenings` covers the small scenes in the village (D130): that the book and its lines are complete, that nothing gives the note away, who plays, why one cannot begin, rests, marks, and what is remembered.
+
+`ChillFarmGame.Farming.VillageHappeningRun` covers how a scene runs (D130): its steps, the farmer leaving at any moment, menus, and that every scene ends.
+
 `ChillFarmGame.Resources.Wild` covers the wild (D53): trees growing back and what stops them, their save, berries, forage, sap taps, crab pots and fruit trees.
 
 `ChillFarmGame.Farming.VillageLife` covers the village as neighbours (D54): talk, gifts, orders, donations, tickets, news, the shipping bonus and their save.
@@ -1183,6 +1187,99 @@ Plan, numbers and open questions: `Docs/CraftingPlan.md`.
 - **Rules for new passes:** use `TileNoise` and never `FMath::PerlinNoise2D`. Drawing (`TileTerrain`, `WorldFill`) may use the engine's, as it decides nothing a save depends on.
 - **Not covered:** `FMath::Sin` and the like come from the C runtime, which may round differently on another processor. The migration is there for that.
 - **Check:** run both builds with `-CFGPassHashes` and compare the `Pass hash` lines. They hold a hash of the tiles, fields and resources after every pass, so the first line that differs names the pass.
+
+### D110. The town is laid out street first
+
+- **For:** a settlement near the farm of 40 to 60 buildings. `VillageLayout` scatters up to seven within 12 tiles of a well and does not scale: it has no streets, and nothing says a door can be reached. The other places stay villages.
+- **Rule** (`TownLayout::Build`, pure, not wired yet): a square on flat ground near the given centre; a main street from the square towards the farm and on past it; side streets at uneven spacing and lanes off those, joined here and there into back ways; a green off one of them; then buildings along the frontages, each facing its street with its door on it or up to two tiles back; gardens and fences behind. Houses are placed at the smallest size and, once the streets are cut, built bigger where the ground round them has room, the door staying put. Streets follow a bent curve over the walkable ground and stop before they run beside another. Each is then cut back to the last thing that faces it; a back way stays only when something faces it or both streets it joins are in use.
+- **Doors are reachable by construction:** a building is only placed where the steps from the street to its door can be walked, and nothing is placed on streets or paths afterwards. The specs walk to every door.
+- **Size** is a setting (`FTownSettings`: 48 buildings, 64 tiles, houses 6 x 6 to 8 x 8, big enough for a room inside). The list of kinds puts the shops the villagers work in first, so tight land gives a smaller town with them in it.
+- **Deterministic:** the seed gives one `FRandomStream`, ties are broken by tile, no map order is iterated.
+- **Check:** `ChillFarmGame.World.TownLayout`; `ChillFarmGame.Reports.TownPictures` draws the town on eight 2048 maps.
+
+### D111. The town's site is picked for room
+
+- **Before:** the home village stands where road, water and fertility are best at one tile. On eight seeds that place had 0 to 64 lots of 8 x 8 tiles on one level within 64 tiles.
+- **Rule** (`TownSite::Pick`): 88 to 152 tiles from the farm, walkable from it, with a flat patch for the square. The place with the most room for lots wins; above 90 lots they count as equal and the nearest to the farm wins.
+- **Nearer than 88** would let a town of this size reach the farm.
+
+### D112. Each town plot keeps its own height; the ground is not levelled
+
+- **Measured** (`ChillFarmGame.Reports.TownLand`, `Docs/TownLayout.md`): within 64 tiles of the best centre, 53 to 110 lots of 8 x 8 on one level, 103 to 133 with a level per lot, 165 to 176 after levelling by up to two. A level per lot also gives 48 or more lots at many more centres.
+- **Not levelling:** it would be a pass before ramps and roads, while the farm, which the town is measured from, is picked after them; and it changes the land under every old save.
+- **Cost:** a town stands on two or three levels, so code that asks for the centre's height (`VillagePosts`, `VillageLayout::IsBuildable`) has to ask for the tile's own when the town is wired in. Levels are one apart and joined by the slopes and ramps the map already has.
+
+### D120. Wild animals are worked out, not saved
+
+The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the code is in `Source/ChillFarmGame/Wildlife/`.
+
+- The map is cut into cells of 32 tiles. A species has a territory in a cell or not, for good (world seed, cell, species). In a territory the day decides where the group lives (a tile that suits the species), how many it counts and whether it is there at all (absent 15% of days). Through the day it moves on every 1.5 to 3.5 clock hours to a place it can walk or swim to.
+- Nothing is saved: the same seed, map, day and hour give the same groups (`FaunaPlaces`). What a group does once the farmer is near is simulated live and is not reproduced.
+
+### D121. A species is an entry in a table
+
+`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the models. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
+
+### D122. Behaviour is a pure simulation over the tiles
+
+- `FFaunaGroupSim` knows the tile grid, what people have put on it, and the farmer's position and pace. No actor, mesh, navmesh or AI controller.
+- Its own passability (`FaunaGround`): ramps yes, cliffs no, no corner cutting, never farmland, trees, rocks, buildings or fences. Water only for swimmers, on one level.
+- A walker is noticed (head up), then fled from; a running farmer is fled from further off, one standing still can come closer. Deer, rabbits and foxes are faster than the farmer sprints (960 cm/s), so they cannot be run down. The alarm passes through a group: each member reacts after its own delay.
+- Ways out come from a bounded search over the tiles around the animal; a cornered one freezes.
+- Homes and grazing spots keep 3 to 14 tiles (by species) from farmland, buildings and fences. In a storm ground animals move beside a tree or rock and ducks to the bank.
+
+### D123. Only what is near exists, and never appears in view
+
+`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' bodies one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
+
+### D124. The animals are jointed static meshes, each with a coat of its own
+
+The models were made in Hunyuan from the approved T-121 B drawings. They are placeholders for a release: its licence leaves out the EU, the UK and South Korea.
+
+- **Parts, no skeleton.** `SM_<Name>_Body` has a socket for each moving part (`Head`, `Leg0` to `Leg3`, `Wing0`, `Wing1`), and `AFaunaGroupActor` turns those parts: head down to feed, up on alert, legs swinging in diagonal pairs, wings only in the air. No collision, so nothing blocks the farmer or takes a tap.
+- **Who looks like what** is in `FaunaSpecies` (`FFaunaModel`): a herd is one stag, does and fawns, ducks alternate drake and hen, and the songbird swaps to a second model in the air.
+- **Coats.** All share `M_ToonAnimal`. `FFaunaLook` gives each animal a hue, saturation, brightness and back, and how far its dark and pale markings reach (socks, ear tips, tail tip, spots), within the model's ranges. They are sent as custom primitive data, so there is one material instance per model and no dynamic ones. The look comes from the group's seed and the member's number, so an animal that comes back is the same one.
+- **Loading.** Code names the meshes (`/Game/ChillFarmGame/Wildlife`, always cooked). `UFaunaSubsystem` loads them in the background and puts no animals down before they are in memory.
+- **Size.** Models are life size. The small ones are drawn a little larger (`DrawScale`: rabbit 1.2, frog 1.5), since at true size they are a few pixels from the game's camera.
+- **Tools** (`AssetTools/tools/`): `blender_repaint_animal.py`, `blender_cut_animals.py`, `blender_mark_animals.py`, then `ue_import_wild_animals.py`.
+
+### D125. It starts itself
+
+A tickable world subsystem in game and play-in-editor worlds, idle until there is a map, a world seed and the farmer. No game mode, save or generation file changed.
+
+### D126. Regions are told apart by biome and height only
+
+Which region a tile is in is not kept after generation. Animals therefore go by the tile's biome and level: the badlands (desert) have rabbits and foxes, the mountain heights deer and foxes, and the autumn hills look like meadow to them, since both are plains and forest.
+
+### D127. What it costs
+
+Measured 2026-12-25 with the models of D124, on a quiet PC, in an editor `-game` run at 1600x900 off screen (not a packaged build). `CFG.Wildlife.Perf 4 10`, seven rounds of it: 36 animals held, 2 to 11 in view.
+
+- The whole frame: 9.12 ms without them, 9.13 ms with them on average. The round with 11 in view was the dearest, 9.28 ms.
+- Game thread: about 0.1 ms more than in the round just before. The subsystem's own tick is 0.06 ms on average, 0.6 ms at worst.
+- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 11 to 19 ms in these runs. The placeholders took 17 to 22 ms.
+
+### D130. Small scenes in the village
+
+- **What:** events that come to the farmer, from a note on the back to a race to the well. `Docs/VillageHappenings.md` lists them and says how to add one. They are not stories (D71): no goal, no reward to work for, nothing on the noticeboard.
+- **Three parts:** `VillageHappenings` has the rules and the data and knows no world, `FHappeningRun` runs one scene from what is true at the moment, and `UVillageStage`, a component of the home village, looks, sends villagers about and does what the scene says. So the rules are tested without a village.
+- **Rare:** at most one a day, never on two days in a row, for certain after five quiet days, and each rests for two weeks or more. New ones are likelier. None begins while a menu or a wheel is open, while fishing, or just after the farmer came to the village; an open menu also halts one that is running.
+- **Who plays:** the villagers near the farmer, by points for traits, ties and friendship. Nobody is ruled out for being the wrong type unless the scene makes no sense with them, because a village is small. The rules take any number of people.
+- **Near** means near on foot: whoever would have to go round by a bridge is not asked, and nobody in a scene is sent on such a way, except home.
+- **An actor** is directed by the stage and follows no plan, stops for nobody and joins no chat. Afterwards they walk back to their day from where they are.
+
+### D131. What a save keeps of a scene
+
+- **A running scene is not saved.** It lasts seconds, and villagers' walks and chats are not saved either: after a load everybody is where their day has them, so half a scene would have nobody in place. It also ends when the clock jumps. It then counts as a try that came to nothing.
+- **Marks are saved, for their day:** the note, the hiccups and a purse the farmer picked up last longer than a scene, and the player would notice them missing after a load. The night clears them. The small scenes around a mark can come several times a day.
+- **What is over is saved** in `FVillageLife::Happenings`: the scene, its ending, who was in it and which lines were said. It serves the rests, keeps lines and themes from coming back too soon, and is what villagers speak of from the next day on (`FHappeningTopic`), once a day at most. Records go after 84 days.
+- **Older saves** have none of it and load as a village where nothing has happened yet.
+
+### D132. The note on the farmer's back
+
+- **Only the player sees it.** Nothing in the game says that it is there: no message, journal entry, sound or line, also not days later. The farmer does not react either, except for a stumble when somebody does what it asks.
+- **`UBackNoteComponent`** hangs it on the backpack, or on the back without one, by the size of the mesh. No character asset knows of it. It is larger than paper is and leans back, so that the farming camera can read it.
+- **A kick** pushes the farmer a step, never into water, over an edge or against something, and costs nothing.
 
 ### D133. The village's buildings have models
 

@@ -1,0 +1,61 @@
+{
+ "colours": {
+  "coat": "DB8D4B",
+  "neck": "AB5D33",
+  "cream": "F3C999",
+  "dark": "5F4438"
+ },
+ "painted": {
+  "coat": "CF8D51",
+  "neck": "AB693F",
+  "cream": "F3CFB1",
+  "dark": [
+   "573F39",
+   "875D3F"
+  ]
+ },
+ "size": 1024,
+ "rules": [
+  {
+   "paint": "coat",
+   "z": [
+    0.06,
+    0.38
+   ],
+   "only": [
+    "neck",
+    "dark",
+    "cream"
+   ]
+  },
+  {
+   "paint": "cream",
+   "y": [
+    -0.12,
+    0.2
+   ],
+   "z": [
+    0.3,
+    0.48
+   ],
+   "x": [
+    -0.3,
+    0.3
+   ],
+   "down": true,
+   "only": [
+    "coat",
+    "neck",
+    "dark"
+   ]
+  },
+  {
+   "paint": "dark",
+   "z": [
+    0,
+    0.06
+   ],
+   "uneven": 0.008
+  }
+ ]
+}

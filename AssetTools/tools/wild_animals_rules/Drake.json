@@ -1,0 +1,51 @@
+{
+ "colours": {
+  "back": "AB8D75",
+  "cream": "DDBD9A",
+  "head": "636F39",
+  "breast": "8D5139",
+  "tip": "765A4A",
+  "beak": "F3C34B",
+  "legs": "E78D39",
+  "dark": "2D2721"
+ },
+ "painted": {
+  "back": "937B63",
+  "cream": [
+   "CFB193",
+   "EDD5BD"
+  ],
+  "head": "5D692D",
+  "breast": "6F4533",
+  "tip": "5D4537",
+  "beak": "EDC963",
+  "legs": "C36F2D",
+  "dark": "2D2721"
+ },
+ "size": 1024,
+ "rules": [
+  {
+   "paint": "cream",
+   "z": [
+    0.12,
+    0.36
+   ],
+   "only": [
+    "back",
+    "tip"
+   ]
+  },
+  {
+   "paint": "head",
+   "z": [
+    0.66,
+    1
+   ],
+   "only": [
+    "back",
+    "tip",
+    "breast"
+   ]
+  }
+ ]
+}

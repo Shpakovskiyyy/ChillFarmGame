@@ -105,7 +105,7 @@ namespace VillageStationPrivate
 		}
 	}
 
-	EVillagerSky GetSky(const FStationContext& InContext)
+	EVillagerSky FindSky(const FStationContext& InContext)
 	{
 		if (!InContext.Weather || !InContext.Weather->HasSeed()) return EVillagerSky::Dry;
 		const auto Type = InContext.Weather->GetToday().Type;
@@ -179,9 +179,10 @@ namespace VillageStationPrivate
 		Moment.Day = GetDay(InContext);
 		Moment.Hearts = Life.GetHearts(InContext.Villager);
 		Moment.Season = FarmCalendar::GetSeason(Moment.Day);
-		Moment.Sky = GetSky(InContext);
+		Moment.Sky = FindSky(InContext);
 		Moment.Memories = GetNamedMemories(InContext, InCast);
 		Moment.Stories = VillageStories::GetParts(Life.Stories, Moment.Villager);
+		Moment.Happenings = VillageHappenings::GetMemories(Life.Happenings, Moment.Villager, Moment.Day);
 		const auto AddIf = [&Moment](bool bInTrue, EVillagerEvent InEvent) { if (bInTrue) Moment.Events.Add(InEvent); };
 
 		AddIf(Friend.LastTalkDay <= 0, EVillagerEvent::FirstMeeting);
@@ -338,6 +339,18 @@ namespace VillageStation
 		// Always possible: only the first talk of a day counts.
 		Talk.Description = Life.HasTalked(InContext.Villager, Day) ? LOCTEXT("TalkedDesc", "You have talked today") : LOCTEXT("TalkDesc", "A chat a day makes a friend");
 
+		const auto Offers = InContext.Village->GetOffers();
+		for (int32 Offer = 0; Offer < Offers.Num(); ++Offer)
+		{
+			if (Offers[Offer].Villager != InContext.Villager) continue;
+			auto& Option = Options.AddDefaulted_GetRef();
+			Option.Verb = EStationVerb::Happening;
+			Option.Slot = Offer;
+			Option.Label = Offers[Offer].Label;
+			Option.Description = Offers[Offer].Description;
+			Option.bEnabled = Offers[Offer].bEnabled;
+		}
+
 		// Before the gifts, so that what a story asks for is not given away by mistake.
 		AddStoryOptions(InContext, Options);
 
@@ -415,6 +428,7 @@ namespace VillageStation
 			case EStationVerb::Talk:
 			case EStationVerb::Give:
 			case EStationVerb::Story:
+			case EStationVerb::Happening:
 			case EStationVerb::FillOrder:
 			case EStationVerb::Donate:
 			case EStationVerb::BuyTicket:
@@ -468,6 +482,14 @@ namespace VillageStation
 				if (Option.Count > 0 && !TakeWorst(Farmer, Option.Item, Option.Count)) return false;
 				VillageStories::Advance(Life, Day, InOption.Slot);
 				return true;
+			}
+
+			case EStationVerb::Happening:
+			{
+				// Asked again: it may be over by now.
+				const auto Offers = InContext.Village->GetOffers();
+				if (!Offers.IsValidIndex(InOption.Slot) || !Offers[InOption.Slot].bEnabled || !Offers[InOption.Slot].Label.EqualTo(InOption.Label)) return false;
+				return InContext.Village->TakeOffer(InOption.Slot);
 			}
 
 			case EStationVerb::FillOrder:
@@ -562,6 +584,11 @@ namespace VillageStation
 	FVillagerMoment GetMoment(const FStationContext& InContext)
 	{
 		return MakeMoment(InContext, GetFolk(InContext));
+	}
+
+	EVillagerSky GetSky(const FStationContext& InContext)
+	{
+		return FindSky(InContext);
 	}
 }
 

@@ -21,6 +21,13 @@ namespace VillageChatPrivate
 		});
 	}
 
+	// The newest scene the line can be about. Nobody is told what they were in themselves.
+	const FHappeningMemory* FindHappening(const FVillageChatLine& InLine, const FVillagerMoment& InMoment, int32 InOther)
+	{
+		const auto* Memory = InLine.Topic.Find(InMoment.Happenings);
+		return Memory && !Memory->Cast.Contains(InOther) ? Memory : nullptr;
+	}
+
 	// Somebody who is not there. The same one for the whole exchange.
 	int32 FindThird(const FVillageCast& InCast, const FVillagerMoment& InMoment, int32 InOther)
 	{
@@ -41,7 +48,7 @@ namespace VillageChatPrivate
 	// About something that is only true now and then, so it cannot wait for its turn. Every day has a morning.
 	bool IsNews(const FVillageChatLine& InLine)
 	{
-		if (InLine.Deed.IsSet()) return true;
+		if (InLine.Deed.IsSet() || InLine.Topic.IsSet()) return true;
 		return InLine.Event.IsSet() && InLine.Event != EVillagerEvent::Morning && InLine.Event != EVillagerEvent::Evening;
 	}
 
@@ -76,6 +83,7 @@ namespace VillageChat
 		if (InLine.Sky.IsSet() && InMoment.Sky != InLine.Sky.GetValue()) return false;
 		if (InLine.Season.IsSet() && InMoment.Season != InLine.Season.GetValue()) return false;
 		if (InLine.Event.IsSet() && !InMoment.Events.Contains(InLine.Event.GetValue())) return false;
+		if (InLine.Topic.IsSet() && !FindHappening(InLine, InMoment, InOther)) return false;
 		return !InLine.Deed.IsSet() || FindDeed(InLine, InMoment, InOther) != nullptr;
 	}
 
@@ -111,7 +119,7 @@ namespace VillageChat
 			constexpr int32 NewsWeight = 4;
 			constexpr int32 PersonWeight = 2;
 			int32 Weight = 1;
-			for (const auto bSet : { InLine.Sky.IsSet(), InLine.Event.IsSet(), InLine.Deed.IsSet() }) if (bSet) Weight += NewsWeight;
+			for (const auto bSet : { InLine.Sky.IsSet(), InLine.Event.IsSet(), InLine.Deed.IsSet(), InLine.Topic.IsSet() }) if (bSet) Weight += NewsWeight;
 			for (const auto bSet : { InLine.Tie.IsSet(), InLine.Trait.IsSet(), InLine.ReplyTrait.IsSet(), InLine.Past.IsSet(), InLine.Want.IsSet(), InLine.Season.IsSet(), InLine.MinHearts > 0 })
 			{
 				if (bSet) Weight += PersonWeight;
@@ -139,6 +147,10 @@ namespace VillageChat
 		Arguments.Add(TEXT("Third"), GetPersonName(InCast, FindThird(InCast, InMoment, InOther)));
 		Arguments.Add(TEXT("About"), GetPersonName(InCast, Deed ? Deed->Deed.About : INDEX_NONE));
 		Arguments.Add(TEXT("Thing"), Deed ? Deed->Thing : FText::GetEmpty());
+		const auto* Happening = FindHappening(InLine, InMoment, InOther);
+		const auto GetPlayer = [Happening](int32 InRole) { return Happening && Happening->Cast.IsValidIndex(InRole) ? Happening->Cast[InRole] : INDEX_NONE; };
+		Arguments.Add(TEXT("First"), GetPersonName(InCast, GetPlayer(0)));
+		Arguments.Add(TEXT("Second"), GetPersonName(InCast, GetPlayer(1)));
 		Arguments.Add(TEXT("Festival"), InMoment.Festival);
 		Arguments.Add(TEXT("Days"), InMoment.DaysToFestival);
 		Arguments.Add(TEXT("Birthday"), InMoment.Birthday);

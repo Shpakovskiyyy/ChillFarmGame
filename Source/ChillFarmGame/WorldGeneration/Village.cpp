@@ -13,6 +13,7 @@
 #include "VillageLifeSubsystem.h"
 #include "VillageModels.h"
 #include "VillageSchedule.h"
+#include "VillageStage.h"
 #include "VillageStation.h"
 #include "VillageStories.h"
 #include "VillageWalk.h"
@@ -101,6 +102,7 @@ namespace VillagePrivate
 
 	// How fast the ground moves under the walk animation, as its blend space has it.
 	constexpr float WalkAnimationSpeed = 230.f;
+	constexpr float RunAnimationSpeed = 500.f;
 
 	const FVillageBuilding* FindBuildingAt(const FVillagePlan& InPlan, const FIntPoint& InTile)
 	{
@@ -148,6 +150,8 @@ AVillage::AVillage()
 	// Both walk in place, so the actor decides how far they get.
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> MannyWalk(TEXT("/Game/Characters/Mannequins/Animations/Manny/MM_Walk_Fwd"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnWalk(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Walk_Fwd"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> MannyRun(TEXT("/Game/Characters/Mannequins/Animations/Manny/MM_Run_Fwd"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> QuinnRun(TEXT("/Game/Characters/Mannequins/Animations/Quinn/MF_Run_Fwd"));
 	for (int32 Villager = 0; Villager < VillagePosts::VillagerCount; ++Villager)
 	{
 		// Two figures in turn. Their colours tell them apart further (SpawnPeople).
@@ -169,6 +173,7 @@ AVillage::AVillage()
 		Villagers.Add(Mesh);
 		IdleAnimations.Add(bQuinn ? QuinnIdle.Object : MannyIdle.Object);
 		WalkAnimations.Add(bQuinn ? QuinnWalk.Object : MannyWalk.Object);
+		RunAnimations.Add(bQuinn ? QuinnRun.Object : MannyRun.Object);
 	}
 }
 
@@ -183,6 +188,7 @@ void AVillage::Tick(float DeltaSeconds)
 	const auto bLook = SecondsSinceLook >= LookSeconds;
 	if (bLook)
 	{
+		OpenStage();
 		UpdateVillagers(SecondsSinceLook);
 		SecondsSinceLook = 0.f;
 	}
@@ -349,7 +355,11 @@ void AVillage::UpdateVillagers(float InSeconds)
 	const auto ElapsedHours = SecondsPerHour > 0.f ? InSeconds / SecondsPerHour : 0.f;
 	const auto bNewPlans = PlanDay(Day);
 	const auto bJump = bNewPlans || VillageWalk::IsClockJump(LastDay, LastHour, Day, Hour, ElapsedHours);
-	if (bJump) Talks.Reset();
+	if (bJump)
+	{
+		Talks.Reset();
+		if (Stage) Stage->StopScene();
+	}
 	LastDay = Day;
 	LastHour = Hour;
 
@@ -361,6 +371,7 @@ void AVillage::UpdateVillagers(float InSeconds)
 			SettleVillager(Villager, GetPlannedPost(Villager, Hour, bRaining));
 			continue;
 		}
+		if (States[Villager].bDirected) continue;
 		const auto Goal = ChooseGoal(Villager, Day, Hour, bRaining);
 		if (!(States[Villager].Goal == Goal) || IsWayBlocked(Villager)) SendVillager(Villager, Goal);
 	}
@@ -463,7 +474,8 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 		const auto* Talk = FindTalk(Villager);
 		const auto bChatting = Talk && !Talk->IsCall();
 		// Nobody stops for a chat in a doorway, half inside the wall.
-		if (!bChatting) State.Walk.Advance(InSeconds, VillageWalk::GetSpeed(Villager), Doorway ? TOptional<FVector2D>() : InFarmer);
+		if (!bChatting) State.Walk.Advance(InSeconds, GetPace(Villager), Doorway || State.bDirected ? TOptional<FVector2D>() : InFarmer);
+		State.NudgeSeconds = FMath::Max(0.f, State.NudgeSeconds - InSeconds);
 
 		const auto bWalking = State.Walk.IsWalking();
 		if (!bWalking) State.Post = State.Goal;
@@ -486,6 +498,10 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 		{
 			Yaw = FVector(State.Walk.GetHeading(), 0.0).Rotation().Yaw;
 		}
+		else if (State.LookAt.IsSet())
+		{
+			Yaw = VillagePrivate::GetYaw(State.Walk.GetLocation(), State.LookAt.GetValue());
+		}
 		else if (Companion != INDEX_NONE && (bChatting || !bToFarmer))
 		{
 			Yaw = VillagePrivate::GetYaw(State.Walk.GetLocation(), States[Companion].Walk.GetLocation());
@@ -507,7 +523,7 @@ void AVillage::MoveVillagers(float InSeconds, const TOptional<FVector2D>& InFarm
 
 		// The mannequin's own front is +Y.
 		constexpr double MeshYawOffset = -90.0;
-		Villagers[Villager]->SetWorldLocationAndRotation(Location, FRotator(0.0, State.Yaw + MeshYawOffset, 0.0));
+		Villagers[Villager]->SetWorldLocationAndRotation(Location, FRotator(0.0, State.Yaw + MeshYawOffset, GetLean(State.NudgeSeconds)));
 		if (auto* Person = GetPerson(Villager)) Person->SetActorLocation(Location);
 	}
 }
@@ -525,11 +541,19 @@ void AVillage::ShowVillager(int32 InVillager, bool bInShown, bool bInWalking)
 	}
 
 	// Playing an animation starts it over, so only on a change.
-	if (State.bWalkAnimation == bInWalking) return;
+	const auto bRunning = bInWalking && State.bRun;
+	if (State.bWalkAnimation == bInWalking && State.bRunAnimation == bRunning) return;
 
 	State.bWalkAnimation = bInWalking;
+	State.bRunAnimation = bRunning;
+	if (bRunning)
+	{
+		Mesh->PlayAnimation(RunAnimations[InVillager], true);
+		Mesh->SetPlayRate(GetPace(InVillager) / VillagePrivate::RunAnimationSpeed);
+		return;
+	}
 	Mesh->PlayAnimation(bInWalking ? WalkAnimations[InVillager] : IdleAnimations[InVillager], true);
-	Mesh->SetPlayRate(bInWalking ? VillageWalk::GetSpeed(InVillager) / VillagePrivate::WalkAnimationSpeed : 1.f);
+	Mesh->SetPlayRate(bInWalking ? GetPace(InVillager) / VillagePrivate::WalkAnimationSpeed : 1.f);
 }
 
 FVector2D AVillage::GetPostLocation(const FVillagerPost& InPost) const
@@ -590,6 +614,11 @@ TArray<FVillageSpeech> AVillage::GetSpeeches() const
 {
 	TArray<FVillageSpeech> Speeches;
 	for (const auto& Talk : Talks) if (!Talk.Speeches.IsEmpty()) Speeches.Add(Talk.Speeches[0]);
+	if (Stage && Stage->GetSpeech().IsSet())
+	{
+		const auto& Speech = Stage->GetSpeech().GetValue();
+		Speeches.Add({ Speech.Villager, Speech.Text, Speech.SecondsLeft });
+	}
 	return Speeches;
 }
 
@@ -630,7 +659,7 @@ void AVillage::AdvanceTalks(float InSeconds)
 bool AVillage::CanChat(int32 InVillager) const
 {
 	const auto& State = States[InVillager];
-	if (!State.bShown || State.Walk.IsMeeting() || GetWorld()->GetTimeSeconds() < State.QuietUntil || FindTalk(InVillager)) return false;
+	if (!State.bShown || State.bDirected || (Stage && Stage->Has(InVillager)) || State.Walk.IsMeeting() || GetWorld()->GetTimeSeconds() < State.QuietUntil || FindTalk(InVillager)) return false;
 
 	// Not half inside a wall.
 	const auto& Layout = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid().GetLayout();
