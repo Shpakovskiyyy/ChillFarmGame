@@ -62,6 +62,9 @@ public:
 	// The tile of the thing a trace hit. False when it hit something else.
 	bool FindTileOf(const UPrimitiveComponent* InComponent, FIntPoint& OutTile) const;
 
+	// How bright lamps are in this world now, 0..1.
+	static float GetLampBrightness(const UWorld* InWorld);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -72,8 +75,6 @@ private:
 	// Draws the thing on the tile, or removes what was drawn there. Does nothing when it looks the same.
 	void Redraw(const FIntPoint& InTile);
 	void Remove(const FIntPoint& InTile);
-	// How bright the lamps are now, 0..1.
-	float GetLampBrightness() const;
 	void ShowLamp(const FPlaceablePieces& InPieces, float InBrightness);
 	UPointLightComponent* AddLight(const FVector& InLocation, float InIntensity, float InRadius, FPlaceablePieces& InOutPieces);
 	UMaterialInstanceDynamic* GetMaterial(const FColor& InColor);

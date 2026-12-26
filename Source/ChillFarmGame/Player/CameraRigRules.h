@@ -30,6 +30,10 @@ struct FCameraRigTuning
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder", meta = (ClampMin = "100"))
 	float ShoulderDistance = 380.f;
 
+	// The same in a room, where the walls are near.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder", meta = (ClampMin = "100"))
+	float IndoorShoulderDistance = 260.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shoulder")
 	float ShoulderSide = 84.f;
 
@@ -86,6 +90,9 @@ namespace CameraRigRules
 	float ClampLookPitch(float InPitch);
 	FShoulderCameraPose PoseForDistance(float InDistance, const FCameraRigTuning& InTuning,
 		float InLookPitch = ShoulderPitch);
+
+	// The arm for a pose while InIndoorWeight (0..1) of the way indoors. Only the shoulder view comes closer.
+	float IndoorArmLength(const FShoulderCameraPose& InPose, float InIndoorWeight, const FCameraRigTuning& InTuning);
 
 	// Separate thresholds on the eased zoom keep a single reversed notch from switching back.
 	bool UsesShoulderInput(float InDistance, bool bInShoulder, const FCameraRigTuning& InTuning);

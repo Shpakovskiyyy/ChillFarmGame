@@ -60,6 +60,11 @@ struct CHILLFARMGAME_API FVillageSettings
 	UPROPERTY(EditAnywhere, Category = "Villages", meta = (ClampMin = "0"))
 	int32 HomeFar = 144;
 
+	// Level tiles a village needs around its middle, out of the 29 x 29 its buildings may stand on. A place with
+	// fewer is taken only when no other is left, so no village ends up without its shops. 0: any place will do.
+	UPROPERTY(EditAnywhere, Category = "Villages", meta = (ClampMin = "0"))
+	int32 MinLevelTiles = 360;
+
 	// Tiles this close to the map edge are never candidates, so a village is never cut in half.
 	UPROPERTY(EditAnywhere, Category = "Villages", meta = (ClampMin = "0"))
 	int32 EdgeMargin = 8;
@@ -74,6 +79,11 @@ namespace TileVillageSites
 	// (0..100, the tile's scale). Uses the same 1-at-Near / 0-at-Far bands as the farm sites.
 	CHILLFARMGAME_API float ScoreTile(int32 InRoadDistance, int32 InWaterDistance, float InFertility,
 		const FVillageSettings& InSettings);
+
+	// How many tiles around each of InCentres carry a building of a village there: as far as its buildings may
+	// stand, at the height of its middle and outside InExcludeSites.
+	CHILLFARMGAME_API TArray<int32> CountLevelTiles(const FTileGrid& InGrid, TConstArrayView<FIntPoint> InCentres,
+		TConstArrayView<FTileFarmSite> InExcludeSites = {});
 
 	// The village tiles of the map, best first (the order comes from VillageSites::Pick). Empty when
 	// the map has no candidate: no walkable flat land outside the margin, or all of it inside an

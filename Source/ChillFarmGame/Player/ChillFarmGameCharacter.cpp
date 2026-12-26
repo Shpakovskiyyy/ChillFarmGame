@@ -253,6 +253,7 @@ void AChillFarmGameCharacter::Tick(float DeltaSeconds)
 
 	CurrentDistance = CameraRigRules::EaseTowards(CurrentDistance, TargetDistance, CameraRig.ZoomEaseSpeed, DeltaSeconds);
 	CurrentYaw = CameraRigRules::EaseAngleTowards(CurrentYaw, TargetYaw, CameraRig.YawEaseSpeed, DeltaSeconds);
+	IndoorWeight = CameraRigRules::EaseTowards(IndoorWeight, bIndoors ? 1.f : 0.f, CameraRig.ZoomEaseSpeed, DeltaSeconds);
 	ApplyCameraRig();
 }
 
@@ -264,13 +265,15 @@ void AChillFarmGameCharacter::ApplyCameraRig()
 	bShoulderInput = CameraRigRules::UsesShoulderInput(CurrentDistance, bShoulderInput, CameraRig);
 	if (ShoulderWeight == 0.f) LookPitch = CameraRigRules::ShoulderPitch;
 
-	SpringArm->TargetArmLength = Pose.ArmLength;
+	SpringArm->TargetArmLength = CameraRigRules::IndoorArmLength(Pose, IndoorWeight, CameraRig);
 	SpringArm->SetRelativeRotation(FRotator(Pose.Pitch, CurrentYaw, 0.f));
 	SpringArm->TargetOffset.Z = Pose.Lift;
 	SpringArm->SocketOffset.Y = Pose.SideOffset;
 	constexpr float ShoulderCameraLagSpeedPerSecond = 25.f;
 	SpringArm->CameraLagSpeed = FMath::Lerp(FarmingLagSpeed, ShoulderCameraLagSpeedPerSecond, ShoulderWeight);
 	SpringArm->bDoCollisionTest = ShoulderWeight > 0.f;
+	// Walls stop the camera only at the shoulder. On the way in from above it has to pass them.
+	SpringArm->ProbeChannel = bIndoors && bShoulderInput ? ECC_Camera : CFGCollision::Ground;
 	CameraComponent->SetFieldOfView(Pose.FieldOfView);
 }
 

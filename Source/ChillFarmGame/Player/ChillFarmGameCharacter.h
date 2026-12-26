@@ -64,6 +64,9 @@ public:
 	void LookOverShoulder(float InYaw, float InPitch);
 	bool UsesShoulderInput() const { return bShoulderInput; }
 	float GetShoulderWeight() const { return ShoulderWeight; }
+
+	// In a house the shoulder view stands closer and stays within the walls.
+	void SetIndoors(bool bInIndoors) { bIndoors = bInIndoors; }
 	float GetLookDegreesPerUnit() const { return CameraRig.LookDegreesPerUnit; }
 
 	// The yaw the camera is looking along now, in degrees: the movement keys are relative to it.
@@ -153,5 +156,7 @@ private:
 	float LookPitch = CameraRigRules::ShoulderPitch;
 	float ShoulderWeight = 0.f;
 	bool bShoulderInput = false;
+	bool bIndoors = false;
+	float IndoorWeight = 0.f;
 	float FarmingLagSpeed = 0.f;
 };

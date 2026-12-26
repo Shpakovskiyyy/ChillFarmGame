@@ -2,6 +2,7 @@
 
 #include "DayCycleSubsystem.h"
 #include "FarmCalendar.h"
+#include "FarmModels.h"
 #include "FarmStation.h"
 #include "FarmerComponent.h"
 #include "TerrainSettings.h"
@@ -10,6 +11,7 @@
 #include "VillageBoxes.h"
 #include "VillageChat.h"
 #include "VillageLifeSubsystem.h"
+#include "VillageModels.h"
 #include "VillageSchedule.h"
 #include "VillageStage.h"
 #include "VillageStation.h"
@@ -246,7 +248,15 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 			continue;
 		}
 
-		const auto Placed = VillageBoxes::Place(Building, Grid.GetLayout(), Grid.GetTile(Building.NW).Height);
+		const auto Level = Grid.GetTile(Building.NW).Height;
+		if (auto* Model = FarmModels::Find(VillageModels::GetLook(Building, Grid.GetLayout().TileSize).Name))
+		{
+			AddMesh(Model, VillageModels::GetTransform(Building, Grid.GetLayout(), Level));
+			continue;
+		}
+
+		// Boxes stand in for a missing model.
+		const auto Placed = VillageBoxes::Place(Building, Grid.GetLayout(), Level);
 		AddBox(Placed.Body, VillagePrivate::GetColor(Building.Kind));
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
 		if (Placed.Chimney.IsSet()) AddBox(Placed.Chimney.GetValue(), VillagePrivate::ChimneyColor);
@@ -257,23 +267,30 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 	MoveVillagers(0.f, {});
 }
 
+UStaticMeshComponent* AVillage::AddMesh(UStaticMesh* InMesh, const FTransform& InTransform)
+{
+	auto* Component = NewObject<UStaticMeshComponent>(this);
+	Component->SetStaticMesh(InMesh);
+	Component->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Component->SetupAttachment(RootComponent);
+	Component->SetWorldTransform(InTransform);
+	Component->RegisterComponent();
+	Boxes.Add(Component);
+	return Component;
+}
+
 void AVillage::AddBox(const FVillageBox& InBox, const FLinearColor& InColor)
 {
 	// The engine cube has its pivot in the middle.
 	constexpr double CubeHalfSize = 50.0;
-	auto* Box = NewObject<UStaticMeshComponent>(this);
-	Box->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-	Box->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-	Box->SetupAttachment(RootComponent);
-	Box->SetWorldTransform(FTransform(FRotator(0.0, InBox.Yaw, 0.0), InBox.Centre, InBox.HalfSize / CubeHalfSize));
+	auto* Box = AddMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")),
+		FTransform(FRotator(0.0, InBox.Yaw, 0.0), InBox.Centre, InBox.HalfSize / CubeHalfSize));
 	if (auto* ShapeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
 	{
 		auto* Material = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
 		Material->SetVectorParameterValue(TEXT("Color"), InColor);
 		Box->SetMaterial(0, Material);
 	}
-	Box->RegisterComponent();
-	Boxes.Add(Box);
 }
 
 AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp)

@@ -11,7 +11,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = 'W:/Dev/Hunyuan3D-2/outputs/ue/'
-NAMES = ['Barn', 'SeedStall', 'Henhouse', 'MineEntrance', 'ShippingBin', 'Noticeboard', 'Beehive', 'CompostBin', 'Scarecrow', 'Bed']
+NAMES = ['Barn', 'SeedStall', 'Henhouse', 'MineEntrance', 'ShippingBin', 'Noticeboard', 'Beehive', 'CompostBin', 'Scarecrow', 'Bed',
+         'Farmhouse', 'LodgeStilt', 'GeneralStore', 'Smithy', 'VillageWell']
 
 # hue in degrees, then the new hue, saturation factor and value factor of a fully saturated colour there
 ANCHORS = [(0, 9, .72, .84), (12, 13, .72, .84), (25, 27, .75, .84), (35, 33, .74, .85), (45, 41, .66, .88),

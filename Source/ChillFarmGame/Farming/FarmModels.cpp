@@ -16,6 +16,8 @@ namespace FarmModelsPrivate
 		{ StructureFolder, TEXT("ShippingBin") }, { StructureFolder, TEXT("SeedStall") }, { StructureFolder, TEXT("Henhouse") },
 		{ StructureFolder, TEXT("Barn") }, { StructureFolder, TEXT("MineEntrance") }, { StructureFolder, TEXT("Noticeboard") },
 		{ StructureFolder, TEXT("Beehive") }, { StructureFolder, TEXT("CompostBin") }, { StructureFolder, TEXT("Scarecrow") },
+		{ StructureFolder, TEXT("Farmhouse") }, { StructureFolder, TEXT("LodgeStilt") }, { StructureFolder, TEXT("GeneralStore") },
+		{ StructureFolder, TEXT("Smithy") }, { StructureFolder, TEXT("VillageWell") },
 		{ PropFolder, TEXT("Bed") }, { TreeFolder, TEXT("AppleTree") }, { TreeFolder, TEXT("AppleSapling") },
 		{ FarmFolder, TEXT("Workbench") }, { FarmFolder, TEXT("Strongbox") }, { FarmFolder, TEXT("MarketStall") }, { FarmFolder, TEXT("Sign") },
 		{ FarmFolder, TEXT("MineLadder") }, { FarmFolder, TEXT("MineRock") }, { FarmFolder, TEXT("MineClay") },

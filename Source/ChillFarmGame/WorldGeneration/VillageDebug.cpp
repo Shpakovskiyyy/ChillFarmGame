@@ -345,20 +345,28 @@ namespace VillageDebugPrivate
 		return bMoved;
 	}
 
+	// Before the door or counter, else beside that tile or one step back, like a player who finds it taken.
+	bool GoToDoor(const FVillageBuilding& InBuilding, UWorld* InWorld)
+	{
+		const auto Door = VillagePosts::GetDoorTile(InBuilding);
+		const auto Out = TileData::GetDirectionOffset(InBuilding.Facing);
+		const FIntPoint Side(Out.Y, Out.X);
+		for (const auto& Tile : { Door, Door + Side, Door - Side, Door + Out }) if (PutFarmer(InWorld, Tile, InBuilding.GetCentre())) return true;
+		return false;
+	}
+
 	void GoToStall(const TArray<FString>& InArgs, UWorld* InWorld)
 	{
 		const auto* Village = FindVillage(InArgs, InWorld);
 		if (!Village) return;
-		for (const auto& Building : Village->GetPlan().Buildings)
-		{
-			if (Building.Kind != EVillageBuildingKind::SeedStall) continue;
+		for (const auto& Building : Village->GetPlan().Buildings) if (Building.Kind == EVillageBuildingKind::SeedStall && GoToDoor(Building, InWorld)) return;
+	}
 
-			// Before the counter, else beside that tile or one step back, like a player who finds it taken.
-			const auto Door = VillagePosts::GetDoorTile(Building);
-			const auto Out = TileData::GetDirectionOffset(Building.Facing);
-			const FIntPoint Side(Out.Y, Out.X);
-			for (const auto& Tile : { Door, Door + Side, Door - Side, Door + Out }) if (PutFarmer(InWorld, Tile, Building.GetCentre())) return;
-		}
+	void GoToBuilding(const TArray<FString>& InArgs, UWorld* InWorld)
+	{
+		const auto* Village = FindVillage(InArgs, InWorld);
+		const int32 Index = InArgs.Num() > 1 ? FCString::Atoi(*InArgs[1]) : 0;
+		if (Village && Village->GetPlan().Buildings.IsValidIndex(Index)) GoToDoor(Village->GetPlan().Buildings[Index], InWorld);
 	}
 
 	void GoToWell(const TArray<FString>& InArgs, UWorld* InWorld)
@@ -602,6 +610,9 @@ namespace VillageDebugPrivate
 	FAutoConsoleCommandWithWorldAndArgs GoToStallCommand(TEXT("CFG.Village.GoToStall"),
 		TEXT("Puts the farmer at the counter of village N's seed stall."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToStall));
+	FAutoConsoleCommandWithWorldAndArgs GoToBuildingCommand(TEXT("CFG.Village.GoToBuilding"),
+		TEXT("CFG.Village.GoToBuilding [village] [building]: puts the farmer before a building's door, by its number in the log's list of the village."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToBuilding));
 	FAutoConsoleCommandWithWorldAndArgs GoToWellCommand(TEXT("CFG.Village.GoToWell"),
 		TEXT("Puts the farmer near village N's well."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GoToWell));
