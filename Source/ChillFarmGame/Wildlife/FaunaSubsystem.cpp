@@ -15,10 +15,11 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/ScopeExit.h"
 
 
@@ -76,11 +77,6 @@ namespace FaunaSubsystemPrivate
 			}
 		}
 		return Standing <= OpenAtMost;
-	}
-
-	uint32 ColorKey(const FLinearColor& InColor)
-	{
-		return InColor.ToFColor(true).DWColor();
 	}
 }
 
@@ -212,6 +208,8 @@ void UFaunaSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
+	if (!AreModelsReady()) return;
+
 	const auto* Tiles = GetWorld()->GetSubsystem<UTileWorldSubsystem>();
 	if (Tiles->GetMapVersion() != MapVersion)
 	{
@@ -258,7 +256,7 @@ void UFaunaSubsystem::Tick(float DeltaTime)
 	const auto ManMade = [Self](const FIntPoint& InTile) { return Self->IsManMade(InTile); };
 	const FFaunaGround Ground{ Frame->Grid, ManMade };
 	const FFaunaThreat Threat{ FVector2D(Frame->FarmerAt), Frame->Pace };
-	// One new member's shapes a frame.
+	// One new member's body a frame.
 	for (auto& Group : Groups) if (BuildBody(*Frame, *Group)) break;
 
 	for (auto& Group : Groups)
@@ -503,7 +501,7 @@ bool UFaunaSubsystem::BuildBody(const FFrame& InFrame, FGroup& InOutGroup)
 {
 	auto* Actor = InOutGroup.Actor.Get();
 	if (!Actor || Actor->NumBodies() >= InOutGroup.Sim.GetMembers().Num()) return false;
-	Actor->BuildNext(InOutGroup.Sim.GetKind(), [this](const FLinearColor& InColor) { return GetMaterial(InColor); });
+	Actor->BuildNext(InOutGroup.Sim, InOutGroup.Plan.Seed);
 	ShowGroup(InFrame, InOutGroup, 0.f);
 	return true;
 }
@@ -539,17 +537,18 @@ double UFaunaSubsystem::GetGroundZ(const FFrame& InFrame, const FVector2D& InPos
 	return Patch->GetZ(InPosition);
 }
 
-UMaterialInstanceDynamic* UFaunaSubsystem::GetMaterial(const FLinearColor& InColor)
+bool UFaunaSubsystem::AreModelsReady()
 {
-	const uint32 Key = FaunaSubsystemPrivate::ColorKey(InColor);
-	if (const auto* Found = Materials.Find(Key)) return *Found;
-
-	auto* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (!Base) return nullptr;
-	auto* Material = UMaterialInstanceDynamic::Create(Base, this);
-	Material->SetVectorParameterValue(TEXT("Color"), InColor);
-	Materials.Add(Key, Material);
-	return Material;
+	if (!ModelsHandle)
+	{
+		TArray<FSoftObjectPath> Paths;
+		for (const auto& Species : FaunaSpecies::GetAll())
+		{
+			for (const auto& Model : Species.Models) Paths.Append(FaunaModels::GetMeshPaths(Model));
+		}
+		ModelsHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+	}
+	return !ModelsHandle || !ModelsHandle->IsLoadingInProgress();
 }
 
 TArray<FString> UFaunaSubsystem::Describe() const

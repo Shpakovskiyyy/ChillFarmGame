@@ -11,7 +11,7 @@
 
 class AChillFarmGameCharacter;
 class AFaunaGroupActor;
-class UMaterialInstanceDynamic;
+struct FStreamableHandle;
 
 
 // The wild animals around the farmer. It needs nothing from the game mode or the save: it starts with the
@@ -20,7 +20,7 @@ class UMaterialInstanceDynamic;
 // Only groups near the farmer exist, within a budget: the nearest first, and unseen farther ones make way.
 // They appear and leave where the camera does not look, except on a world seen for the first time (a load,
 // a clock set by hand). A night passing changes nothing that is in front of the player. Which
-// groups there are comes from FaunaPlaces; what they do from FFaunaGroupSim; the shapes are AFaunaGroupActor.
+// groups there are comes from FaunaPlaces; what they do from FFaunaGroupSim; the bodies are AFaunaGroupActor.
 // "CFG.Wildlife.*" are its debug commands (FaunaDebug.cpp).
 UCLASS()
 class CHILLFARMGAME_API UFaunaSubsystem : public UTickableWorldSubsystem
@@ -95,14 +95,14 @@ private:
 	void RemoveAt(int32 InIndex);
 	void ShowGroup(const FFrame& InFrame, FGroup& InOutGroup, float InDeltaSeconds);
 	double GetGroundZ(const FFrame& InFrame, const FVector2D& InPosition);
-	// Adds the shapes of one more member, if any is still without.
+	// Adds the body of one more member, if any is still without.
 	bool BuildBody(const FFrame& InFrame, FGroup& InOutGroup);
-	UMaterialInstanceDynamic* GetMaterial(const FLinearColor& InColor);
+	// Loads the models in the background the first time it is asked. True once they are in memory.
+	bool AreModelsReady();
 
 private:
-	// One material for each colour, shared by every animal.
-	UPROPERTY(Transient)
-	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Materials;
+	// Keeps the models in memory.
+	TSharedPtr<FStreamableHandle> ModelsHandle;
 
 	TArray<TUniquePtr<FGroup>> Groups;
 	// The ground's height under the animals, worked out a small square of tiles at a time and kept.

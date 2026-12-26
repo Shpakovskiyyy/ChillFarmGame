@@ -61,6 +61,9 @@ private:
 	void FindChimneys(const FVector& InFarmer);
 	FVector2D GetWind() const;
 
+	// Whether something may fly that far around the place without meeting a building, a tree or a rock.
+	bool IsFreeAround(const FVector& InPlace, double InWander) const;
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 

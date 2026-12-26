@@ -1007,7 +1007,7 @@ Base = lerp(Base, float3(BandPR.y, BandGB), Band.x * max(Band.y, WallHere) * Str
 - **One rule in front of the others:** `SkyMood::Get` combines `MorningFog`, `Dew`, `LeafFall` and `WildlifeRules` with the farm's real sunset, rain, snow and frost. Fireflies wait for the dark and stay all night (`WildlifeRules`). The `Fireflies` rule ends at 23:00, and midsummer is light until nine, which would leave less than a minute of play.
 - **Fog:** the toon post process draws the ground's haze and ignores the height fog, so `USkyMoodComponent` moves `HazeStart`, `HazeEnd` and `HazeMax` on a runtime copy of the level's `MI_PP_Toon`. No asset changes.
 - **In the air:** fireflies, leaves and butterflies are instanced engine shapes around the farmer. They grow and shrink instead of fading. Fireflies use `M_MoodGlow` (unlit, `-run=MoodSetup`), because the toon bands darken any base colour at night.
-- **Chimney smoke:** houses have a chimney (`VillageBoxes`), and it smokes while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
+- **Chimney smoke:** houses with a chimney (`VillageModels::FindSmoke`) smoke while somebody is in (`VillagePosts::GetHousesInUse`, asked with where the villagers of `AVillage` really are, D76), more in the cold.
 - **Thunder** follows its flash by the distance of the strike (`ThunderDelay`).
 - **Left for later:** aurora and rainbow need the sky dome's material, and the farming camera looks 50 to 60 degrees down.
 - **Check:** `CFG.Mood.Force 1` shows everything at once, `CFG.Mood.Report` says what is shown.
@@ -1187,6 +1187,22 @@ Base = lerp(Base, float3(BandPR.y, BandGB), Band.x * max(Band.y, WallHere) * Str
 - **Not done:** work animations (hammering, watering). They need new art.
 - **Check:** `CFG.Village.Week` logs the plans of seven days, `CFG.Village.Chats` counts chats and calls. `Log LogCFGVillage Verbose` logs every word.
 
+### D88. The farmer is put together from parts, and closes its hands on what it holds
+
+- **Before:** the player was the one-piece `SK_Farmer`, saved in `BP_CFG_Character`. The modular Tripo farmers were imported but not used, no tool was ever shown in the hand, and fingers stayed open.
+- **After:**
+  - A look is `FFarmerLook`: a part id each for head, torso, legs, feet and hat, plus extras. It is never one character number, so a later editor and old saves keep working. `FarmerLooks` (pure) holds the farmers: Young, Girl and Bearded are selectable, the other three are for villagers. `Resolve` turns every missing, unknown or unselectable part into the Young farmer's.
+  - `AChillFarmGameCharacter::ApplyLook` is the one way to change the player's look. `UFarmerBodyComponent` puts the torso on the character's mesh (it runs the animation and has the hand, back and hat sockets); head, legs and feet follow its pose and use its bounds: parts have no physics asset, and bind-pose bounds culled a lifted boot. C++ applies the look at `BeginPlay`, over the mesh the Blueprint saved, so the Blueprint is not resaved. `CFG.Farmer.Look` switches farmers, mixes parts or goes back to `SK_Farmer`.
+  - `UHeldToolComponent` shows the selected tool, or the one a farm action is being done with, on `hand_r_tool` or `hand_l_tool`.
+  - Every tool's handle is 1.5 cm in radius where the hand takes it (`blender_tool_grips.py`): the 6 cm shafts they were built with are thicker than these fingers can get round.
+  - Each model has one one-frame clip with both hands closed on that handle, `A_Farmer_Grip_<model>`, chosen by the body mesh's name (`tripo_grip_fit.py`). One shared pose does not fit: the curl a finger needs differs from a twentieth to the whole range between models. The farmers' fingers are wrapped joint by joint and may sink 4.5 mm into the wood: air between finger and handle reads as an open hand. A clip that is applied exactly can still look open, so judge it by eye. Where the handle lies is in each mesh's hand sockets. The anim instance's proxy blends the clip over the graph's result, so action clips cannot undo it and no AnimBP has a node for it.
+  - Wide things (basket, seed bag) also hold their arm out from the body (12 degrees, the basket 28) (`FHeldItemLook::ArmOut`); the basket's bowl was also narrowed to about 33 cm, so that it clears legs and sash (`FarmerClearance` measures it, the specs check it at rest), and the leading arm moves 6 degrees out while a long tool is swung (`SwingOut`), clear of the clothes. The basket is swung 14 degrees out about its bail and hangs from the fist: after the pose, most of its tip about the bail and half of the rest is taken out (`HeldItems::HangRotation`). The watering can takes no shift or turn: its handle is modelled where the grip closes. While a long tool is swung (`bTwoHanded`), the proxy bends the free arm with two-bone IK so that hand takes the shaft (`HeldItems::OffHandGrip`, 10 to 22 cm ahead of the leading hand), from the side that bends its wrist least (`RollToward`) with the forearm taking most of the twist, and closes it fully; where the arm would be stretched straight or the wrist wrung (`ReachWeight`), the hand stays with the clip and closes part of the way. No clip was made for any of this.
+  - Legs end in a modelled waist (`tripo_waist.py`) that fits under the model's own torso. Parts of different models do not fit yet: under a shorter torso there is a see-through gap (Girl torso, Young legs), and wider legs stand out as a flat shelf (Bearded legs). The data allows mixing and the game does not offer it.
+  - The farmers carry the pack on two leather straps of their own (`tripo_straps.py`): `SK_<model>_Straps` beside each torso, fitted over its clothes and collar, skinned to the body, its ends riding on the pack's bone, `spine_02`. Their pack is `SK_Backpack_Strapless`, the old pack with its folded loops pressed into the back panel, and `BackpackSocket` on their torsos (on `spine_02`: on the upper spine the pack stood off the back in a bend) sets it against the back. `SK_Farmer` and `SK_Backpack` are as they were.
+  - Not verified, or known to be wrong: the pack is rigid on the middle spine, so in deep bends it can still stand a little off the back, the straps hang slack off the chest and shirt faces stretch flat; while running the pack's flap swings open and shows slits, as `SK_Farmer`'s does; the watering can's spout points sideways in the watering clip; the Beekeeper's and Carpenter's free hand does not reach a long tool's shaft (villagers hold no tools in the game).
+  - The folders of the selectable farmers, the tools and the clips are always cooked: a soft path in C++ cooks nothing by itself.
+- **Why:** the selection screen and the save only need to hand over a struct. Closing the fingers in C++ keeps one binary asset (the AnimBP) out of the change.
+
 ### D90. The menu signpost is built by script, with its own material, lettering and sounds
 
 - **Before:** the signpost was engine basic shapes with `UTextRender` names and no sound.
@@ -1240,7 +1256,7 @@ Base = lerp(Base, float3(BandPR.y, BandGB), Band.x * max(Band.y, WallHere) * Str
 - **Older farms:** the first load gives the stations their full size where they stood, and trees behind them make way. One without room there moves and gives its old tile back: in the usual row the stall moves one tile away from the bed, and the bank makes way for it. After that nothing moves again. A saved farmer who stood on what is now a station's lot continues on the nearest open tile, and so does a farmer who buys the barn while standing on its ground.
 - **Colours:** the generated textures were brighter than everything else, so `AssetTools/tools/mute_textures.py` tones them down to the palette of the handmade things (the mine's bluish stone, which moonlight turned pure blue, becomes grey) and `ue_import_muted_textures.py` imports them. `ue_import_props.py` brings the bright ones back, so run both again after it.
 - **Parts that change** are models of their own: a fence post and one rail per joined side, the lantern that glows, the flame that shows only while the fire burns, a bridge's sound and broken planks. A fruit tree is the wild apple tree at the size of its age, with engine spheres for its fruit. It is drawn as an instance, because only instances take the season's colours.
-- **Cost:** the folders are cooked by name, because only code mentions them. The animals, the villagers' houses and the walls of the mine are still simple shapes.
+- **Cost:** the folders are cooked by name, because only code mentions them. The animals and the walls of the mine are still simple shapes. The village's buildings follow in D133.
 
 ### D106. The same seed gives the same land in the editor and the packaged game
 
@@ -1284,7 +1300,7 @@ The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the co
 
 ### D121. A species is an entry in a table
 
-`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the placeholder's parts. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
+`FaunaSpecies` holds biomes, height, seasons, hours, chance, group size, distances, speeds and the models. Behaviour hangs on `EFaunaKind` (walker, hopper, swimmer, flyer, diver), so another animal of a known kind is one entry. Deer, rabbits, foxes, ducks, songbirds and frogs are the first six. Songbirds and frogs keep the hours of `WildlifeRules`, the ones already heard. Butterflies and fireflies stay where they are (`Sky/`).
 
 ### D122. Behaviour is a pure simulation over the tiles
 
@@ -1296,11 +1312,18 @@ The wildlife track of [TownsAndWildlifePlan.md](TownsAndWildlifePlan.md); the co
 
 ### D123. Only what is near exists, and never appears in view
 
-`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' shapes one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
+`UFaunaSubsystem` keeps at most 10 groups and 40 animals, the nearest first, within 65 m. A group is put down only where the camera does not look, and taken away only far off (or, once it is leaving, unseen and 20 m off). With the budget full, an unseen group at least 15 m farther than a new one makes way for it, so the animals left behind do not hold the land ahead empty. One group is added per pass, its members' bodies one a frame, and a frightened herd sets off one member per step, so no frame pays for a whole herd. The exception to the camera rule is a world seen for the first time: a load or a clock set by hand. A night passing is not one: those already there stay until they leave. A frightened group that is gone stays away 150 s.
 
-### D124. The shapes are placeholders
+### D124. The animals are jointed static meshes, each with a coat of its own
 
-Engine spheres, cylinders and cones with shared materials, no collision, so nothing blocks the farmer or takes a tap. Heads turn down to feed and up on alert, legs swing, wings unfold. The small ones are drawn larger than life (`DrawScale`: rabbit 1.7, frog 2.2), since at true size they are a few pixels from the game's camera. Models come after the concept sheets are approved.
+The models were made in Hunyuan from the approved T-121 B drawings. They are placeholders for a release: its licence leaves out the EU, the UK and South Korea.
+
+- **Parts, no skeleton.** `SM_<Name>_Body` has a socket for each moving part (`Head`, `Leg0` to `Leg3`, `Wing0`, `Wing1`), and `AFaunaGroupActor` turns those parts: head down to feed, up on alert, legs swinging in diagonal pairs, wings only in the air. No collision, so nothing blocks the farmer or takes a tap.
+- **Who looks like what** is in `FaunaSpecies` (`FFaunaModel`): a herd is one stag, does and fawns, ducks alternate drake and hen, and the songbird swaps to a second model in the air.
+- **Coats.** All share `M_ToonAnimal`. `FFaunaLook` gives each animal a hue, saturation, brightness and back, and how far its dark and pale markings reach (socks, ear tips, tail tip, spots), within the model's ranges. They are sent as custom primitive data, so there is one material instance per model and no dynamic ones. The look comes from the group's seed and the member's number, so an animal that comes back is the same one.
+- **Loading.** Code names the meshes (`/Game/ChillFarmGame/Wildlife`, always cooked). `UFaunaSubsystem` loads them in the background and puts no animals down before they are in memory.
+- **Size.** Models are life size. The small ones are drawn a little larger (`DrawScale`: rabbit 1.2, frog 1.5), since at true size they are a few pixels from the game's camera.
+- **Tools** (`AssetTools/tools/`): `blender_repaint_animal.py`, `blender_cut_animals.py`, `blender_mark_animals.py`, then `ue_import_wild_animals.py`.
 
 ### D125. It starts itself
 
@@ -1312,12 +1335,11 @@ Which region a tile is in is not kept after generation. Animals therefore go by 
 
 ### D127. What it costs
 
-Measured 2026-12-24 in an editor `-game` run at 1920x1080 off screen, not a packaged build, while other sessions ran games and builds on the same PC. `CFG.Wildlife.Perf 8 14`: 14 rounds without and with animals in turn, 36 of them held, 7 in view on average.
+Measured 2026-12-25 with the models of D124, on a quiet PC, in an editor `-game` run at 1600x900 off screen (not a packaged build). `CFG.Wildlife.Perf 4 10`, seven rounds of it: 36 animals held, 2 to 11 in view.
 
-- The subsystem's tick: 0.14 ms on average, 2.9 ms at worst.
-- Game thread: 0.2 ms more on average.
-- GPU and render thread, which limit the frame here: the median round was 1 ms dearer with animals, but single rounds ranged from 15 ms cheaper to 14 ms dearer with the load from others. So the cost is small, but how small is not settled: measure again on an idle PC, with more of them in view.
-- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 17 to 22 ms in these runs.
+- The whole frame: 9.12 ms without them, 9.13 ms with them on average. The round with 11 in view was the dearest, 9.28 ms.
+- Game thread: about 0.1 ms more than in the round just before. The subsystem's own tick is 0.06 ms on average, 0.6 ms at worst.
+- A world shown afresh (a load, a clock set by hand, `CFG.Wildlife.GoTo`) builds every animal in one tick, 11 to 19 ms in these runs. The placeholders took 17 to 22 ms.
 
 ### D130. Small scenes in the village
 
@@ -1340,6 +1362,25 @@ Measured 2026-12-24 in an editor `-game` run at 1920x1080 off screen, not a pack
 - **Only the player sees it.** Nothing in the game says that it is there: no message, journal entry, sound or line, also not days later. The farmer does not react either, except for a stumble when somebody does what it asks.
 - **`UBackNoteComponent`** hangs it on the backpack, or on the back without one, by the size of the mesh. No character asset knows of it. It is larger than paper is and leans back, so that the farming camera can read it.
 - **A kick** pushes the farmer a step, never into water, over an edge or against something, and costs nothing.
+
+### D133. The village's buildings have models
+
+- **Which:** `VillageModels::GetLook` names the `FarmModels` model of each kind: store, smithy, well, noticeboard, and the barn for the feed store. Two houses in three are farmhouses, the others lodges; the house's first tile decides, so nothing about it is saved. Engine boxes (`VillageBoxes`) stand in for a missing model.
+- **Sizes follow the doors.** At their native size the houses' doors are 1.1 m high, next to a farmer of 1.9 m. Plots are square and the model fills its plot: houses 6x6, 7x7 and 8x8 (doors 1.5 to 2 m), store 5x5, smithy and feed store 4x4, stall 2x2. The well and the noticeboard keep one tile and reach over it; the well is stretched upwards, because villagers stand on the tiles around it.
+- **Houses differ:** the houses of a village take the three sizes in turn, from one the seed picks, so on open land no two are alike. Where it is tight a house shrinks as far as it must, at the worst to 5x5.
+- **Room:** buildings stand up to 14 tiles from the well (12 before). A shop that has no room is tried a tile smaller before it is left out. A village with something missing or smaller is laid out up to 12 times, in turn widest first and every kind first; the layout with the most kinds wins, then the one with the most buildings. The noticeboard takes any tile 2 to 4 tiles from the well when its four usual ones are taken.
+- **Level ground:** village places used to be scored by road, water and soil alone, so some stood on a ledge with room for a well and a stall. `FVillageSettings::MinLevelTiles` (360 of the 841 tiles a village may use) puts such places behind all others. Only in worlds with regions: the village roads are part of the map, so older worlds would no longer match their saves.
+- **Doors and smoke:** the store's door is right of its middle, and `VillagePosts::GetDoorTile` knows it, so its keeper stands there. Smoke leaves the farmhouse's own chimney; a lodge has none.
+- **Cost:** existing worlds keep their land, but their village buildings move. What the player had there goes the way of anything under a building: fields are dropped, placed things come back to the backpack, and the farmer is put elsewhere. The menu shows the old, smaller plots until the next save.
+
+### D134. A house to walk into, as a trial
+
+- **What:** `CFG.Show.House 6` (up to 12) stands a plain house of boxes on free ground. The farmer walks in through the door; there is no loading and no separate room. `WalkInHouse` holds the rules, `AWalkInHouse` the actor. Nothing of it is saved. The villages still use the solid models of D133.
+- **Seen from above,** the roof and the walls on the camera's side make way while the farmer is inside; the low part of each wall stays. They thin out over 0.35 s with `M_HouseFade` (`-run=HouseSetup`), and their shadows with them. Only the look changes: walls still block.
+- **Over the shoulder** the room stays closed, and the camera comes closer and keeps within the walls (`CameraRigRules::IndoorArmLength`).
+- **Lamp:** one on the table, on by the same clock as the lamp posts (`APlaceableVisuals::GetLampBrightness`). It casts shadows, so its light stays in and falls out of the windows; at night the walls that made way still keep it in. It falls off gently, not as real light does: the toon material shows lamplight in two steps, and real falloff left a bright ring in a dark room.
+- **Butterflies and fireflies** start only where nothing stands within their reach, so they no longer fly through walls. This goes for every building.
+- **Ground:** its tiles count as occupied while it stands, so no grass or flowers grow through the floor.
 
 ## 5. What I deliberately did not change
 

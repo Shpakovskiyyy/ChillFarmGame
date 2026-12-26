@@ -15,6 +15,7 @@ class USkeleton;
 //   unreal.AnimEditorScriptLibrary.move_blueprint_logic_to_parent(blueprint, parent_class, renames, drops)
 //   unreal.AnimEditorScriptLibrary.use_mesh_proportions(skeleton, 'pelvis')
 //   unreal.AnimEditorScriptLibrary.set_mesh_socket(mesh, socket_name, bone_name, component_transform)
+//   unreal.AnimEditorScriptLibrary.copy_mesh_socket(source_mesh, target_mesh, socket_name, component_offset)
 UCLASS()
 class UAnimEditorScriptLibrary : public UBlueprintFunctionLibrary
 {
@@ -44,4 +45,9 @@ public:
 	// given in the mesh's component space at the reference pose; it is stored relative to the bone.
 	UFUNCTION(BlueprintCallable, Category = "Animation|Editor Scripting")
 	static bool SetMeshSocket(USkeletalMesh* InMesh, FName InSocketName, FName InBoneName, const FTransform& InComponentTransform);
+
+	// Gives the target mesh the source mesh's socket: on the same bone, turned the same way and as far from the
+	// bone, plus the offset (component space, reference pose).
+	UFUNCTION(BlueprintCallable, Category = "Animation|Editor Scripting")
+	static bool CopyMeshSocket(USkeletalMesh* InSource, USkeletalMesh* InTarget, FName InSocketName, FVector InOffset);
 };

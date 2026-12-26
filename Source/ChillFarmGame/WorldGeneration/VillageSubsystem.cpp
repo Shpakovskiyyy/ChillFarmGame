@@ -10,6 +10,9 @@
 #include "UObject/UObjectIterator.h"
 
 
+DEFINE_LOG_CATEGORY_STATIC(LogCFGVillagePlan, Log, All);
+
+
 void UVillageSubsystem::IndexPlan()
 {
 	BuildingOf.Reset();
@@ -92,6 +95,15 @@ void UVillageSubsystem::BuildPlan(const FTileGrid& InGrid, TConstArrayView<FIntP
 	auto Result = VillagePlan::Plan(InGrid, InCentres, InSeed, ResourceTiles, InReserved);
 	Villages = MoveTemp(Result.Villages);
 	IndexPlan();
+	for (int32 Index = 0; Index < Villages.Num(); ++Index)
+	{
+		FString Buildings;
+		for (const auto& Building : Villages[Index].Buildings)
+		{
+			Buildings += FString::Printf(TEXT(" %s %d"), *StaticEnum<EVillageBuildingKind>()->GetNameStringByValue(static_cast<int64>(Building.Kind)), Building.Size.X);
+		}
+		UE_LOG(LogCFGVillagePlan, Log, TEXT("Village %d at %s, %d buildings (kind, side):%s"), Index, *Villages[Index].Centre.ToString(), Villages[Index].Buildings.Num(), *Buildings);
+	}
 
 	FTileChangeContext Context;
 	Context.Source = ETileMutationSource::WorldGeneration;

@@ -65,20 +65,46 @@ bool UAnimEditorScriptLibrary::UseMeshProportions(USkeleton* InSkeleton, FName I
 	return true;
 }
 
+namespace
+{
+	// The bone's place in component space in the mesh's reference pose; unset when it has no such bone.
+	TOptional<FTransform> RefBoneToComponent(const USkeletalMesh& InMesh, FName InBoneName)
+	{
+		const auto& Bones = InMesh.GetRefSkeleton();
+		const int32 Bone = Bones.FindBoneIndex(InBoneName);
+		if (Bone == INDEX_NONE) return {};
+
+		auto BoneToComponent = FTransform::Identity;
+		for (int32 Index = Bone; Index != INDEX_NONE; Index = Bones.GetParentIndex(Index))
+		{
+			BoneToComponent *= Bones.GetRefBonePose()[Index];
+		}
+		return BoneToComponent;
+	}
+}
+
+bool UAnimEditorScriptLibrary::CopyMeshSocket(USkeletalMesh* InSource, USkeletalMesh* InTarget, FName InSocketName, FVector InOffset)
+{
+	if (!InSource || !InTarget) return false;
+	const auto* Socket = InSource->FindSocket(InSocketName);
+	if (!Socket) return false;
+
+	const auto SourceBone = RefBoneToComponent(*InSource, Socket->BoneName);
+	const auto TargetBone = RefBoneToComponent(*InTarget, Socket->BoneName);
+	if (!SourceBone || !TargetBone) return false;
+
+	auto Placed = FTransform(Socket->RelativeRotation, Socket->RelativeLocation) * *SourceBone;
+	Placed.AddToTranslation(TargetBone->GetLocation() - SourceBone->GetLocation() + InOffset);
+	return SetMeshSocket(InTarget, InSocketName, Socket->BoneName, Placed);
+}
+
 bool UAnimEditorScriptLibrary::SetMeshSocket(USkeletalMesh* InMesh, FName InSocketName, FName InBoneName, const FTransform& InComponentTransform)
 {
 	if (!InMesh) return false;
 
-	const auto& Bones = InMesh->GetRefSkeleton();
-	const int32 Bone = Bones.FindBoneIndex(InBoneName);
-	if (Bone == INDEX_NONE) return false;
-
-	auto BoneToComponent = FTransform::Identity;
-	for (int32 Index = Bone; Index != INDEX_NONE; Index = Bones.GetParentIndex(Index))
-	{
-		BoneToComponent *= Bones.GetRefBonePose()[Index];
-	}
-	const auto Local = InComponentTransform.GetRelativeTransform(BoneToComponent);
+	const auto BoneToComponent = RefBoneToComponent(*InMesh, InBoneName);
+	if (!BoneToComponent) return false;
+	const auto Local = InComponentTransform.GetRelativeTransform(*BoneToComponent);
 
 	InMesh->Modify();
 	auto& Sockets = InMesh->GetMeshOnlySocketList();

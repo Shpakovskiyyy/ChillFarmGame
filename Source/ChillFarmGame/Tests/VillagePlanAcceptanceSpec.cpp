@@ -205,10 +205,15 @@ void FVillagePlanAcceptanceSpec::Define()
 				const auto Label = FString::Printf(TEXT("village %d (%d houses)"), Index, Houses);
 				TestTrue(FString::Printf(TEXT("%s: footprints on grass"), *Label), AllFootprintsOnGround(Grid, Result.Villages[Index].Buildings));
 				const int32 Covered = CountFootprintTiles(Result.Villages[Index].Buildings);
-				TestTrue(FString::Printf(TEXT("%s: covers 51 or 60 tiles, got %d"), *Label, Covered),
-					Covered == 51 || Covered == 60);
-				TestTrue(TEXT("Footprint matches house count"),
-					(Houses == 2 && Covered == 51) || (Houses == 3 && Covered == 60));
+				// Every shop at its full size.
+				int32 Expected = 0;
+				for (const auto& Building : Result.Villages[Index].Buildings)
+				{
+					Expected += Building.Size.X * Building.Size.Y;
+					if (Building.Kind != EVillageBuildingKind::House) TestEq(*this, TEXT("Shop size"), Building.Size, VillageLayout::SizeOf(Building.Kind));
+				}
+				TestTrue(TEXT("Two or three houses"), Houses == 2 || Houses == 3);
+				TestEq(*this, FString::Printf(TEXT("%s: tiles covered"), *Label), Covered, Expected);
 			}
 		});
 
@@ -305,7 +310,7 @@ void FVillagePlanAcceptanceSpec::Define()
 			TestEq(*this, TEXT("Nothing to clear"), Result.ResourcesToClear.Num(), 0);
 		});
 
-		It("drops the noticeboard when all four spots are occupied", [this]()
+		It("puts the noticeboard on another tile around the well when its four spots are occupied", [this]()
 		{
 			auto Grid = MakeFlatGrass(VPMapSize);
 			const FIntPoint Centre(VPFirstCentre, VPFirstCentre);
@@ -323,7 +328,14 @@ void FVillagePlanAcceptanceSpec::Define()
 			const auto Result = VillagePlan::Plan(Grid, { Centre }, VPSeed, {});
 			TestEq(*this, TEXT("Villages"), Result.Villages.Num(), 1);
 			if (Result.Villages.Num() != 1) return;
-			TestEq(*this, TEXT("No noticeboard"), CountVillageKind(Result.Villages[0].Buildings, EVillageBuildingKind::Noticeboard), 0);
+			const auto* Noticeboard = Result.Villages[0].Buildings.FindByPredicate([](const FVillageBuilding& Building) { return Building.Kind == EVillageBuildingKind::Noticeboard; });
+			TestTrue(TEXT("The noticeboard is there"), Noticeboard != nullptr);
+			if (Noticeboard)
+			{
+				const auto Offset = Noticeboard->NW - Centre;
+				TestFalse(TEXT("On a free tile"), Spots.Contains(Noticeboard->NW));
+				TestEq(*this, TEXT("As near as the others"), FMath::Max(FMath::Abs(Offset.X), FMath::Abs(Offset.Y)), VillageLayout::NoticeboardOffset);
+			}
 
 			// The village is not empty: the well stands on the centre and the shops were placed.
 			TestEq(*this, TEXT("The well is there"), CountVillageKind(Result.Villages[0].Buildings, EVillageBuildingKind::Well), 1);
@@ -394,7 +406,7 @@ void FVillagePlanAcceptanceSpec::Define()
 			TestEq(*this, TEXT("The noticeboard is on the tile"), DescribeTile(*Village, Board), UEnum::GetValueAsString(EVillageBuildingKind::Noticeboard));
 
 			const int32 Occupied = CountVillageOccupied(World.Tiles->GetGrid());
-			TestTrue(FString::Printf(TEXT("Exactly the footprint tiles are occupied, got %d"), Occupied), Occupied == 51 || Occupied == 60);
+			TestEq(*this, TEXT("Exactly the footprint tiles are occupied"), Occupied, CountFootprintTiles(Village->GetVillages()[0].Buildings));
 
 			TestEq(*this, TEXT("The well is on the centre"), DescribeTile(*Village, FIntPoint(VPFirstCentre, VPFirstCentre)), UEnum::GetValueAsString(EVillageBuildingKind::Well));
 			TestEq(*this, TEXT("No building at (40,40)"), DescribeTile(*Village, FIntPoint(40, 40)), FString(TEXT("none")));

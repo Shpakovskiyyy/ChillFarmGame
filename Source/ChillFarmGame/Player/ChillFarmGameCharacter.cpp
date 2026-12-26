@@ -10,9 +10,11 @@
 #include "Engine/World.h"
 #include "FarmerAnimInstance.h"
 #include "FarmerAttributeSet.h"
+#include "FarmerBodyComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HeldToolComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "NavigationInvokerComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -33,6 +35,7 @@ static const TCHAR* s_StylizedAnimClassPath = TEXT("/Game/ChillFarmGame/Characte
 static const TCHAR* s_ClassicAnimClassPath = TEXT("/Game/ChillFarmGame/Characters/Farmer/Animations/ABP_Farmer");
 
 static const FName s_BackpackSocketName(TEXT("BackpackSocket"));
+static const TCHAR* s_StraplessPackPath = TEXT("/Game/ChillFarmGame/Characters/Backpack/SK_Backpack_Strapless.SK_Backpack_Strapless");
 
 
 AChillFarmGameCharacter::AChillFarmGameCharacter()
@@ -85,6 +88,12 @@ AChillFarmGameCharacter::AChillFarmGameCharacter()
 	BackpackMesh->SetCollisionEnabled( ECollisionEnabled::NoCollision );
 	BackpackMesh->SetGenerateOverlapEvents( false );
 
+	FarmerBody = CreateDefaultSubobject<UFarmerBodyComponent>( TEXT("FarmerBody") );
+	Look = FarmerLooks::Of( FarmerLooks::YoungFarmer );
+
+	HeldTool = CreateDefaultSubobject<UHeldToolComponent>( TEXT("HeldTool") );
+	HeldTool->SetupAttachment( GetMesh() );
+
 	static ConstructorHelpers::FClassFinder<UAnimInstance> StylizedAnimBPClass(s_StylizedAnimClassPath);
 	StylizedAnimClass = StylizedAnimBPClass.Class;
 	static ConstructorHelpers::FClassFinder<UAnimInstance> ClassicAnimBPClass(s_ClassicAnimClassPath);
@@ -111,7 +120,43 @@ void AChillFarmGameCharacter::BeginPlay()
 	TargetYaw = CurrentYaw = FRotator::NormalizeAxis(CameraRig.StartYaw);
 	ApplyCameraRig();
 
+	// Over the meshes BP_CFG_Character saved.
+	OwnPack = BackpackMesh->GetSkeletalMeshAsset();
+	ApplyLook( Look );
 	SetAnimStyle( AnimStyle );
+}
+
+void AChillFarmGameCharacter::ApplyLook(const FFarmerLook& InLook)
+{
+	WearUnchecked( FarmerLooks::Resolve(InLook) );
+}
+
+void AChillFarmGameCharacter::WearUnchecked(const FFarmerLook& InLook)
+{
+	if ( !FarmerBody->Wear(InLook) )
+	{
+		UE_LOG(LogCFGCharacter, Warning, TEXT("'%s' has no torso for the look of %s"), *GetNameSafe(this), *InLook.Torso.ToString());
+		return;
+	}
+	Look = InLook;
+	HandleBodyChanged();
+}
+
+void AChillFarmGameCharacter::ShowOriginalFarmer()
+{
+	FarmerBody->WearOriginal();
+	HandleBodyChanged();
+}
+
+void AChillFarmGameCharacter::HandleBodyChanged()
+{
+	// Straps of its own carry the pack, so it goes without its folded loops.
+	auto* Pack = FarmerBody->HasStraps() ? LoadObject<USkeletalMesh>( nullptr, s_StraplessPackPath ) : OwnPack.Get();
+	if ( Pack && BackpackMesh->GetSkeletalMeshAsset() != Pack ) BackpackMesh->SetSkeletalMeshAsset( Pack );
+	BackpackMesh->AttachToComponent( GetMesh(), FAttachmentTransformRules::KeepRelativeTransform, s_BackpackSocketName );
+	// A body without the socket would wear the pack at its feet.
+	BackpackMesh->SetVisibility( GetMesh()->DoesSocketExist(s_BackpackSocketName) );
+	HeldTool->Refresh();
 }
 
 UAbilitySystemComponent* AChillFarmGameCharacter::GetAbilitySystemComponent() const
@@ -208,6 +253,7 @@ void AChillFarmGameCharacter::Tick(float DeltaSeconds)
 
 	CurrentDistance = CameraRigRules::EaseTowards(CurrentDistance, TargetDistance, CameraRig.ZoomEaseSpeed, DeltaSeconds);
 	CurrentYaw = CameraRigRules::EaseAngleTowards(CurrentYaw, TargetYaw, CameraRig.YawEaseSpeed, DeltaSeconds);
+	IndoorWeight = CameraRigRules::EaseTowards(IndoorWeight, bIndoors ? 1.f : 0.f, CameraRig.ZoomEaseSpeed, DeltaSeconds);
 	ApplyCameraRig();
 }
 
@@ -219,13 +265,15 @@ void AChillFarmGameCharacter::ApplyCameraRig()
 	bShoulderInput = CameraRigRules::UsesShoulderInput(CurrentDistance, bShoulderInput, CameraRig);
 	if (ShoulderWeight == 0.f) LookPitch = CameraRigRules::ShoulderPitch;
 
-	SpringArm->TargetArmLength = Pose.ArmLength;
+	SpringArm->TargetArmLength = CameraRigRules::IndoorArmLength(Pose, IndoorWeight, CameraRig);
 	SpringArm->SetRelativeRotation(FRotator(Pose.Pitch, CurrentYaw, 0.f));
 	SpringArm->TargetOffset.Z = Pose.Lift;
 	SpringArm->SocketOffset.Y = Pose.SideOffset;
 	constexpr float ShoulderCameraLagSpeedPerSecond = 25.f;
 	SpringArm->CameraLagSpeed = FMath::Lerp(FarmingLagSpeed, ShoulderCameraLagSpeedPerSecond, ShoulderWeight);
 	SpringArm->bDoCollisionTest = ShoulderWeight > 0.f;
+	// Walls stop the camera only at the shoulder. On the way in from above it has to pass them.
+	SpringArm->ProbeChannel = bIndoors && bShoulderInput ? ECC_Camera : CFGCollision::Ground;
 	CameraComponent->SetFieldOfView(Pose.FieldOfView);
 }
 

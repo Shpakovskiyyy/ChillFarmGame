@@ -1,0 +1,19 @@
+{
+ "colours": {
+  "coat": "99755D",
+  "ear": "E7AB87",
+  "cream": "E9CDB0",
+  "dark": "4B362B"
+ },
+ "painted": {
+  "coat": "936F57",
+  "ear": "DBA583",
+  "cream": [
+   "E1C9B1",
+   "C9A58D"
+  ],
+  "dark": "4B392D"
+ },
+ "size": 1024,
+ "rules": []
+}

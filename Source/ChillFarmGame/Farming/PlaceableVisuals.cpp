@@ -53,7 +53,7 @@ void APlaceableVisuals::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const auto Brightness = GetLampBrightness();
+	const auto Brightness = GetLampBrightness(GetWorld());
 	for (const auto& Pair : Drawn) ShowLamp(Pair.Value, Brightness);
 }
 
@@ -75,9 +75,9 @@ void APlaceableVisuals::ShowLamp(const FPlaceablePieces& InPieces, float InBrigh
 	}
 }
 
-float APlaceableVisuals::GetLampBrightness() const
+float APlaceableVisuals::GetLampBrightness(const UWorld* InWorld)
 {
-	const auto* DayCycle = GetWorld() ? GetWorld()->GetSubsystem<UDayCycleSubsystem>() : nullptr;
+	const auto* DayCycle = InWorld ? InWorld->GetSubsystem<UDayCycleSubsystem>() : nullptr;
 	if (!DayCycle) return 0.f;
 	const auto Time = SkyMath::Evaluate(FSkySunPath(), DayCycle->GetDay(), DayCycle->GetTimeOfDay01());
 	return LampRules::GetBrightness(Time.ClockHour, SkyMath::GetNightAmount(Time));
@@ -213,7 +213,7 @@ void APlaceableVisuals::Redraw(const FIntPoint& InTile)
 	if (Type.Kind == EPlaceableKind::LampPost)
 	{
 		Pieces.Lamp = AddLight(Centre + FVector(0.0, 0.0, LampLightHeight), 0.f, LampLightRadius, Pieces);
-		ShowLamp(Pieces, GetLampBrightness());
+		ShowLamp(Pieces, GetLampBrightness(GetWorld()));
 	}
 	Drawn.Add(InTile, MoveTemp(Pieces));
 }

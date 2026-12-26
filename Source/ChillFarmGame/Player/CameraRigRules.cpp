@@ -52,6 +52,12 @@ namespace CameraRigRules
 		return ShoulderCamera::Blend(Farm, Shoulder, Alpha);
 	}
 
+	float IndoorArmLength(const FShoulderCameraPose& InPose, float InIndoorWeight, const FCameraRigTuning& InTuning)
+	{
+		const auto Closer = FMath::Min(InPose.ArmLength, InTuning.IndoorShoulderDistance);
+		return FMath::Lerp(InPose.ArmLength, Closer, FMath::Clamp(InIndoorWeight, 0.f, 1.f) * InPose.ShoulderWeight);
+	}
+
 	bool UsesShoulderInput(float InDistance, bool bInShoulder, const FCameraRigTuning& InTuning)
 	{
 		if (InDistance >= InTuning.MinDistance) return false;

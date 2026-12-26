@@ -3,11 +3,14 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 
+#include "FarmerAnimInstanceProxy.h"
+#include "FarmTool.h"
 #include "TileFarming.h"
 
 #include "FarmerAnimInstance.generated.h"
 
 class UAnimMontage;
+class UAnimSequence;
 class UAnimSequenceBase;
 class UCharacterMovementComponent;
 class USkeletalMesh;
@@ -23,6 +26,9 @@ class USkeletalMesh;
 // or longer legs covers less or more ground per stride, so while it walks or runs the whole animation is
 // played faster or slower by the ratio, which keeps its planted foot still without touching shared assets.
 // The instance owns the component's GlobalAnimRateScale for this.
+//
+// While the farmer's UHeldToolComponent shows something, the fingers of that hand close around it: its proxy
+// blends the body model's grip pose over the graph's result (D88).
 UCLASS()
 class CHILLFARMGAME_API UFarmerAnimInstance : public UAnimInstance
 {
@@ -32,13 +38,25 @@ public:
 	// Plays the clip for a farm action that was just done. False when the action has no clip.
 	bool PlayFarmAction(TileFarming::EFarmAction InAction);
 
+	// The tool of the farm action whose clip is playing, if one is.
+	TOptional<EFarmTool> GetActingTool() const;
+
+	const TArray<FFarmerGripBone>& GetGripBones() const { return GripBones; }
+	const FFarmerGripState& GetGripState() const { return Grip; }
+	const FFarmerArmBone& GetArmBone(int32 InHand) const { return ArmBones[InHand]; }
+	// Changes whenever the grip bones do.
+	int32 GetGripRevision() const { return GripRevision; }
+
 protected:
 	virtual void NativeInitializeAnimation() override;
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 
 private:
 	UAnimSequenceBase* GetActionAnim(TileFarming::EFarmAction InAction) const;
 	void UpdateStrideRate();
+	void ReadGripPoses();
+	void UpdateGrip(float InDeltaSeconds);
 
 protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Locomotion")
@@ -80,7 +98,31 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Farm Actions")
 	FName ActionSlot = TEXT("DefaultSlot");
 
+	// Where the models' one-frame grip clips are (HeldItems::GripAnimFor names them).
+	UPROPERTY(EditDefaultsOnly, Category = "Grip")
+	FString GripAnimFolder = TEXT("/Game/ChillFarmGame/Characters/Farmer/Animations");
+
+	// Closing or opening a hand, seconds.
+	UPROPERTY(EditDefaultsOnly, Category = "Grip", meta = (ClampMin = "0.01"))
+	float GripBlendTime = 0.15f;
+
+	// Taking an arm out from the body or back, degrees a second.
+	UPROPERTY(EditDefaultsOnly, Category = "Grip", meta = (ClampMin = "1.0"))
+	float ArmOutSpeed = 60.f;
+
+	// How far the free hand closes while a two-handed tool is swung and it cannot reach the shaft, of a full grip.
+	UPROPERTY(EditDefaultsOnly, Category = "Grip", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float OffHandClose = 0.55f;
+
 private:
+	TArray<FFarmerGripBone> GripBones;
+	FFarmerArmBone ArmBones[2];
+	FFarmerGripState Grip;
+	EFarmTool ActionTool = EFarmTool::Hand;
+	int32 GripRevision = 0;
+	// The mesh GripBones was read for.
+	TWeakObjectPtr<const USkeletalMesh> GripMesh;
+
 	TWeakObjectPtr<UCharacterMovementComponent> Movement;
 	TWeakObjectPtr<UAnimMontage> ActionMontage;
 
