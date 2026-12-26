@@ -150,11 +150,7 @@ namespace TownLayoutSpecPrivate
 					static_cast<int32>(Building.Kind), *ToTestString(Building.Door));
 			}
 			if (!IsWalled(Building)) continue;
-			FVillageBuilding Same;
-			Same.NW = Building.NW;
-			Same.Size = Building.Size;
-			Same.Facing = Building.Facing;
-			if (VillagePosts::GetDoorTile(Same) != Building.Door) OutWhy = TEXT("a door not in front of its building at ") + ToTestString(Building.Door);
+			if (VillagePosts::GetDoorTile(Building.AsVillageBuilding()) != Building.Door) OutWhy = TEXT("a door not in front of its building at ") + ToTestString(Building.Door);
 		}
 		// No two buildings touch: there is a way between any two.
 		for (const auto& First : InPlan.Buildings)

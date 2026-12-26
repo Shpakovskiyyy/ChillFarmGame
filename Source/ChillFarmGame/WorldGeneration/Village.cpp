@@ -1,15 +1,19 @@
 #include "Village.h"
 
+#include "CropType.h"
 #include "DayCycleSubsystem.h"
 #include "FarmCalendar.h"
 #include "FarmModels.h"
 #include "FarmStation.h"
 #include "FarmerComponent.h"
+#include "FenceShape.h"
+#include "PlaceableShapes.h"
 #include "TerrainSettings.h"
 #include "TileTerrain.h"
 #include "TileWorldSubsystem.h"
 #include "VillageBoxes.h"
 #include "VillageChat.h"
+#include "VillageGardens.h"
 #include "VillageLifeSubsystem.h"
 #include "VillageModels.h"
 #include "VillageSchedule.h"
@@ -18,8 +22,10 @@
 #include "VillageStories.h"
 #include "VillageWalk.h"
 #include "WeatherSubsystem.h"
+#include "WorldFillSettings.h"
 
 #include "Animation/AnimSequence.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -64,6 +70,9 @@ namespace VillagePrivate
 		return FVector(InTo - InFrom, 0.0).Rotation().Yaw;
 	}
 
+	// Fences and gardens are small, so they stop being drawn where they are hardly seen.
+	constexpr int32 YardDrawDistance = 6000;
+
 	const FLinearColor DoorColor(0.16f, 0.09f, 0.05f);
 	const FLinearColor ChimneyColor(0.35f, 0.16f, 0.12f);
 
@@ -76,6 +85,13 @@ namespace VillagePrivate
 			case EVillageBuildingKind::GeneralStore: return FLinearColor(0.2f, 0.36f, 0.5f);
 			case EVillageBuildingKind::Smithy:       return FLinearColor(0.22f, 0.22f, 0.24f);
 			case EVillageBuildingKind::FeedStore:    return FLinearColor(0.55f, 0.42f, 0.14f);
+			case EVillageBuildingKind::Inn:          return FLinearColor(0.5f, 0.24f, 0.14f);
+			case EVillageBuildingKind::Bakery:       return FLinearColor(0.62f, 0.44f, 0.24f);
+			case EVillageBuildingKind::TownHall:     return FLinearColor(0.42f, 0.4f, 0.46f);
+			case EVillageBuildingKind::Chapel:       return FLinearColor(0.62f, 0.6f, 0.55f);
+			case EVillageBuildingKind::Carpenter:    return FLinearColor(0.4f, 0.27f, 0.15f);
+			case EVillageBuildingKind::Weaver:       return FLinearColor(0.38f, 0.22f, 0.36f);
+			case EVillageBuildingKind::Clinic:       return FLinearColor(0.35f, 0.48f, 0.42f);
 			default:                                 return FLinearColor(0.6f, 0.5f, 0.38f);
 		}
 	}
@@ -115,7 +131,7 @@ namespace VillagePrivate
 		return InPlan.Buildings.FindByPredicate([&InTile](const FVillageBuilding& InBuilding)
 		{
 			const auto bHasWalls = InBuilding.Kind != EVillageBuildingKind::Well && InBuilding.Kind != EVillageBuildingKind::Noticeboard
-				&& InBuilding.Kind != EVillageBuildingKind::SeedStall;
+				&& InBuilding.Kind != EVillageBuildingKind::SeedStall && InBuilding.Kind != EVillageBuildingKind::MarketStall;
 			return bHasWalls && VillagePosts::GetDoorTile(InBuilding) == InTile;
 		});
 	}
@@ -142,6 +158,9 @@ AVillage::AVillage()
 	PrimaryActorTick.bCanEverTick = true;
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Oak(TEXT("/Game/ChillFarmGame/World/Trees/SM_AncientOak"));
+	TreeMesh = Oak.Object;
 
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Manny(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"));
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Quinn(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
@@ -261,6 +280,8 @@ void AVillage::Build(const FVillagePlan& InPlan, bool bInHome)
 		if (Placed.Door.IsSet()) AddBox(Placed.Door.GetValue(), VillagePrivate::DoorColor);
 		if (Placed.Chimney.IsSet()) AddBox(Placed.Chimney.GetValue(), VillagePrivate::ChimneyColor);
 	}
+	AddFences();
+	AddTree();
 	if (bHome) SpawnPeople();
 	Spots = VillagePosts::FindSpots(Plan, Grid);
 	UpdateVillagers(0.f);
@@ -293,6 +314,84 @@ void AVillage::AddBox(const FVillageBox& InBox, const FLinearColor& InColor)
 	}
 }
 
+void AVillage::AddFences()
+{
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	// They join along level ground only.
+	TMap<uint8, TSet<FIntPoint>> Levels;
+	for (const auto& Tile : Plan.Fences) Levels.FindOrAdd(Grid.GetTile(Tile).Height).Add(Tile);
+
+	TMap<FString, TArray<FTransform>> Pieces;
+	for (const auto& Level : Levels)
+	{
+		for (const auto& Tile : Level.Value)
+		{
+			const auto Mask = FenceShape::GetMask(Tile, Level.Value);
+			const FTransform Ground(FRotator(0.0, FenceShape::GetYaw(Mask), 0.0), Grid.GetLayout().TileCenter(Tile, Level.Key));
+			for (const auto& Shape : PlaceableShapes::GetFence(Mask))
+			{
+				Pieces.FindOrAdd(Shape.Mesh).Add(FTransform(FRotator(0.0, Shape.Yaw, 0.0), Shape.Location, Shape.Scale) * Ground);
+			}
+		}
+	}
+
+	for (const auto& Piece : Pieces)
+	{
+		auto* Component = NewObject<UInstancedStaticMeshComponent>(this);
+		Component->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *Piece.Key));
+		Component->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Component->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		Component->SetCullDistances(0, VillagePrivate::YardDrawDistance);
+		Component->SetupAttachment(RootComponent);
+		Component->RegisterComponent();
+		Component->AddInstances(Piece.Value, false, true);
+		Fences.Add(Component);
+	}
+}
+
+void AVillage::AddTree()
+{
+	if (Plan.Tree == FIntPoint::NoneValue || !TreeMesh) return;
+
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	const auto Foot = Grid.GetLayout().TileCenter(Plan.Tree, Grid.GetTile(Plan.Tree).Height);
+	AddMesh(TreeMesh, FTransform(Foot - FVector(0.0, 0.0, TreeMesh->GetBoundingBox().Min.Z)));
+}
+
+void AVillage::PlantGardens(int32 InDay)
+{
+	for (const auto& Garden : Gardens) if (Garden.Value) Garden.Value->ClearInstances();
+	if (Plan.Gardens.IsEmpty()) return;
+
+	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
+	for (const auto& Crop : VillageGardens::Plant(Plan.Gardens, InDay, PlanSeed.Get(0)))
+	{
+		const auto& Model = Crop.Type->Stages[Crop.Stage].Model;
+		auto* Mesh = UCropType::HasModel(Model) ? Model.LoadSynchronous() : nullptr;
+		if (!Mesh) continue;
+
+		auto& Component = Gardens.FindOrAdd(Mesh);
+		if (!Component)
+		{
+			Component = NewObject<UInstancedStaticMeshComponent>(this);
+			Component->SetStaticMesh(Mesh);
+			// How much the wind moves it, as ACropVisuals has it.
+			Component->NumCustomDataFloats = 1;
+			Component->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt32(GetDefault<UWorldFillSettings>()->ResourceSwayDistance));
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Component->SetCanEverAffectNavigation(false);
+			Component->SetCullDistances(0, VillagePrivate::YardDrawDistance);
+			Component->SetupAttachment(RootComponent);
+			Component->RegisterComponent();
+		}
+		// On the ground in the middle of the tile, whatever the mesh's pivot.
+		const auto Bounds = Mesh->GetBoundingBox();
+		const FVector Offset(-Bounds.GetCenter().X, -Bounds.GetCenter().Y, -Bounds.Min.Z);
+		const int32 Index = Component->AddInstance(FTransform(Grid.GetLayout().TileCenter(Crop.Tile, Grid.GetTile(Crop.Tile).Height) + Offset), true);
+		Component->SetCustomDataValue(Index, 0, Crop.Type->GetWindResponse(Crop.Stage));
+	}
+}
+
 AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp)
 {
 	const auto& Grid = GetWorld()->GetSubsystem<UTileWorldSubsystem>()->GetGrid();
@@ -302,7 +401,7 @@ AFarmStation* AVillage::SpawnStation(const FVillageBuilding& InBuilding, TFuncti
 
 	// The station's shapes are made for one tile. A little less than the footprint leaves room to walk past.
 	constexpr double StallFill = 0.9;
-	const FTransform Transform(FRotator(0.0, VillageBoxes::YawOf(InBuilding.Facing), 0.0), Middle, FVector(InBuilding.Size.X * StallFill));
+	const FTransform Transform(FRotator(0.0, VillageBoxes::YawOf(InBuilding.Facing), 0.0), Middle, FVector(InBuilding.Size.GetMin() * StallFill));
 	auto* Station = GetWorld()->SpawnActorDeferred<AFarmStation>(AFarmStation::StaticClass(), Transform, this);
 	if (!Station) return nullptr;
 
@@ -585,6 +684,7 @@ bool AVillage::PlanDay(int32 InDay)
 	const auto* Life = bHome ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
 	Folk = Life ? VillageStories::GetPeople(Seed, Life->GetLife().Stories) : VillagePeople::Make(Seed);
 	Today = VillageDays::Make(Folk, Seed, InDay);
+	PlantGardens(InDay);
 	return true;
 }
 

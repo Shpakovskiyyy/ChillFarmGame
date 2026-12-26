@@ -94,7 +94,7 @@ void FTileGenerationRunnerSpec::Define()
 		// villages included, against the map it gave before generation was last touched for speed.
 		It("keeps the regional map of seed 5, on the worker and off it", [this]()
 		{
-			constexpr uint32 ExpectedHash = 0x7037c822;
+			constexpr uint32 ExpectedHash = 0xb466150d;
 			const auto Data = MakeTestWorldData();
 			auto Passes = MakeDefaultPasses(8, true);
 			auto* Type = NewObject<UResourceTypeData>();

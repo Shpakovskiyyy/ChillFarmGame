@@ -2,9 +2,6 @@
 
 namespace VillageBoxes
 {
-	// The enum order of EVillageBuildingKind, so the table below is indexed by the value.
-	// The heights: Well 100, Noticeboard 150, SeedStall 250, GeneralStore 400, Smithy 400,
-	// FeedStore 400, House 350.
 	float HeightOf(EVillageBuildingKind InKind)
 	{
 		switch (InKind)
@@ -12,12 +9,14 @@ namespace VillageBoxes
 		case EVillageBuildingKind::Well: return WellHeight;
 		case EVillageBuildingKind::Noticeboard: return NoticeboardHeight;
 		case EVillageBuildingKind::SeedStall: return SeedStallHeight;
-		case EVillageBuildingKind::GeneralStore: return StoreHeight;
-		case EVillageBuildingKind::Smithy: return StoreHeight;
-		case EVillageBuildingKind::FeedStore: return StoreHeight;
+		case EVillageBuildingKind::MarketStall: return SeedStallHeight;
 		case EVillageBuildingKind::House: return HouseHeight;
+		case EVillageBuildingKind::Inn: return InnHeight;
+		case EVillageBuildingKind::TownHall: return TownHallHeight;
+		case EVillageBuildingKind::Chapel: return ChapelHeight;
+		case EVillageBuildingKind::Henhouse: return HenhouseHeight;
+		default: return StoreHeight;
 		}
-		return StoreHeight;
 	}
 
 	// The enum order of ETileDirection: North, East, South, West. +X is the front in the box's own
@@ -49,13 +48,14 @@ namespace VillageBoxes
 
 		const auto GroundZ = InLayout.LevelToZ(InGroundLevel);
 
-		// Half extents of the footprint minus the margin on every side. Every footprint the layout
-		// makes is square, so both horizontal halves are equal and a yaw of 0, 90, 180 or 270 only
-		// swaps them: turning never changes the ground the box covers.
+		// Half extents of the footprint minus the margin on every side, before turning: how deep it is behind its
+		// front, then how wide across it.
+		const auto Front = TileData::GetDirectionOffset(InBuilding.Facing);
+		const auto GetHalf = [&InLayout](int32 InTiles) { return (static_cast<double>(InTiles) * InLayout.TileSize - 2.f * FootprintMargin) * 0.5; };
+		const int32 Depth = Front.X != 0 ? InBuilding.Size.X : InBuilding.Size.Y;
+		const int32 Width = Front.X != 0 ? InBuilding.Size.Y : InBuilding.Size.X;
 		FVillageBox Body;
-		const FVector XYHalf((static_cast<double>(InBuilding.Size.X) * InLayout.TileSize - 2.f * FootprintMargin) * 0.5,
-			(static_cast<double>(InBuilding.Size.Y) * InLayout.TileSize - 2.f * FootprintMargin) * 0.5, 0.f);
-		Body.HalfSize = FVector(XYHalf.X, XYHalf.Y, HeightOf(InBuilding.Kind) * 0.5);
+		Body.HalfSize = FVector(GetHalf(Depth), GetHalf(Width), HeightOf(InBuilding.Kind) * 0.5);
 		Body.Centre = FVector(Centre.X, Centre.Y, GroundZ + Body.HalfSize.Z);
 		Body.Yaw = YawOf(InBuilding.Facing);
 
@@ -67,7 +67,6 @@ namespace VillageBoxes
 		// half extent out along the facing, so half of its depth sticks out.
 		FVillageBox Door;
 		Door.HalfSize = FVector(DoorDepth * 0.5, DoorWidth * 0.5, DoorHeight * 0.5);
-		const auto Front = TileData::GetDirectionOffset(InBuilding.Facing);
 		Door.Centre = Body.Centre + FVector(Front.X, Front.Y, 0.0) * Body.HalfSize.X;
 		Door.Centre.Z = GroundZ + Door.HalfSize.Z;
 		Door.Yaw = Body.Yaw;

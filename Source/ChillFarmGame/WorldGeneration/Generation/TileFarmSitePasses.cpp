@@ -385,7 +385,8 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 	const auto& Grid = Context.Grid;
 	const auto& Layout = Context.GetLayout();
 	const int32 NumTiles = Layout.NumTiles();
-	if (NumTiles == 0 || Context.Villages.IsEmpty()) return;
+	const auto bHasTown = !Context.Town.IsEmpty();
+	if (NumTiles == 0 || (Context.Villages.IsEmpty() && !bHasTown)) return;
 
 	const auto IsRoad = [&Grid](int32 InIndex) { return Grid.GetTiles()[InIndex].Type == ETileType::Road; };
 
@@ -421,6 +422,19 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 	if (Home.IsSet()) ScalePlot(Home.GetValue(), Closed);
 	// The well stands on the centre tile, so no road may cover it.
 	for (const auto& Village : Context.Villages) Costs[Layout.ToIndex(Village)] = Closed;
+	// Roads get through the town by its streets.
+	const auto& Town = Context.Town;
+	for (const auto* Tiles : { &Town.GreenTiles, &Town.PathTiles, &Town.GardenTiles, &Town.FenceTiles })
+	{
+		for (const auto& Tile : *Tiles) if (!IsRoad(Layout.ToIndex(Tile))) Costs[Layout.ToIndex(Tile)] = Closed;
+	}
+	for (const auto& Building : Town.Buildings)
+	{
+		for (int32 Y = Building.NW.Y; Y <= Building.GetMax().Y; ++Y)
+		{
+			for (int32 X = Building.NW.X; X <= Building.GetMax().X; ++X) Costs[Layout.ToIndex(FIntPoint(X, Y))] = Closed;
+		}
+	}
 
 	FRoadSearch Search(Grid, Costs);
 	const auto NoEstimate = [](int32) { return 0.f; };
@@ -494,8 +508,13 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 		}
 	}
 
+	// The town first: the end of its main street is where the farm's road arrives.
+	TArray<FIntPoint> Places;
+	if (bHasTown) Places.Add(Town.Entry);
+	Places.Append(Context.Villages);
+
 	int32 NumJoined = 0;
-	for (const auto& Village : Context.Villages)
+	for (const auto& Village : Places)
 	{
 		const int32 Centre = Layout.ToIndex(Village);
 		auto bFromFarm = false;
@@ -506,9 +525,9 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 			bFromFarm |= Reachable[Layout.ToIndex(Next)] && TileReachability::CanStep(Grid.GetTile(Village), Grid.GetTile(Next), Offset);
 		}
 
-		// The network reaches far, so a road that only joins it may be a long way around. The first village is
-		// the farm's own (TileVillageSites::FindVillages): its road goes on to the farm.
-		const auto bToFarm = Village == Context.Villages[0];
+		// The network reaches far, so a road that only joins it may be a long way around. The town, or without one
+		// the first village (TileVillageSites::FindVillages), is the farm's own: its road goes on to the farm.
+		const auto bToFarm = Village == Places[0];
 
 		// A village the farm cannot be joined to, across water or a cliff, still gets a road to the nearest one.
 		const int32 Source[] = { Centre };
@@ -534,8 +553,8 @@ void UVillageRoadPass::Execute(FTileGenerationContext& Context) const
 		return false;
 	});
 
-	UE_LOG(LogTileFarmSites, Log, TEXT("Seed %d: %d of %d villages joined to the farm by road"),
-		Context.Seed, NumJoined, Context.Villages.Num());
+	UE_LOG(LogTileFarmSites, Log, TEXT("Seed %d: %d of %d villages and towns joined to the farm by road"),
+		Context.Seed, NumJoined, Places.Num());
 }
 
 

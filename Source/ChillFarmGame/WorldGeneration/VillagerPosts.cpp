@@ -30,12 +30,12 @@ namespace VillagePostsPrivate
 		return InPlan.Buildings.FindByPredicate([Kind](const FVillageBuilding& Building) { return Building.Kind == Kind; });
 	}
 
-	// A tile someone can stand on: walkable, flat, at the centre tile's height and free.
-	bool IsStandable(const FTileGrid& InGrid, const FIntPoint& InTile, uint8 InCentreHeight)
+	// A tile someone can stand on: walkable, flat, at a height and free.
+	bool IsStandable(const FTileGrid& InGrid, const FIntPoint& InTile, uint8 InHeight)
 	{
 		const auto* Tile = InGrid.FindTile(InTile);
 		return Tile && TileReachability::IsWalkable(*Tile) && !Tile->IsSlope()
-			&& Tile->Height == InCentreHeight && !Tile->HasFlag(ETileFlags::Occupied);
+			&& Tile->Height == InHeight && !Tile->HasFlag(ETileFlags::Occupied);
 	}
 
 	// The houses are shared out in building order. Null in a village without any.
@@ -56,9 +56,12 @@ namespace VillagePostsPrivate
 	}
 
 	// The tiles around a building that can be stood on, the nearest to its door first: the door tile itself unless
-	// that is a slope, water or taken.
-	TArray<FIntPoint> FindTilesAtDoor(const FVillageBuilding& InBuilding, const FTileGrid& InGrid, uint8 InCentreHeight)
+	// that is a slope, water or taken. On the building's own ground: a town stands on more than one level.
+	TArray<FIntPoint> FindTilesAtDoor(const FVillageBuilding& InBuilding, const FTileGrid& InGrid)
 	{
+		const auto* Ground = InGrid.FindTile(InBuilding.NW);
+		if (!Ground) return {};
+
 		const auto Door = VillagePosts::GetDoorTile(InBuilding);
 		const auto End = InBuilding.NW + InBuilding.Size;
 		TArray<FIntPoint> Tiles;
@@ -67,7 +70,7 @@ namespace VillagePostsPrivate
 			for (int32 X = InBuilding.NW.X - 1; X <= End.X; ++X)
 			{
 				const FIntPoint Tile(X, Y);
-				if (!InBuilding.Contains(Tile) && IsStandable(InGrid, Tile, InCentreHeight)) Tiles.Add(Tile);
+				if (!InBuilding.Contains(Tile) && IsStandable(InGrid, Tile, Ground->Height)) Tiles.Add(Tile);
 			}
 		}
 		Tiles.StableSort([&Door](const FIntPoint& InOne, const FIntPoint& InOther) { return (InOne - Door).SizeSquared() < (InOther - Door).SizeSquared(); });
@@ -75,13 +78,13 @@ namespace VillagePostsPrivate
 	}
 
 	// In front of their shop, or of their house without one. Or at home when nobody can stand there.
-	FVillagerPost GetWorkPost(int32 InVillager, const FVillagePlan& InPlan, const FTileGrid& InGrid, uint8 InCentreHeight)
+	FVillagerPost GetWorkPost(int32 InVillager, const FVillagePlan& InPlan, const FTileGrid& InGrid)
 	{
 		const auto bShopkeeper = InVillager < VillageSchedule::ShopkeeperCount;
 		const auto* Workplace = bShopkeeper ? FindWorkplace(InVillager, InPlan) : FindHouse(InVillager, InPlan);
 		if (!Workplace) return GetHomePost(InVillager, InPlan);
 
-		const auto Tiles = FindTilesAtDoor(*Workplace, InGrid, InCentreHeight);
+		const auto Tiles = FindTilesAtDoor(*Workplace, InGrid);
 		return Tiles.IsEmpty() ? GetHomePost(InVillager, InPlan) : FVillagerPost{ false, Tiles[0] };
 	}
 
@@ -137,12 +140,12 @@ namespace VillagePostsPrivate
 	}
 
 	// Near the host's door and close enough to talk, each pair with two tiles of its own. Unset when there is no room.
-	TOptional<FVillagerPost> GetFriendPost(int32 InVillager, const FVillagerOuting& InOuting, const FVillagePlan& InPlan, const FTileGrid& InGrid, uint8 InCentreHeight)
+	TOptional<FVillagerPost> GetFriendPost(int32 InVillager, const FVillagerOuting& InOuting, const FVillagePlan& InPlan, const FTileGrid& InGrid)
 	{
 		const auto* House = FindHouse(InOuting.bHost ? InVillager : InOuting.With, InPlan);
 		if (!House) return {};
 
-		auto Tiles = FindTilesAtDoor(*House, InGrid, InCentreHeight);
+		auto Tiles = FindTilesAtDoor(*House, InGrid);
 		const auto Door = VillagePosts::GetDoorTile(*House);
 		// Another pair can be at the house next to this one, or around the well.
 		Tiles.RemoveAll([&InPlan, House, &Door](const FIntPoint& InTile)
@@ -200,7 +203,7 @@ namespace VillagePosts
 
 		switch (VillageSchedule::GetPlace(InVillager, InDay, InClockHour, bRaining, InHours))
 		{
-			case VillageSchedule::EVillagerLocation::Work:   return GetWorkPost(InVillager, InPlan, InGrid, CentreHeight);
+			case VillageSchedule::EVillagerLocation::Work:   return GetWorkPost(InVillager, InPlan, InGrid);
 			case VillageSchedule::EVillagerLocation::Square: return GetSquarePost(InVillager, InPlan, InGrid, CentreHeight);
 			default:                                         return GetHomePost(InVillager, InPlan);
 		}
@@ -267,9 +270,12 @@ namespace VillagePosts
 			});
 			if (InOutSpots.Num() < MaxSpots && !bNear) InOutSpots.Add({ InTile, InLook });
 		};
+		const TSet<FIntPoint> Gardens(InPlan.Gardens);
 		for (const auto& Tile : Queue)
 		{
 			if (Tile == InPlan.Centre || InGrid.GetTile(Tile).IsSlope() || InGrid.GetTile(Tile).Type == ETileType::Farmland) continue;
+			// Nor in somebody's garden.
+			if (Gardens.Contains(Tile)) continue;
 			// Not where others work, meet a friend or sit around the well.
 			if (GetApart(Tile, InPlan.Centre) <= SeatRings || InPlan.Buildings.ContainsByPredicate([&Tile](const FVillageBuilding& InBuilding) { return IsBeside(InBuilding, Tile); })) continue;
 
@@ -288,7 +294,7 @@ namespace VillagePosts
 			if (Steps[Tile] >= MinStrollSteps && InGrid.GetTile(Tile).Type != ETileType::Road) AddSpot(Spots.Stroll, Tile, Out, StrollGap);
 		}
 
-		for (int32 Villager = 0; Villager < VillagerCount; ++Villager) Spots.bFarFromSquare.Add(!Steps.Contains(GetWorkPost(Villager, InPlan, InGrid, Centre->Height).Tile));
+		for (int32 Villager = 0; Villager < VillagerCount; ++Villager) Spots.bFarFromSquare.Add(!Steps.Contains(GetWorkPost(Villager, InPlan, InGrid).Tile));
 		return Spots;
 	}
 
@@ -307,8 +313,8 @@ namespace VillagePosts
 			switch (Outing->Activity)
 			{
 				case EVillageActivity::Home:   return GetHomePost(InVillager, InPlan);
-				case EVillageActivity::Work:   return GetWorkPost(InVillager, InPlan, InGrid, CentreHeight);
-				case EVillageActivity::Friend: Post = GetFriendPost(InVillager, *Outing, InPlan, InGrid, CentreHeight); break;
+				case EVillageActivity::Work:   return GetWorkPost(InVillager, InPlan, InGrid);
+				case EVillageActivity::Friend: Post = GetFriendPost(InVillager, *Outing, InPlan, InGrid); break;
 				case EVillageActivity::Water:  Post = GetSpotPost(InSpots.Water, Outing->Slot, InDay.Turn, InGrid); break;
 				case EVillageActivity::Stroll:
 				{
@@ -326,6 +332,6 @@ namespace VillagePosts
 		const auto bStays = bLunch && InSpots.bFarFromSquare.IsValidIndex(InVillager) && InSpots.bFarFromSquare[InVillager];
 		if (Place == VillageSchedule::EVillagerLocation::Square && !bStays) return GetSeatPost(InVillager, InPlan, InGrid, InDay, CentreHeight);
 		if (Place == VillageSchedule::EVillagerLocation::Home) return GetHomePost(InVillager, InPlan);
-		return GetWorkPost(InVillager, InPlan, InGrid, CentreHeight);
+		return GetWorkPost(InVillager, InPlan, InGrid);
 	}
 }

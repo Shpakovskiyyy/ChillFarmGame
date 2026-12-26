@@ -314,7 +314,7 @@ void AChillFarmGameGameMode::SpawnStations(const FIntPoint& InHome)
 		if (!Tile || !Tile->IsGenerated() || Tile->IsSlope()) return false;
 		if (ResourceWorld && ResourceWorld->HasResource(InTile)) return false;
 		if (PlaceableWorld && PlaceableWorld->HasThing(InTile)) return false;
-		if (VillageWorld && VillageWorld->FindBuilding(InTile)) return false;
+		if (VillageWorld && VillageWorld->IsBuiltOn(InTile)) return false;
 		return Tile->Type == ETileType::Grass || Tile->Type == ETileType::Dirt || Tile->Type == ETileType::Sand;
 	};
 

@@ -37,7 +37,10 @@ namespace VillageGround
 
 			if (Building.Kind == EVillageBuildingKind::Well)
 			{
-				for (const auto& Offset : RingOffsets) KeepTile(Result, Building.NW + Offset, InMapSize);
+				for (int32 Y = -1; Y <= Building.Size.Y; ++Y)
+				{
+					for (int32 X = -1; X <= Building.Size.X; ++X) KeepTile(Result, Building.NW + FIntPoint(X, Y), InMapSize);
+				}
 				continue;
 			}
 

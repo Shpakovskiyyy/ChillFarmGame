@@ -5,8 +5,8 @@
 #include "TileGrid.h"
 #include "VillageLayout.generated.h"
 
-// Which building stands on a village tile. The order of the values is the order the buildings are
-// placed in, and the order VillageLayout::Build returns them in.
+// Which building stands on a village tile. The first ones are what VillageLayout places, in that order, and the order
+// Build returns them in. The values match ETownBuildingKind and are saved, so new ones go at the end of both.
 UENUM()
 enum class EVillageBuildingKind : uint8
 {
@@ -17,6 +17,18 @@ enum class EVillageBuildingKind : uint8
 	SeedStall,
 	FeedStore,
 	House,
+
+	// Only in the town (TownLayout).
+	Inn,
+	Bakery,
+	TownHall,
+	Chapel,
+	Carpenter,
+	Weaver,
+	Clinic,
+	MarketStall,
+	Barn,
+	Henhouse,
 };
 
 // One building the layout put on the map: what it is, where its first (north-west) tile is, how big
@@ -82,10 +94,10 @@ namespace VillageLayout
 	// The layout's own seed space, mixed into the seed like every other random rule in the game.
 	inline constexpr uint32 PlacementSalt = 0x564C4700u;
 
-	// The kinds in placement order: the enum order, the order Build returns them in.
+	// The kinds of a village in placement order: the enum order, the order Build returns them in.
 	CHILLFARMGAME_API TArray<EVillageBuildingKind> KindOrder();
 
-	// The full footprint of a kind as (X, Y) tile counts. For a house, the largest one.
+	// The full footprint of a village's kind as (X, Y) tile counts. For a house, the largest one.
 	CHILLFARMGAME_API FIntPoint SizeOf(EVillageBuildingKind InKind);
 
 	// IsBuildable whatever stands there: the ground itself would carry a building.

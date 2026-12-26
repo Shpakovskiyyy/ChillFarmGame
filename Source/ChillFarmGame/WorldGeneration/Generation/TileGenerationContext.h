@@ -6,6 +6,7 @@
 #include "TileFarmSites.h"
 #include "RegionRules.h"
 #include "ResourceType.h"
+#include "TownLayout.h"
 
 class UBiomeTypeDataSet;
 class UTilesGenerationRuleSet;
@@ -75,6 +76,10 @@ struct FTileGenerationContext
 	// Written by the Villages pass: the picked village tiles, best first. Derived from the finished
 	// map, never saved: it is worked out again from the seed every time.
 	TArray<FIntPoint> Villages;
+
+	// Written by the Villages pass: the town near the farm, whose streets are painted on the map. Empty when there is
+	// none; then the first of Villages is the farm's own.
+	FTownPlan Town;
 
 	// North-west tile of the plot picked as the farm (FIntPoint::NoneValue when none). Kept clear like
 	// the good sites, whatever its score.

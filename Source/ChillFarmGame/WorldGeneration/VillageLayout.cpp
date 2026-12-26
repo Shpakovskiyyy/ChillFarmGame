@@ -190,6 +190,7 @@ namespace VillageLayout
 
 	FIntPoint SizeOf(EVillageBuildingKind InKind)
 	{
+		check(static_cast<uint8>(InKind) < UE_ARRAY_COUNT(KindTable));
 		const int32 Side = KindTable[static_cast<uint8>(InKind)].Side;
 		return FIntPoint(Side, Side);
 	}

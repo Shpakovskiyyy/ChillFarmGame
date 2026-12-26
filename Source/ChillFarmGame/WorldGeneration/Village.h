@@ -14,6 +14,7 @@
 class AFarmStation;
 class FTileGrid;
 class UAnimSequence;
+class UInstancedStaticMeshComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UVillageStage;
@@ -150,6 +151,10 @@ private:
 private:
 	UStaticMeshComponent* AddMesh(UStaticMesh* InMesh, const FTransform& InTransform);
 	void AddBox(const FVillageBox& InBox, const FLinearColor& InColor);
+	// Part of the village, so unlike the farm's fences nobody picks them up and no save keeps them.
+	void AddFences();
+	void PlantGardens(int32 InDay);
+	void AddTree();
 	AFarmStation* SpawnStation(const FVillageBuilding& InBuilding, TFunctionRef<void(AFarmStation&)> InSetUp);
 	void SpawnPeople();
 	// Looks at the clock and the weather, and sends villagers on their way. InSeconds have passed since the last look.
@@ -211,6 +216,17 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
+
+	// One for each piece fences are made of.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Fences;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> TreeMesh;
+
+	// By the crop's mesh, emptied and filled again every day.
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Gardens;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AFarmStation> Stall;

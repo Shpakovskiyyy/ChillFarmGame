@@ -4,6 +4,24 @@
 #include "Math/RandomStream.h"
 #include "TileNoise.h"
 #include "TileReachability.h"
+#include "VillagerPosts.h"
+
+FVillageBuilding FTownBuilding::AsVillageBuilding() const
+{
+	constexpr auto IsSameKind = [](ETownBuildingKind InTown, EVillageBuildingKind InVillage)
+	{
+		return static_cast<uint8>(InTown) == static_cast<uint8>(InVillage);
+	};
+	static_assert(IsSameKind(ETownBuildingKind::Well, EVillageBuildingKind::Well));
+	static_assert(IsSameKind(ETownBuildingKind::GeneralStore, EVillageBuildingKind::GeneralStore));
+	static_assert(IsSameKind(ETownBuildingKind::SeedStall, EVillageBuildingKind::SeedStall));
+	static_assert(IsSameKind(ETownBuildingKind::House, EVillageBuildingKind::House));
+	static_assert(IsSameKind(ETownBuildingKind::Inn, EVillageBuildingKind::Inn));
+	static_assert(IsSameKind(ETownBuildingKind::Clinic, EVillageBuildingKind::Clinic));
+	static_assert(IsSameKind(ETownBuildingKind::Henhouse, EVillageBuildingKind::Henhouse));
+	static_assert(static_cast<uint8>(ETownBuildingKind::Num) == static_cast<uint8>(EVillageBuildingKind::Henhouse) + 1);
+	return { static_cast<EVillageBuildingKind>(Kind), NW, Size, Facing };
+}
 
 int32 FTownPlan::CountBuildings() const
 {
@@ -140,14 +158,13 @@ namespace TownLayout
 			return static_cast<float>((Value ^ (Value >> 15)) & 0xFFFFFF) / 16777216.f;
 		}
 
-		// Where a footprint of InSize lies with its door at InDoor, InOut leading from the street to it: the inverse
-		// of VillagePosts::GetDoorTile.
-		FIntPoint NorthWestBehind(const FIntPoint& InDoor, const FIntPoint& InOut, const FIntPoint& InSize)
+		// Where a footprint lies behind its door: the inverse of VillagePosts::GetDoorTile, which knows whose door is
+		// not in the middle.
+		FIntPoint NorthWestBehind(const FTownBuilding& InBuilding)
 		{
-			if (InOut.Y > 0) return FIntPoint(InDoor.X - InSize.X / 2, InDoor.Y + 1);
-			if (InOut.Y < 0) return FIntPoint(InDoor.X - InSize.X / 2, InDoor.Y - InSize.Y);
-			if (InOut.X > 0) return FIntPoint(InDoor.X + 1, InDoor.Y - InSize.Y / 2);
-			return FIntPoint(InDoor.X - InSize.X, InDoor.Y - InSize.Y / 2);
+			auto AtOrigin = InBuilding.AsVillageBuilding();
+			AtOrigin.NW = FIntPoint::ZeroValue;
+			return InBuilding.Door - VillagePosts::GetDoorTile(AtOrigin);
 		}
 
 		// The street tile a building was laid out from and the way from it to the building. Nothing of the
@@ -914,7 +931,7 @@ namespace TownLayout
 						Building.Facing = Out.Y > 0 ? ETileDirection::North : Out.Y < 0 ? ETileDirection::South
 							: Out.X > 0 ? ETileDirection::West : ETileDirection::East;
 						Building.Size = Out.X == 0 ? Shape : FIntPoint(Shape.Y, Shape.X);
-						Building.NW = NorthWestBehind(Door, Out, Building.Size);
+						Building.NW = NorthWestBehind(Building);
 
 						const float FromCentre = Dist(Door, Centre);
 						float Score = FromCentre;
@@ -1101,7 +1118,7 @@ namespace TownLayout
 				{
 					auto Bigger = Building;
 					Bigger.Size = FootprintOf(Building.Kind, Extra, MinHouseSide);
-					Bigger.NW = NorthWestBehind(Building.Door, Fronts[Which].Out, Bigger.Size);
+					Bigger.NW = NorthWestBehind(Bigger);
 					Bigger.Variant = static_cast<uint8>(Extra);
 					if (!CanGrow(Building, Bigger)) continue;
 

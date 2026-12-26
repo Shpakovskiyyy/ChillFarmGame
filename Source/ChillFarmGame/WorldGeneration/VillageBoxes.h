@@ -32,12 +32,16 @@ namespace VillageBoxes
 	// The body is the footprint pulled in by FootprintMargin on every side, in world units.
 	inline constexpr float FootprintMargin = 10.f;
 
-	// Body heights in world units, one per kind. GeneralStore, Smithy and FeedStore share StoreHeight.
+	// Body heights in world units. Kinds not named here share StoreHeight.
 	inline constexpr float WellHeight = 100.f;
 	inline constexpr float NoticeboardHeight = 150.f;
 	inline constexpr float SeedStallHeight = 250.f;
 	inline constexpr float StoreHeight = 400.f;
 	inline constexpr float HouseHeight = 350.f;
+	inline constexpr float InnHeight = 550.f;
+	inline constexpr float TownHallHeight = 600.f;
+	inline constexpr float ChapelHeight = 650.f;
+	inline constexpr float HenhouseHeight = 200.f;
 
 	// The door box, before turning: DoorDepth along the front axis, DoorWidth sideways, DoorHeight
 	// up. It stands on the ground and its centre sits on the plane of the body's front face, so

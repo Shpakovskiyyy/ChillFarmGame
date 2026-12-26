@@ -28,15 +28,22 @@ namespace VillageModelsPrivate
 		static const FModel Smithy = { TEXT("Smithy"), 257.9, {} };
 		static const FModel Stall = { TEXT("SeedStall"), 234.3, {} };
 		static const FModel Barn = { TEXT("Barn"), 422.7, {} };
+		static const FModel WideWell = { TEXT("VillageWell"), 210.7, {} };
+		static const FModel Henhouse = { TEXT("Henhouse"), 200.0, {} };
+		static const FModel Missing = { TEXT(""), 100.0, {} };
 		switch (InBuilding.Kind)
 		{
-			case EVillageBuildingKind::Well:         return Well;
+			case EVillageBuildingKind::Well:         return InBuilding.Size.X > 1 ? WideWell : Well;
 			case EVillageBuildingKind::Noticeboard:  return Noticeboard;
 			case EVillageBuildingKind::GeneralStore: return Store;
 			case EVillageBuildingKind::Smithy:       return Smithy;
 			case EVillageBuildingKind::SeedStall:    return Stall;
-			case EVillageBuildingKind::FeedStore:    return Barn;
-			default: break;
+			case EVillageBuildingKind::MarketStall:  return Stall;
+			case EVillageBuildingKind::FeedStore:
+			case EVillageBuildingKind::Barn:         return Barn;
+			case EVillageBuildingKind::Henhouse:     return Henhouse;
+			case EVillageBuildingKind::House:        break;
+			default:                                 return Missing;
 		}
 		// One house in three is a lodge.
 		constexpr uint32 HousesPerLodge = 3;

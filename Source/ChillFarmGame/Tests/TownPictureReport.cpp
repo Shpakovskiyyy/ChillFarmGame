@@ -240,7 +240,7 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 	for (const int32 Seed : Seeds)
 	{
 		TownTestMaps::FTownMap Map;
-		// Without the village roads: the town comes before them, and only the farm's is added below.
+		// Before any village: only the farm's road is added below.
 		if (!TestTrue(TEXT("Generated"), TownTestMaps::Generate(Seed, Map, false))) return false;
 		auto& Grid = *Map.Grid;
 		auto& Context = *Map.Context;
@@ -330,6 +330,85 @@ bool FTownPictureReport::RunTest(const FString& Parameters)
 	}
 
 	FFileHelper::SaveStringToFile(Report, *(Directory / TEXT("TownPictures.txt")));
+	return true;
+}
+
+
+// The same maps as a new game gets them, town included.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTownInWorldReport, "ChillFarmGame.Reports.TownInWorld", TileTestUtils::SpecFlags)
+
+bool FTownInWorldReport::RunTest(const FString& Parameters)
+{
+	using namespace TownPicturePrivate;
+	const auto Directory = FPaths::ProjectSavedDir() / TEXT("Reports");
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	for (int32 Seed = 1; Seed <= 8; ++Seed)
+	{
+		TownTestMaps::FTownMap Map;
+		if (!TestTrue(TEXT("Generated"), TownTestMaps::Generate(Seed, Map, true))) return false;
+		const auto& Grid = *Map.Grid;
+		const auto& Context = *Map.Context;
+		const auto& Town = Context.Town;
+		const auto Home = Context.FindHomePlot();
+		if (!TestTrue(TEXT("A farm"), Home.IsSet()) || !TestFalse(TEXT("A town"), Town.IsEmpty())) continue;
+
+		const auto IsRoad = [&Grid](const FIntPoint& InTile) { return Grid.Contains(InTile) && Grid.GetTile(InTile).Type == ETileType::Road; };
+		// Along roads alone from beside the farm's plot.
+		TSet<FIntPoint> Joined;
+		TArray<FIntPoint> Queue;
+		for (int32 Y = Home->Min.Y - 1; Y <= Home->GetMax().Y + 1; ++Y)
+		{
+			for (int32 X = Home->Min.X - 1; X <= Home->GetMax().X + 1; ++X)
+			{
+				if (!IsRoad(FIntPoint(X, Y))) continue;
+				Joined.Add(FIntPoint(X, Y));
+				Queue.Add(FIntPoint(X, Y));
+			}
+		}
+		for (int32 Head = 0; Head < Queue.Num(); ++Head)
+		{
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets())
+			{
+				const auto Tile = Queue[Head];
+				const auto Next = Tile + Offset;
+				if (!IsRoad(Next) || Joined.Contains(Next) || !TileReachability::CanStep(Grid.GetTile(Tile), Grid.GetTile(Next), Offset)) continue;
+				Joined.Add(Next);
+				Queue.Add(Next);
+			}
+		}
+
+		TArray<FIntPoint> Closed = Town.FenceTiles;
+		Closed.Append(Town.GardenTiles);
+		for (const auto& Building : Town.Buildings)
+		{
+			for (int32 Y = Building.NW.Y; Y <= Building.GetMax().Y; ++Y)
+			{
+				for (int32 X = Building.NW.X; X <= Building.GetMax().X; ++X) Closed.Add(FIntPoint(X, Y));
+			}
+		}
+		int32 Crossed = 0;
+		for (const auto& Tile : Closed) Crossed += IsRoad(Tile) ? 1 : 0;
+		int32 Villages = 0;
+		int32 Nearest = MAX_int32;
+		for (const auto& Village : Context.Villages)
+		{
+			auto bJoined = false;
+			for (const auto& Offset : FTileGrid::GetCardinalOffsets()) bJoined |= Joined.Contains(Village + Offset);
+			Villages += bJoined ? 1 : 0;
+			Nearest = FMath::Min(Nearest, FMath::RoundToInt32(double((Village - Town.Centre).Size())));
+		}
+		constexpr int32 Reach = 280;
+		const int32 Lost = CountLostDoors(Grid, Town, Home->GetCenter(), Reach);
+		TestTrue(*FString::Printf(TEXT("Seed %d: a road from the farm to the main street"), Seed), Joined.Contains(Town.Entry));
+		TileTestUtils::TestEq(*this, *FString::Printf(TEXT("Seed %d: road tiles on buildings, gardens and fences"), Seed), Crossed, 0);
+		TileTestUtils::TestEq(*this, *FString::Printf(TEXT("Seed %d: doors lost"), Seed), Lost, 0);
+		AddInfo(FString::Printf(TEXT("seed %d: town of %d at (%d, %d), %d tiles from the farm; %d of %d other villages joined, the nearest %d tiles from the town"),
+			Seed, Town.CountBuildings(), Town.Centre.X, Town.Centre.Y, FMath::RoundToInt32(double((Town.Centre - Home->GetCenter()).Size())),
+			Villages, Context.Villages.Num(), Nearest));
+		TSet<FIntPoint> Kept;
+		Kept.Append(Context.GetReservedTiles());
+		Draw(Directory / FString::Printf(TEXT("TownWorld_Seed%d.png"), Seed), Grid, Town, Kept, FTownSettings().Radius);
+	}
 	return true;
 }
 

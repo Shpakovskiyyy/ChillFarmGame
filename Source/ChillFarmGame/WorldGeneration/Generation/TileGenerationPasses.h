@@ -521,8 +521,11 @@ public:
 
 // Places villages on the finished map: flat land near roads and water, apart from each other and from
 // the plots of the player's farm and the good farm sites. Scores the candidate tiles (TileVillageSites::FindVillages) and picks
-// them with VillageSites::Pick. Runs after Farm Sites, which it reads. Changes no tile: the villages
-// go into the context, best first, and are derived again from the seed on every load.
+// them with VillageSites::Pick. Runs after Farm Sites, which it reads. The villages go into the context, best
+// first, and are derived again from the seed on every load.
+//
+// In a world with regions a town takes the place of the village near the farm (TownSite, TownLayout). It is the only
+// one whose ground this pass paints: streets and square as road, front paths and gardens as dirt.
 UCLASS(meta = (DisplayName = "Villages"))
 class CHILLFARMGAME_API UVillagePass : public UTileGenerationPass
 {
@@ -535,6 +538,9 @@ public:
 public:
 	UPROPERTY(EditAnywhere, Category = "Villages")
 	FVillageSettings Settings;
+
+	UPROPERTY(EditAnywhere, Category = "Villages")
+	bool bTown = true;
 };
 
 
@@ -542,6 +548,7 @@ public:
 // before Resources, which keep off roads. The farm is FTileGenerationContext::FindHomePlot; when no road
 // passes it, it gets one first. Each village then gets the cheapest road
 // from its centre to the farm's network (the first one, near the farm, all the way to the plot), under the ground rules of the Roads pass: never next to water,
+// (with a town, that road runs from the end of its main street, and no road crosses its buildings and gardens)
 // never through a good farm plot. The centre tile itself stays free for the well. The buildings are laid
 // out later (UVillageSubsystem::BuildPlan) and go around the road.
 UCLASS(meta = (DisplayName = "Village Roads"))

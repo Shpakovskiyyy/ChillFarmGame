@@ -8,7 +8,7 @@
 // stays reachable. A pure rule over plain values, like VillagePlan, not UObjects.
 namespace VillageGround
 {
-	// Every footprint tile; for the well the 8 tiles around its footprint; for every other building
+	// Every footprint tile; for the well the tiles around its footprint; for every other building
 	// the row of tiles just outside the side it faces, as long as that side. Tiles outside the map
 	// are left out. No buildings give an empty set.
 	CHILLFARMGAME_API TSet<FIntPoint> GetTiles(TConstArrayView<FVillageBuilding> InBuildings, const FIntPoint& InMapSize);
