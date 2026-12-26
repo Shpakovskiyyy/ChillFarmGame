@@ -175,9 +175,6 @@ namespace
 		}
 	}
 
-	// The path as a band InWidth tiles wide, path first. InCosts already says no to water-neighbours,
-	// unwalkable, occupied tiles and closed plots; a widened tile still needs a CanStep link to the band,
-	// because the costs carry no height or slope.
 	// A road crosses the fields of a kept farm only where there is hardly a way round.
 	void AvoidKeptFields(const FTileGenerationContext& InContext, TArray<float>& InOutCosts)
 	{
@@ -190,6 +187,9 @@ namespace
 		}
 	}
 
+	// The path as a band InWidth tiles wide, path first. InCosts already says no to water-neighbours,
+	// unwalkable, occupied tiles and closed plots; a widened tile still needs a CanStep link to the band,
+	// because the costs carry no height or slope.
 	TArray<int32> WidenPath(const FTileGrid& InGrid, const TSet<FIntPoint>& InKeptFields, TConstArrayView<float> InCosts,
 		const TArray<int32>& InPath, int32 InWidth)
 	{

@@ -133,6 +133,7 @@ public:
 
 	// The home the current map was laid out around, which every save of it carries. Set after the map.
 	void SetKeptHome(const FFarmHome& InHome) { KeptHome = InHome; }
+
 	// Refuses every save from now on. The menu's world holds only a piece of the farm, and must never write it
 	// over the real one.
 	void SetReadOnly() { bReadOnly = true; }
